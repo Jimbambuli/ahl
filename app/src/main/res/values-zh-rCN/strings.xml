@@ -15,7 +15,9 @@
     <string name="background_always">始终</string>
     <string name="background_hint">关闭最后一个应用后，经过这段时间 AHL 就会退出。此后不再收到应用的消息。</string>
     <string name="background_hint_none">AHL 随最后一个应用一起退出。此后不再收到应用的消息。</string>
-    <string name="background_hint_always">AHL 会一直运行，并随桌面会话启动。会持续占用一些内存。</string>
+    <string name="background_hint_always">AHL 会一直运行。会持续占用一些内存。</string>
+    <string name="start_boot">登录时启动 AHL</string>
+    <string name="start_boot_hint">AHL 在后台启动并一直运行，即使没有打开的应用（上方设为“始终”）。会持续占用内存。</string>
     <string name="about">关于 AHL</string>
     <string name="self_test">自检</string>
     <string name="self_test_none">未报告任何值</string>
@@ -103,6 +105,7 @@
     <string name="menu_failed">无法更改 %1$s 的菜单项</string>
     <string name="drag_no_entry">%1$s 没有菜单项</string>
     <string name="preparing">正在准备…</string>
+    <string name="installing_app">正在安装 %1$s 并为快速启动做准备。大型应用需要一些时间。</string>
     <string name="install_q">安装 %1$s？</string>
     <string name="update_q">更新 %1$s？</string>
     <string name="install">安装</string>
@@ -263,7 +266,7 @@
     <string name="privacy_autostart">随桌面会话启动</string>
     <string name="privacy_autostart_entry">是</string>
     <string name="privacy_autostart_refused">已被桌面拒绝</string>
-    <string name="privacy_autostart_none">否，不需要</string>
+    <string name="privacy_autostart_none">否</string>
     <string name="privacy_desktop_text">这些决定由桌面保存。可在桌面针对应用程序及其权限的设置中更改。</string>
     <string name="privacy_android">隐私</string>
     <string name="privacy_android_hint">Android 的隐私页面：显示应用近期访问记录的隐私信息中心、权限管理器</string>
@@ -306,7 +309,6 @@
     <string name="splash_screen">启动画面</string>
     <string name="splash_screen_hint">从点击到应用窗口打开，显示 AHL 和启动进度。</string>
     <string name="desktop_start">后台和自动启动</string>
-    <string name="desktop_autostart_text">仅在设有闹钟或设为“始终”时。</string>
     <!-- About AHL -->
     <string name="about_what">Linux 桌面上的 Android 应用</string>
     <string name="about_versions_title">版本</string>
@@ -504,6 +506,7 @@
     <string name="life_open">已打开：%1$s</string>
     <string name="life_service">正在后台工作：%1$s</string>
     <string name="life_transfer">正在传输文件：%1$s</string>
+    <string name="life_install">正在安装：%1$s</string>
     <string name="life_alarm">闹钟或计时器：%1$s（%2$s）</string>
     <string name="life_always">已设为始终运行</string>
     <string name="life_none">只有 AHL Settings 处于打开状态</string>

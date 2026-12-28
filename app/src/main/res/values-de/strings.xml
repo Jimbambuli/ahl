@@ -15,7 +15,9 @@
     <string name="background_always">Immer</string>
     <string name="background_hint">So lange nach der letzten App beendet sich AHL. Danach kommen keine Nachrichten von Apps mehr an.</string>
     <string name="background_hint_none">AHL beendet sich mit der letzten App. Danach kommen keine Nachrichten von Apps mehr an.</string>
-    <string name="background_hint_always">AHL läuft weiter und startet mit der Desktop-Sitzung. Das braucht dauerhaft etwas Arbeitsspeicher.</string>
+    <string name="background_hint_always">AHL läuft weiter. Das braucht dauerhaft etwas Arbeitsspeicher.</string>
+    <string name="start_boot">AHL mit der Anmeldung starten</string>
+    <string name="start_boot_hint">AHL startet im Hintergrund und läuft weiter, auch ohne offene App (oben: „Immer“). Das belegt dauerhaft Arbeitsspeicher.</string>
     <string name="about">Über AHL</string>
     <string name="self_test">Selbsttest</string>
     <string name="self_test_none">keine Werte gemeldet</string>
@@ -105,6 +107,7 @@
     <string name="menu_failed">Der Menüeintrag von %1$s kann nicht geändert werden</string>
     <string name="drag_no_entry">%1$s hat keinen Menüeintrag</string>
     <string name="preparing">Wird vorbereitet…</string>
+    <string name="installing_app">%1$s wird installiert und für schnelle Starts vorbereitet. Große Apps brauchen eine Weile.</string>
     <string name="install_q">%1$s installieren?</string>
     <string name="update_q">%1$s aktualisieren?</string>
     <string name="install">Installieren</string>
@@ -265,7 +268,7 @@
     <string name="privacy_autostart">Mit der Desktop-Sitzung starten</string>
     <string name="privacy_autostart_entry">Ja</string>
     <string name="privacy_autostart_refused">Vom Desktop verweigert</string>
-    <string name="privacy_autostart_none">Nein, nicht nötig</string>
+    <string name="privacy_autostart_none">Nein</string>
     <string name="privacy_desktop_text">Der Desktop verwaltet diese Entscheidungen. Sie werden in den Einstellungen des Desktops für Anwendungen und ihre Berechtigungen geändert.</string>
     <string name="privacy_android">Datenschutz</string>
     <string name="privacy_android_hint">Die Datenschutzseite von Android: das Datenschutz-Dashboard mit den letzten Zugriffen von Apps, die Berechtigungsverwaltung</string>
@@ -308,7 +311,6 @@
     <string name="splash_screen">Startbild</string>
     <string name="splash_screen_hint">Zeigt AHL und den Fortschritt des Starts vom Klick, bis sich das Fenster der App öffnet.</string>
     <string name="desktop_start">Hintergrund und Autostart</string>
-    <string name="desktop_autostart_text">Nur bei gestelltem Wecker oder Einstellung „Immer“.</string>
     <!-- About AHL -->
     <string name="about_what">Android-Apps auf dem Linux-Desktop</string>
     <string name="about_versions_title">Versionen</string>
@@ -506,6 +508,7 @@
     <string name="life_open">Offen: %1$s</string>
     <string name="life_service">Im Hintergrund tätig: %1$s</string>
     <string name="life_transfer">Überträgt Dateien: %1$s</string>
+    <string name="life_install">Wird installiert: %1$s</string>
     <string name="life_alarm">Wecker oder Timer: %1$s (%2$s)</string>
     <string name="life_always">Eingestellt: läuft immer weiter</string>
     <string name="life_none">Nur AHL Settings ist offen</string>

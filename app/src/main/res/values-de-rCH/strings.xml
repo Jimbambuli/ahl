@@ -14,7 +14,8 @@
     <string name="display_dark_theme_hint">Folgt dem hellen oder dunklen Stil und dem Massstab des Desktops. Eine Einstellung auf den Seiten von Android bleibt auch nach einem Neustart von AHL, bis der Desktop sich ändert.</string>
     <string name="display_density_desktop">%1$d dpi, vom Desktop (Massstab %2$s)</string>
     <string name="display_text_size">Text- und Anzeigegrösse</string>
-    <string name="desktop_autostart_text">Nur bei gestelltem Wecker oder Einstellung «Immer».</string>
+    <string name="start_boot_hint">AHL startet im Hintergrund und läuft weiter, auch ohne offene App (oben: «Immer»). Das belegt dauerhaft Arbeitsspeicher.</string>
+    <string name="installing_app">%1$s wird installiert und für schnelle Starts vorbereitet. Grosse Apps brauchen eine Weile.</string>
     <string name="trouble_debug_text">Die App startet neu und wartet, bis sich ein Debugger verbindet (JDWP). «ahl debug» auf der Kommandozeile nennt ihren Socket.</string>
     <string name="trouble_developer_off">Aus. Zum Einschalten auf der Android-Seite «Über das Gerät» siebenmal auf «Build-Nummer» tippen.</string>
     <string name="storage_no_access">Die Grössen sind nicht bekannt: AHL Settings hat keinen Nutzungszugriff.</string>

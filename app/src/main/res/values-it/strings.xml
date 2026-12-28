@@ -15,7 +15,9 @@
     <string name="background_always">Sempre</string>
     <string name="background_hint">AHL si chiude dopo questo tempo dall\'ultima app. Da quel momento i messaggi delle app non arrivano più.</string>
     <string name="background_hint_none">AHL si chiude con l\'ultima app. Da quel momento i messaggi delle app non arrivano più.</string>
-    <string name="background_hint_always">AHL resta attivo e si avvia con la sessione del desktop. Richiede sempre un po\' di memoria.</string>
+    <string name="background_hint_always">AHL resta attivo. Richiede sempre un po\' di memoria.</string>
+    <string name="start_boot">Avvia AHL all\'accesso</string>
+    <string name="start_boot_hint">AHL si avvia in background e resta attivo, anche senza app aperte (sopra: «Sempre»). Occupa sempre memoria.</string>
     <string name="about">Informazioni su AHL</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">nessun valore segnalato</string>
@@ -107,6 +109,7 @@
     <string name="menu_failed">Impossibile modificare la voce di menu di %1$s</string>
     <string name="drag_no_entry">%1$s non ha una voce di menu</string>
     <string name="preparing">Preparazione…</string>
+    <string name="installing_app">Installazione di %1$s e preparazione per avvii rapidi. Le app grandi richiedono un po\' di tempo.</string>
     <string name="install_q">Installare %1$s?</string>
     <string name="update_q">Aggiornare %1$s?</string>
     <string name="install">Installa</string>
@@ -267,7 +270,7 @@
     <string name="privacy_autostart">Avvia con la sessione del desktop</string>
     <string name="privacy_autostart_entry">Sì</string>
     <string name="privacy_autostart_refused">Rifiutato dal desktop</string>
-    <string name="privacy_autostart_none">No, non serve</string>
+    <string name="privacy_autostart_none">No</string>
     <string name="privacy_desktop_text">Il desktop conserva queste decisioni. Si modificano nelle impostazioni del desktop per le applicazioni e le relative autorizzazioni.</string>
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">La pagina della privacy di Android: la dashboard della privacy con gli accessi recenti delle app, la gestione delle autorizzazioni</string>
@@ -310,7 +313,6 @@
     <string name="splash_screen">Schermata di avvio</string>
     <string name="splash_screen_hint">Mostra AHL e l\'avanzamento dell\'avvio dal clic fino all\'apertura della finestra dell\'app.</string>
     <string name="desktop_start">Background e avvio automatico</string>
-    <string name="desktop_autostart_text">Solo con una sveglia impostata o con l\'impostazione «Sempre».</string>
     <!-- About AHL -->
     <string name="about_what">App Android sul desktop Linux</string>
     <string name="about_versions_title">Versioni</string>
@@ -508,6 +510,7 @@
     <string name="life_open">Aperto: %1$s</string>
     <string name="life_service">Al lavoro in background: %1$s</string>
     <string name="life_transfer">Trasferimento di file: %1$s</string>
+    <string name="life_install">Installazione: %1$s</string>
     <string name="life_alarm">Sveglia o timer: %1$s (%2$s)</string>
     <string name="life_always">Impostato per restare sempre in esecuzione</string>
     <string name="life_none">È aperto solo AHL Settings</string>

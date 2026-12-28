@@ -15,7 +15,9 @@
     <string name="background_always">Zawsze</string>
     <string name="background_hint">Po takim czasie od ostatniej aplikacji AHL kończy działanie. Potem wiadomości aplikacji już nie docierają.</string>
     <string name="background_hint_none">AHL kończy działanie wraz z ostatnią aplikacją. Potem wiadomości aplikacji już nie docierają.</string>
-    <string name="background_hint_always">AHL działa dalej i uruchamia się z sesją pulpitu. Stale potrzeba na to trochę pamięci.</string>
+    <string name="background_hint_always">AHL działa dalej. Stale potrzeba na to trochę pamięci.</string>
+    <string name="start_boot">Uruchamiaj AHL przy logowaniu</string>
+    <string name="start_boot_hint">AHL uruchamia się w tle i działa dalej, także bez otwartej aplikacji (powyżej: „Zawsze”). Stale zajmuje to pamięć.</string>
     <string name="about">O programie AHL</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">brak zgłoszonych wartości</string>
@@ -109,6 +111,7 @@
     <string name="menu_failed">Nie można zmienić pozycji w menu dla %1$s</string>
     <string name="drag_no_entry">%1$s nie ma pozycji w menu</string>
     <string name="preparing">Przygotowywanie…</string>
+    <string name="installing_app">Instalowanie %1$s i przygotowywanie do szybkiego uruchamiania. Duże aplikacje wymagają chwili.</string>
     <string name="install_q">Zainstalować %1$s?</string>
     <string name="update_q">Zaktualizować %1$s?</string>
     <string name="install">Zainstaluj</string>
@@ -269,7 +272,7 @@
     <string name="privacy_autostart">Uruchamiaj z sesją pulpitu</string>
     <string name="privacy_autostart_entry">Tak</string>
     <string name="privacy_autostart_refused">Odmówiono przez pulpit</string>
-    <string name="privacy_autostart_none">Nie, niepotrzebne</string>
+    <string name="privacy_autostart_none">Nie</string>
     <string name="privacy_desktop_text">Te decyzje przechowuje pulpit. Zmienia się je w ustawieniach pulpitu dla aplikacji i ich uprawnień.</string>
     <string name="privacy_android">Prywatność</string>
     <string name="privacy_android_hint">Strona prywatności Androida: panel prywatności z ostatnimi dostępami aplikacji, menedżer uprawnień</string>
@@ -312,7 +315,6 @@
     <string name="splash_screen">Ekran powitalny</string>
     <string name="splash_screen_hint">Pokazuje AHL i postęp uruchamiania od kliknięcia aż do otwarcia okna aplikacji.</string>
     <string name="desktop_start">Tło i autostart</string>
-    <string name="desktop_autostart_text">Tylko przy ustawionym budziku lub ustawieniu „Zawsze”.</string>
     <!-- About AHL -->
     <string name="about_what">Aplikacje na Androida na pulpicie Linuksa</string>
     <string name="about_versions_title">Wersje</string>
@@ -510,6 +512,7 @@
     <string name="life_open">Otwarte: %1$s</string>
     <string name="life_service">Działa w tle: %1$s</string>
     <string name="life_transfer">Przesyła pliki: %1$s</string>
+    <string name="life_install">Instaluje: %1$s</string>
     <string name="life_alarm">Budzik lub minutnik: %1$s (%2$s)</string>
     <string name="life_always">Ustawiono: działa zawsze</string>
     <string name="life_none">Otwarta jest tylko aplikacja AHL Settings</string>
