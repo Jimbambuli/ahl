@@ -19,13 +19,22 @@ final class BpfMapsInMemory {
         List<String> names = new ArrayList<>();
         for (Method m : netMaps.getMethods()) {
             String n = m.getName();
-            if (!n.startsWith("set") || !n.endsWith("MapForTest") || m.getParameterCount() != 1) continue;
+            if (!n.startsWith("set") || !n.endsWith("ForTest") || m.getParameterCount() != 1) continue;
             String name = n.substring(3, n.length() - "ForTest".length());
-            m.invoke(null, Proxy.newProxyInstance(cl, new Class<?>[] {m.getParameterTypes()[0]}, new InMemory(name)));
+            Class<?> type = m.getParameterTypes()[0];
+            if (type.isInterface() && name.endsWith("Map")) m.invoke(null, map(cl, type, name));
+            else if (name.endsWith("BpfBoolean")) {   // a map of one value behind a class
+                java.lang.reflect.Constructor<?> c = null;
+                for (java.lang.reflect.Constructor<?> k : type.getConstructors()) if (k.getParameterCount() == 1 && k.getParameterTypes()[0].isInterface()) c = k;
+                if (c == null) throw new NoSuchMethodException(type + " of a map");
+                m.invoke(null, c.newInstance(map(cl, c.getParameterTypes()[0], name)));
+            } else continue;
             names.add(name);
         }
         D.log("broker: net: BPF maps in memory: " + names);
     }
+
+    private static Object map(ClassLoader cl, Class<?> type, String name) { return Proxy.newProxyInstance(cl, new Class<?>[] {type}, new InMemory(name)); }
 
     private static final class InMemory implements InvocationHandler {
         private final String name;
