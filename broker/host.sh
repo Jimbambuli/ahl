@@ -66,6 +66,29 @@ vulkan_named() {
   for f in ${VK_DRIVER_FILES:-$VK_ICD_FILENAMES}; do [[ $f = /usr/* || $f = /etc/vulkan/* ]] && [ -e "$f" ] && l=${l:+$l:}$f; done
   printf %s "$l"
 }
+# gpu_file [ignored]: the devices the user names for a graphics driver AHL does not know (layout.sh: gpu_devices), in $XDG_CONFIG_HOME/ahl/gpu-devices: a path or a pattern below
+# /dev a line, # begins a comment. Read here alone: the world gets what came of it (AHL_GPU_DEVICES). ignored: instead the lines without effect, "N (PATH), ..."
+gpu_file() {
+  local l d n=0 any no= f=${XDG_CONFIG_HOME:-$HOME/.config}/ahl/gpu-devices
+  { [ -f "$f" ] && [ -r "$f" ]; } || return 0
+  while IFS= read -r l || [ -n "$l" ]; do n=$((n + 1)) any=
+    read -r l <<< "${l%%[#$'\r']*}"; [ -n "$l" ] || continue
+    while IFS= read -r d; do any=1
+      if gpu_device "$d"; then [ -n "$1" ] || echo "$d"; else no+=", $n$(gpu_path "$d" && echo " ($d)")"; fi
+    done < <([[ $l != /dev/* ]] || compgen -G "$l")
+    [ -n "$any" ] || no+=", $n$(gpu_path "$l" && echo " ($l)")"
+  done < "$f"
+  [ -z "$1" ] || printf %s "${no#, }"
+}
+gpu_named() { gpu_file | LC_ALL=C sort -u | paste -sd ' '; }
+gpu_path() { [[ $1 =~ ^/dev/[]A-Za-z0-9_./:@+*?[-]+$ ]]; }   # (what the scripts pass on without quotes, and a report may show)
+# a character device below /dev, by its name and by where a link leads; no input device, camera, sound card or shared memory, and not FUSE
+gpu_device() {
+  local p
+  gpu_path "$1" && [[ $1 != *[]*?[]* ]] && [ -c "$1" ] || return 1
+  for p in "$1" "$(readlink -f "$1")"; do case $p in
+    /dev/input|/dev/input/*|/dev/video*|/dev/snd|/dev/snd/*|/dev/hidraw*|/dev/shm|/dev/shm/*|/dev/fuse) return 1;; /dev/*) ;; *) return 1;; esac; done
+}
 # as_root CMD...: with sudo at a terminal, else with the desktop's password window
 as_root() { if [ -t 0 ] && [ -t 2 ]; then sudo "$@"; else pkexec "$@"; fi; }
 SANDBOX_PROFILE=/etc/apparmor.d/ahl
@@ -171,24 +194,34 @@ host_etc() {
 # the lines of the user alone, as Flatpak's
 host_user() { getent $1 $(id -$2); echo "${3}:x:65534:${4}"; }
 
+# world_view: WORLD_VIEW, bwrap's options for what the world sees of the system and its devices, and AHL's tree at /app/ahl (check.sh asks the graphics driver in the same view)
+world_view() {
+  local d e r
+  export AHL_GPU_DEVICES=$(gpu_named)   # (whatever the environment says)
+  host_etc
+  WORLD_VIEW=(--tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr $(system_dirs lib lib64 bin sbin) "${ETC[@]}" --dir /tmp --dir /var --symlink ../run /var/run)
+  # /sys: the parts Flatpak shows, and those an app domain reads on a device (box.sh SY)
+  for d in block bus class dev devices kernel/mm/transparent_hugepage kernel/mm/pgsize_migration fs/fuse/features fs/incremental-fs/features; do WORLD_VIEW+=(--ro-bind-try /sys/$d /sys/$d); done
+  for d in $(gpu_devices); do WORLD_VIEW+=(--dev-bind-try $d $d); done
+  for e in $T/*; do r=$(readlink -f $e); WORLD_VIEW+=(--ro-bind $r /app/ahl/${e##*/}); [ -L $e ] && WORLD_VIEW+=(--ro-bind $r $r); done
+  [ ! -d $T/bin ] || WORLD_VIEW+=(--setenv PATH /app/ahl/bin:/usr/bin:/bin)   # the AppImage's own programs first
+}
+
 # world_sandbox: the device world in a sandbox as Flatpak's: tmpfs root and /dev, host /usr and /etc read only, the tree at /app/ahl with real directories (the linker
 # checks namespaces by realpath), a pid namespace of its own, ends with the broker. Of the desktop: AHL's data, its folders (XDG) switched on in AHL
 # Settings, the directories of the menu entries and of the autostart, and the sockets of Wayland, PipeWire or PulseAudio, pcscd, sensord and the filtered buses.
 world_sandbox() {
-  local e r d v k n x on docfd off=() w=$(readlink -f $W) run=$XDG_RUNTIME_DIR doc ins
+  local r d v k n x on docfd off=() w=$(readlink -f $W) run=$XDG_RUNTIME_DIR doc ins
   export AHL_INSTANCE=ahl-$$
   # (asked beside the start, which waits 1 s at most for its answer: no files through the portal then, until the next start)
   exec {docfd}< <(timeout 1 gdbus call --session --dest org.freedesktop.portal.Documents --object-path /org/freedesktop/portal/documents --method org.freedesktop.portal.Documents.GetMountPoint 2> /dev/null)
   host_buses $AHL_RUN/bus || return 1
-  host_etc
+  world_view
   # (--allow-new-privs: what bwrap marks here every app would inherit; box.sh's sandboxes but the apps' mark themselves)
-  local sb=(bwrap --allow-new-privs --unshare-pid --unshare-ipc --unshare-uts --hostname localhost --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc
-    --ro-bind /usr /usr $(system_dirs lib lib64 bin sbin)
-    "${ETC[@]}" --ro-bind-data 11 /etc/passwd --ro-bind-data 12 /etc/group --dir /tmp --dir /var --symlink ../run /var/run)
-  # /sys: the parts Flatpak shows, and those an app domain reads on a device (box.sh SY)
-  for d in block bus class dev devices kernel/mm/transparent_hugepage kernel/mm/pgsize_migration fs/fuse/features fs/incremental-fs/features; do sb+=(--ro-bind-try /sys/$d /sys/$d); done
+  local sb=(bwrap --allow-new-privs --unshare-pid --unshare-ipc --unshare-uts --hostname localhost --die-with-parent --cap-drop ALL "${WORLD_VIEW[@]}"
+    --ro-bind-data 11 /etc/passwd --ro-bind-data 12 /etc/group)
   # (/dev/fuse: box.sh's storagemount alone opens it; no sandbox of an app has it)
-  for d in $(gpu_devices) /dev/input /dev/fuse; do sb+=(--dev-bind-try $d $d); done
+  for d in /dev/input /dev/fuse; do sb+=(--dev-bind-try $d $d); done
   # the resolver's file where /etc/resolv.conf links to it (its directory: the file is replaced)
   r=$(readlink -f /etc/resolv.conf); case $r in /run/systemd/resolve/*) sb+=(--ro-bind-try ${r%/*} ${r%/*});; /etc/*|"") ;; *) sb+=(--ro-bind-try "$r" "$r");; esac
   # the desktop's sockets
@@ -209,8 +242,6 @@ world_sandbox() {
   if [ "${AHL_DESKTOP_DATA#/}" != "$AHL_DESKTOP_DATA" ]; then for d in "$AHL_DESKTOP_DATA"/{applications,icons/hicolor}; do mkdir -p "$d" && sb+=(--bind "$d" "$d"); done; fi
   [ "${AHL_AUTOSTART#/}" = "$AHL_AUTOSTART" ] || { mkdir -p "$AHL_AUTOSTART" && sb+=(--bind "$AHL_AUTOSTART" "$AHL_AUTOSTART"); }
   [ -z "$AHL_CGROUP" ] || sb+=(--bind $AHL_CGROUP /run/ahl/cgroup --setenv AHL_CGROUP /run/ahl/cgroup)
-  for e in $T/*; do r=$(readlink -f $e); sb+=(--ro-bind $r /app/ahl/${e##*/}); [ -L $e ] && sb+=(--ro-bind $r $r); done
-  [ ! -d $T/bin ] || sb+=(--setenv PATH /app/ahl/bin:/usr/bin:/bin)   # the AppImage's own programs first
   [ ! -f "$AHL_STARTER_APK" ] || sb+=(--ro-bind "$AHL_STARTER_APK" "$AHL_STARTER_APK")   # (tests)
   for v in $(compgen -e); do session_env $v || [ $v = HOSTNAME ] || sb+=(--unsetenv $v); done
   v=$(vulkan_named); sb+=(--unsetenv VK_ICD_FILENAMES --unsetenv VK_DRIVER_FILES); [ -z "$v" ] || sb+=(--setenv VK_DRIVER_FILES "$v")   # (for render-server.sh)

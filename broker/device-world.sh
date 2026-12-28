@@ -114,6 +114,9 @@ for k in ro.vendor.build.security_patch ro.vendor.boot_security_patch; do [ -n "
   [ -z "$f" ] || prop ro.vendor.api_level $f; }
 # adbd: none in the world, so stopped; running in a debuggable app's sandbox, where the broker serves its JDWP role (ART's adbconnection waits for it)
 prop init.svc.adbd stopped
+# A kernel without pressure stall information (Alpine's, unless started with psi=1): lmkd ends when it cannot set its triggers, and ActivityManagerService waits 3 s for it,
+# its lock held, at each change of a process. Without thresholds lmkd sets none and serves
+{ read -r l < /proc/pressure/memory; } 2> /dev/null || for k in partial complete; do prop ro.lmk.psi_${k}_stall_ms 0; done
 # a CTS test world's adbd (box.sh adbd): its properties are in the tree's test part, which the package does not have
 [ -z "$AHL_TEST_ADBD" ] || [ ! -f $DV/test/adbd/build.prop ] || while IFS= read -r l; do [[ $l != [^#]*=* ]] || prop "${l%%=*}" "${l#*=}"; done < $DV/test/adbd/build.prop
 # the starter's «Verbose logs» for the property service until the broker sets ahl.logs
@@ -274,7 +277,7 @@ CP=(); while read -r k n v; do [ "$k" = export ] && CP+=("$n=$v"); done < $WP/cl
 printf '%s\n' "${ENV[@]}" "${CP[@]}" > $WP/environ
 # what Vulkan and OpenGL ES the world has (below), asked meanwhile
 render_server_ready $V/venus || exit 1
-{ timeout 20 "${E0[@]}" /system/bin/ahl_vulkan_features > $V/vulkan 2>> $AHL_LOG/device.log || log "vulkan: not asked (rc $?)"; } & GPU=$!
+{ timeout 20 "${E0[@]}" /system/bin/ahl_vulkan_features > $V/vulkan 2>> $AHL_LOG/device.log || { r=$?; log "vulkan: not asked (rc $r)"; [ $r != 1 ] || echo "devices 0" > $V/vulkan; }; } & GPU=$!
 { timeout 20 "${E0[@]}" /system/bin/ahl_gles_version > $V/gles 2>> $AHL_LOG/device.log || { r=$?; log "gles: not asked (rc $r)"; [ $r != 1 ] || : > $V/gles.none; }; } & GPU+=" $!"
 # The build compiles the boot classpath and system_server for ART's collector on userfaultfd. Where the kernel has none (Alpine's for x86-64) ART takes another one and leaves that code out:
 # AOSP's odrefresh then compiles it for this kernel, once, as odsign has it do on a device; it sees by itself when an update of AHL makes it old
@@ -309,7 +312,7 @@ log "vulkan: $(tr '\n' ';' < $V/vulkan)"
 # OpenGL ES: ro.opengles.version and the aep feature of what GLES in the world has (ANGLE on Venus), asked before system_server reads them; none where no context can be made
 n=; while read -r k v; do [ "$k" = version ] && [[ $v =~ ^[0-9]+$ ]] && n=$v; done < $V/gles
 # Without a context SurfaceFlinger ends again and again (a kernel without sync files, as a distribution's cloud kernel; a driver that lacks an extension): said at once
-[ ! -e $V/gles.none ] || { log "no window can show: Android's graphics do not run with the Vulkan driver of this computer ($(sed -n 's/^device \(.*\) api .*/\1/p' $V/vulkan | paste -sd, | grep . || echo none found)); in a virtual machine use the distribution's normal kernel, not its cloud kernel"; exit 1; }
+{ [ ! -e $V/gles.none ] && ! grep -qx "devices 0" $V/vulkan; } || { log "no window can show: Android's graphics do not run with the Vulkan driver of this computer ($(sed -n 's/^device \(.*\) api .*/\1/p' $V/vulkan | paste -sd, | grep . || echo none found)); in a virtual machine use the distribution's normal kernel, not its cloud kernel"; exit 1; }
 [ -z "$n" ] || "${E0[@]}" /system/bin/setprop ro.opengles.version $n || log "gles: setprop: rc $?"
 grep -qx 'aep 1' $V/gles && { mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.opengles.aep" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.opengles.aep.xml; }

@@ -1,14 +1,17 @@
 /*
- * ahl_check kernel|vulkan|wayland: what broker/check.sh cannot ask from a shell, a fact a line:
+ * ahl_check kernel|vulkan|devices|wayland: what broker/check.sh cannot ask from a shell, a fact a line:
  *   kernel    "userfaultfd yes|no", as ART's garbage collector uses it (user faults only), and "landlock ABI" (0: none)
  *   vulkan    "gpu NAME (DRIVER), Vulkan X.Y" or "cpu NAME" for each device the machine's loader finds
+ *   devices   "device PATH" for each file below /dev that the drivers of the graphics cards have open once a card is in use
  *   wayland   "global NAME" for each global of the compositor; exit status 1 without one
  * One subject a call: a driver that crashes or hangs takes only its own answer along.
  */
+#include <dirent.h>
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <linux/landlock.h>
 #include <linux/userfaultfd.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,7 +37,21 @@ static int kernel(void) {
     return 0;
 }
 
-static int vulkan(void) {
+/* what this process has open below /dev, but its standard streams */
+static void devices_open(void) {
+    DIR* d = opendir("/proc/self/fd");
+    if (d == NULL) return;
+    for (const struct dirent* e; (e = readdir(d)) != NULL;) {
+        char path[256];
+        const ssize_t n = readlinkat(dirfd(d), e->d_name, path, sizeof(path) - 1);
+        if (n <= 0 || atoi(e->d_name) <= STDERR_FILENO) continue;
+        path[n] = 0;
+        if (strncmp(path, "/dev/", 5) == 0) printf("device %s\n", path);
+    }
+    closedir(d);
+}
+
+static int vulkan(bool use) {
     void* lib = dlopen("libvulkan.so.1", RTLD_NOW);
     if (lib == NULL) return 1;
     const PFN_vkGetInstanceProcAddr get = (PFN_vkGetInstanceProcAddr)dlsym(lib, "vkGetInstanceProcAddr");
@@ -49,14 +66,22 @@ static int vulkan(void) {
     VkPhysicalDevice devices[16];
     uint32_t n = 16;
     if (list == NULL || properties == NULL || list(instance, &n, devices) < 0) return 1;
+    const PFN_vkCreateDevice open = (PFN_vkCreateDevice)get(instance, "vkCreateDevice");
     for (uint32_t i = 0; i < n; i++) {
         VkPhysicalDeviceDriverProperties driver = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
         VkPhysicalDeviceProperties2 p = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &driver};
         properties(devices[i], &p);
-        if (p.properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) printf("cpu %s\n", p.properties.deviceName);
+        if (use) {
+            const float priority = 1;
+            const VkDeviceQueueCreateInfo queue = {.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueCount = 1, .pQueuePriorities = &priority};
+            const VkDeviceCreateInfo make = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .queueCreateInfoCount = 1, .pQueueCreateInfos = &queue};
+            VkDevice device;
+            if (open != NULL && p.properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU) open(devices[i], &make, NULL, &device);
+        } else if (p.properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) printf("cpu %s\n", p.properties.deviceName);
         else printf("gpu %s (%s), Vulkan %u.%u\n", p.properties.deviceName, driver.driverName,
                 VK_API_VERSION_MAJOR(p.properties.apiVersion), VK_API_VERSION_MINOR(p.properties.apiVersion));
     }
+    if (use) devices_open();
     return 0;
 }
 
@@ -80,9 +105,10 @@ int main(int argc, char** argv) {
     const char* what = argc == 2 ? argv[1] : "";
     int r = 2;
     if (strcmp(what, "kernel") == 0) r = kernel();
-    else if (strcmp(what, "vulkan") == 0) r = vulkan();
+    else if (strcmp(what, "vulkan") == 0) r = vulkan(false);
+    else if (strcmp(what, "devices") == 0) r = vulkan(true);
     else if (strcmp(what, "wayland") == 0) r = wayland();
-    else fprintf(stderr, "usage: ahl_check kernel|vulkan|wayland\n");
+    else fprintf(stderr, "usage: ahl_check kernel|vulkan|devices|wayland\n");
     fflush(stdout);
     _exit(r);   /* no driver's own clean-up */
 }

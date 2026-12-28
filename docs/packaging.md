@@ -110,6 +110,26 @@ marks as by exception only, each with the reason why AHL may hand it on. A new o
 `ahl check` (`ahl-x86_64.AppImage check`) says it point by point, also before the first start and without a desktop session; the same is in AHL Settings, Troubleshooting. The text holds no
 personal data. The points and their limits: `broker/check.sh`.
 
+### A graphics driver whose devices AHL does not know
+
+The process that draws for an app sees, of `/dev`, only the files of the graphics drivers in `gpu_devices` (`broker/layout.sh`). With another driver `ahl check` says "The driver finds your graphics card, but not
+in AHL's sandbox", names the file where it can, and AHL's start says the same. The way out until AHL knows the driver: `~/.config/ahl/gpu-devices` (below `$XDG_CONFIG_HOME` where that is set), a path a line.
+
+```
+# comments begin with #
+/dev/vendor0
+/dev/vendor-ctl/*
+```
+
+- As many lines as needed. A pattern stands for all it matches, and each match is looked at by itself.
+- Only character devices below `/dev`. Never input devices, cameras (`video*`), sound cards, `hidraw*`, `/dev/shm`, `/dev/fuse` or disks; a line without effect stops no other, `ahl check` names it.
+- It counts from AHL's next start (`ahl stop`). Android cannot read or change the file.
+- Every device there is one the drawing process of each app may open: name only what the driver needs, and please report it so that AHL gets to know the driver.
+
+### A kernel without pressure stall information
+
+Where `/proc/pressure/memory` is missing (Alpine's kernels, unless started with `psi=1`), Android's low memory killer runs but gets no signal: apps in the background are not ended early when memory gets short.
+
 ## Backup of everything
 
 AHL Settings, Storage, or `ahl backup FILE` and `ahl restore FILE`: one file (a tar; `broker/backup.sh` says what is in it), not encrypted, for the user alone (mode 0600). The apps end for it.
