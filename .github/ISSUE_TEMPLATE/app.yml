@@ -1,0 +1,72 @@
+name: An app does not work
+description: One app does not start, closes, or does something wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please look at the [known limits](https://github.com/Jimbambuli/ahl#known-limits) first. Apps that insist on Play Integrity or Widevine, and apps with only 32-bit code, cannot work.
+  - type: input
+    id: app
+    attributes:
+      label: App and its version
+      description: The name, and the package if you know it (AHL Settings, Apps)
+      placeholder: Example 3.2.1 (org.example.app)
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Where is the app from?
+      description: Please name the place and do not attach the app.
+      placeholder: Aurora Store, F-Droid, the maker's site
+    validations:
+      required: true
+  - type: dropdown
+    id: microg
+    attributes:
+      label: Is microG set up?
+      options:
+        - "No"
+        - "Yes, without an account"
+        - "Yes, with an account"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and how far does the app get?
+      description: The steps from the start of the app on. Does it happen every time?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of AHL
+      description: AHL Settings, About AHL
+      placeholder: 1.0 Beta 1
+    validations:
+      required: true
+  - type: input
+    id: desktop
+    attributes:
+      label: Distribution and desktop
+      placeholder: Ubuntu 24.04, GNOME, Wayland
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: Graphics card and driver
+      placeholder: Intel UHD 630, Mesa 26.2
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Error report of the app
+      description: |
+        AHL Settings, Troubleshooting, "Error report", with the app chosen, right after it happened: save it and drag the file here.
+        Look through it first: the log of an app can still hold personal data.
+    validations:
+      required: true

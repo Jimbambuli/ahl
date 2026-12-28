@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 740" width="1040" height="740" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif">
+<title id="t">The parts of AHL</title>
+<desc id="d">Above the Linux desktop: compositor, sound server, D-Bus services and portals, GPU. Below it the sandbox of the Android world: composer HAL, helpers, render servers, SurfaceFlinger, audioserver, HALs, the broker with Android's system services, and a sandbox for each app.</desc>
+<style>
+  .t { fill: #fff; font-size: 15px; font-weight: 600; text-anchor: middle }
+  .s { fill: #fff; font-size: 12.5px; text-anchor: middle }
+  .h { fill: #768390; font-size: 15px; font-weight: 600 }
+  .l { fill: #768390; font-size: 12.5px }
+  .f { fill: none; stroke: #768390; stroke-width: 1.5 }
+  .a { fill: none; stroke: #768390; stroke-width: 2; marker-end: url(#e) }
+  .b { marker-start: url(#e) }
+</style>
+<defs><marker id="e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#768390"/></marker></defs>
+<rect class="f" x="20" y="14" width="1000" height="100" rx="12"/><text class="h" x="38" y="38">The Linux desktop</text>
+<rect x="40" y="48" width="230" height="52" rx="7" fill="#57606a"/>
+<text class="t" x="155" y="70">Compositor</text>
+<text class="s" x="155" y="88">Wayland</text>
+<rect x="290" y="48" width="200" height="52" rx="7" fill="#57606a"/>
+<text class="t" x="390" y="70">Sound server</text>
+<text class="s" x="390" y="88">PipeWire or PulseAudio</text>
+<rect x="510" y="48" width="250" height="52" rx="7" fill="#57606a"/>
+<text class="t" x="635" y="70">Services and portals</text>
+<text class="s" x="635" y="88">D-Bus</text>
+<rect x="780" y="48" width="220" height="52" rx="7" fill="#57606a"/>
+<text class="t" x="890" y="70">GPU</text>
+<text class="s" x="890" y="88">the system's Vulkan driver</text>
+<rect class="f" x="20" y="160" width="1000" height="564" rx="12"/><text class="h" x="38" y="184">The world: AHL's sandbox</text>
+<rect x="40" y="196" width="230" height="52" rx="7" fill="#1a6fb5"/>
+<text class="t" x="155" y="218">Composer HAL</text>
+<text class="s" x="155" y="236">one window for each task</text>
+<rect x="290" y="196" width="200" height="52" rx="7" fill="#1a6fb5"/>
+<text class="t" x="390" y="227">Audio helper</text>
+<rect x="510" y="196" width="250" height="52" rx="7" fill="#1a6fb5"/>
+<text class="t" x="635" y="218">Other helpers</text>
+<text class="s" x="635" y="236">camera, Bluetooth, sensors, desktop ...</text>
+<rect x="780" y="196" width="220" height="264" rx="7" fill="#1a6fb5"/>
+<text class="t" x="890" y="315">Render servers</text>
+<text class="s" x="890" y="333">one for each sandbox</text>
+<text class="s" x="890" y="351">that draws (Venus)</text>
+<rect x="40" y="292" width="230" height="52" rx="7" fill="#2a7d46"/>
+<text class="t" x="155" y="323">SurfaceFlinger</text>
+<rect x="290" y="292" width="200" height="52" rx="7" fill="#2a7d46"/>
+<text class="t" x="390" y="323">audioserver, audio HAL</text>
+<rect x="510" y="292" width="250" height="52" rx="7" fill="#2a7d46"/>
+<text class="t" x="635" y="314">Other native services</text>
+<text class="s" x="635" y="332">and HALs</text>
+<rect x="40" y="390" width="720" height="70" rx="7" fill="#2a7d46"/>
+<text class="t" x="400" y="421">Broker</text>
+<text class="s" x="400" y="439">Android's system services: activities, windows, packages, input ... and the service manager</text>
+<rect class="f" x="40" y="520" width="470" height="188" rx="12" stroke-dasharray="6 4"/><text class="h" x="58" y="544">Sandbox of app A</text>
+<rect class="f" x="530" y="520" width="470" height="188" rx="12" stroke-dasharray="6 4"/><text class="h" x="548" y="544">Sandbox of app B</text>
+<rect x="58" y="560" width="130" height="60" rx="7" fill="#2a7d46"/>
+<text class="t" x="123" y="586">Zygote</text>
+<text class="s" x="123" y="604">Android Runtime</text>
+<rect x="208" y="560" width="284" height="60" rx="7" fill="#8a4fbf"/>
+<text class="t" x="350" y="595">App processes</text>
+<rect x="208" y="636" width="284" height="56" rx="7" fill="#8a4fbf"/>
+<text class="t" x="350" y="660">Isolated processes</text>
+<text class="s" x="350" y="678">for example web pages; more confined</text>
+<path class="a" d="M188 590H206"/>
+<path class="a" d="M123 620V664H206"/>
+<rect x="548" y="560" width="130" height="60" rx="7" fill="#2a7d46"/>
+<text class="t" x="613" y="586">Zygote</text>
+<text class="s" x="613" y="604">Android Runtime</text>
+<rect x="698" y="560" width="284" height="60" rx="7" fill="#8a4fbf"/>
+<text class="t" x="840" y="595">App processes</text>
+<rect x="698" y="636" width="284" height="56" rx="7" fill="#8a4fbf"/>
+<text class="t" x="840" y="660">Isolated processes</text>
+<text class="s" x="840" y="678">for example web pages; more confined</text>
+<path class="a" d="M678 590H696"/>
+<path class="a" d="M613 620V664H696"/>
+<path class="a b" d="M250 196V102"/>
+<path class="a b" d="M390 196V102"/>
+<path class="a b" d="M635 196V102"/>
+<path class="a" d="M890 196V102"/>
+<text class="l" x="260" y="143">windows, input</text>
+<text class="l" x="400" y="143">sound</text>
+<text class="l" x="645" y="143">D-Bus</text>
+<text class="l" x="900" y="143">Vulkan</text>
+<path class="a b" d="M155 292V250"/>
+<path class="a b" d="M390 292V250"/>
+<path class="a b" d="M635 292V250"/>
+<path class="a b" d="M155 390V346"/>
+<path class="a b" d="M390 390V346"/>
+<path class="a b" d="M635 390V346"/>
+<path class="a b" d="M275 520V462"/>
+<path class="a b" d="M645 520V462"/>
+<path class="a" d="M270 318H280V270H778"/>
+<path class="a" d="M480 520V491H820V462"/>
+<path class="a" d="M890 520V462"/>
+<text class="l" x="120" y="500">calls (Binder over RPC)</text>
+<text class="l" x="900" y="500">Vulkan</text>
+</svg>

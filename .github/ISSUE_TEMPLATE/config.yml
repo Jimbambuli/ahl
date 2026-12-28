@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A hole in the security
+    url: https://github.com/Jimbambuli/ahl/security/advisories/new
+    about: Please report it in confidence, not as an issue.
+  - name: Known limits
+    url: https://github.com/Jimbambuli/ahl#known-limits
+    about: What AHL cannot do, and why some apps do not work.

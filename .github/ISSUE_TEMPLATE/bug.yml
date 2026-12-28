@@ -1,0 +1,58 @@
+name: Something does not work
+description: A fault of AHL itself, such as windows, sound, devices, updates, or AHL does not start
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. If only one app is affected, please take the form "An app does not work".
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: How can someone else see it? Does it happen every time?
+      placeholder: |
+        1. Start ...
+        2. Click ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of AHL
+      description: AHL Settings, About AHL. Please also say whether it is the AppImage, a package or your own build.
+      placeholder: 1.0 Beta 1, AppImage
+    validations:
+      required: true
+  - type: input
+    id: desktop
+    attributes:
+      label: Distribution and desktop
+      placeholder: Fedora 44, KDE Plasma, Wayland
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: Graphics card and driver
+      placeholder: AMD Radeon RX 6600, Mesa 26.2
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Error report
+      description: |
+        AHL Settings, Troubleshooting, "Error report": save it and drag the file here. AHL removes names, passwords and addresses as far as it recognises them.
+        Look through it first: the log of an app can still hold personal data. If AHL does not start, run it in a terminal and paste what it prints.
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Screenshots, or whether an earlier version did it right

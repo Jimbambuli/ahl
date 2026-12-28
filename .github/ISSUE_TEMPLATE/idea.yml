@@ -1,0 +1,21 @@
+name: An idea
+description: Something AHL should do, or do differently
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to do?
+      description: The need rather than the solution. An example helps.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+      description: If you know it from an Android device or a desktop program, say which.
+  - type: input
+    id: desktop
+    attributes:
+      label: Your desktop, if it matters
+      placeholder: KDE Plasma

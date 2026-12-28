@@ -85,7 +85,7 @@ Deck yet. Game Mode is not supported.
 
 In AHL Settings, open **Troubleshooting** and save a report. AHL removes your user name, passwords, addresses and the like as far as it
 recognises them, but an app's log can still hold personal data, so look through it first. Then open an
-[issue](https://github.com/Jimbambuli/ahl/issues) with the report, your desktop, your graphics card, the app and what you did.
+[issue](https://github.com/Jimbambuli/ahl/issues/new/choose) with the report, your desktop, your graphics card, the app and what you did.
 
 ## Privacy
 
@@ -118,7 +118,14 @@ runtime/make-ahl build
 runtime/make-ahl package
 ```
 
-The first build takes about 2 hours on a fast PC, 35 GB of downloads and 210 GB of disk space. More: [runtime/README.md](runtime/README.md).
+The first build takes about 2 hours on a fast PC, 35 GB of downloads and 210 GB of disk space. More: [runtime/docs/building.md](runtime/docs/building.md).
+
+## For developers
+
+- [How AHL works](docs/architecture.md): the parts, with a picture, and how they work together
+- [Contributing](CONTRIBUTING.md): build one part, test it, where things belong
+- [runtime/README.md](runtime/README.md) and [settings/README.md](settings/README.md): the folders of the code
+- [Security](SECURITY.md): how to report a hole in confidence
 
 ## Licence
 
