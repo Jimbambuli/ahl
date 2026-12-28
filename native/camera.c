@@ -399,6 +399,17 @@ static size_t encode(const struct spa_video_info_raw* info, const struct plane* 
     return size;
 }
 
+/* the bytes encode() reads of a line of plane i */
+static uint32_t line_of(const struct spa_video_info_raw* info, uint32_t i) {
+    const uint32_t w = info->size.width, even = (w + 1) & ~1u;
+    switch (info->format) {
+        case SPA_VIDEO_FORMAT_YUY2: case SPA_VIDEO_FORMAT_UYVY: return even * 2;
+        case SPA_VIDEO_FORMAT_I420: return i == 0 ? w : even / 2;
+        case SPA_VIDEO_FORMAT_NV12: return i == 0 ? w : even;
+        case SPA_VIDEO_FORMAT_RGB: case SPA_VIDEO_FORMAT_BGR: return w * 3;
+        default: return w * 4;
+    }
+}
 static bool planes_of(const struct spa_video_info_raw* info, const struct spa_buffer* b, struct plane* planes) {
     const uint32_t h = info->size.height, n = info->format == SPA_VIDEO_FORMAT_I420 ? 3 : info->format == SPA_VIDEO_FORMAT_NV12 ? 2 : 1;
     const struct spa_data* d = &b->datas[0];
@@ -416,6 +427,7 @@ static bool planes_of(const struct spa_video_info_raw* info, const struct spa_bu
             planes[i] = (struct plane){(const uint8_t*)d->data + offset, strides[i]};
             offset += (size_t)strides[i] * rows[i];
         }
+        if (planes[i].stride < line_of(info, i)) return false;
     }
     return true;
 }
