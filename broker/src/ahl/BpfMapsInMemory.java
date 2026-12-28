@@ -1,8 +1,10 @@
 package ahl;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -24,10 +26,12 @@ final class BpfMapsInMemory {
             Class<?> type = m.getParameterTypes()[0];
             if (type.isInterface() && name.endsWith("Map")) m.invoke(null, map(cl, type, name));
             else if (name.endsWith("BpfBoolean")) {   // a map of one value behind a class
-                java.lang.reflect.Constructor<?> c = null;
-                for (java.lang.reflect.Constructor<?> k : type.getConstructors()) if (k.getParameterCount() == 1 && k.getParameterTypes()[0].isInterface()) c = k;
-                if (c == null) throw new NoSuchMethodException(type + " of a map");
-                m.invoke(null, c.newInstance(map(cl, c.getParameterTypes()[0], name)));
+                // (R8 left out its constructor for tests, which takes the map)
+                Field unsafe = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
+                unsafe.setAccessible(true);
+                Object value = unsafe.getType().getMethod("allocateInstance", Class.class).invoke(unsafe.get(null), type);
+                for (Field f : type.getDeclaredFields()) if (!Modifier.isStatic(f.getModifiers())) { f.setAccessible(true); f.set(value, map(cl, f.getType(), name)); }
+                m.invoke(null, value);
             } else continue;
             names.add(name);
         }
