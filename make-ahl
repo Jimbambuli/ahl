@@ -301,7 +301,8 @@ android() {
   python3 -I $R/tools/licenses.py app $A --map $R/data/licenses.txt --license $R/aosp/vendor/ahl/LICENSE --readme $R/appimage/licenses-README
   { echo "android $V $ARCH"; cat $T/components.txt; } > $A/ahl/components.txt
   rm -f $O/ahl-android-*-$ARCH.tar.zst*
-  tar -C $A --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 --transform='flags=r;s,^ahl,lib/ahl,' -c ahl share | zstd -q -T0 -${AHL_LEVEL:-19} -o $O/$f
+  # (a package's files are root's: what AOSP's build leaves readable to its owner only, AHL could not read)
+  tar -C $A --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX --mtime=@0 --transform='flags=r;s,^ahl,lib/ahl,' -c ahl share | zstd -q -T0 -${AHL_LEVEL:-19} -o $O/$f
   (cd $O && sha256sum $f > $f.sha256)
   [ -z "${AHL_UPDATE_KEY:-}" ] || gpg --homedir $GH --batch --yes --armor --detach-sign -u $KEY -o $O/$f.asc $O/$f || die "$f is not signed"
   rm -rf --one-file-system $A
