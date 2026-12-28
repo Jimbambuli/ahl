@@ -10,12 +10,9 @@ unpacks it, `squashfs-root/AppRun` starts it).
   files); this and the apps' entries call the link. After moving or renaming the file, start it once by itself.
 - What the system lacks (programs, a Vulkan driver, user namespaces, glibc) is said in a window with what to do. Without FUSE 3 not even that: the file system is
   mounted before anything of AHL runs, so there is only the message of the AppImage runtime at a terminal.
-- On Ubuntu two things keep a window from showing: the system lets only programs with an AppArmor profile make sandboxes, and it leaves `/dev/udmabuf`, where
-  Android's graphics buffers come from, open only to root (systemd opens it to the user at the screen since some version after 255; Ubuntu 24.04, 255, does not). At
-  the first start AHL offers, in one window with the desktop's password dialog, to set up both: an AppArmor profile for its file and the udev rule
-  `KERNEL=="udmabuf", TAG+="uaccess"` in `/etc/udev/rules.d/70-ahl.rules`. Both take effect at once, without a restart. After moving the file, run it once so the profile
-  matches the new path. At a terminal: `ahl-x86_64.AppImage --setup-sandbox`.
-- Removing: AHL Settings, Storage, "Remove AHL", or `ahl-x86_64.AppImage --uninstall`: the menu entries, the autostart, the link, the AppArmor profile, the udev rule
+- Ubuntu lets only programs with an AppArmor profile make sandboxes. At the first start AHL offers, in a window with the desktop's password dialog, to set one up for its
+  file; it takes effect at once, without a restart. After moving the file, run it once so the profile matches the new path. At a terminal: `ahl-x86_64.AppImage --setup-sandbox`.
+- Removing: AHL Settings, Storage, "Remove AHL", or `ahl-x86_64.AppImage --uninstall`: the menu entries, the autostart, the link, the AppArmor profile
   and polkit's action go, and the old AppImage an update has left beside the file; the apps and their data only if you say so (`--purge`). The file itself is yours to delete.
 - Updates: [updates.md](updates.md).
 
@@ -35,9 +32,8 @@ DESTDIR=$pkg PREFIX=/usr runtime/make-ahl install ahl-android-VERSION-ARCH.tar.z
 - Without the network: the two source archives named in `appimage/sources.sh` (`LINUX_SOURCES`) in a directory, `AHL_LINUX_SOURCES=DIR`. `AHL_BASE=DIR` is where it builds.
 - `AHL_RELEASE=1` for a released version. Both halves have to be of the same version: `install` checks it, and AHL at each start. From an archive of the sources
   without git, `AHL_RUNTIME_COMMIT` names the commit of a version in development.
-- It installs `PREFIX/lib/ahl`, `PREFIX/bin/ahl`, the menu entry with its icons and metainfo. `APPARMOR=1` adds AppArmor's profile in `/etc/apparmor.d` (Ubuntu),
-  `UDEV=1` a udev rule that opens `/dev/udmabuf` to the session where systemd's own does not (Ubuntu 24.04) or there is no systemd (Alpine). `PREFIX=~/.local`
-  installs it for you alone (without either; `ahl --setup-sandbox` sets up what is missing).
+- It installs `PREFIX/lib/ahl`, `PREFIX/bin/ahl`, the menu entry with its icons and metainfo. `APPARMOR=1` adds AppArmor's profile in `/etc/apparmor.d` (Ubuntu).
+  `PREFIX=~/.local` installs it for you alone (without it; `ahl --setup-sandbox` sets up what is missing).
 - `android` or `linux` as the last word installs that half alone, for a package of its own: `lib/ahl/broker`, `data`, `device`, `starter` and `share/licenses` are the
   Android half, the rest the Linux half, which needs the Android half in exactly its version.
 - What the package depends on: the lines `run` of `data/packages.txt` and the libraries its programs link; the lines `wants` it recommends, a Vulkan driver first of all.
@@ -58,8 +54,8 @@ runtime/make-ahl packages ahl-android-VERSION-ARCH.tar.zst        # out/packages
 - Removing the package leaves the apps and their data. `ahl --uninstall` before it takes AHL's entries out of your home, with `--purge` the data too.
 - An AppImage and the package beside each other have the same apps and data; one runs at a time, the menu starts the AppImage. AHL says so and how to keep one.
 - Fedora, Debian and Ubuntu install what is recommended with it. On Alpine and Arch add a Vulkan driver (`mesa-vulkan-ati`, `vulkan-radeon`, ...) and PipeWire yourself.
-- Alpine: the package has the kernel's FUSE loaded at each start of the system. Alpine's own kernels for x86_64 are built without `CONFIG_UDMABUF` and `CONFIG_USERFAULTFD`: with
-  them no window shows, and ART runs without its compiled boot image. AHL needs a kernel that has both.
+- Alpine: the package has the kernel's FUSE loaded at each start of the system. Alpine's own kernels for x86_64 are built without `CONFIG_USERFAULTFD`: with
+  them ART runs without its compiled boot image, and AHL starts slowly.
 - `abuild` needs a key (`abuild-keygen -a -i`), as for any package.
 - `tests/packages/run.sh` builds and tries them in a VM of each distribution: installed by the package manager alone, started, updated, removed.
 

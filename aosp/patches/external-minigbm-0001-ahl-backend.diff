@@ -3,9 +3,8 @@ minigbm: a backend for buffers without a DRM device
 minigbm needs a DRM device with a backend of its own. On a desktop there may
 be none for the GPU, and a sandboxed process has no DRM device. Without one,
 cros_gralloc now takes the backend of vendor/ahl/gralloc: the process' Vulkan
-driver allocates a buffer and exports it as a dma-buf; without a GPU a memfd
-holds the pages and /dev/udmabuf makes the dma-buf. A machine with a backend
-uses that as before.
+driver allocates a buffer and exports it as a dma-buf; without a GPU a buffer
+is a sealed memfd. A machine with a backend uses that as before.
 
 Any app hands buffers to other processes, which map them: the region of
 metadata (a memfd) is sealed against shrinking, and an import takes only one

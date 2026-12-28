@@ -91,8 +91,6 @@ if [ "$role" = hal ]; then
   [ -n "$AHL_HAL_DOMAIN" ] && ie+=(AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=$AHL_HAL_DOMAIN)
   # SurfaceFlinger draws the buffers of every app: minigbm asks its GPU driver before it takes one
   [ -z "$AHL_HAL_COMPOSES" ] || ie+=(MINIGBM_IMPORT_CHECKS_GPU=1)
-  # the allocator takes the buffers' memory from the GPU driver: Venus waits for the answer (without it a buffer without memory hangs the process)
-  [ -z "$AHL_HAL_ALLOCATES" ] || ie+=(VN_PERF=no_async_mem_alloc)
   # thread priorities without rights as in the broker; with "capabilities CHOWN" also a change of owner the sandbox cannot represent; system programs only (a vendor namespace does not reach /system/lib64)
   pl=; if [ "${1#/vendor/}" = "$1" ]; then pl=/system/lib64/libahl_d_prio.so${AHL_HAL_CHOWN:+:/system/lib64/libahl_d_owner.so}
   elif [ -n "$AHL_HAL_CAMERA" ]; then pl=/vendor/lib64/libahl_v4l2.so; fi   # (the camera HAL's capture devices, above)
@@ -111,7 +109,6 @@ if [ "$role" = hal ]; then
   # /dev/hwbinder as on a device without HIDL services: libhidl only checks it is there (keystore2 dereferences a null manager without it)
   hb+=(--ro-bind $DV/apex /apex --ro-bind $WP/linkerconfig /linkerconfig --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/statsdw /dev/socket/statsdw --dev-bind /dev/null /dev/hwbinder)
   hb+=("${acb[@]}" --ro-bind $P /dev/__properties__ --bind $sock /dev/socket/rpc_servicemanager --unshare-user --disable-userns --uid $uid --gid $uid)
-  [ -n "$AHL_HAL_PIDS" ] || hb+=(--dev-bind-try /dev/udmabuf /dev/udmabuf)   # (lmkd and tombstoned have no graphics buffers)
   [ -n "$VS" ] && hb+=(--bind $VS/vtest /dev/socket/venus)
   hb+=(--bind $DW/socket/property_service /dev/socket/property_service)
   [ -n "$AHL_HAL_PIDS" ] && [ -n "$AHL_TEST_MEMINFO" ] && hb+=(--ro-bind $AHL_TEST_MEMINFO /proc/meminfo)   # a test's meminfo for lmkd (tests/smoke/lmkdswap.sh), never set otherwise
@@ -242,7 +239,7 @@ if [ "$role" = appzygote ]; then
   exec $AHL_N/bin/storagemount $AHL_STORAGE $mu $M $([ $mu = processes ] || echo $EP "${UP[@]}") -- bwrap --die-with-parent --new-session --unshare-all --hostname localhost --allow-new-privs --cap-drop ALL --cap-add CAP_SYS_ADMIN --cap-add CAP_SETPCAP \
     --unshare-user --disable-userns --uid $muid --gid $muid "${net[@]}" --seccomp $SC \
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor "${pd[@]}" --ro-bind $DV/apex /apex --symlink /system/bin /bin --ro-bind $WP/linkerconfig /linkerconfig \
-    --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem "${pr[@]}" "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
+    --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem "${pr[@]}" "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --ro-bind $PV /dev/__properties__ "${acb[@]}" \
     --bind $d/root /data "${pass[@]}" --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain ${BD:+--ro-bind $BD /data/misc/apexdata/com.android.art/dalvik-cache} $SRB $SR /data/misc/shared_relro --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" "${pm[@]}" \
     "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/statsdw /dev/socket/statsdw --bind-try $DW/socket/tombstoned_java_trace /dev/socket/tombstoned_java_trace --bind-try $DW/socket/tombstoned_crash_apps /dev/socket/tombstoned_crash ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} ${AHL_APP_LOGDR:+--bind-try $AHL_APP_LOGDR /dev/socket/logdr} ${AHL_APP_JDWP:+--bind-try $AHL_APP_JDWP /dev/socket/jdwp-control} --bind ${AHL_VIEW}venus-app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" "${dbg[@]}" \
     --chdir / --clearenv --setenv PATH $DP "${NE[@]}" --setenv LD_PRELOAD $pl "${ap[@]}" \

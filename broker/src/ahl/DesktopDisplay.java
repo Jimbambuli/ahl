@@ -19,6 +19,12 @@ final class DesktopDisplay {
     private static volatile long turnedAt = -TURN_MS;   // the output's last turn (uptime, ms)
     private static int[] turning;   // the size (W, H) the display takes, until WindowManager has it (under last)
 
+    /** Before the composer starts: the size of a display without a desktop (ahl headless) */
+    static void headless() {
+        if (HEADLESS != null) android.os.SystemProperties.set("ro.vendor.ahl.display", HEADLESS);
+    }
+    static final String HEADLESS = System.getenv("AHL_HEADLESS");   // WxH, null: AHL is for a desktop
+
     /** Before the bridge connects: the windows follow once WindowManager has the display's new size */
     static void start() {
         android.view.IDisplayWindowListener l = new android.view.IDisplayWindowListener.Stub() {

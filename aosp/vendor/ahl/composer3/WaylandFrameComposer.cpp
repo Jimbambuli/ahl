@@ -264,6 +264,24 @@ uint32_t opaqueFormat(uint32_t format) {
     }
 }
 
+// the format every compositor takes in shared memory that has the same pixels with red and blue exchanged, 0 without one
+uint32_t exchangedFormat(uint32_t format) {
+    switch (format) {
+        case DRM_FORMAT_ABGR8888: return DRM_FORMAT_ARGB8888;
+        case DRM_FORMAT_XBGR8888: return DRM_FORMAT_XRGB8888;
+        default: return 0;
+    }
+}
+
+// n pixels of 32 bits, exchange: with their first and third byte exchanged (RGBA and BGRA)
+void copyPixels(uint32_t* to, const uint32_t* px, size_t n, bool exchange) {
+    if (!exchange) { memcpy(to, px, n * 4); return; }
+    for (size_t i = 0; i < n; i++) to[i] = (px[i] & 0xff00ff00) | ((px[i] & 0xff) << 16) | ((px[i] >> 16) & 0xff);
+}
+
+// a buffer without a GPU is a memfd (vendor/ahl/gralloc), which the desktop takes as wl_shm
+bool inSharedMemory(const cros_gralloc_handle* ch) { return fcntl(ch->fds[0], F_GET_SEALS) >= 0; }
+
 // a format of luma and chroma (YCbCr): its colours depend on the matrix and range of the layer's dataspace (BT.601 for a
 // video of standard definition), which core Wayland and linux-dmabuf do not tell the desktop: a compositor converts with
 // one of its own (KWin: BT.709, the media part's quadrants)
@@ -377,7 +395,7 @@ int32_t connectUnix(const std::string& path, int32_t type) {
 }  // namespace
 
 struct WaylandFrameComposer::State {
-    // what a wl_buffer is made of: its dma-bufs (their inodes) and how they are read. All of it comes with the app's handle: the
+    // what a wl_buffer is made of: its memory (dma-bufs or a memfd, by their inodes) and how they are read. All of it comes with the app's handle: the
     // same memory described otherwise is another wl_buffer
     struct BufferKey {
         std::array<ino_t, DRV_MAX_PLANES> inodes{};
@@ -393,7 +411,12 @@ struct WaylandFrameComposer::State {
         // wl, or neither: refused. create_immed would let it end the connection instead, and with it every app's windows
         zwp_linux_buffer_params_v1* params = nullptr;
         wl_buffer* wl = nullptr;
-        ::android::base::unique_fd fd;   // the dma-buf, for the present fence
+        ::android::base::unique_fd fd;   // the memory: a dma-buf also gives the present fence
+        // of a buffer in shared memory whose format the compositor does not take: its pixels with red and blue exchanged, as
+        // the buffer was when it was given to the desktop last (exchange); this is what wl is made of then
+        uint32_t* exchanged = nullptr;
+        size_t exchangedSize = 0;
+        ~Buffer() { if (exchanged != nullptr) munmap(exchanged, exchangedSize); }
         uint64_t used = 0;               // the last frame that had it (State::frames)
         bool busy = false;               // attached and not yet released by the compositor
         std::unique_ptr<BufferReader::Source> source;   // to read it (separate), once that was asked for
@@ -667,6 +690,7 @@ struct WaylandFrameComposer::State {
     std::map<int64_t, std::unique_ptr<Plane>> planes;   // by layer
     Pixel clear;   // a transparent pixel: a window's own surface while none of its layers is in the client target
     std::set<std::pair<uint32_t, uint64_t>> formats;   // the dma-buf formats and modifiers the compositor takes
+    std::set<uint32_t> shmFormats;                     // the formats it takes of buffers in shared memory (DRM's codes)
     // the last validateDisplay's result: the layers the desktop composes, the tasks with layers in the client target, and
     // why a layer of a task is in the client target (logged when it changes)
     std::set<int64_t> deviceLayers;
@@ -1208,6 +1232,8 @@ struct WaylandFrameComposer::State {
     void dropUnused(std::map<BufferKey, std::unique_ptr<Buffer>>* cache, const Buffer* use, const Buffer* attached);
     void separate(Task* t, Buffer* target, Buffer* before);
     BufferReader::Source* readable(Buffer* b);
+    void importShm(Buffer* b);
+    void exchange(Buffer* b);
     void dropSheets(Task* t);
     void commit(Task* t);
     void frameShown(int32_t task, int64_t shownAt, int64_t input);
@@ -2269,6 +2295,15 @@ void dmabufModifier(void* data, zwp_linux_dmabuf_v1*, uint32_t format, uint32_t 
 }
 const zwp_linux_dmabuf_v1_listener kDmabuf = {dmabufFormat, dmabufModifier};
 
+// ---- the formats it takes in shared memory (wl_shm; its two first codes are not DRM's)
+
+void shmFormat(void* data, wl_shm*, uint32_t format) {
+    static_cast<State*>(data)->shmFormats.insert(format == WL_SHM_FORMAT_ARGB8888   ? DRM_FORMAT_ARGB8888
+                                                 : format == WL_SHM_FORMAT_XRGB8888 ? DRM_FORMAT_XRGB8888
+                                                                                    : format);
+}
+const wl_shm_listener kShm = {shmFormat};
+
 // ---- color-representation-v1: the matrix coefficients and ranges the compositor takes for YCbCr buffers (at the bind)
 
 void colorAlphaMode(void*, wp_color_representation_manager_v1*, uint32_t) {}
@@ -2298,6 +2333,7 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
         st->subcompositor = static_cast<wl_subcompositor*>(bind(&wl_subcompositor_interface, 1));
     } else if (!strcmp(iface, wl_shm_interface.name)) {
         st->shm = static_cast<wl_shm*>(bind(&wl_shm_interface, 1));
+        wl_shm_add_listener(st->shm, &kShm, st);
     } else if (!strcmp(iface, zxdg_decoration_manager_v1_interface.name)) {
         st->decorations = static_cast<zxdg_decoration_manager_v1*>(bind(&zxdg_decoration_manager_v1_interface, 1));
     } else if (!strcmp(iface, xdg_activation_v1_interface.name)) {
@@ -4567,14 +4603,18 @@ const char* State::clientReason(Layer* layer, const std::array<int32_t, 5>& task
     if (handle == nullptr) return "no buffer";
     const auto* ch = reinterpret_cast<const cros_gralloc_handle*>(handle);
     const uint32_t format = layer->getBlendMode() == common::BlendMode::NONE ? opaqueFormat(ch->format) : ch->format;
-    if (isYcbcr(ch->format)) {
+    if (inSharedMemory(ch)) {
+        if (isYcbcr(ch->format)) return "a YCbCr buffer in shared memory";
+        if (shmFormats.count(format) == 0 && exchangedFormat(format) == 0) return "a format the compositor does not take";
+        if (ch->offsets[0] + uint64_t{ch->strides[0]} * ch->height > INT32_MAX) return "larger than a wl_shm buffer";
+    } else if (isYcbcr(ch->format)) {
         // the desktop is not told a buffer's transfer, and KWin shows one of 10 bits with another than an SDR video's
         if (ch->format == DRM_FORMAT_P010) return "a YCbCr buffer of 10 bits (its transfer is not told to the compositor)";
         if (colorReps == nullptr) return "a YCbCr buffer (the compositor has no color-representation-v1)";
         const auto cr = ycbcrOf(layer->getDataspace());
         if (cr.first == 0 || ycbcrTaken.count(cr) == 0) return "a YCbCr buffer of a matrix and range the compositor does not take";
     }
-    if (formats.count({format, ch->format_modifier}) == 0) return "a format the compositor does not take";
+    if (!inSharedMemory(ch) && formats.count({format, ch->format_modifier}) == 0) return "a format the compositor does not take";
     if (auto r = refused.find(layer->getId()); r != refused.end()) {
         BufferKey key;
         if (r->second.size() >= kRefusedMost || !keyOf(ch, layer->getBlendMode() == common::BlendMode::NONE, &key) ||
@@ -4612,6 +4652,46 @@ bool State::keyOf(const cros_gralloc_handle* ch, bool opaque, BufferKey* key) {
     return true;
 }
 
+// the wl_buffer of a buffer in shared memory: of its own memory, or of a copy where the compositor does not take its format.
+// Neither in b if it cannot be had
+void State::importShm(Buffer* b) {
+    const BufferKey& k = b->key;
+    const bool direct = shmFormats.count(k.format) != 0;
+    const uint32_t format = direct ? k.format : exchangedFormat(k.format);
+    const uint64_t stride = direct ? k.strides[0] : uint64_t{k.width} * 4, offset = direct ? k.offsets[0] : 0;
+    const uint64_t size = offset + stride * k.height;
+    if (format == 0 || k.planes != 1 || size == 0 || size > INT32_MAX) return;
+    ::android::base::unique_fd copy;
+    if (!direct) {
+        copy.reset(memfd_create("ahl-exchanged", MFD_CLOEXEC));
+        void* at = copy.ok() && ftruncate(copy.get(), static_cast<off_t>(size)) == 0
+                           ? mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, copy.get(), 0)
+                           : MAP_FAILED;
+        if (at == MAP_FAILED) return;
+        b->exchanged = static_cast<uint32_t*>(at), b->exchangedSize = size;
+    }
+    wl_shm_pool* pool = wl_shm_create_pool(shm, direct ? b->fd.get() : copy.get(), static_cast<int32_t>(size));
+    b->wl = wl_shm_pool_create_buffer(pool, static_cast<int32_t>(offset), static_cast<int32_t>(k.width), static_cast<int32_t>(k.height),
+                                      static_cast<int32_t>(stride),
+                                      format == DRM_FORMAT_ARGB8888   ? WL_SHM_FORMAT_ARGB8888
+                                      : format == DRM_FORMAT_XRGB8888 ? WL_SHM_FORMAT_XRGB8888
+                                                                      : format);
+    wl_shm_pool_destroy(pool);
+    byWl[b->wl] = b;
+    wl_buffer_add_listener(b->wl, &kBuffer, this);
+    ALOGI("hwc3-wayland: buffer %ux%u fourcc %.4s in shared memory%s", k.width, k.height, reinterpret_cast<const char*>(&k.format),
+          direct ? "" : ", copied with red and blue exchanged: the compositor does not take it");
+}
+
+// the copy of a buffer (importShm) as the buffer is now
+void State::exchange(Buffer* b) {
+    if (b->exchanged == nullptr) return;
+    const auto from = reader.read(0, readable(b), 0, 0, b->key.width, b->key.height);
+    if (from.px == nullptr) return;
+    for (uint32_t y = 0; y < b->key.height; y++)
+        copyPixels(b->exchanged + size_t{y} * b->key.width, from.px + y * from.stride, b->key.width, true);
+}
+
 // the wl_buffer of a gralloc buffer (the handle of a buffer differs between imports), asked for once
 State::Buffer* State::import(std::map<BufferKey, std::unique_ptr<Buffer>>* cache, const cros_gralloc_handle* ch, bool opaque, int64_t layer) {
     BufferKey key;
@@ -4626,6 +4706,18 @@ State::Buffer* State::import(std::map<BufferKey, std::unique_ptr<Buffer>>* cache
     b->used = frames;
     b->layer = layer;
     b->fd.reset(dup(ch->fds[0]));   // keeps the inode, and gives the buffer's fences
+    if (inSharedMemory(ch)) {
+        importShm(b.get());
+        if (b->wl == nullptr && layer >= 0) {   // SurfaceFlinger composes it, as with a refused one
+            refused[layer].insert(key);
+            if (display != nullptr) display->refresh();
+        }
+        return b.get();
+    }
+    if (dmabuf == nullptr) {
+        ALOGE("hwc3-wayland: the compositor has no linux-dmabuf for a buffer of the GPU: it is not shown");
+        return b.get();
+    }
     zwp_linux_buffer_params_v1* params = b->params = zwp_linux_dmabuf_v1_create_params(dmabuf);
     asking[params] = b.get();
     zwp_linux_buffer_params_v1_add_listener(params, &kBufferParams, this);
@@ -4707,6 +4799,7 @@ void State::update(Plane* p, Layer* layer, std::vector<std::pair<int64_t, Buffer
         Buffer* b = import(&p->buffers, ch, opaque, layer->getId());
         if (b != nullptr && b != p->current) {
             if (p->current != nullptr) replaced->emplace_back(layer->getId(), p->current);
+            exchange(b);
             p->current = b, p->dirty = true;
         }
         const common::FRect c = layer->getSourceCrop();
@@ -4865,10 +4958,6 @@ void State::separate(Task* t, Buffer* target, Buffer* before) {
                 kept = last.px, keptStride = last.stride;
             }
         }
-        const auto copy = [](uint32_t* to, const uint32_t* px, int32_t n, bool rgba) {
-            if (!rgba) { memcpy(to, px, static_cast<size_t>(n) * 4); return; }
-            for (int32_t i = 0; i < n; i++) to[i] = (px[i] & 0xff00ff00) | ((px[i] & 0xff) << 16) | ((px[i] >> 16) & 0xff);
-        };
         uint32_t* to = s.px + next * s.size;
         for (size_t row = 0; row < rows; row++)
             for (int32_t y = ys[row]; y < ys[row + 1]; y++)
@@ -4885,16 +4974,15 @@ void State::separate(Task* t, Buffer* target, Buffer* before) {
                         if (dy >= 0 && dy < static_cast<int32_t>(target->key.height)) {
                             const int32_t most = std::clamp(static_cast<int32_t>(target->key.width) - dx - skip, 0, n - skip);
                             if (most > 0)
-                                copy(px + skip, part.px + static_cast<size_t>(dy - partY) * part.stride + (dx + skip - partX), most, swapped(target));
+                                copyPixels(px + skip, part.px + static_cast<size_t>(dy - partY) * part.stride + (dx + skip - partX), static_cast<size_t>(most), swapped(target));
                             got += most;
                         }
                     } else if (cell == kCovered && kept != nullptr && y < keptH && x < keptW) {
                         got = std::min(n, keptW - x);
-                        copy(px, kept + static_cast<size_t>(y) * keptStride + x, got, swap);
+                        copyPixels(px, kept + static_cast<size_t>(y) * keptStride + x, static_cast<size_t>(got), swap);
                     }
                     if (got < n) memset(px + got, 0, static_cast<size_t>(n - got) * 4);
                 }
-        for (BufferReader::Source* b : {partW > 0 && partH > 0 ? from : nullptr, kept != nullptr ? direct : nullptr}) reader.done(b);
         s.shown = next, t->separated = true;
     }
     if (old != nullptr)
@@ -5401,6 +5489,10 @@ HWC3::Error WaylandFrameComposer::init() {
     State& s = *mState;
     if (!s.connect()) {
         ALOGW("hwc3-wayland: no Wayland connection (WAYLAND_DISPLAY %s): no windows", getenv("WAYLAND_DISPLAY") ?: "unset");
+        // the size a display without a desktop is to have
+        int32_t w = 0, h = 0;
+        if (sscanf(::android::base::GetProperty("ro.vendor.ahl.display", "").c_str(), "%dx%d", &w, &h) == 2 && w > 0 && h > 0)
+            gOutputWidth = w, gOutputHeight = h;
         return HWC3::Error::None;
     }
     gOutputWidth = s.displayWidth, gOutputHeight = s.displayHeight;
@@ -5421,9 +5513,8 @@ bool State::connect() {
     wl_registry_add_listener(wl_display_get_registry(s.dpy), &kRegistry, &s);
     wl_display_roundtrip(s.dpy);
     wl_display_roundtrip(s.dpy);
-    if (!s.compositor || !s.subcompositor || !s.shm || !s.wm || !s.viewporter || !s.dmabuf) {
-        ALOGE("hwc3-wayland: the compositor lacks wl_compositor, wl_subcompositor, wl_shm, xdg_wm_base, wp_viewporter or"
-              " linux-dmabuf: no windows");
+    if (!s.compositor || !s.subcompositor || !s.shm || !s.wm || !s.viewporter) {
+        ALOGE("hwc3-wayland: the compositor lacks wl_compositor, wl_subcompositor, wl_shm, xdg_wm_base or wp_viewporter: no windows");
         wl_display_disconnect(s.dpy);
         s.dpy = nullptr;
         return false;
@@ -5606,6 +5697,7 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
             ALOGI("hwc3-wayland: client target buffer %ux%u fourcc %.4s modifier %" PRIx64 " stride %u", ch->width,
                   ch->height, reinterpret_cast<const char*>(&ch->format), ch->format_modifier, ch->strides[0]);
         s.clientFrames++;
+        s.exchange(target);
     }
     s.layout(display, nowNs());
     std::vector<std::pair<int64_t, State::Buffer*>> replaced;   // layers' previous buffers

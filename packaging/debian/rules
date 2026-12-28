@@ -7,7 +7,6 @@ export AHL_BASE = $(CURDIR)/debian/build
 export AHL_LINUX_SOURCES = $(CURDIR)/../sources
 RELEASE := $(shell . /etc/os-release; echo $$ID$$VERSION_ID)
 export APPARMOR = $(if $(filter ubuntu%,$(RELEASE)),1)
-export UDEV = $(if $(filter ubuntu24.04,$(RELEASE)),1)
 AHL = bash $(CURDIR)/make-ahl
 ANDROID = $(AHL_LINUX_SOURCES)/ahl-android-@AHL_VERSION@-$(DEB_HOST_GNU_CPU).tar.zst
 

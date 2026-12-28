@@ -12,7 +12,7 @@ L=/usr/lib/ahl; v=$(ahl --version); chk "$v" '[[ $v = "ahl $V1 "* ]]'
 n=$(find $L/own/bin $L/bin/bwrap $L/venus -type f -perm /1 | while read -r f; do LD_LIBRARY_PATH=$L/venus/lib ldd $f 2>&1 | grep -E 'not found|Error' | sed "s|^|${f##*/}: |"; done); chk "every library its programs link is there" '[ -z "$n" ]'; echo -n "$n"
 n=; for p in bash unzip setpriv flock getent gdbus xdg-dbus-proxy find awk sha512sum fc-match; do command -v $p > /dev/null || n+=" $p"; done; chk "every program it calls is there" '[ -z "$n" ]'; echo -n "$n"
 chk "root's files, no setuid, none others may write" '! find $L /usr/bin/ahl ! -user root -o -perm /6000 -o ! -type l -perm /0002 | grep -q .'
-ls $L/own/bin | tr '\n' ' '; echo; ls -l /etc/apparmor.d/ahl-package /usr/lib/udev/rules.d/70-ahl.rules 2> /dev/null
+ls $L/own/bin | tr '\n' ' '; echo; ls -l /etc/apparmor.d/ahl-package 2> /dev/null
 ls /usr/share/vulkan/icd.d 2> /dev/null | tr '\n' ' '; echo
 # beside the packages only for the test: a compositor, a session at the seat (a login at tty1), a Vulkan driver where the package only names it
 case $KIND in deb) g="weston dbus-user-session fonts-dejavu-core";; rpm) g="weston dbus-daemon dejavu-sans-fonts";; pkg) g="weston ttf-dejavu vulkan-swrast";; apk) g="weston weston-backend-headless weston-shell-desktop dbus font-dejavu mesa-vulkan-swrast";; esac
@@ -21,7 +21,6 @@ if command -v systemctl > /dev/null; then
   $SU mkdir -p /etc/systemd/system/getty@tty1.service.d; printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin claude --noclear tty1 linux\n' | $SU tee /etc/systemd/system/getty@tty1.service.d/a.conf > /dev/null
   $SU systemctl daemon-reload; $SU systemctl restart getty@tty1; sleep 4
 fi
-ls -l /dev/udmabuf; getfacl -cp /dev/udmabuf 2> /dev/null | grep user:c; [ -w /dev/udmabuf ] || { echo "NOTE /dev/udmabuf is closed to the user, opened by the test"; $SU chmod 666 /dev/udmabuf; }
 T=$HOME/user; mkdir -p $T/xdg $T/home; chmod 700 $T/xdg
 export O HOME=$T/home XDG_RUNTIME_DIR=$T/xdg XDG_DATA_HOME=$T/home/.local/share XDG_CONFIG_HOME=$T/home/.config XDG_CACHE_HOME=$T/home/.cache AHL_SPLASH=0 V1 V2 IN=$OLDPWD/in
 unset DBUS_SESSION_BUS_ADDRESS DISPLAY

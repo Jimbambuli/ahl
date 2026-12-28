@@ -1,6 +1,6 @@
 // The CPU's view of a part of a buffer that lies in the GPU's memory: a mapping of that is refused, slow or in tiles, so the
 // GPU copies the part into memory of the CPU. The Vulkan device is the process's own (Venus, its render server), opened with
-// the first buffer; a buffer without a GPU behind it (udmabuf) is mapped instead.
+// the first buffer; a buffer without a GPU behind it (a memfd) is mapped instead.
 #pragma once
 
 #include <sys/types.h>
@@ -36,14 +36,13 @@ class BufferReader {
 
     ~BufferReader();
 
-    // The buffer of the dma-buf fd, which has to stay open; nullptr if neither the CPU nor the GPU can read it
+    // The buffer of the dma-buf or memfd fd, which has to stay open; nullptr if neither the CPU nor the GPU can read it
     std::unique_ptr<Source> open(int32_t fd, uint32_t width, uint32_t height, uint64_t modifier, uint32_t offset, uint32_t stride);
 
     // The part of w x h pixels at x, y, which has to lie in the buffer and which nobody writes meanwhile. Valid until the
-    // slot's next read and until done()
+    // slot's next read
     static constexpr size_t kSlots = 2;
     Pixels read(size_t slot, Source* source, uint32_t x, uint32_t y, uint32_t w, uint32_t h);
-    void done(Source* source);   // (a mapping's end of the CPU's access)
 
   private:
     struct Staging {
