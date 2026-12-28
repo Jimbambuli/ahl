@@ -329,6 +329,13 @@ final class AppSettingsStore {
         return call("location", "watch", b) != null || to == null;
     }
 
+    /** Does this computer suit AHL? A head, then a line per point (CheckPage); none: not known. Blocks for seconds. */
+    String[] check(String starter) {
+        Bundle r = call("check", starter, null);
+        String[] l = r == null ? null : r.getStringArray("lines");
+        return l == null ? new String[0] : l;
+    }
+
     private Bundle call(String method, String pkg, Bundle args) {
         try {
             return resolver.call(PROVIDER, method, pkg, args);
