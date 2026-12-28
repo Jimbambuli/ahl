@@ -44,7 +44,7 @@ pub fn start(fd: i32, own: &[OsString], program: &[OsString]) -> Result<()> {
     let (Some((name, args)), true) = (program.split_first(), fd > 2) else { return Err(Failed::new("usage: FD PROGRAM ARG...")) };
     // (the whole program anew, with its end as its standard input: a copy of this process would need unsafe code)
     let mut me = Command::new(std::env::current_exe().about("this program")?);
-    me.arg(SERVE).arg(std::process::id().to_string()).args(own);
+    me.arg0(std::env::args_os().next().unwrap_or_default()).arg(SERVE).arg(std::process::id().to_string()).args(own);
     beside(fd, me)?;
     let e = Command::new(name).args(args).exec();
     Err(Failed { status: 127, text: format!("{}: {e}", name.to_string_lossy()) })

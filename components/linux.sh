@@ -26,10 +26,12 @@ linux_rust() {   # BUILD DESTDIR CRATES [TARGET]
   (cd $R/rust && RUSTC=${c/%cargo*/rustc${c##*cargo}} $c build --release --offline --locked --target-dir $b -j ${LINUX_JOBS:-4} "${x[@]}" \
     --config 'source.crates-io.replace-with="ahl"' --config "source.ahl.directory=\"$v\"") || return 1
   find $f -maxdepth 1 -type f -perm -u+x -exec install -t $o/bin {} +
+  # the helpers are one program by the names of its table
+  for n in $(sed -n 's/^    ("\(ahl_[a-z]*\)", .*/\1/p' $R/rust/helpers/src/main.rs); do ln -sfn ahl_helpers $o/bin/$n; done
   # the licences of what is in the programs: Rust's own library and the crates, but those for other systems
   f=$(${c/%cargo*/rustc${c##*cargo}} --print sysroot); mkdir -p $o/licenses/rust-std
   for n in $f/share/doc/rust $f/share/licenses/rust /usr/share/licenses/rust /usr/share/doc/libstd-rust-dev; do [ ! -f $n/LICENSE-MIT ] || { cp $n/LICENSE-MIT $n/COPYRIGHT $o/licenses/rust-std/; break; }; done
-  for n in $v/*/; do n=${n%/} f=${n##*/}; f=$o/licenses/rust-${f%-[0-9]*}
+  for n in $v/*/; do n=${n%/} f=${n##*/}; f=$o/licenses/rust-${f%%-[0-9]*}
     case $f in */rust-windows-*) ;; *) mkdir -p $f; find $n -maxdepth 1 \( -name 'LICENSE*' -o -name 'COPYRIGHT*' \) -exec cp -t $f {} +;; esac; done
 }
 # the cargo that is new enough for rust/Cargo.toml's rust-version: AHL_CARGO, the system's, or one it has beside that (Ubuntu's cargo-1.89)

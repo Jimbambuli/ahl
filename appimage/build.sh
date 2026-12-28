@@ -32,7 +32,7 @@ if [ ! -f $S/done ]; then
   flatpak build --unshare=network $S bash /app/sdk.sh > $S/build.log 2>&1 || { tail -20 $S/build.log >&2; exit 1; }
   touch $S/done
 fi
-cp $S/files/own/bin/* $A/ahl/own/bin/
+cp -P $S/files/own/bin/* $A/ahl/own/bin/
 cp $S/files/own/bwrap $S/files/bin/xdg-dbus-proxy $A/ahl/bin/
 cp $S/files/lib/libjpeg.so.62 $S/files/lib/libpcsclite.so.1 $S/files/lib/libpcsclite_real.so.1 $A/ahl/own/lib/; cp $S/files/lib/libepoxy.so.0 $A/ahl/venus/lib/
 # AppImageUpdate's tool (broker/update.sh); update/key: updates are possible

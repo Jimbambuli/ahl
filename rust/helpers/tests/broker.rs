@@ -3,6 +3,7 @@
 use base::wire::Reader;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
@@ -49,7 +50,7 @@ fn a_name_watched_twice() {
     BufReader::new(daemon.0.stdout.take().unwrap()).read_line(&mut address).unwrap();
     let at = std::env::temp_dir().join(format!("ahl-broker-{}", std::process::id()));
     let listener = UnixListener::bind(&at).unwrap();
-    let _helper = Killed(Command::new(env!("CARGO_BIN_EXE_ahl_desktop")).arg(&at).spawn().unwrap());
+    let _helper = Killed(Command::new(env!("CARGO_BIN_EXE_ahl_helpers")).arg0("ahl_desktop").arg(&at).spawn().unwrap());
     let mut broker = listener.accept().unwrap().0;
     std::fs::remove_file(at).unwrap();
     broker.set_read_timeout(Some(Duration::from_secs(10))).unwrap();

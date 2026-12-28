@@ -6,6 +6,7 @@ use base::wait;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::os::fd::AsFd;
+use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -46,9 +47,8 @@ impl ModemManager {
     fn serve(&mut self, method: &str) {
         let end = Instant::now() + LONG;
         loop {
-            wait::any(&[self.bus.as_fd()], Some(end)).unwrap();
-            assert!(Instant::now() < end, "no {method}");
             let mut came = false;
+            // (first what came while this side asked for its name)
             for e in self.bus.events() {
                 let Event::Call(m) = e else { continue };
                 let member = m.header().member().unwrap().to_string();
@@ -64,6 +64,8 @@ impl ModemManager {
             if came {
                 return;
             }
+            wait::any(&[self.bus.as_fd()], Some(end)).unwrap();
+            assert!(Instant::now() < end, "no {method}");
         }
     }
 
@@ -80,8 +82,8 @@ fn received_sms() {
     BufReader::new(daemon.0.stdout.take().unwrap()).read_line(&mut address).unwrap();
     let address = address.trim();
     let mut first = ModemManager::new(address, "one");
-    let mut helper = Command::new(env!("CARGO_BIN_EXE_ahl_modem"));
-    helper.args(["9", "sh", "-c", "exec cat <&9"]).env("DBUS_SYSTEM_BUS_ADDRESS", address).stdout(Stdio::piped()).stderr(Stdio::null());
+    let mut helper = Command::new(env!("CARGO_BIN_EXE_ahl_helpers"));
+    helper.arg0("ahl_modem").args(["9", "sh", "-c", "exec cat <&9"]).env("DBUS_SYSTEM_BUS_ADDRESS", address).stdout(Stdio::piped()).stderr(Stdio::null());
     let mut hal = Killed(helper.spawn().unwrap());
     let (post, lines) = std::sync::mpsc::channel();
     let out = BufReader::new(hal.0.stdout.take().unwrap());

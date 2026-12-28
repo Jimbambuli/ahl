@@ -41,7 +41,7 @@ const BUS_LIMIT: Duration = Duration::from_secs(5);
 const CHECK: Duration = Duration::from_secs(2);
 const SHORTEST: Duration = Duration::from_secs(1);
 
-fn main() -> ExitCode {
+pub fn main() -> ExitCode {
     base::ended("ahl_location", run())
 }
 

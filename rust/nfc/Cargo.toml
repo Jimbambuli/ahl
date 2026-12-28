@@ -1,5 +1,5 @@
 [package]
-name = "ahl_nfc"
+name = "nfc"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

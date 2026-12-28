@@ -43,7 +43,7 @@ const CREATE_LIMIT: Duration = Duration::from_secs(30);
 /// sending takes as long as the network does: ModemManager's own limits apply
 const SEND_LIMIT: Duration = Duration::from_secs(300);
 
-fn main() -> ExitCode {
+pub fn main() -> ExitCode {
     base::ended("ahl_modem", run())
 }
 

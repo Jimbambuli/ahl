@@ -28,7 +28,7 @@ use value::{arguments, string, Out};
 
 const BUS_LIMIT: Duration = Duration::from_secs(10);
 
-fn main() -> ExitCode {
+pub fn main() -> ExitCode {
     base::ended("ahl_desktop", run())
 }
 

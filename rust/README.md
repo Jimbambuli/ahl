@@ -1,6 +1,7 @@
 # AHL's own programs of the desktop's side
 
-`base` is what they share, `ahl` the start, `sandbox` its part for the sandboxes. A helper of a HAL is a crate and a program of its own (`ahl_NAME`): parts share code, not rights,
+`base` is what they share, `ahl` the start, `sandbox` its part for the sandboxes. A helper of a HAL is a crate and a process of its own (`ahl_NAME`); those without a library of the desktop are one program,
+`helpers`, by the name it is called by: their code is on the disk and in the memory once. Parts share code, not rights,
 and a library of the desktop is loaded where it is needed alone.
 
 | Crate, program | for | the desktop's side |

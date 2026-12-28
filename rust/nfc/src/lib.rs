@@ -25,7 +25,7 @@ use watch::{Seen, Watch};
 /// After it a card that another program held alone is tried again.
 const AGAIN: Duration = Duration::from_millis(500);
 
-fn main() -> std::process::ExitCode {
+pub fn main() -> std::process::ExitCode {
     base::ended("ahl_nfc", run())
 }
 

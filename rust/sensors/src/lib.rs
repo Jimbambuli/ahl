@@ -33,7 +33,7 @@ const BUS_LIMIT: Duration = Duration::from_secs(5);
 /// until a data socket that ended is asked for again
 const AGAIN: Duration = Duration::from_secs(1);
 
-fn main() -> ExitCode {
+pub fn main() -> ExitCode {
     base::ended("ahl_sensors", run())
 }
 

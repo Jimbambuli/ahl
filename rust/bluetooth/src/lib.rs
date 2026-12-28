@@ -28,7 +28,7 @@ use view::View;
 /// How long the bus may take at the start.
 const OPEN: Duration = Duration::from_secs(5);
 
-fn main() -> std::process::ExitCode {
+pub fn main() -> std::process::ExitCode {
     base::ended("ahl_bluetooth", run())
 }
 
