@@ -1,0 +1,44 @@
+venus: memory as a dma-buf on Android too
+
+On Android Venus tells an app of hardware buffers alone and leaves out
+VK_KHR_external_memory_fd and VK_EXT_external_memory_dma_buf, though the code
+behind them is there and other drivers of Mesa have both on Android. The
+buffer allocator needs them: it takes a buffer's memory from the GPU's driver
+and hands it on as a dma-buf.
+
+diff --git a/src/virtio/vulkan/vn_physical_device.c b/src/virtio/vulkan/vn_physical_device.c
+--- a/src/virtio/vulkan/vn_physical_device.c
++++ b/src/virtio/vulkan/vn_physical_device.c
+@@ -1099,13 +1099,12 @@
+       physical_dev->external_memory.renderer_handle_type =
+          VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
+ 
+-#ifdef VK_USE_PLATFORM_ANDROID_KHR
+-      physical_dev->external_memory.supported_handle_types |=
+-         VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID;
+-#else
+       physical_dev->external_memory.supported_handle_types =
+          VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT |
+          VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
++#ifdef VK_USE_PLATFORM_ANDROID_KHR
++      physical_dev->external_memory.supported_handle_types |=
++         VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID;
+ #endif
+    }
+ }
+@@ -1184,14 +1183,13 @@
+       exts->ANDROID_external_memory_android_hardware_buffer = true;
+       exts->ANDROID_native_buffer = true;
+    }
+-#else  /* VK_USE_PLATFORM_ANDROID_KHR */
++#endif /* VK_USE_PLATFORM_ANDROID_KHR */
+    if (physical_dev->external_memory.renderer_handle_type) {
+ #if !DETECT_OS_WINDOWS
+       exts->KHR_external_memory_fd = true;
+       exts->EXT_external_memory_dma_buf = true;
+ #endif /* !DETECT_OS_WINDOWS */
+    }
+-#endif /* VK_USE_PLATFORM_ANDROID_KHR */
+ 
+ #ifdef VN_USE_WSI_PLATFORM
+    exts->KHR_incremental_present = true;
