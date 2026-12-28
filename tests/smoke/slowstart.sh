@@ -7,7 +7,7 @@ SELF=$(dirname "$(readlink -f "$0")")
 X=$(mktemp -d /tmp/ahl-slow.XXXXXX)   # (a socket's path is short)
 chk() { local r="ok    "; eval "$2" || { r="FAIL  " ok=1; }; echo "$r $1" | tee -a $O/summary.txt; }
 mkdir -p $X/tree/broker $X/tree/own/bin $X/bin $X/w $X/run $X/home
-cp $T/broker/{ahl,layout.sh,ask} $X/tree/broker/
+cp $T/broker/{ahl,layout.sh,update.sh,ask} $X/tree/broker/
 # the graphics device is a file of the test's (the machine's /dev/udmabuf is not the matter, nor may its absence fail the other checks)
 sed -i "s#\[ -e /dev/udmabuf \]#[ -e $X/gfx ]#; s#-r /dev/udmabuf#-r $X/gfx#; s#-w /dev/udmabuf#-w $X/gfx#" $X/tree/broker/ahl; : > $X/gfx
 # the native world's sandbox is not the matter here

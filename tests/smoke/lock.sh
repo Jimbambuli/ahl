@@ -89,7 +89,7 @@ ended pin
 # the dialog's process ends while it shows: the app hears that it is cancelled
 bprompt credential; app_kill $DF; step b-dialog-died 'DEV bio error 10 '; sleep 3
 # locked again by the display's sleep, the process ends: still locked, until the PIN
-key SLEEP; await 20 eval "kg | grep -q 'showing true.*relocked true'"; app_kill $DF; sleep 1; await 30 eval "kg | grep -q showing"; kg > $O/b-kg-relocked.txt
+key SLEEP; await 20 eval "kg | grep -q 'showing true.*relocked true'"; app_kill $DF; sleep 1; await 30 eval "kg > $O/b-kg-relocked.txt; grep -q showing $O/b-kg-relocked.txt"
 key WAKEUP; reprompt && echo "b-relocked-prompt ok" >> $O/steps.txt; sleep 1; text 1234; key ENTER; await 20 eval "kg | grep -q 'showing false'"; kg > $O/b-kg-confirmed.txt
 # the process ends while the confirmed prompt's window still stays (3 s): Android starts the activity again, which asks nothing; the service comes back after up to
 # 64 s (ActivityManager's delay grows fourfold with each end)
