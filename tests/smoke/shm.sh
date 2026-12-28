@@ -22,7 +22,8 @@ start window $P/.Main; await 60 grep -aq 'hwc3-wayland: buffer .* in shared memo
 screenshot $O/shot-window.png
 python3 -I $B/windowshot.py $O/shot-window.png 3366cc > $O/areas.txt 2>&1
 # what the world's processes have open: memfds of the allocator, no dma-buf
-for p in $(pgrep -s $BW); do ls -l /proc/$p/fd 2> /dev/null; done | grep -o '/dmabuf:[^ ]*\|/memfd:minigbm' | sort | uniq -c > $O/fds.txt
+ps -eo pid=,ppid= | awk -v r=$BW '{up[$1] = $2} END {for (p in up) {q = p; while (q in up && q != r) q = up[q]; if (q == r) print p}}' |
+  while read -r p; do ls -l /proc/$p/fd 2> /dev/null; done | grep -o '/dmabuf:[^ ]*\|/memfd:minigbm' | sort | uniq -c > $O/fds.txt
 dumpsys SurfaceFlinger > $O/sf.txt 2>&1
 world_stop
 chk "a driver on the CPU draws" "grep -aiq 'llvmpipe\|lavapipe' $O/broker.log $O/sf.txt"
