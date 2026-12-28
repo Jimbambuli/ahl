@@ -172,7 +172,7 @@ final class DesktopDrag {
                 if (!u.startsWith("file:")) { items.add(new ClipData.Item(android.net.Uri.parse(u))); continue; }
                 String path = android.net.Uri.parse(u).getPath();
                 try {
-                    android.os.ParcelFileDescriptor fd = android.os.ParcelFileDescriptor.open(new java.io.File(path), android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+                    android.os.ParcelFileDescriptor fd = AppConfig.desktopFile(path);
                     items.add(new ClipData.Item(AppConfig.document(fd, new java.io.File(path).getName())));
                 } catch (java.io.IOException | RuntimeException e) {
                     D.warn("desktop drag: the desktop's drag " + n + ": the file " + path + ": " + e);

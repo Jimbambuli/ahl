@@ -122,7 +122,7 @@ final class DesktopClipboard {
                 if (u.startsWith("file:")) {
                     try {
                         java.io.File f = new java.io.File(uri.getPath());
-                        uri = AppConfig.document(android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY), f.getName());
+                        uri = AppConfig.document(AppConfig.desktopFile(f.getPath()), f.getName());
                         m = AppConfig.typeOf(f.getName());
                         docs.add(uri);
                     } catch (java.io.IOException | RuntimeException e) {

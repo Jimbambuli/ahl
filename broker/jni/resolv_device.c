@@ -185,7 +185,11 @@ static void* fwmark_client(void* arg) {
     int32_t error = -EBADMSG;
     const ssize_t n = recvmsg(c, &m, MSG_CMSG_CLOEXEC);
     for (struct cmsghdr* h = n > 0 ? CMSG_FIRSTHDR(&m) : NULL; h != NULL; h = CMSG_NXTHDR(&m, h))
-        if (h->cmsg_level == SOL_SOCKET && h->cmsg_type == SCM_RIGHTS && h->cmsg_len == CMSG_LEN(sizeof(int))) memcpy(&fd, CMSG_DATA(h), sizeof(int));
+        if (h->cmsg_level == SOL_SOCKET && h->cmsg_type == SCM_RIGHTS && h->cmsg_len >= CMSG_LEN(sizeof(int))) {
+            int more;   // the room of one takes two (its alignment)
+            memcpy(&fd, CMSG_DATA(h), sizeof(int));
+            if (h->cmsg_len >= CMSG_LEN(2 * sizeof(int))) { memcpy(&more, CMSG_DATA(h) + sizeof(int), sizeof(int)); close(more); }
+        }
     if (n > 0 && (n != (ssize_t)sizeof(cmd) || (m.msg_flags & MSG_TRUNC))) __android_log_print(ANDROID_LOG_ERROR, TAG, "fwmarkd: a command of %zd bytes, not %zu", n, sizeof(cmd));
     else if (n > 0) {
         if (cmd.cmd == FWMARK_SELECT_NETWORK) error = fd < 0 ? -EBADF : select_network(fd, cmd.netid);

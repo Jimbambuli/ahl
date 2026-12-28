@@ -216,6 +216,21 @@ final class AppConfig {
         return android.provider.DocumentsContract.buildDocumentUri(DOCUMENTS, id);
     }
 
+    /** A file the desktop's drag or selection names, to read. A web page may have written the name: nothing of AHL's own data, of the system's processes or of the world's paths, and only a regular file */
+    static android.os.ParcelFileDescriptor desktopFile(String path) throws java.io.IOException {
+        String home = System.getenv("AHL_HOME");
+        Path p = Paths.get(path).toAbsolutePath().normalize();
+        for (String no : new String[] {home, new java.io.File(home).getCanonicalPath(), "/data", "/storage", "/mnt/user", "/proc", "/sys", "/dev"})
+            if (p.startsWith(no)) throw new IOException("not a file of the desktop's");
+        java.io.FileDescriptor fd = null;
+        try {
+            fd = android.system.Os.open(p.toString(), android.system.OsConstants.O_RDONLY | android.system.OsConstants.O_NONBLOCK | android.system.OsConstants.O_CLOEXEC, 0);
+            if (!android.system.OsConstants.S_ISREG(android.system.Os.fstat(fd).st_mode)) throw new IOException("no regular file");
+            return android.os.ParcelFileDescriptor.dup(fd);
+        } catch (android.system.ErrnoException e) { throw new IOException(e.getMessage(), e);
+        } finally { if (fd != null) try { android.system.Os.close(fd); } catch (android.system.ErrnoException e) { } }
+    }
+
     static void forgetDocument(android.net.Uri u) {
         Doc d = DOCS.remove(android.provider.DocumentsContract.getDocumentId(u));
         if (d != null) try { d.fd.close(); } catch (java.io.IOException e) { }
