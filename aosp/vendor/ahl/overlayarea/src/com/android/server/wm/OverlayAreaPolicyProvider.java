@@ -31,7 +31,7 @@ import com.android.server.wm.DisplayAreaPolicyBuilder.HierarchyBuilder;
 import java.util.List;
 
 /**
- * AOSP's display areas (DisplayAreaPolicy.DefaultProvider), the one above the tasks with their letterboxes (LetterboxArea), and one more on
+ * AOSP's display areas (DisplayAreaPolicy.DefaultProvider), the one above the tasks with what is done to their surfaces (TaskSurfacesArea), and one more on
  * the default display: that of the apps' overlays.
  * The broker (ahl.OverlayArea) gives it the bounds of the desktop's active window, within which WindowManager then lays them out.
  */
@@ -48,7 +48,7 @@ public final class OverlayAreaPolicyProvider implements DisplayAreaPolicy.Provid
                 new TaskDisplayArea(wms, "DefaultTaskDisplayArea", FEATURE_DEFAULT_TASK_CONTAINER, false, true)));
         all.addFeature(new Feature.Builder(policy, "WindowedMagnification", FEATURE_TOP_LEVEL_ZOOM)
                 .upTo(TYPE_ACCESSIBILITY_MAGNIFICATION_OVERLAY).except(TYPE_ACCESSIBILITY_MAGNIFICATION_OVERLAY)
-                .setNewDisplayAreaSupplier(LetterboxArea::new).build());
+                .setNewDisplayAreaSupplier(TaskSurfacesArea::new).build());
         all.addFeature(new Feature.Builder(policy, "OneHanded", FEATURE_ONE_HANDED).all()
                 .except(TYPE_NAVIGATION_BAR, TYPE_NAVIGATION_BAR_PANEL, TYPE_SECURE_SYSTEM_OVERLAY).build());
         all.addFeature(new Feature.Builder(policy, "AppZoomOut", FEATURE_APP_ZOOM_OUT).upTo(TYPE_VOLUME_OVERLAY)

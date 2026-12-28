@@ -9,21 +9,21 @@ import android.view.SurfaceControl;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * The display area above all tasks, which also draws what lies beside a letterboxed app. WindowManager places the app and leaves
- * that to WMShell, which does not run here: one color layer below the activities of the task, as WMShell's SingleSurfaceLetterboxController
- * has it. It needs no size: the task's surface cuts it.
- */
-final class LetterboxArea extends DisplayArea.Dimmable {
+/** The display area above all tasks, which also does to their surfaces what WindowManager leaves to WMShell, which does not run here. */
+final class TaskSurfacesArea extends DisplayArea.Dimmable {
     private final Map<Task, SurfaceControl> mLetterboxes = new HashMap<>();
+    private boolean mWaited = true;
 
-    LetterboxArea(WindowManagerService wms, Type type, String name, int featureId) {
+    TaskSurfacesArea(WindowManagerService wms, Type type, String name, int featureId) {
         super(wms, type, name, featureId);
     }
 
     @Override
     void prepareSurfaces() {
         super.prepareSurfaces();
+        final boolean waits = mTransitionController.mIsWaitingForDisplayEnabled;
+        if (waits || mWaited) forAllLeafTasks(t -> crop(t, waits), true /* traverseTopToBottom */);
+        mWaited = waits;
         mLetterboxes.entrySet().removeIf(e -> {
             if (e.getKey().getSurfaceControl() != null) return false;
             e.getValue().release();   // it went with the task's
@@ -32,6 +32,18 @@ final class LetterboxArea extends DisplayArea.Dimmable {
         forAllLeafTasks(this::letterbox, true /* traverseTopToBottom */);
     }
 
+    /** Until the display is enabled WindowManager does not cut a task's surface to the task: an app the world starts with got a window of the display's size. */
+    private void crop(Task task, boolean waits) {
+        final SurfaceControl s = task.getSurfaceControl();
+        if (s == null) return;
+        if (!waits) task.updateSurfaceSize(getPendingTransaction());
+        else if (task.isRootTask() || !task.matchParentBounds()) getPendingTransaction().setWindowCrop(s, task.getBounds().width(), task.getBounds().height());
+    }
+
+    /**
+     * What lies beside a letterboxed app: one color layer below the task's activities, as WMShell's SingleSurfaceLetterboxController has it. It needs no
+     * size: the task's surface cuts it.
+     */
     private void letterbox(Task task) {
         final ActivityRecord top = task.getTopVisibleActivity();
         if (top == null || task.getSurfaceControl() == null) return;   // (a task that hides keeps what it shows)
@@ -40,7 +52,7 @@ final class LetterboxArea extends DisplayArea.Dimmable {
         if (s == null) {
             if (!shown) return;
             s = mWmService.makeSurfaceBuilder().setColorLayer().setHidden(true).setParent(task.getSurfaceControl())
-                    .setName("Letterbox of Task=" + task.mTaskId).setCallsite("LetterboxArea").build();
+                    .setName("Letterbox of Task=" + task.mTaskId).setCallsite("TaskSurfacesArea").build();
             mLetterboxes.put(task, s);
         }
         final Color c = top.mAppCompatController.getLetterboxOverrides().getLetterboxBackgroundColor();

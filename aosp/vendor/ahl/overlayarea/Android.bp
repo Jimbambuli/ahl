@@ -2,7 +2,7 @@ package {
     default_applicable_licenses: ["vendor_ahl_license"],
 }
 
-// WindowManager's display area policy and the letterboxes (config_deviceSpecificDisplayAreaPolicyProvider), on the system server's class path beside services
+// WindowManager's display area policy, what is done to the tasks in the place of WMShell (config_deviceSpecificDisplayAreaPolicyProvider), on the system server's class path beside services
 java_library {
     name: "ahl-overlayarea",
     srcs: ["src/**/*.java"],
