@@ -480,6 +480,7 @@ final class SystemServices {
             pms.systemReady();
             display.systemReady(false);
             ssm.startService("com.android.server.app.GameManagerService$Lifecycle");
+            GameModes.started(ctx);
             // its flags are on (fixed read only), and the product declares FEATURE_BLUETOOTH_LE
             if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH_LE))
                 ssm.startServiceFromJar("com.android.server.ranging.RangingService", "/apex/com.android.uwb/javalib/service-ranging.jar");

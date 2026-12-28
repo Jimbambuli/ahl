@@ -4,10 +4,10 @@ import android.os.Bundle;
 import java.util.HashMap;
 import java.util.Map;
 
-/** What AHL Settings' page Performance shows of an app that only the world knows (AppConfig "perf"): the frames of its windows as the desktop showed them, and the memory and processor time of its processes. */
+/** What AHL Settings' page Performance shows of an app that only the world knows (AppConfig "perf"): the frames of its windows as the desktop showed them, and the memory and processor time of its processes; with it the machine's load (Machine). */
 final class Performance {
     static final int KEEP = 1200, KEEP_INPUT = 64;
-    static final long LEASE_MS = 5000;
+    static final long LEASE_MS = 5000, PSS_MS = 5000;
 
     private static final class Watched {
         final long[] shown = new long[KEEP], input = new long[KEEP_INPUT];
@@ -42,16 +42,30 @@ final class Performance {
         }
     }
 
-    /** AppConfig "perf PACKAGE": its tasks' frames (watched for LEASE_MS more from now), its processes */
+    /** The processes' memory as last counted: the kernel walks all their pages for it, so not at each call. */
+    private static final Map<Integer, long[]> PSS = new HashMap<>();   // pid: when, kB
+    private static long pss(int pid) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        synchronized (PSS) {
+            PSS.values().removeIf(v -> now - v[0] > 10 * PSS_MS);
+            long[] v = PSS.get(pid);
+            if (v != null && now - v[0] < PSS_MS) return v[1];
+        }
+        long kb = android.os.Debug.getPss(pid, null, null);
+        synchronized (PSS) { PSS.put(pid, new long[] {now, kb}); }
+        return kb;
+    }
+
+    /** AppConfig "perf PACKAGE": its tasks' frames (watched for LEASE_MS more from now), its processes, the machine */
     static Bundle of(android.content.Context ctx, String pkg) {
         Bundle r = new Bundle();
         android.app.ActivityManager am = ctx.getSystemService(android.app.ActivityManager.class);
-        java.util.List<Integer> ids = new java.util.ArrayList<>();
-        for (android.app.ActivityManager.RunningTaskInfo t : am.getRunningTasks(100)) {
-            android.content.ComponentName c = t.baseActivity != null ? t.baseActivity : t.topActivity;
-            if (c != null && c.getPackageName().equals(pkg)) ids.add(t.taskId);
-        }
+        java.util.List<Integer> ids = tasks(am, pkg);
         long now = System.nanoTime() / 1000;
+        int uid = -1;
+        try { uid = ctx.getPackageManager().getApplicationInfo(pkg, 0).uid; }
+        catch (android.content.pm.PackageManager.NameNotFoundException e) { }   // (uninstalled meanwhile)
+        r.putBundle("machine", Machine.read(uid));
         synchronized (Performance.class) {
             int[] tasks = new int[ids.size()];
             for (int i = 0; i < tasks.length; i++) {
@@ -65,6 +79,7 @@ final class Performance {
                 t.until = now + LEASE_MS * 1000;
                 r.putLongArray("shown_" + id, Watched.last(t.shown, t.shownN));
                 r.putLongArray("input_" + id, Watched.last(t.input, t.inputN));
+                r.putInt("inputs_" + id, t.inputN);
                 r.putLong("discarded_" + id, t.discarded);
             }
             r.putIntArray("tasks", tasks);
@@ -73,11 +88,16 @@ final class Performance {
         java.util.List<android.app.ActivityManager.RunningAppProcessInfo> ps = am.getRunningAppProcesses();
         java.util.ArrayList<String> names = new java.util.ArrayList<>();
         java.util.List<long[]> values = new java.util.ArrayList<>();
+        long first = Long.MAX_VALUE;
         if (ps != null) for (android.app.ActivityManager.RunningAppProcessInfo p : ps) {
             if (p.pkgList == null || !java.util.Arrays.asList(p.pkgList).contains(pkg)) continue;
             names.add(p.processName);
-            values.add(new long[] {p.pid, android.os.Debug.getPss(p.pid, null, null), ticks(p.pid)});
+            String[] f = stat(p.pid);
+            values.add(new long[] {p.pid, pss(p.pid), f == null ? -1 : Long.parseLong(f[11]) + Long.parseLong(f[12])});   // utime, stime
+            if (f != null) first = Math.min(first, Long.parseLong(f[19]));   // starttime
         }
+        long hz = android.system.Os.sysconf(android.system.OsConstants._SC_CLK_TCK);
+        if (first < Long.MAX_VALUE) r.putLong("started_ms", android.os.SystemClock.elapsedRealtime() - first * 1000 / hz);   // ago
         int[] pids = new int[values.size()];
         long[] pss = new long[pids.length], cpu = new long[pids.length];
         for (int i = 0; i < pids.length; i++) { pids[i] = (int) values.get(i)[0]; pss[i] = values.get(i)[1]; cpu[i] = values.get(i)[2]; }
@@ -85,9 +105,30 @@ final class Performance {
         r.putIntArray("pids", pids);
         r.putLongArray("pss", pss);
         r.putLongArray("cpu_ticks", cpu);
-        r.putLong("ticks_per_s", android.system.Os.sysconf(android.system.OsConstants._SC_CLK_TCK));
+        r.putLong("ticks_per_s", hz);
         r.putInt("cpus", Runtime.getRuntime().availableProcessors());
         return r;
+    }
+
+    /** AppConfig "perf PACKAGE" with "picture": its window now, as Android takes it for the recent apps (a window that forbids pictures is blank in it) */
+    static Bundle picture(android.content.Context ctx, String pkg) {
+        Bundle r = new Bundle();
+        for (int id : tasks(ctx.getSystemService(android.app.ActivityManager.class), pkg)) {
+            android.window.TaskSnapshot s;
+            try { s = android.window.TaskSnapshotManager.getInstance().takeTaskSnapshot(id, false); }
+            catch (android.os.RemoteException | RuntimeException e) { D.warn("performance: no picture of " + pkg + ": " + e); continue; }
+            if (s != null && s.isRealSnapshot()) { r.putParcelable("picture", s.wrapToBitmap()); break; }
+        }
+        return r;
+    }
+
+    private static java.util.List<Integer> tasks(android.app.ActivityManager am, String pkg) {
+        java.util.List<Integer> ids = new java.util.ArrayList<>();
+        for (android.app.ActivityManager.RunningTaskInfo t : am.getRunningTasks(100)) {
+            android.content.ComponentName c = t.baseActivity != null ? t.baseActivity : t.topActivity;
+            if (c != null && c.getPackageName().equals(pkg)) ids.add(t.taskId);
+        }
+        return ids;
     }
 
     private static void expire(int id) {
@@ -104,13 +145,13 @@ final class Performance {
         DesktopTasks.frames(id, false);
     }
 
-    private static long ticks(int pid) {
+    /** /proc/PID/stat from its third field on; null: ended */
+    private static String[] stat(int pid) {
         try {
             String s = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/proc/" + pid + "/stat")), java.nio.charset.StandardCharsets.UTF_8);
-            String[] f = s.substring(s.lastIndexOf(')') + 2).split(" ");
-            return Long.parseLong(f[11]) + Long.parseLong(f[12]);
+            return s.substring(s.lastIndexOf(')') + 2).split(" ");
         } catch (java.io.IOException | RuntimeException e) {
-            return -1;
+            return null;
         }
     }
 }

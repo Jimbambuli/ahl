@@ -226,6 +226,8 @@ final class DesktopTasks {
                         final int shownId = id;
                         TASKS.execute(() -> {
                             grow(atm, shownId);
+                            String shownPkg = pkgOf.get(shownId);
+                            if (shownPkg != null) GameModes.shown(ctx, shownPkg);
                             if (homeFirst.remove(shownId)) toBack(atm, shownId, "home came before its first frame");
                         });
                     } else if (w[0].equals("close") && id < 0) {
