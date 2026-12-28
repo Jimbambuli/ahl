@@ -1,9 +1,9 @@
 #!/bin/bash
-# zygcost.sh TREE OUTDIR [JW-APK]: measurement of what the apps' zygotes and sandboxes cost, on world.sh with a test desktop session; it records, checks nothing.
-# Outputs: mem-STEP.tsv (per process: PSS, USS, Private_Dirty, threads, fds; maps-, threads-, ksm-STEP.tsv) after steps idle, hello, hello-stopped, five, five-stopped, five-idle, surf, jw, end; procs/lru/meminfo-STEP.txt; starts.txt (am start -W TotalTime: warm, new, cold starts); zygotes.txt (the broker's zygote start/fork lines and preload timing).
+# zygcost.sh TREE OUTDIR [APP-APK [PACKAGE]]: measurement of what the apps' zygotes and sandboxes cost, on world.sh with a test desktop session; it records, checks nothing.
+# Outputs: mem-STEP.tsv (per process: PSS, USS, Private_Dirty, threads, fds; maps-, threads-, ksm-STEP.tsv) after steps idle, hello, hello-stopped, five, five-stopped, five-idle, surf, app, end; procs/lru/meminfo-STEP.txt; starts.txt (am start -W TotalTime: warm, new, cold starts); zygotes.txt (the broker's zygote start/fork lines and preload timing).
 # env AHL_ZYGOTE_PRELOAD=lazy: zygotes without preload; AHL_ZYGCOST_WAIT: seconds before step "end" (default 20); ZC_SHELL: see below; ZC_STARTER: a starter APK instead of its stand-in
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
-S=$(dirname $(readlink -f $0)); JW=$3
+S=$(dirname $(readlink -f $0)); APP=$3 APKG=$4
 WA=(); [ -n "$AHL_ZYGOTE_PRELOAD" ] && WA+=(--setenv AHL_ZYGOTE_PRELOAD $AHL_ZYGOTE_PRELOAD)
 [ -n "$ZC_STARTER" ] && WA+=(--ro-bind $(readlink -f $ZC_STARTER) /tmp/starter.apk --setenv AHL_STARTER_APK /tmp/starter.apk)
 WORLD_MAX_S=1500 world_start "${WA[@]}"
@@ -11,7 +11,7 @@ WORLD_MAX_S=1500 world_start "${WA[@]}"
 exec 9> $H/run/cmd.lock; flock -s 9
 # ZC_SHELL: a variant of the world set at runtime by the shell's cmd before the steps (e.g. "device_config put NS KEY VALUE")
 [ -n "$ZC_SHELL" ] && sh $ZC_SHELL > $O/zc-shell.txt 2>&1
-snap() { sleep ${2:-5}; local k=; case $1 in idle|jw|end) k=$O/ksm-$1.tsv;; esac
+snap() { sleep ${2:-5}; local k=; case $1 in idle|app|end) k=$O/ksm-$1.tsv;; esac
   MEMSTAT_KSM=$k MEMSTAT_THREADS=$O/threads-$1.tsv MEMSTAT_MAPS=$O/maps-$1.tsv python3 -I $S/memstat.py $BW > $O/mem-$1.tsv 2>&1; grep '^#sum' $O/mem-$1.tsv | sed "s/^#sum/$1/" >> $O/sums.txt; }
 # AMS' view of its processes after a snap, and AOSP's own memory view (dumpsys meminfo)
 procs() { dumpsys activity processes > $O/procs-$1.txt 2>&1; dumpsys activity lru > $O/lru-$1.txt 2>&1; dumpsys meminfo -a > $O/meminfo-$1.txt 2>&1; }
@@ -36,8 +36,8 @@ for a in hello isoapp isoapp2 gamepad web; do sh activity force-stop $P.$a; done
 start surf $P.surf/io.github.jimbambuli.ahl.surf.Main; sh activity start-service -n $P.surf/io.github.jimbambuli.ahl.surf.Draw > $O/surf-service.txt 2>&1
 for i in $(seq 300); do grep -q "system zygote: $P.surf:remote uid" $O/broker.log && break; sleep 0.1; done; snap surf
 sh activity force-stop $P.surf
-if [ -n "$JW" ]; then install_apks $JW; JA=$(sh package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER org.jw.jwlibrary.mobile | tail -1)
-  start jw $JA; snap jw 30; procs jw; coldstart jw org.jw.jwlibrary.mobile -n $JA; fi
+if [ -n "$APP" ]; then install_apks $APP; AA=$(sh package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $APKG | tail -1)
+  start app $AA; snap app 30; procs app; coldstart app $APKG -n $AA; fi
 snap end ${AHL_ZYGCOST_WAIT:-20}; procs end
 world_stop
 { grep -h "system zygote: AOSP's zygote of\|forked by AOSP's zygote\|system zygote: .*ended" $O/log/*.log $O/broker.log 2>/dev/null | sort -u
