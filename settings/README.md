@@ -34,8 +34,8 @@ Storage shows the space the installed apps take (`StorageStats`, as Android's ap
 clears the caches of all apps or of one (the broker calls `PackageManager.deleteApplicationCacheFiles`, which needs the system's
 signature permission; the world's compiled code stays on Troubleshooting) and says where AHL keeps the data on the desktop (a copy
 of that folder is the backup; AHL has no backup format of its own) and whether Android's own backup service is part of the world.
-Updates shows the installed version and how AHL is updated (outside Android, as it was installed; no release address is published,
-so none is shown) and opens Aurora Store for the apps' updates. While microG is installed, Updates and Google services have a row that asks the microG repository for newer versions of microG Services and the Companion, only when tapped or, with a switch on Google services that is off as installed, at most once in 24 hours when AHL Settings is opened (no service, no timer; without a network it stays silent, what it finds is shown as the same row); the update is downloaded and checked as the setup does (checksum, version, microG's signature) and installed over the present packages, so accounts and settings stay. `tools/update-test.sh` tests it against a local source, `tools/ahl-check-microg-update.sh` the pages. There is no list of apps with an update: Android has no source of it.
+Updates shows the installed version, looks for a newer AHL (on a button, or as often as the user chooses) and loads it; a package of a distribution is updated
+by the system, and the page says so. How updates work: `runtime/docs/updates.md`. For the apps' updates it opens Aurora Store. While microG is installed, Updates and Google services have a row that asks the microG repository for newer versions of microG Services and the Companion, only when tapped or, with a switch on Google services that is off as installed, at most once in 24 hours when AHL Settings is opened (no service, no timer; without a network it stays silent, what it finds is shown as the same row); the update is downloaded and checked as the setup does (checksum, version, microG's signature) and installed over the present packages, so accounts and settings stay. `tools/update-test.sh` tests it against a local source, `tools/ahl-check-microg-update.sh` the pages. There is no list of apps with an update: Android has no source of it.
 
 ## Performance and Troubleshooting
 
@@ -45,7 +45,7 @@ click to the next frame shown, and Android's own count (gfxinfo); memory (PSS) a
 sound streams (AudioFlinger: underruns, latency); its last cold and warm start (ApplicationStartInfo); the graphics path
 (the app's renderer, ANGLE and Vulkan, the GPU and driver as SurfaceFlinger names them); its window, the scale and refresh
 rate; storage (Android's App info); crashes and hangs; jobs and wake locks; on a laptop on battery an estimate of its power.
-Network traffic per app is not shown: the world keeps no traffic statistics.
+Network traffic per app is not shown: the world counts the traffic of the whole computer only.
 
 Troubleshooting: the error report of the app or of AHL (a zip made by the broker with the
 rules of the debug recordings: no home folder, user or computer name, credentials, e-mail or network addresses, as far as they are recognised), saved where the user
@@ -55,12 +55,22 @@ and the features; Android's developer options; restarting AHL and clearing its c
 caches; their data stays). The rights for it are those AOSP Settings has for the same: DUMP, READ_DROPBOX_DATA, REAL_GET_TASKS,
 PACKAGE_USAGE_STATS.
 
+## Where things are
+
+| Folder | What it has |
+| --- | --- |
+| `app/` | the app: a class per page (`*Page.java`), `AppSettingsStore.java` talks to the broker |
+| `location-provider-stubs/` | classes for the compiler alone (see "Location") |
+| `splitdemo/` | a test app made as an App Bundle, to try installing split APKs; not delivered |
+| `tools/` | checks and helpers ([tools/README.md](tools/README.md)) |
+| `licences/` | licence texts: AHL's and that of the libraries |
+
 ## Building
 
 Every library and Gradle plugin is taken only with the SHA-256 in `gradle/verification-metadata.xml`. After a change of a version write the file anew, with an empty
 `GRADLE_USER_HOME`, and look at what changed: `gradle --write-verification-metadata sha256 :app:assembleRelease :app:assembleDebug :splitdemo:bundleDebug`.
 
-The whole of AHL, AHL Settings included, is built with `runtime/make-ahl` (`runtime/README.md`, "Building from source"),
+The whole of AHL, AHL Settings included, is built with `runtime/make-ahl` (`runtime/docs/building.md`),
 which also fetches Gradle and the Android SDK and makes the signing key. AHL Settings alone, with Gradle 8.13, a JDK 17 or
 newer and an Android SDK with `platforms;android-36`:
 
@@ -76,7 +86,7 @@ gradle --no-daemon :app:assembleRelease
 ```
 
 The APK is `app/build/outputs/apk/release/app-release.apk`: not debuggable, without R8 (for work on the app: `assembleDebug`). Without `AHL_SETTINGS_KEYSTORE` Gradle signs it with your debug key
-(`~/.android/debug.keystore`). What another key means for a world: `runtime/README.md`, "AHL Settings and its key".
+(`~/.android/debug.keystore`). What another key means for a world: `runtime/docs/signing.md`, "AHL Settings and its key".
 
 ## Location
 
