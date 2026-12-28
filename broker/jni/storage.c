@@ -245,12 +245,31 @@ static int32_t inside(const struct mount* m, uint32_t tid, uint32_t* uid) {
     for (int32_t k = 0; k < 64 && p > 1 && p != m->pid; k++, p = up) if (read_thread((uint32_t)p, NULL, &up, NULL, NULL)) return 0;
     return p == m->pid;
 }
+// The init of process p's sandbox (bwrap's, number 1 in it), or 0; first: the number there of the process below it that p comes from. Ends at a process that has an entry, if any is asked for
+static int32_t init_of(int32_t p, uint32_t* first, const struct process** known) {
+    uint32_t inner = 0; int32_t up;
+    for (int32_t k = 0; k < 256 && p > 1; k++, p = up) {
+        for (int32_t i = 0; known && i < nprocs; i++) if (procs[i].pid == p && !gone(procs[i].fd)) { *known = &procs[i]; return 0; }
+        *first = inner;
+        if (read_thread((uint32_t)p, NULL, &up, &inner, NULL)) return 0;
+        if (inner == 1) return p;
+    }
+    return 0;
+}
+// Whether a process is an isolated one or comes from one: what it forked has no entry of its own. An orphan (init's child, but not its first, the zygote) counts as one where its sandbox has any
+static int32_t of_isolated(int32_t p) {
+    const struct process* known = NULL; uint32_t first = 0, other; const int32_t init = init_of(p, &first, &known);
+    if (known) return is_isolated(known->uid);
+    if (init == 0 || first == 2) return 0;
+    for (int32_t i = 0; i < nprocs; i++) if (is_isolated(procs[i].uid) && !gone(procs[i].fd) && init_of(procs[i].pid, &other, NULL) == init) return 1;
+    return 0;
+}
 // -1: nobody's; 1: a process that has no path here
 static int32_t caller(struct mount* m, struct fuse_in_header* h) {
     int32_t tgid, any = 0; uint32_t inner = 0;
     if (m->uid != STORAGE_BY_PROCESS) {
         for (int32_t i = 0; i < nprocs && !any; i++) any = is_isolated(procs[i].uid);
-        if (any && h->pid && !read_thread(h->pid, &tgid, NULL, NULL, NULL)) for (int32_t i = 0; i < nprocs; i++) if (procs[i].pid == tgid && is_isolated(procs[i].uid) && !gone(procs[i].fd)) return -1;
+        if (any && h->pid && !read_thread(h->pid, &tgid, NULL, NULL, NULL) && of_isolated(tgid)) return -1;
         // any process may have been handed a file open here: what it does without that open file (opens it again, sets its times) it does by its own right, never the app's
         uint32_t uid = 0; const int32_t in = (h->opcode != FUSE_OPEN && h->opcode != FUSE_SETATTR) || inside(m, h->pid, &uid);
         if (!in && uid == 0) return -1;
