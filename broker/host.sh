@@ -2,7 +2,7 @@
 # xdg-dbus-proxy with the names of data/dbus-names.txt, and of the user's files only AHL's own and the folders switched on in AHL Settings.
 AHL_ID=io.github.Jimbambuli.AHL
 
-# What the world cannot start without, one function each, asked by host_ready and by check.sh: HOST_MISSING says what is missing, HOST_NEED the same for a window (native/splash.c: need)
+# What the world cannot start without, one function each, asked by host_ready and by check.sh: HOST_MISSING says what is missing, HOST_NEED the same for a window (rust/splash/src/screen.rs)
 need_libc() {
   local v; v=$(getconf GNU_LIBC_VERSION 2> /dev/null); HOST_LIBC=${v#glibc }   # (musl's getconf has none)
   [ -z "$AHL_CLI" ] || [ "$(printf '%s\n' "${HOST_LIBC:-0}" $AHL_GLIBC | sort -V | head -1)" = $AHL_GLIBC ] || {

@@ -6,9 +6,11 @@
 #   storage   the shared storage: storage (the sandboxes' FUSE mounts before MediaProvider's session), storagemount (one of them), reader (read-only views)
 # Programs and parts share code, not rights: each role is a process of its own. A helper that needs a library of the desktop is a program of its own (ahl_NAME),
 # so that the library is loaded in that one alone; the others are crates that helpers makes one program, a process each. A crate more: Cargo.lock names it, appimage/sources.sh fetches it from there; its
-# licence is a line of data/licenses.txt. Programs of the tests have test in their name.
+# licence is a line of data/licenses.txt. testtools: the tests' programs, never delivered.
 [workspace]
-members = ["base", "sandbox", "world", "ahl", "nfc", "bluetooth", "storage", "modem", "sensors", "location", "fprint", "desktop", "helpers"]
+members = ["base", "sandbox", "world", "ahl", "nfc", "bluetooth", "storage", "modem", "sensors", "location", "fprint", "desktop", "helpers", "splash", "seat", "check", "testtools"]
+# what a desktop gets; the tests' programs are built with --workspace
+default-members = ["ahl", "storage", "helpers", "splash", "seat", "check"]
 resolver = "2"
 
 [workspace.package]
@@ -23,6 +25,8 @@ sandbox = { path = "sandbox" }
 world = { path = "world" }
 rustix = { version = "1.1.7", features = ["fs", "process", "event", "thread", "stdio", "net", "pipe", "rand"] }
 zbus = { version = "=5.13.2", default-features = false, features = ["async-io"] }
+wayland-client = "0.31"
+wayland-protocols = { version = "=0.32.12", features = ["client", "staging", "unstable"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"   # a crate at the border to a C library allows it in one module; the others: #![forbid]

@@ -10,6 +10,8 @@ pub mod inbox;
 pub mod layout;
 pub mod message;
 pub mod wait;
+#[cfg(feature = "wayland")]
+pub mod wayland;
 pub mod wire;
 
 use std::ffi::OsString;

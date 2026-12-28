@@ -1,0 +1,15 @@
+[package]
+name = "ahl_check"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base = { workspace = true, features = ["wayland"] }
+wayland-client.workspace = true
+ash = { version = "0.38", default-features = false, features = ["loaded", "std", "debug"] }
+libc = "0.2"

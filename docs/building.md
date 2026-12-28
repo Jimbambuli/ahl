@@ -36,12 +36,12 @@ already there and current is kept (a build after a change rebuilds only what the
   Android SDK, AHL Settings' libraries); later `setup` runs only check
 - Packages (`make-ahl check` names the missing ones with the command that installs them, from `data/packages.txt`):
   - Fedora: `git curl python3 python3-mako rsync unzip zip xz gcc clang binutils meson ninja-build pkgconf-pkg-config
-    util-linux wayland-devel wayland-protocols-devel vulkan-loader-devel libdrm-devel libepoxy-devel mesa-libgbm-devel
+    util-linux vulkan-loader-devel libdrm-devel libepoxy-devel mesa-libgbm-devel
     glib2-devel flatpak squashfs-tools patch zstd`, recommended `ccache`; optional `libva-devel libavcodec-free-devel
     libjpeg-turbo-devel pipewire-devel pulseaudio-libs-devel` (without them the native helpers that need them are only built for the package,
     and PipeWire's and PulseAudio's headers come from org.freedesktop.Sdk)
   - Debian/Ubuntu: `git curl python3 python3-mako rsync unzip zip xz-utils gcc clang binutils meson ninja-build pkgconf
-    util-linux libwayland-dev wayland-protocols libvulkan-dev libdrm-dev libepoxy-dev libgbm-dev libglib2.0-dev flatpak
+    util-linux libvulkan-dev libdrm-dev libepoxy-dev libgbm-dev libglib2.0-dev flatpak
     squashfs-tools patch zstd ccache`, optional `libva-dev libavcodec-dev libavutil-dev libjpeg-dev libpipewire-0.3-dev libpulse-dev`
 - No root rights: nothing is installed outside `AHL_BASE` and your user's Flatpak installation (`flatpak` fetches the SDK the desktop side is built in; AHL itself does not need it).
 
@@ -79,7 +79,7 @@ whether two series give the same tree.
 | `aosp` | the class files our Java code is compiled against | the AOSP tree |
 | `device` | the Android world: `/system`, `/vendor`, `/apex`, with our modules and the WebView | the AOSP tree, `aosp/vendor/ahl`, `data/` |
 | `venus` | the render server | virglrenderer, `components/venus/` |
-| `native` | the helpers on the Linux side | `native/`, `broker/jni/` |
+| `native` | the helpers on the Linux side | `rust/`, `native/`, `broker/jni/` |
 | `broker` | the broker, its scripts and the test apps | `broker/`, `tests/` |
 
 Each has its recipe in `components/NAME.sh`. A component is built again when an input its recipe names has changed (sources, patches, tool versions), otherwise it

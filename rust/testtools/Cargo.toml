@@ -1,0 +1,17 @@
+[package]
+name = "testtools"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base = { workspace = true, features = ["bus", "wayland"] }
+rustix = { workspace = true, features = ["fs", "shm"] }
+wayland-client.workspace = true
+wayland-protocols.workspace = true
+wayland-scanner = "0.31"
+serde = { version = "1", default-features = false }

@@ -12,9 +12,11 @@ workspace = true
 rustix.workspace = true
 futures-lite = { version = "2", default-features = false, features = ["std"], optional = true }
 serde = { version = "1", default-features = false, optional = true }
+wayland-client = { workspace = true, optional = true }
 zbus = { workspace = true, optional = true }
 
 [features]
+wayland = ["dep:wayland-client"]   # base::wayland: for a program that speaks with the compositor
 bus = ["dep:zbus", "dep:serde", "dep:futures-lite"]   # base::bus: for a helper that speaks with the desktop's D-Bus
 
 [[test]]

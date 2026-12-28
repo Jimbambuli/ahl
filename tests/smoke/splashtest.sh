@@ -1,4 +1,4 @@
-# Smoke test "splash" (sourced by pkg.sh): ahl's splash screen (native/splash.c) at an app's start, in pkg.sh's KWin session.
+# Smoke test "splash" (sourced by pkg.sh): ahl's splash screen (rust/splash) at an app's start, in pkg.sh's KWin session.
 # With no world running it shows at once with its steps (AHL_RUN/splash) and ends with the app's first window; with the world running, or switched off in AHL Settings, none; if the world cannot start it shows ahl's message until closed.
 export AHL_SPLASH=1
 ok=0; : > $O/summary.txt

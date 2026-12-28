@@ -122,7 +122,7 @@ newlog() {
 }
 start_broker() { short_enough; host_ready || missing; exec 8> $W/start.lock; flock 8; start_broker_locked; exec 8>&-; }
 started() { [ -z "$WAITER" ] || wait $WAITER || { rm -f $AHL_FAILED; exit 1; }; }   # the broker came up
-# The splash screen (native/splash.c) while the world starts, until the app's first window; not without a display or when switched off in app-config. AHL_SPLASH=0: none (tests).
+# The splash screen (rust/splash) while the world starts, until the app's first window; not without a display or when switched off in app-config. AHL_SPLASH=0: none (tests).
 SHOW= SPLASH=
 splash() {
   [ -n "$SHOW" ] && [ -z "$SPLASH" ] && [ "${AHL_SPLASH:-1}" != 0 ] && [ -n "$WAYLAND_DISPLAY$DISPLAY" ] && [ -x $AHL_N/bin/ahl_splash ] || return 0
@@ -156,13 +156,11 @@ start_broker_locked() {
   export AHL_WAIT=$((START_S + 10))   # the command's wait for the broker's socket (ahl ask, ahl sandbox am): WAITER says it first
   ( serving_or_failed $bp ) & WAITER=$!   # holds the locks
 }
-# window LINE: a window of its own that shows LINE (native/splash.c) until it is closed; 10: its button was pressed; another status: there is none
+# window LINE: a window of its own that shows LINE (rust/splash) until it is closed; 10: its button was pressed; another status: there is none
 window() {
   [ "${AHL_SPLASH:-1}" != 0 ] && [ -n "$WAYLAND_DISPLAY$DISPLAY" ] || return 1
   local f r=0; f=$(mktemp); echo "$1" > $f; $AHL_N/bin/ahl_splash $f $VERSION < $f > /dev/null 2>&1 || r=$?; rm -f $f; [ $r -le 128 ] || r=0; return $r   # (ended by a signal: it was there)
 }
-# without AHL's own window: the desktop's, else a notification; none with AHL_SPLASH=0 (tests)
-tell_window() { { [ "${AHL_SPLASH:-1}" != 0 ] && { kdialog --title AHL --error "$1" || zenity --error --title AHL --text "$1"; }; } 2> /dev/null || tell_desktop "$1"; }
 # the system lacks something (host_ready): said at the terminal, or in a window to who started AHL from the desktop, there with the way to allow the sandboxes
 missing() {
   local rc=$? r=0; [ $rc = 71 ] || rc=1   # 71: no FUSE mount on this system, as storagemount
@@ -174,7 +172,7 @@ missing() {
     failed 1 "$HOST_MISSING"
   fi
   echo "ahl: $HOST_MISSING" >&2
-  [ $r = 0 ] || tell_window "$HOST_MISSING"   # (a system too old for that window)
+  [ $r = 0 ] || tell_desktop "$HOST_MISSING"   # (no window: a system without GTK)
   exit $rc
 }
 # launch [broker-next]: bp: the process whose end is the broker's end
@@ -217,7 +215,7 @@ replaced() {
   exec 9>&- 8>&-   # (nobody waits for the answer)
   if [ -z "$TELL" ] || [ -t 2 ]; then [ -t 2 ] || tell_desktop "$m"; failed 1 "$m"; fi
   window "need updated" || r=$?
-  [ $r = 10 ] || { echo "ahl: $m" >&2; [ $r = 0 ] || tell_window "$m"; exit 1; }
+  [ $r = 10 ] || { echo "ahl: $m" >&2; [ $r = 0 ] || tell_desktop "$m"; exit 1; }
   exec 8> $W/start.lock; flock 8
   if [ "$(cat $W/run/version 2> /dev/null)" != "$(version)" ]; then rm -f $W/run/update; end_broker
     for r in $(seq 100); do flock -n $W/run/next.lock true && ! running && break; sleep 0.1; done; fi   # (broker-next had waited, and ends)
@@ -359,12 +357,12 @@ install_files() {
     *) failed 1 "$p";;
   esac
 }
-failed() {   # STATUS TEXT [NEED]: NEED: the text's key for AHL's own window (native/splash.c: need)
+failed() {   # STATUS TEXT [NEED]: NEED: the text's key for AHL's own window (rust/splash/src/screen.rs)
   echo "ahl: $2" >&2
   local line="error $2"; [ -z "$3" ] || line="need $3"
   splash_tell "$line"; exec 8>&-   # the next start does not wait for the message
   local SHOWN=$SPLASH; splash_end 600   # its message until it is closed
-  [ -t 2 ] || [ -z "$TELL" ] || [ -n "$SHOWN" ] || window "$line" || tell_window "$2"
+  [ -t 2 ] || [ -z "$TELL" ] || [ -n "$SHOWN" ] || window "$line" || tell_desktop "$2"
   exit $1
 }
 

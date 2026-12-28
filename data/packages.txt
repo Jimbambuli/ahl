@@ -15,9 +15,6 @@ both    python3              python3               python3                   pyt
 both    patch                patch                 patch                     patch                               patch                 patch
 both    xz                   xz-utils              xz                        xz                                  xz                    xz
 both    zstd                 zstd                  zstd                      zstd                                zstd                  zstd
-both    wayland-scanner      libwayland-dev        wayland-devel             wayland                             wayland-dev           wayland-devel
-both    pc:wayland-client    libwayland-dev        wayland-devel             wayland                             wayland-dev           wayland-devel
-both    pc:wayland-protocols wayland-protocols     wayland-protocols-devel   wayland-protocols                   wayland-protocols     wayland-protocols-devel
 both    pc:vulkan            libvulkan-dev         vulkan-loader-devel       vulkan-icd-loader,vulkan-headers    vulkan-loader-dev     vulkan-devel
 both    pc:libdrm            libdrm-dev            libdrm-devel              libdrm                              libdrm-dev            libdrm-devel
 both    pc:epoxy             libepoxy-dev          libepoxy-devel            libepoxy                            libepoxy-dev          libepoxy-devel
@@ -27,7 +24,6 @@ linux   pc:libcap            libcap-dev            libcap-devel              lib
 linux   pc:libjpeg           libjpeg-dev           libjpeg-turbo-devel       libjpeg-turbo                       libjpeg-turbo-dev     libjpeg8-devel
 linux   pc:libpipewire-0.3   libpipewire-0.3-dev   pipewire-devel            libpipewire                         pipewire-dev          pipewire-devel
 linux   pc:libpulse          libpulse-dev          pulseaudio-libs-devel     libpulse                            pulseaudio-dev        libpulse-devel
-linux   pc:gtk+-3.0          libgtk-3-dev          gtk3-devel                gtk3                                gtk+3.0-dev           gtk3-devel
 codecs  pc:libva             libva-dev             libva-devel               libva                               libva-dev             libva-devel
 codecs  pc:libavcodec        libavcodec-dev        libavcodec-free-devel     ffmpeg                              ffmpeg-dev            ffmpeg-7-libavcodec-devel
 codecs  pc:libavutil         libavutil-dev         libavutil-free-devel      ffmpeg                              ffmpeg-dev            ffmpeg-7-libavutil-devel
@@ -52,6 +48,7 @@ run     xdg-dbus-proxy       xdg-dbus-proxy        xdg-dbus-proxy            xdg
 run     find                 findutils             findutils                 findutils                           findutils             findutils
 run     awk                  awk                   gawk                      gawk                                busybox               gawk
 run     lib:libvulkan.so.1   libvulkan1            vulkan-loader             vulkan-icd-loader                   vulkan-loader         libvulkan1
+run     lib:libgtk-3.so.0    libgtk-3-0t64|libgtk-3-0 gtk3                   gtk3                                gtk+3.0               libgtk-3-0
 wants   vulkan-driver        mesa-vulkan-drivers|vulkan-icd mesa-vulkan-drivers       vulkan-driver                       -                     -
 wants   sound,camera,MIDI    pipewire|pulseaudio   pipewire                  pipewire                            -                     pipewire
 wants   desktop-portals      xdg-desktop-portal    xdg-desktop-portal        xdg-desktop-portal                  -                     xdg-desktop-portal
