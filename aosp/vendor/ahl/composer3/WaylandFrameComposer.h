@@ -4,7 +4,7 @@
 // xdg_toplevel, and the desktop composes: each layer of a task is a wl_subsurface of the task's window showing the layer's
 // buffer without a copy (Composition DEVICE), so a window shows the layers of its task only, wherever the tasks lie on the
 // display. Which layer is which task's: SurfaceFlinger's layers carry the task id WMS sets on a task's surface
-// (frameworks/native layer-metadata-to-composer, Layer::getTaskId). Layers a subsurface cannot show, and those SurfaceFlinger composes itself
+// (frameworks/native the-windows-a-host-shows-tasks-in, Layer::getTaskId). Layers a subsurface cannot show, and those SurfaceFlinger composes itself
 // (shadows, blur), are in the client target, which is the top surface of their task's window (its part of it, through
 // wp_viewporter); layers of no task belong to the display and are in no window. What the desktop does with a window (close, activate) goes to
 // the broker (ahl.DesktopTasks), a line protocol on a Unix socket; the seat's input to InputFlinger's reader (EventHub

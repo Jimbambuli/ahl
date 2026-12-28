@@ -398,8 +398,7 @@ open" otherwise. Tests: parts `wifi` (a desktop without a Wi-Fi device: off), `s
 
 ## NFC: the desktop's contactless smart card reader (NFC/pcscd)
 
-AOSP's NFC app (`NfcNciApex` in the APEX com.android.nfcservices, with its NCI stack) runs unchanged but for one line
-(packages/modules/Nfc no-card-emulation: enabling NFC on a device without card emulation). Below it is AHL's own NFC HAL (`hal/nfc`, `INfc/default` V2):
+AOSP's NFC app (`NfcNciApex` in the APEX com.android.nfcservices, with its NCI stack) runs unchanged. Below it is AHL's own NFC HAL (`hal/nfc`, `INfc/default` V2):
 the interface carries NCI packets, so the HAL is the controller's side of NCI 2.0 as far as a reader needs it (reset, polling, one tag at
 a time, data, deactivation). The other seam of AOSP, the app's `DeviceHost`, would have meant to write NDEF detection, reading, writing and
 formatting of every tag type anew, which AOSP's stack does over a HAL.
@@ -596,7 +595,7 @@ the file picker (DocumentsUI), its answer handed to the app as MediaStore's audi
 - The window bar of all apps is the desktop's by default ("system": KWin's decoration; Mutter has none, the world draws a
   caption in its style); "back" (the world's caption with Back) and "nav" are the user's choice (a choice made before stays).
 - Each task is a window of its own, also where tasks overlap on Android's display: SurfaceFlinger covers a layer by the
-  opaque layers of its own task only (frameworks/native layers-covered-by-their-own-task). A window under another one
+  opaque layers of its own task only (frameworks/native the-windows-a-host-shows-tasks-in). A window under another one
   keeps drawing as a desktop program's (no more "covered = its last frame"), its caption stays, and a new app's task
   that lies behind larger windows on the display gets its window at once. Layers the desktop cannot compose are in
   SurfaceFlinger's one client target, where tasks lie over each other: a window's part of it is shown without the other

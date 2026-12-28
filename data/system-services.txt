@@ -81,7 +81,7 @@ step keyattestation     KeyAttestationApplicationIdProviderService (keystore2 as
 step keychain           KeyChainSystemService (tells the KeyChain app of removed packages, whose key grants end)
 step schedulingpolicy   SchedulingPolicyService ("scheduling_policy"): audioserver asks it for SCHED_FIFO of its fast
 #                       mixer and capture threads and of an app's audio callback thread (requestPriority, which waits for the
-#                       service); the pids and tids as audioserver names them in its own pid namespace (frameworks/base pids-as-the-caller-names-them).
+#                       service); the pids and tids as audioserver names them in its own pid namespace (frameworks/base the-pids-an-app-knows-itself-by).
 #                       The scheduler then refuses SCHED_FIFO in the world: the thread keeps its policy (libahl_d_prio)
 step telecom            TelecomLoaderService: at "ready" it binds TelecomService (the app Telecom, in this process): the calls of
 #                       apps with a self-managed account; no dialer and no calls of a modem
