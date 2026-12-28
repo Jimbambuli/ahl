@@ -19,11 +19,10 @@ import static android.view.WindowManager.LayoutParams.TYPE_VOLUME_OVERLAY;
 import static android.view.WindowManager.LayoutParams.TYPE_WALLPAPER;
 import static android.window.DisplayAreaOrganizer.FEATURE_APP_ZOOM_OUT;
 import static android.window.DisplayAreaOrganizer.FEATURE_DEFAULT_TASK_CONTAINER;
-import static android.window.DisplayAreaOrganizer.FEATURE_HIDE_DISPLAY_CUTOUT;
 import static android.window.DisplayAreaOrganizer.FEATURE_IME_PLACEHOLDER;
 import static android.window.DisplayAreaOrganizer.FEATURE_ONE_HANDED;
+import static android.window.DisplayAreaOrganizer.FEATURE_TOP_LEVEL_ZOOM;
 import static android.window.DisplayAreaOrganizer.FEATURE_VENDOR_FIRST;
-import static android.window.DisplayAreaOrganizer.FEATURE_WINDOWED_MAGNIFICATION;
 
 import com.android.server.policy.WindowManagerPolicy;
 import com.android.server.wm.DisplayAreaPolicyBuilder.Feature;
@@ -41,16 +40,14 @@ public final class OverlayAreaPolicyProvider implements DisplayAreaPolicy.Provid
 
     @Override
     public DisplayAreaPolicy instantiate(WindowManagerService wms, DisplayContent content, RootDisplayArea root,
-            DisplayArea.Tokens imeContainer) {
+            ImeContainer imeContainer) {
         if (!content.isDefaultDisplay) return new DisplayAreaPolicy.DefaultProvider().instantiate(wms, content, root, imeContainer);
         WindowManagerPolicy policy = wms.mPolicy;
         HierarchyBuilder all = new HierarchyBuilder(root).setImeContainer(imeContainer).setTaskDisplayAreas(List.of(
                 new TaskDisplayArea(wms, "DefaultTaskDisplayArea", FEATURE_DEFAULT_TASK_CONTAINER, false, true)));
-        all.addFeature(new Feature.Builder(policy, "WindowedMagnification", FEATURE_WINDOWED_MAGNIFICATION)
+        all.addFeature(new Feature.Builder(policy, "WindowedMagnification", FEATURE_TOP_LEVEL_ZOOM)
                 .upTo(TYPE_ACCESSIBILITY_MAGNIFICATION_OVERLAY).except(TYPE_ACCESSIBILITY_MAGNIFICATION_OVERLAY)
                 .setNewDisplayAreaSupplier(DisplayArea.Dimmable::new).build());
-        all.addFeature(new Feature.Builder(policy, "HideDisplayCutout", FEATURE_HIDE_DISPLAY_CUTOUT).all()
-                .except(TYPE_NAVIGATION_BAR, TYPE_NAVIGATION_BAR_PANEL, TYPE_STATUS_BAR, TYPE_NOTIFICATION_SHADE).build());
         all.addFeature(new Feature.Builder(policy, "OneHanded", FEATURE_ONE_HANDED).all()
                 .except(TYPE_NAVIGATION_BAR, TYPE_NAVIGATION_BAR_PANEL, TYPE_SECURE_SYSTEM_OVERLAY).build());
         all.addFeature(new Feature.Builder(policy, "AppZoomOut", FEATURE_APP_ZOOM_OUT).upTo(TYPE_VOLUME_OVERLAY)
