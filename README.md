@@ -54,7 +54,7 @@ already there and current is kept (a build after a change rebuilds only what the
 
 | Source | Pinned in | Version |
 | --- | --- | --- |
-| AOSP 17 (1053 projects) | `aosp/manifest.xml` (a repo manifest) | tag android-17.0.0_r2 (branch android17-qpr2-release), BUILD_ID CP4A.261205.010, every project at its commit |
+| AOSP 17 (1079 projects) | `aosp/manifest.xml` (a repo manifest) | tag android-17.0.0_r2 (branch android17-qpr2-release), BUILD_ID CP4A.261205.010, every project at its commit |
 | JDK 21 (javac, d8, Gradle, keytool) | AOSP's `prebuilts/jdk/jdk21` | through `aosp/manifest.xml` |
 | virglrenderer (the Venus render server) | `components/venus.sh` | tag 1.3.0, commit ca50e008, plus `components/venus/*.diff` |
 | WebView (Chromium) | the version in `data/webview-sources.txt`, the checksum in `components/webview.sh` | 160.0.8195.60, the finished APK from this repository's release `webview-160.0.8195.60`, checked by SHA-256; with `make-ahl webview` Chromium's sources at the tag of that version, with Chromium's depot_tools (their current state) |
@@ -66,7 +66,8 @@ already there and current is kept (a build after a change rebuilds only what the
 
 AOSP's security fixes since the pinned state are patches too, by month (`aosp/security`, its README.md says where they come from
 and what the security patch level states). Our changes to AOSP are the patches of `aosp/patches/series`, applied after them
-(by `make-ahl setup` and again by every build, so that the tree always is "pinned commit + both series"), and our modules in `aosp/vendor/ahl`.
+(by `make-ahl setup` and again by every build, so that the tree always is "pinned commit + both series"), and our modules in `aosp/vendor/ahl`. The arm64 translation is built from
+its pinned source with the rest of the Android world (no prebuilt part).
 
 Each patch has one purpose and says in its head what AOSP does, why that does not fit here and what stays as it was; the ones
 marked as a fault of AOSP's own do not depend on AHL. The third column of `series` is the patch's group: what several patches,
