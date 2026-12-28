@@ -18,6 +18,8 @@ ahl_layout() {   # HOME [RUN: tests name another one]
   export AHL_HOME=$1 AHL_REG=$1/reg AHL_APPS=$1/apps AHL_SYS=$1/broker AHL_STORE=$1/storage AHL_LOG=$1/log AHL_RUN=${2:-$1/run} \
     AHL_SHELL=$1/shell AHL_VIEW=$1/run-
 }
+# system_dirs NAME...: bwrap's arguments for the system's /NAME beside /usr: links into it, or the directory where the distribution still has one (Alpine)
+system_dirs() { local d; for d; do if [ -d /$d ] && [ ! -L /$d ]; then echo "--ro-bind /$d /$d"; else echo "--symlink usr/$d /$d"; fi; done; }
 # the default data directory
 ahl_home() { echo ${XDG_DATA_HOME:-$HOME/.local/share}/ahl; }
 # The world's /data directories that sandboxes get beside the broker (global dalvik-cache, keychain, resource-cache, ...) are directly in the data directory, /data/X a link there; ahl_shared (no broker running) moves those of an earlier layout and makes the links.
