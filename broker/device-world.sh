@@ -44,13 +44,22 @@ if [ -f $S ]; then mkdir $WP/product/priv-app/AhlSettings
   cp -p $S $WP/product/priv-app/AhlSettings/AhlSettings.apk; sha256sum < $S > $V/starter & SI=$!   # (read below)
   cp $B/etc/permissions/privapp-permissions-ahl-settings.xml $WP/product/etc/permissions/; fi
 mkdir -p $AHL_LOG
-# What the desktop has now, asked all at once; read below ("ask"): one helper that waits (a service of the desktop that starts for it) keeps none of the others
-N=$(readlink -f $T/own); ASK=()
-ask() { local n=$1; shift; : > $V/$n; env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout "$@" > $V/$n 2>> $V/$n.log & ASK+=($!); }
-for n in sensors bluetooth fprint nfc modem seat; do if [ -x $N/bin/ahl_$n ]; then ask $n 10 $N/bin/ahl_$n; else : > $V/$n; fi; done
-if [ -x $N/bin/ahl_camera ]; then ask camera 15 env -u PIPEWIRE_REMOTE ${AHL_PIPEWIRE:+PIPEWIRE_REMOTE=$AHL_PIPEWIRE} $N/bin/ahl_camera --probe; else : > $V/camera; fi
-ask usb 10 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.portal.Usb.EnumerateDevices "@a{sv} {}"
-ask print 10 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.Print version
+# What the desktop has now, asked all at once; read below (answers). A service of the desktop that hangs or still starts does not hold the world up: its last answer
+# (KNOWN) then counts, and what it says later counts at the next start (9 s: less than the time limits of the helpers and of gdbus, whose end is no answer)
+N=$(readlink -f $T/own); ASK=() KNOWN=$AHL_SYS/system/ahl-desktop-has; mkdir -p $V/ask $KNOWN
+ask() { local n=$1; shift; ASK+=($n); { env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout "$@" > $V/ask/$n.new 2>> $V/$n.log || [ $? != 124 ]; } && cp $V/ask/$n.new $KNOWN/$n.new && mv $KNOWN/$n.new $KNOWN/$n && mv $V/ask/$n.new $V/ask/$n & }
+# answers: V/NAME of each question, 0.5 s later at most, 1 s where one was never answered before
+answers() {
+  local n end late=; end=$((${EPOCHREALTIME/[.,]/} + 500000))
+  for n in ${ASK[@]}; do [ -e $KNOWN/$n ] || { end=$((end + 500000)); break; }; done
+  while :; do late=; for n in ${ASK[@]}; do [ -e $V/ask/$n ] || late+=" $n"; done; [ -n "$late" ] && [ ${EPOCHREALTIME/[.,]/} -lt $end ] || break; sleep 0.01; done
+  for n in ${ASK[@]}; do if [[ " $late " = *" $n "* ]]; then cat $KNOWN/$n; else cat $V/ask/$n; fi > $V/$n 2> /dev/null || true; done
+  [ -z "$late" ] || log "the desktop did not answer yet:$late (their last answers count)"
+}
+for n in sensors bluetooth fprint nfc modem seat; do if [ -x $N/bin/ahl_$n ]; then ask $n 9 $N/bin/ahl_$n; else : > $V/$n; fi; done
+if [ -x $N/bin/ahl_camera ]; then ask camera 9 env -u PIPEWIRE_REMOTE ${AHL_PIPEWIRE:+PIPEWIRE_REMOTE=$AHL_PIPEWIRE} $N/bin/ahl_camera --probe; else : > $V/camera; fi
+ask usb 9 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.portal.Usb.EnumerateDevices "@a{sv} {}"
+ask print 9 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.Print version
 # the linker configuration, plus the real paths of /data and /data/app: where they are symlinks (beside the broker) the
 # linker checks an app's files by their real path (ART's dlopen of its oat/x86_64/base.odex)
 linker_config() {
@@ -189,7 +198,7 @@ for f in Download:DOWNLOAD:downloads Documents:DOCUMENTS:documents Pictures:PICT
   fi
 done
 export AHL_FOLDERS AHL_DESKTOP_DIRS; [ -z "$AHL_FOLDERS" ] || PATHS+=:$AHL_FOLDERS
-wait ${ASK[@]} || true   # (what the desktop has, above)
+answers
 # Sensors: those the desktop has now (native/sensors.c) are the world's sensors HAL list and hardware features, else none; later ones are dynamic sensors
 for n in light proximity magnetic_field:compass; do
   if grep -qx ${n%:*} $V/sensors; then mkdir -p $WP/product/etc/permissions; n=${n#*:}
