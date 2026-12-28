@@ -26,7 +26,7 @@ record() {
       # (a file is opened anew, so that who reads it next has it whole)
       case $o in
         --ro-bind-data|--bind-data|--file) target $a; a="{$TARGET: $(cat -v /proc/$$/fd/$a)}";;
-        --seccomp|--add-seccomp-fd) target $a; a="{$TARGET: $(sha256sum < /proc/$$/fd/$a)}";;
+        --seccomp|--add-seccomp-fd) [ $N != bwrap ] || { target $a; a="{$TARGET: $(sha256sum < /proc/$$/fd/$a)}"; };;   # (a helper is given the command of a later one)
         --info-fd|--json-status-fd|--sync-fd|--block-fd|--userns-block-fd|--args) target $a; a="{$TARGET}";;
         *) [ "$l" != AHL_STORE_FD ] || { target $a; a="{$TARGET}"; };;
       esac
@@ -92,6 +92,7 @@ case $N in
       ahl_gles_version) printf 'version 196610\naep 1\n'; exit;;
     esac
     [ "$1" = 9 ] || { echo "${N#ahl_}"; [ $N != ahl_camera ] || echo "size 1280x720"; exit; }   # a helper asked what the desktop has
+    [ $N != ahl_vaapi ] || after --   # (first the codec process' command)
     after bwrap; exec "${A[@]}";;
   discard) mkdir -p /dev/socket; ln -f /sock /dev/socket/logdw; ln -f /sock /dev/socket/statsdw; exec /usr/bin/sleep 80;;
   derive_classpath) printf 'export BOOTCLASSPATH /apex/a.jar\nexport DEX2OATBOOTCLASSPATH /apex/a.jar\n' > $1;;
