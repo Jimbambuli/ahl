@@ -475,6 +475,7 @@
     <string name="update_fail_space">Te weinig vrije ruimte voor de update</string>
     <string name="update_fail_gnupg">Het programma gpg (GnuPG) ontbreekt op dit systeem</string>
     <string name="update_none">Deze AHL is zonder updates gebouwd</string>
+    <string name="update_system">Updates komen met het systeem</string>
     <string name="first_updates">Naar updates van AHL zoeken?</string>
     <string name="first_updates_text">Eén keer per week. Te wijzigen onder Updates.</string>
     <string name="updates_apps">Apps</string>

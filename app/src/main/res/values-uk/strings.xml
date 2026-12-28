@@ -479,6 +479,7 @@
     <string name="update_fail_space">Недостатньо місця для оновлення</string>
     <string name="update_fail_gnupg">У цій системі немає програми gpg (GnuPG)</string>
     <string name="update_none">Ця збірка AHL не підтримує оновлень</string>
+    <string name="update_system">Оновлення надходять разом із системою</string>
     <string name="first_updates">Шукати оновлення AHL?</string>
     <string name="first_updates_text">Раз на тиждень. Можна змінити в розділі «Оновлення».</string>
     <string name="updates_apps">Застосунки</string>
