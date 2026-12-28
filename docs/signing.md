@@ -15,7 +15,7 @@ They are public, so anybody can sign an app with the platform's key: right for d
 Once, after `make-ahl setup` (AOSP's avbtool is needed), into a directory outside the repository:
 
 ```
-AHL_AOSP=~/ahl-build/work/aosp64 tools/signing-keys.sh create ~/ahl-signing-keys
+AHL_AOSP=~/ahl-build/work/aosp17 tools/signing-keys.sh create ~/ahl-signing-keys
 ```
 
 The script takes a few seconds. It makes only what is missing and never writes over a key, so it can be run again when
@@ -97,7 +97,7 @@ both architectures, which name the files of the release. It hangs at the release
 ## Checking a tree
 
 ```
-AHL_AOSP=~/ahl-build/work/aosp64 python3 tools/signatures.py --certs ~/ahl-signing-keys ~/ahl-build/work/tree-x86_64 ~/ahl-build/out/ahl-settings.apk
+AHL_AOSP=~/ahl-build/work/aosp17 python3 tools/signatures.py --certs ~/ahl-signing-keys ~/ahl-build/work/tree-x86_64 ~/ahl-build/out/ahl-settings.apk
 ```
 
 It lists each APK, each APEX container and the public key the APEX names, build tags, shared user ids (all packages of one must have the same

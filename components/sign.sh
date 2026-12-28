@@ -3,7 +3,7 @@
 DEPS="device"
 LUNCH=$(source $R/components/aosp.sh; echo $LUNCH)
 SEC=build/make/target/product/security
-keytext() { echo "lunch $LUNCH"; (cd $AHL_SIGN_KEYS && sha256sum *.x509.pem apex.avbpubkey); hashfiles tools/apex.sh; }   # public parts only
+keytext() { echo "lunch $LUNCH"; (cd $AHL_SIGN_KEYS && sha256sum *.x509.pem apex.avbpubkey); hashfiles tools/apex.sh data/device-modules.txt; }   # public parts only
 build() {
   local K HX=$X/$A_OUT/host/linux-x86 PK=$X/$A_OUT/target/product/$A_PRODUCT/obj/PACKAGING T=$OUT/.tf f n c maps=
   K=$(readlink -f $AHL_SIGN_KEYS)
@@ -43,6 +43,7 @@ build() {
     rmtree $OUT/apex/$n
     $HX/bin/deapexer --debugfs_path $HX/bin/debugfs_static --fsckerofs_path $HX/bin/fsck.erofs extract $f $OUT/apex/$n > /dev/null || return 1
     if [ -d $OUT/apex/$n/lib ]; then rmtree $OUT/apex/$n/lib; fi
+    apex_trim $n || return 1
     apex_delivered $f $OUT/.stub $K/apex.x509.pem $K/apex.pk8 $OUT/.tmp && mv $OUT/.stub $f || return 1
   done
   rmtree $OUT/.tmp

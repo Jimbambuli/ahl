@@ -52,7 +52,7 @@ ARCH=$(uname -m); A=(); while [ $# -gt 0 ]; do case $1 in --arch) ARCH=${2:?--ar
 R=$(cd "$(dirname "$0")" && pwd -P)
 export AHL_BASE=${AHL_BASE:-$HOME/ahl-build}
 export AHL_WORK=${AHL_WORK:-$AHL_BASE/work}
-C=$AHL_WORK X=${AHL_AOSP:-$AHL_WORK/aosp64} TL=$AHL_BASE/tools O=$AHL_BASE/out
+C=$AHL_WORK X=${AHL_AOSP:-$AHL_WORK/aosp17} TL=$AHL_BASE/tools O=$AHL_BASE/out
 . $R/components/arch.sh || exit 2
 . $R/appimage/sources.sh   # AI_SDK, AI_SOURCES, AI_RUNTIME
 T=$C/tree-$ARCH AIW=$C/appimage$([ $ARCH = x86_64 ] || echo -$ARCH)   # the assembled tree, the AppImage's build directory

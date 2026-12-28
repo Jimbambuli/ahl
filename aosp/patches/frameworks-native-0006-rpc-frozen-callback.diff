@@ -1,0 +1,33 @@
+libbinder: a frozen state callback on an RPC binder
+
+addFrozenStateChangeCallback() and removeFrozenStateChangeCallback() abort the
+process for an RPC binder. The process behind one is never frozen: the callback
+is taken and has nothing to tell. Services refuse a client whose callback is
+refused (CameraService's and SensorService's listeners).
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/libs/binder/BpBinder.cpp b/libs/binder/BpBinder.cpp
+--- a/libs/binder/BpBinder.cpp
++++ b/libs/binder/BpBinder.cpp
+@@ -593,8 +593,8 @@ void BpBinder::onFrozenStateChangeListenerRemoved() {
+ }
+ 
+ status_t BpBinder::addFrozenStateChangeCallback(const wp<FrozenStateChangeCallback>& callback) {
+-    LOG_ALWAYS_FATAL_IF(isRpcBinder(),
+-                        "addFrozenStateChangeCallback() is not supported for RPC Binder.");
++    // Never frozen: nothing to tell.
++    if (isRpcBinder()) return NO_ERROR;
+     LOG_ALWAYS_FATAL_IF(!kEnableKernelIpc, "Binder kernel driver disabled at build time");
+     if (ProcessState::self()->getThreadPoolMaxTotalThreadCount() == 0) {
+         ALOGE("addFrozenStateChangeCallback on %s but there are no threads "
+@@ -651,8 +651,7 @@ status_t BpBinder::addFrozenStateChangeCallback(const wp<FrozenStateChangeCallba
+ }
+ 
+ status_t BpBinder::removeFrozenStateChangeCallback(const wp<FrozenStateChangeCallback>& callback) {
+-    LOG_ALWAYS_FATAL_IF(isRpcBinder(),
+-                        "removeFrozenStateChangeCallback() is not supported for RPC Binder.");
++    if (isRpcBinder()) return NO_ERROR;
+     LOG_ALWAYS_FATAL_IF(!kEnableKernelIpc, "Binder kernel driver disabled at build time");
+ 
+     RpcMutexUniqueLock _l(mLock);

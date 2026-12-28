@@ -230,7 +230,7 @@ Named deviations and limits:
 - Android's user 0 is the desktop's user; other users have no fingers (no multiuser).
 - BiometricPrompt's dialog (SystemUI's AuthController on a device) is an Android dialog
   in a window of its own on the desktop: AhlDesktopFiles' `DesktopBiometricPrompt`, which the broker's status bar
-  (`DesktopStatusBar`) starts for BiometricService. It has AOSP's texts (the app's title, subtitle, description and negative
+  (`DesktopPrompt`) starts for BiometricService. It has AOSP's texts (the app's title, subtitle, description and negative
   button, else Cancel; "Touch the fingerprint sensor", "Not recognized", the fingerprint service's errors) and starts the
   sensor when it shows, as AuthController; its negative button, Cancel, Back, a tap outside and the desktop closing its
   window end the prompt as on a device. With a screen lock it has the device credential's view (PIN, password or pattern,

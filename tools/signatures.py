@@ -10,7 +10,7 @@ import argparse, base64, glob, hashlib, os, re, subprocess, sys, zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 R = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-A = os.environ.get('AHL_AOSP') or os.path.expanduser('~/ahl-build/work/aosp64')
+A = os.environ.get('AHL_AOSP') or os.path.expanduser('~/ahl-build/work/aosp17')
 JAVA = os.path.join(os.environ.get('AHL_JDK') or A + '/prebuilts/jdk/jdk21/linux-x86', 'bin/java')
 TOOLS = A + '/prebuilts/sdk/tools/linux'
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

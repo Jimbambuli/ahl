@@ -19,7 +19,7 @@ set -eo pipefail
 R=$(cd "$(dirname "$0")" && pwd -P)
 BASE=${AHL_BASE:-$HOME/ahl-build}               # base dir on the build machine: helper programs (bin), run slots (run.lock.N)
 C=${AHL_WORK:-$BASE/work}                       # work dir on the build machine (AOSP tree, ccache, build dirs)
-X=${AHL_AOSP:-$C/aosp64}                         # AOSP tree of AHL's products (components/aosp.sh); $C/aosp is the one of aosp_x86_64
+X=${AHL_AOSP:-$C/aosp17}                         # AOSP tree of AHL's products (components/aosp.sh); $C/aosp is the one of aosp_x86_64
 JDK=${AHL_JDK:-$C/src/jdk21}
 STORE=${AHL_STORE:-$C/store}
 BUILD=${AHL_BUILD:-$C/build}                  # persistent build dirs (meson); own value per checkout when several build at once

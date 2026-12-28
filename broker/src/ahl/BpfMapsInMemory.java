@@ -1,8 +1,10 @@
 package ahl;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -19,13 +21,24 @@ final class BpfMapsInMemory {
         List<String> names = new ArrayList<>();
         for (Method m : netMaps.getMethods()) {
             String n = m.getName();
-            if (!n.startsWith("set") || !n.endsWith("MapForTest") || m.getParameterCount() != 1) continue;
+            if (!n.startsWith("set") || !n.endsWith("ForTest") || m.getParameterCount() != 1) continue;
             String name = n.substring(3, n.length() - "ForTest".length());
-            m.invoke(null, Proxy.newProxyInstance(cl, new Class<?>[] {m.getParameterTypes()[0]}, new InMemory(name)));
+            Class<?> type = m.getParameterTypes()[0];
+            if (type.isInterface() && name.endsWith("Map")) m.invoke(null, map(cl, type, name));
+            else if (name.endsWith("BpfBoolean")) {   // a map of one value behind a class
+                // (R8 left out its constructor for tests, which takes the map)
+                Field unsafe = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
+                unsafe.setAccessible(true);
+                Object value = unsafe.getType().getMethod("allocateInstance", Class.class).invoke(unsafe.get(null), type);
+                for (Field f : type.getDeclaredFields()) if (!Modifier.isStatic(f.getModifiers())) { f.setAccessible(true); f.set(value, map(cl, f.getType(), name)); }
+                m.invoke(null, value);
+            } else continue;
             names.add(name);
         }
         D.log("broker: net: BPF maps in memory: " + names);
     }
+
+    private static Object map(ClassLoader cl, Class<?> type, String name) { return Proxy.newProxyInstance(cl, new Class<?>[] {type}, new InMemory(name)); }
 
     private static final class InMemory implements InvocationHandler {
         private final String name;

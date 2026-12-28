@@ -1,0 +1,4 @@
+aconfig_value_set {
+    name: "aconfig_value_set-vendor_ahl_release-cp4a",
+    srcs: ["*/Android.bp"],
+}

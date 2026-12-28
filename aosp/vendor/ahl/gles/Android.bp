@@ -4,9 +4,10 @@ cc_binary {
     name: "ahl_gles_version",
     srcs: ["GlesVersion.cpp"],
     shared_libs: [
-        "libEGL",
-        "libGLESv2",
+        "libEGL_angle",
+        "libGLESv2_angle",
     ],
+    header_libs: ["gl_headers"],
     cflags: [
         "-Wall",
         "-Wextra",
