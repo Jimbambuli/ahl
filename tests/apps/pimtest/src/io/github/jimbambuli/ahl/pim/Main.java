@@ -64,6 +64,7 @@ public class Main extends Activity {
                     case "caldel": try_("caldel rows", () -> r.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId), null, null)); calread(r); break;
                     case "deny": deny(r); break;
                     case "pick": pick(r); break;
+                    case "picker": picker(r); break;
                     default:
                         if (c.startsWith("next:")) {
                             String rest = String.join(",", java.util.Arrays.copyOfRange(cs, i + 1, cs.length));
@@ -197,6 +198,16 @@ public class Main extends Activity {
         if (resultData == null || resultData.getData() == null) return;
         try (Cursor c = r.query(resultData.getData(), new String[] {ContactsContract.Contacts.DISPLAY_NAME}, null, null, null)) {
             log("picked " + resultData.getData() + " name " + (c != null && c.moveToFirst() ? c.getString(0) : null));
+        }
+    }
+
+    /** Android 17's contacts picker: the user's choice is read without a permission */
+    void picker(ContentResolver r) throws Exception {
+        log("picker returned " + forResult(new Intent("android.provider.action.PICK_CONTACTS").putStringArrayListExtra(
+                "android.provider.extra.PICK_CONTACTS_REQUESTED_DATA_FIELDS", new java.util.ArrayList<>(java.util.List.of(Phone.CONTENT_ITEM_TYPE)))));
+        if (resultData == null || resultData.getData() == null) return;
+        try (Cursor c = r.query(resultData.getData(), new String[] {ContactsContract.Contacts.DISPLAY_NAME, ContactsContract.Data.DATA1}, null, null, null)) {
+            log("picker gave " + (c != null && c.moveToFirst() ? c.getCount() + " " + c.getString(0) + " " + c.getString(1) : null));
         }
     }
 }
