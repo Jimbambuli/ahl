@@ -1,6 +1,6 @@
 /*
  * The protocol between AHL's fingerprint HAL (aosp/vendor/ahl/hal/fingerprint: ahl_fingerprint, bionic, a sandbox of its own)
- * and its fingerprint helper (native/fprint.c, glibc: the desktop's fprintd, net.reactivated.Fprint on the system bus).
+ * and its fingerprint helper (rust/fprint, glibc: the desktop's fprintd, net.reactivated.Fprint on the system bus).
  *
  * The helper starts the HAL (box.sh hal: `ahl_fprint FD PROGRAM ARG...`) and hands it one end of a socket pair at fd
  * AHL_FPRINT_FD; it ends with the HAL. The socket is SOCK_SEQPACKET: one ahl_fprint_msg per message.

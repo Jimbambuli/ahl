@@ -1,6 +1,6 @@
 /*
  * The protocol between AHL's sensors sub-HAL (SubHal.cpp: libahl_sensors_subhal in the process of AOSP's sensors multi-HAL,
- * bionic) and its sensors helper (native/sensors.c, glibc: the desktop's sensors, which are those of iio-sensor-proxy on the
+ * bionic) and its sensors helper (rust/sensors, glibc: the desktop's sensors, which are those of iio-sensor-proxy on the
  * system bus, and SensorFW's magnetometer where SensorFW runs).
  *
  * The helper starts the HAL (box.sh hal: `ahl_sensors FD BOOT PROGRAM ARG...`) and hands it one end of a socket pair at fd

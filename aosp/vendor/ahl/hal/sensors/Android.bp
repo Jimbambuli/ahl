@@ -1,5 +1,5 @@
 // AHL's sensors: AOSP's sensors multi-HAL (android.hardware.sensors-service.multihal, unchanged) loads
-// this sub-HAL, whose sensors are the desktop's (iio-sensor-proxy, through the sensors helper native/sensors.c).
+// this sub-HAL, whose sensors are the desktop's (iio-sensor-proxy, through the sensors helper rust/sensors).
 
 cc_library_shared {
     name: "libahl_sensors_subhal",

@@ -203,7 +203,7 @@ step search             SearchManagerService (not on a watch; SearchManager: an 
 step theme              ThemeManagerService: Android's colors from the theme setting (step desktoptheme); no window before they are there
 step audio              AudioService (the app buses of AHL's audio HAL with it: ahl.AppAudio)
 step soundtriggermiddleware SoundTriggerMiddlewareService (no sound trigger HAL: it has no module)
-step midi               MidiService: virtual devices of apps are its own, the desktop's come from PipeWire (ahl.DesktopMidi, native/midi.c)
+step midi               MidiService: virtual devices of apps are its own, the desktop's come from PipeWire (ahl.DesktopMidi, rust/midi)
 step adb                AdbService (IAdbManager, "adb"): Android's developer options ask it (AdbWireless-
 #                       DebuggingPreferenceController); the world has no adbd, so debugging over USB or Wi-Fi stays off
 step usb                UsbService (UsbManager: host devices) with FEATURE_USB_HOST, which device-world.sh declares when the

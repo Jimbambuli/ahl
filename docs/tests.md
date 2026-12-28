@@ -21,7 +21,7 @@ runtime/build --parts clipboard,dnd
 ```
 
 This builds what has changed, puts the tree together and runs the parts named (`tests/smoke/parts/NAME.part`), and always `dexopt`. Without `--parts` all of them run, which takes long;
-with `--keep-going` a failure does not end the run. If your system has no development files of PipeWire and PulseAudio, `AHL_PW_INC` has to be set too, as `pw_include` in `make-ahl` does.
+with `--keep-going` a failure does not end the run.
 
 - The result is a line per part. Everything else is in `$AHL_BASE/work/log/build/smoke-NAME`: `summary.txt` has a line for each check, beside it are logs and screenshots.
 - A part without progress for 90 s, or longer than its limit, is ended and counts as failed (`tools/wd.sh`).

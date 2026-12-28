@@ -1,6 +1,6 @@
 // AHL's audio HAL: AOSP's reference implementation of the AIDL audio HAL, unchanged (libaudioserviceexampleimpl,
 // hardware/interfaces/audio/aidl/default), with a primary module that plays and records through the desktop's sound server (ModuleDesktop,
-// StreamDesktop), which the audio helper has (native/audio_pipewire.c or audio_pulse.c, glibc; protocol ahl_audio.h). A program of the vendor APEX
+// StreamDesktop), which the audio helper has (rust/audio_pipewire or rust/audio_pulse, glibc; protocol ahl_audio.h). A program of the vendor APEX
 // com.android.hardware.audio in the reference HAL's place (patch hardware/interfaces audio-apex-with-ahl-hal), whose libraries it uses.
 cc_binary {
     name: "ahl_audio_hal",

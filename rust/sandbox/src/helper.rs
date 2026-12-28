@@ -14,21 +14,22 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-/// The HAL's end of the socket (AHL_AUDIO_FD, AHL_BLUETOOTH_FD, AHL_NFC_FD).
-const FD: i32 = 9;
+/// The HAL's end of the socket (AHL_AUDIO_FD, AHL_BLUETOOTH_FD, AHL_CAMERA_FD, AHL_NFC_FD).
+pub const FD: i32 = 9;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Helper {
     AudioPipewire,
     AudioPulse,
     Bluetooth,
+    Camera,
     Midi,
     Nfc,
 }
 
 impl Helper {
     fn of(name: &OsStr) -> Option<Helper> {
-        [Helper::AudioPipewire, Helper::AudioPulse, Helper::Bluetooth, Helper::Midi, Helper::Nfc].into_iter().find(|h| name == h.name())
+        [Helper::AudioPipewire, Helper::AudioPulse, Helper::Bluetooth, Helper::Camera, Helper::Midi, Helper::Nfc].into_iter().find(|h| name == h.name())
     }
 
     fn name(self) -> &'static str {
@@ -36,6 +37,7 @@ impl Helper {
             Helper::AudioPipewire => "audio_pipewire",
             Helper::AudioPulse => "audio_pulse",
             Helper::Bluetooth => "bluetooth",
+            Helper::Camera => "camera",
             Helper::Midi => "midi",
             Helper::Nfc => "nfc",
         }
@@ -63,13 +65,13 @@ pub fn run(w: &World, name: &OsStr, args: &[OsString]) -> Result<()> {
 }
 
 /// Beside this process, which goes on as the HAL.
-pub fn beside(w: &World, which: Helper) -> Result<()> {
+pub fn beside(w: &World, which: Helper, place: helper::Place) -> Result<()> {
     let mut args = sandbox(w, which, &["serve".into()])?;
     filters(w, which, &mut args)?;
     let (list, held) = args.into_list();
     let mut c = Command::new("bwrap");
     c.args(list);
-    let r = helper::beside(FD, c);
+    let r = helper::beside(place, c);
     drop(held); // (the HAL does not inherit it)
     r
 }
@@ -139,6 +141,17 @@ fn sandbox(w: &World, helper: Helper, args: &[OsString]) -> Result<Args> {
                 a.set("AHL_BLUETOOTH_BONDS", kept.join("bonds"));
             }
         }
+        // only cameras: PipeWire's socket is not in the sandbox, its connections come from outside
+        Helper::Camera => {
+            a.try_ro("/etc/pipewire", "/etc/pipewire");
+            if let Some(socket) = env("AHL_PIPEWIRE") {
+                let mut c = w.command(&w.helper("ahl"));
+                c.args(["sandbox", "connect"]).arg(socket);
+                let fd = outside(&mut a, c, "the connections to PipeWire")?;
+                a.set("AHL_PIPEWIRE_FD", fd);
+            }
+            no_buses(&mut a);
+        }
         Helper::Nfc => {
             const NAME: &str = "PCSCLITE_CSOCK_NAME"; // pcsc-lite's own variable for another place of its socket
             let socket = env(NAME).map_or("/run/pcscd/pcscd.comm".into(), PathBuf::from);
@@ -162,10 +175,25 @@ fn sound(a: &mut Args, from: &str, to: &str, before: &str) -> Result<()> {
         address.push(&socket);
         a.set(to, address);
     }
-    a.try_ro("/etc/machine-id", "/etc/machine-id");
-    a.set("DBUS_SESSION_BUS_ADDRESS", "disabled:"); // (the libraries look for buses)
-    a.set("DBUS_SYSTEM_BUS_ADDRESS", "disabled:");
+    no_buses(a);
     Ok(())
+}
+
+/// The sound servers' libraries look for them.
+fn no_buses(a: &mut Args) {
+    a.try_ro("/etc/machine-id", "/etc/machine-id");
+    a.set("DBUS_SESSION_BUS_ADDRESS", "disabled:");
+    a.set("DBUS_SYSTEM_BUS_ADDRESS", "disabled:");
+}
+
+/// PROGRAM beside the sandbox, a socket pair between them: the number of the helper's end; the other is PROGRAM's standard input.
+fn outside(a: &mut Args, mut program: Command, what: &str) -> Result<String> {
+    let (own, other) = socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, SocketFlags::CLOEXEC, None).about("a socket pair")?;
+    // (the environment may be the broker's, whose libraries are the device's)
+    program.env_remove("LD_PRELOAD").env_remove("LD_LIBRARY_PATH").stdin(Stdio::from(other)).stdout(Stdio::null());
+    set_no_new_privs(true).about("no_new_privs")?;
+    program.spawn().about(what)?;
+    a.inherit(own)
 }
 
 /// ahl_realtime beside the sandbox, whose end of the socket the helper inherits. Without it the sound has the priority of any program.
@@ -174,13 +202,7 @@ fn realtime(w: &World, a: &mut Args) -> Result<()> {
     if !program.exists() {
         return Ok(());
     }
-    let (own, other) = socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, SocketFlags::CLOEXEC, None).about("a socket pair")?;
-    let mut c = Command::new(program);
-    // (the environment may be the broker's, whose libraries are the device's)
-    c.env_remove("LD_PRELOAD").env_remove("LD_LIBRARY_PATH").stdin(Stdio::from(other)).stdout(Stdio::null());
-    set_no_new_privs(true).about("no_new_privs")?;
-    c.spawn().about("ahl_realtime")?;
-    let fd = a.inherit(own)?;
+    let fd = outside(a, Command::new(program), "ahl_realtime")?;
     a.set("AHL_REALTIME_FD", fd);
     Ok(())
 }

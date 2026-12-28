@@ -9,7 +9,7 @@
 # so that the library is loaded in that one alone; the others are crates that helpers makes one program, a process each. A crate more: Cargo.lock names it, appimage/sources.sh fetches it from there; its
 # licence is a line of data/licenses.txt. testtools: the tests' programs, never delivered.
 [workspace]
-members = ["base", "sandbox", "world", "ahl", "nfc", "bluetooth", "storage", "modem", "sensors", "location", "fprint", "desktop", "helpers", "splash", "seat", "check", "testtools", "dl", "pw", "audio", "audio_pipewire", "audio_pulse", "midi", "realtime", "vaapi", "vaapi_codec"]
+members = ["base", "sandbox", "world", "ahl", "nfc", "bluetooth", "storage", "modem", "sensors", "location", "fprint", "desktop", "helpers", "splash", "seat", "check", "testtools", "dl", "pw", "audio", "audio_pipewire", "audio_pulse", "midi", "realtime", "vaapi", "vaapi_codec", "camera"]
 # what a desktop gets; the tests' programs are built with --workspace
 default-members = ["ahl", "storage", "helpers", "splash", "seat", "check", "vaapi"]
 resolver = "2"
@@ -45,3 +45,7 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# (each picture of a camera goes through it: half as long again with "s")
+[profile.release.package.camera]
+opt-level = 3

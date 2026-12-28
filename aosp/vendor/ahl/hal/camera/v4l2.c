@@ -5,7 +5,7 @@
  * cameras as V4L2 capture devices /dev/videoN (a scan of /dev and inotify for those that come and go) and reads them with
  * the V4L2 calls of a USB camera's driver. On a device the kernel provides both; here this library does, loaded into the
  * HAL's process (LD_PRELOAD, box.sh hal):
- *  - a camera of the desktop, named by the camera helper (native/camera.c, protocol ahl_camera.h), is a file /dev/videoN
+ *  - a camera of the desktop, named by the camera helper (rust/camera, protocol ahl_camera.h), is a file /dev/videoN
  *    in the HAL's own /dev, made when the camera appears and removed when it goes;
  *  - ioctl() on such a file is answered here as a capture driver answers it: one format, Motion-JPEG (the format the HAL
  *    reads), with the camera's sizes and frame rates, memory-mapped buffers and a stream;

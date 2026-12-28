@@ -6,8 +6,6 @@ linux_build() {   # BUILD SOURCE ARGUMENTS...
   meson setup $([ ! -d $b ] || echo --reconfigure) $b $s --prefix=/ --libdir=lib "$@"
   meson compile -C $b -j ${LINUX_JOBS:-4}
 }
-# the helpers of the broker and of the HALs (native/, broker/jni): DESTDIR/bin
-linux_native() { local b=$1 o=$2; shift 2; linux_build $b $R/native "$@"; DESTDIR=$o meson install -C $b --no-rebuild --quiet; }
 # AHL's own programs in Rust (rust/), one of each crate that is one: DESTDIR/bin. Nothing is loaded from the network: the crates of Cargo.lock are taken from CRATES, a directory with
 # their archives (appimage/sources.sh: AI_CRATES), whose checksums Cargo.lock has. LINUX_TESTS=1: the tests' programs too. The video codecs' program only where FFmpeg and libva are;
 # AHL_FFMPEG=static: FFmpeg's libraries are archives. TARGET: another architecture's, with A_CC's compiler as the linker (build)

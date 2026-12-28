@@ -1,6 +1,6 @@
 /*
  * The protocol between AHL's GNSS HAL (Gnss.cpp: ahl_gnss, bionic, a sandbox of its own) and its location helper
- * (native/location.c, glibc: the place set by hand in AHL Settings with the switch "also as GPS", or the desktop's satellite
+ * (rust/location, glibc: the place set by hand in AHL Settings with the switch "also as GPS", or the desktop's satellite
  * receiver through GeoClue's location portal).
  *
  * The helper starts the HAL (box.sh hal: `ahl_location FD PROGRAM ARG...`) and hands it one end of a socket pair at fd

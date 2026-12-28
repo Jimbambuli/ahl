@@ -20,5 +20,6 @@ bluetooth = { path = "../bluetooth" }
 nfc = { path = "../nfc" }
 audio_pipewire = { path = "../audio_pipewire" }
 audio_pulse = { path = "../audio_pulse" }
+camera = { path = "../camera" }
 midi = { path = "../midi" }
 realtime = { path = "../realtime" }

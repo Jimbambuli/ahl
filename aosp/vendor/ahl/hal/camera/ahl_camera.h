@@ -1,6 +1,6 @@
 /*
  * The protocol between the capture device of AHL's camera HAL (v4l2.c: libahl_v4l2 in the HAL's process, bionic) and its
- * camera helper (native/camera.c, glibc: the desktop's cameras, which are nodes of its PipeWire).
+ * camera helper (rust/camera: the desktop's cameras, which are nodes of its PipeWire).
  *
  * The HAL is AOSP's external camera HAL, unchanged; it reads cameras from V4L2 capture devices /dev/videoN, which the
  * kernel gives a device. Here libahl_v4l2 gives it these devices: a file /dev/videoN per camera of the desktop and the
@@ -13,8 +13,8 @@
  * are one camera (ADDED names the camera a device is of; V4L2: the same bus_info), which streams for one of them at a
  * time (the other's start: -EBUSY). Further cameras are external.
  *
- * The helper starts the HAL (box.sh hal: `ahl_camera FD PROGRAM ARG...`) and hands it one end of a socket pair at fd
- * AHL_CAMERA_FD; it ends with the HAL. The socket is SOCK_SEQPACKET: one ahl_camera_msg per message, a file descriptor in
+ * `ahl sandbox hal` starts the helper beside the HAL, which has the other end of its socket at fd AHL_CAMERA_FD; it ends
+ * with the HAL. The socket is SOCK_SEQPACKET: one ahl_camera_msg per message, a file descriptor in
  * SCM_RIGHTS where the message type says so. Each device sends requests, one at a time, each answered by a DONE of its
  * number; the helper sends its other messages at any time.
  */

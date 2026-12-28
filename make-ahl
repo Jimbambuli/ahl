@@ -198,12 +198,6 @@ settings_key_env() {
   export AHL_SETTINGS_KEY_ALIAS=${AHL_SETTINGS_KEY_ALIAS:-ahl-settings}
   export AHL_SETTINGS_KEY_PASSWORD_FILE=${AHL_SETTINGS_KEY_PASSWORD_FILE:-$AHL_BASE/keys/ahl-settings.pass}
 }
-# PipeWire's and PulseAudio's headers for the native component where the machine has none: org.freedesktop.Sdk's
-pw_include() {
-  pkg-config --exists libpipewire-0.3 libpulse 2> /dev/null && return 0
-  local s; s=$(flatpak --user info --show-location org.freedesktop.Sdk//$AI_SDK 2> /dev/null) || return 0
-  export AHL_PW_INC=${AHL_PW_INC:-$s/files/include}
-}
 
 # --- webview: the user's own build of it, noted for components/webview.sh with the checksum pack wrote
 webview() {
@@ -327,7 +321,7 @@ linux() {
   . $R/components/linux.sh; . $R/components/version.sh
   [ ! -e $LX ] || rm -rf --one-file-system $LX; mkdir -p $LX
   set +e   # (in a condition the subshell would go on after an error)
-  ( set -e; linux_native $LX/native $LX/out/own --buildtype=release; linux_rust $LX/rust $LX/out/own $D; linux_bwrap $LX/bwrap $LX/out/bin $D/bubblewrap-*.tar.*; linux_venus $LX/venus $LX/out/venus $D/virglrenderer-*.tar.* ) > $LX/log 2>&1
+  ( set -e; linux_rust $LX/rust $LX/out/own $D; linux_bwrap $LX/bwrap $LX/out/bin $D/bubblewrap-*.tar.*; linux_venus $LX/venus $LX/out/venus $D/virglrenderer-*.tar.* ) > $LX/log 2>&1
   f=$?; set -e
   [ $f = 0 ] || { grep -E "error|ERROR|FAILED" $LX/log >&2 || tail -20 $LX/log >&2; die "linux: the build failed ($LX/log)"; }
   echo "linux $(ahl_version) $(cd $LX/out && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-16)" > $LX/out/components.txt
@@ -398,7 +392,7 @@ case $1 in
     t=$(date +%s); webview "$2"
     say "webview done in $(( $(date +%s) - t )) s";;
   build)
-    t=$(date +%s); pw_include
+    t=$(date +%s)
     [ -d $X/.repo ] || die "no AOSP tree at $X: make-ahl setup first"
     if [ "${2:-}" = --only ]; then bash $R/build --arch $ARCH --only "${3:?--only which components?}"; say "build done in $(( $(date +%s) - t )) s"; exit; fi
     bash $R/build --arch $ARCH --no-smoke

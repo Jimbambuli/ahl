@@ -1,6 +1,6 @@
 /*
  * The protocol between AHL's radio HAL (aosp/vendor/ahl/hal/radio: ahl_radio, bionic, a sandbox of its own) and its modem
- * helper (native/modem.c, glibc: the desktop's ModemManager, org.freedesktop.ModemManager1 on the system bus).
+ * helper (rust/modem, glibc: the desktop's ModemManager, org.freedesktop.ModemManager1 on the system bus).
  *
  * The helper starts the HAL (box.sh hal: `ahl_modem FD PROGRAM ARG...`) and hands it one end of a socket pair at fd
  * AHL_MODEM_FD; it ends with the HAL. The socket is SOCK_SEQPACKET: one message per packet, text, at most AHL_MODEM_MAX bytes.

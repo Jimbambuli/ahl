@@ -37,12 +37,11 @@ already there and current is kept (a build after a change rebuilds only what the
 - Packages (`make-ahl check` names the missing ones with the command that installs them, from `data/packages.txt`):
   - Fedora: `git curl python3 python3-mako rsync unzip zip xz gcc clang binutils meson ninja-build pkgconf-pkg-config
     util-linux vulkan-loader-devel libdrm-devel libepoxy-devel mesa-libgbm-devel
-    glib2-devel flatpak squashfs-tools patch zstd`, recommended `ccache`; optional `libva-devel libavcodec-free-devel
-    libjpeg-turbo-devel pipewire-devel pulseaudio-libs-devel` (without them the native helpers that need them are only built for the package,
-    and PipeWire's and PulseAudio's headers come from org.freedesktop.Sdk)
+    glib2-devel flatpak squashfs-tools patch zstd`, recommended `ccache`; optional `libva-devel libavcodec-free-devel`
+    (without them the video codecs' program is only built for the package)
   - Debian/Ubuntu: `git curl python3 python3-mako rsync unzip zip xz-utils gcc clang binutils meson ninja-build pkgconf
     util-linux libvulkan-dev libdrm-dev libepoxy-dev libgbm-dev libglib2.0-dev flatpak
-    squashfs-tools patch zstd ccache`, optional `libva-dev libavcodec-dev libavutil-dev libjpeg-dev libpipewire-0.3-dev libpulse-dev`
+    squashfs-tools patch zstd ccache`, optional `libva-dev libavcodec-dev libavutil-dev`
 - No root rights: nothing is installed outside `AHL_BASE` and your user's Flatpak installation (`flatpak` fetches the SDK the desktop side is built in; AHL itself does not need it).
 
 ## What is fetched, and where it is pinned

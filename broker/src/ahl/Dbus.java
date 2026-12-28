@@ -4,7 +4,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** The desktop's D-Bus (system and session bus) for the broker's hardware bridges, through GDBus (ahl.DesktopBridge, native/desktop.c). A bridge opens a connection when an app first needs it and closes it when none does any more. */
+/** The desktop's D-Bus (system and session bus) for the broker's hardware bridges, through GDBus (ahl.DesktopBridge, rust/desktop). A bridge opens a connection when an app first needs it and closes it when none does any more. */
 final class Dbus {
     /** A value of D-Bus type v with a type the Java class does not say (uint32, object paths, arrays ...). */
     static final class Var {

@@ -3,7 +3,7 @@
 
 use crate::events::Child;
 use crate::{log, Paths};
-use base::{env, About, Result};
+use base::{About, Result};
 use std::ffi::OsString;
 use std::fs::File;
 use std::path::PathBuf;
@@ -44,15 +44,12 @@ impl Desktop {
                 continue;
             }
             // (those with a sandbox of their own are asked in it)
-            let boxed = ["bluetooth", "nfc"].contains(&name);
+            let boxed = ["bluetooth", "nfc", "camera"].contains(&name);
             let mut c = p.w.command(&if boxed { p.w.helper("ahl") } else { program });
             if boxed {
                 c.args(["sandbox", "helper", name]);
             }
             c.envs(session.iter().cloned());
-            if name == "camera" {
-                c.arg("--probe").env_remove("PIPEWIRE_REMOTE").envs(env("AHL_PIPEWIRE").map(|s| ("PIPEWIRE_REMOTE", s)));
-            }
             d.start(p, name, c)?;
         }
         // of the portals, one question of the desktop's helper each
@@ -136,7 +133,7 @@ fn log_of(name: &str, text: &str) {
 pub fn features(p: &Paths) -> Result<()> {
     let said = |name: &str| std::fs::read_to_string(p.v.join(name)).unwrap_or_default();
     let has = |name: &str, line: &str| said(name).lines().any(|l| l == line);
-    // Sensors: those the desktop has now (native/sensors.c) are the world's sensors HAL list and hardware features, else none; later ones are dynamic sensors
+    // Sensors: those the desktop has now (rust/sensors) are the world's sensors HAL list and hardware features, else none; later ones are dynamic sensors
     for (kind, feature) in [("light", "light"), ("proximity", "proximity"), ("magnetic_field", "compass")] {
         if has("sensors", kind) {
             p.feature(&format!("android.hardware.sensor.{feature}"), &[&format!("android.hardware.sensor.{feature}")])?;

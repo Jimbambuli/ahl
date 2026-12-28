@@ -1,3 +1,0 @@
-option('pw_include', type: 'string', value: '', description: 'include directory with pipewire-0.3, spa-0.2 and pulse (headers of PipeWire and PulseAudio) where pkg-config has none')
-option('tools', type: 'boolean', value: false, description: 'the test tools too')
-option('bundled', type: 'boolean', value: false, description: 'look for libraries in ../lib of the programs first (the AppImage)')

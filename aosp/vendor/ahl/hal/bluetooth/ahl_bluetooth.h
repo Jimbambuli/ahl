@@ -1,6 +1,6 @@
 /*
  * The protocol between AHL's Bluetooth stack app (aosp/vendor/ahl/bluetooth, through the service ahl.bluetooth of this
- * directory) and the Bluetooth helper (native/bluetooth.c), which is the one process of the world on the desktop's BlueZ
+ * directory) and the Bluetooth helper (rust/bluetooth), which is the one process of the world on the desktop's BlueZ
  * (a deliberate deviation from a device: Bluetooth). The helper starts the service with one end of a SOCK_SEQPACKET socket pair at
  * AHL_BLUETOOTH_FD and serves the other end; it ends with the service. The service hands the stack app's messages on
  * unchanged, and the helper's to it.

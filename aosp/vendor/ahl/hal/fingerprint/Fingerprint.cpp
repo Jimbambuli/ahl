@@ -1,6 +1,6 @@
 // AHL's fingerprint HAL (fprintd): AOSP's fingerprint HAL interface (android.hardware.biometrics.fingerprint
 // V4, IFingerprint/default), whose sensor is the desktop's reader. FingerprintService (frameworks/base fingerprints-enrolled-by-the-host: the HAL's
-// enrollments are the user's) talks to it as on a device; fprintd's answers come from the fingerprint helper (native/fprint.c:
+// enrollments are the user's) talks to it as on a device; fprintd's answers come from the fingerprint helper (rust/fprint:
 // net.reactivated.Fprint on the system bus), which starts this HAL with a socket at AHL_FPRINT_FD (ahl_fprint.h).
 //
 // The fingers are enrolled at the desktop: enumerateEnrollments lists fprintd's fingers

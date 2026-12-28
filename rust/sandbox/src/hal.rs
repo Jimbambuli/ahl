@@ -3,7 +3,7 @@
 //! has beyond that ahl.Hals says in the environment (AHL_HAL_*), from its rc file.
 
 use crate::bwrap::{exec, Args, DEVICE_PATH};
-use crate::helper::{beside, Helper};
+use crate::helper::{beside, Helper, FD};
 use crate::render::Server;
 use crate::{is_socket, lines, mkdir, pair, World};
 use base::{env, About, Failed, Result};
@@ -21,6 +21,8 @@ fn words(name: &str) -> Vec<String> {
 pub fn run(w: &World, sock: &Path, uid: &OsStr, program: &[OsString]) -> Result<()> {
     let name = sock.file_name().and_then(OsStr::to_str).ok_or_else(|| Failed::new("hal: a socket's path"))?;
     let name = name.strip_suffix(".sock").unwrap_or(name);
+    // (before anything else is opened, which could have the number)
+    let place = base::helper::Place::keep(FD);
     // a native service of init's group graphics gets a render server of its own instead of /dev/dri
     let gpu = match has("AHL_HAL_GPU") {
         true => Some(Server::start(w, w.at.view(&format!("venus-{name}")), &w.at.home.join(format!("venus-cache/run-venus-{name}")))?),
@@ -40,7 +42,7 @@ pub fn run(w: &World, sock: &Path, uid: &OsStr, program: &[OsString]) -> Result<
     // what gives the service a socket at fd 9: its helper, in a sandbox of its own beside it or, outside, the command that starts the sandbox
     // (audio: PulseAudio where that has the sound, else PipeWire; without either every stream plays to nothing)
     let sound = if env("AHL_PULSE").is_some() { Helper::AudioPulse } else { Helper::AudioPipewire };
-    let boxed = [("AHL_HAL_AUDIO", sound), ("AHL_HAL_BLUETOOTH", Helper::Bluetooth), ("AHL_HAL_NFC", Helper::Nfc)];
+    let boxed = [("AHL_HAL_AUDIO", sound), ("AHL_HAL_BLUETOOTH", Helper::Bluetooth), ("AHL_HAL_CAMERA", Helper::Camera), ("AHL_HAL_NFC", Helper::Nfc)];
     let boxed = boxed.into_iter().find(|(switch, h)| has(switch) && h.program(w).is_some());
     let helper = helper(w)?;
     let mut variables = variables(w, program)?;
@@ -132,7 +134,7 @@ pub fn run(w: &World, sock: &Path, uid: &OsStr, program: &[OsString]) -> Result<
         rustix::thread::set_no_new_privs(true).about("no_new_privs")?;
     }
     if let Some((_, h)) = boxed {
-        beside(w, h)?;
+        beside(w, h, place?)?;
     }
     exec(helper, a, false)
 }
@@ -177,7 +179,7 @@ fn all_data(w: &World, a: &mut Args) -> Result<()> {
 }
 
 /// The other helpers of HALs: programs of the desktop's side, outside the sandbox, that speak to one of its services and start the sandbox with
-/// their socket at fd 9. Without its helper a HAL has nothing to offer: no decoders, no cameras, no sensors, no location, no reader.
+/// their socket at fd 9. Without its helper a HAL has nothing to offer: no decoders, no sensors, no location.
 fn helper(w: &World) -> Result<Option<Command>> {
     let helper = |switch: &str, name: &str| {
         let program = w.helper(name);
@@ -188,20 +190,10 @@ fn helper(w: &World) -> Result<Option<Command>> {
             c
         })
     };
-    // the desktop's PipeWire, only what the launcher names
-    let pipewire = |mut c: Command| {
-        c.env_remove("PIPEWIRE_REMOTE");
-        c.envs(env("AHL_PIPEWIRE").map(|p| ("PIPEWIRE_REMOTE", p)));
-        c
-    };
     // Codec2: VA-API. Its codec process, with the GPU, is in another sandbox (render.rs)
     if let Some(mut c) = helper("AHL_HAL_VAAPI", "ahl_vaapi") {
         c.arg(w.helper("ahl")).args(["sandbox", "codec", "--"]);
         return Ok(Some(c));
-    }
-    // the camera portal's
-    if let Some(c) = helper("AHL_HAL_CAMERA", "ahl_camera") {
-        return Ok(Some(pipewire(c)));
     }
     // iio-sensor-proxy; the list is what the world started with
     if let Some(mut c) = helper("AHL_HAL_SENSORS", "ahl_sensors") {

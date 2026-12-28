@@ -13,12 +13,12 @@ system org.freedesktop.UPower
 system org.freedesktop.timedate1
 # the idle and lock state, which Android's display follows (ahl.DesktopIdle), and the machine's shutdown (ahl.SessionEnd)
 system org.freedesktop.login1
-# light, proximity and orientation sensors (native/sensors.c), and SensorFW's magnetometer where that runs
+# light, proximity and orientation sensors (rust/sensors), and SensorFW's magnetometer where that runs
 system net.hadess.SensorProxy
 system com.nokia.SensorService
-# the modem (native/modem.c, the only process that talks to it)
+# the modem (rust/modem, the only process that talks to it)
 system org.freedesktop.ModemManager1
-# the fingerprint reader: the fingers enrolled at the desktop, the device claimed while Android verifies (native/fprint.c, the only process that talks to it)
+# the fingerprint reader: the fingers enrolled at the desktop, the device claimed while Android verifies (rust/fprint, the only process that talks to it)
 system net.reactivated.Fprint
 # the Bluetooth adapter and devices (rust/bluetooth, the only process that talks to it; no process opens a Bluetooth socket)
 system org.bluez

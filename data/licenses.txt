@@ -44,6 +44,7 @@ file ahl/own/bin/ahl_helpers        ahl rust-std rust-async-broadcast rust-async
 file ahl/own/bin/ahl_audio_pipewire  ahl
 file ahl/own/bin/ahl_audio_pulse     ahl
 file ahl/own/bin/ahl_bluetooth       ahl
+file ahl/own/bin/ahl_camera          ahl
 file ahl/own/bin/ahl_desktop         ahl
 file ahl/own/bin/ahl_fprint          ahl
 file ahl/own/bin/ahl_location        ahl
@@ -61,7 +62,7 @@ file ahl/own/bin/reader             ahl rust-std rust-rustix rust-bitflags rust-
 file ahl/own/bin/ahl                ahl rust-std rust-rustix rust-bitflags rust-linux-raw-sys
 file ahl/own/bin/ahl_vaapi          ahl rust-std rust-rustix rust-bitflags rust-linux-raw-sys
 file ahl/own/bin/ahl_vaapi_codec    ahl rust-std rust-rustix rust-bitflags rust-linux-raw-sys ffmpeg
-file ahl/own/lib/libjpeg.so.*       libjpeg
+file ahl/own/lib/libturbojpeg.so.*  libjpeg
 file ahl/own/lib/libpcsclite*.so*   pcsc-lite
 file ahl/venus/lib/libepoxy.so.*    libepoxy
 file ahl/broker/broker.dex ahl frameworks/libs/systemui external/libmonet
