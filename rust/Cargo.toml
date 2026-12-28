@@ -22,7 +22,7 @@ base = { path = "base" }
 sandbox = { path = "sandbox" }
 world = { path = "world" }
 rustix = { version = "1.1.7", features = ["fs", "process", "event", "thread", "stdio", "net", "pipe", "rand"] }
-zbus = { version = "=5.13.2", default-features = false, features = ["async-io", "blocking-api"] }
+zbus = { version = "=5.13.2", default-features = false, features = ["async-io"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"   # a crate at the border to a C library allows it in one module; the others: #![forbid]

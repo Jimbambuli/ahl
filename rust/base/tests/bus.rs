@@ -127,8 +127,7 @@ fn names_and_signals() {
         other.emit(path, interface, "S", &(n + 10,)).unwrap();
         service.emit(path, interface, "S", &(n,)).unwrap();
     }
-    let forged = daemon_send(&daemon, &client.me());
-    assert!(forged);
+    send_to(&daemon, &client.me());
     service.emit("/a", "a.B", "S", &(5u32,)).unwrap();
     assert_eq!([came(&mut client), came(&mut client), came(&mut client)], [1, 3, 5]);
     client.forget(listening);
@@ -142,10 +141,13 @@ fn names_and_signals() {
 }
 
 /// A signal of another program sent to the connection TO alone, which no match rule holds up.
-fn daemon_send(daemon: &Daemon, to: &str) -> bool {
-    let c = zbus::blocking::connection::Builder::address(&*daemon.1).unwrap().build().unwrap();
-    c.emit_signal(Some(to), "/a", "a.B", "S", &(99u32,)).is_ok()
-        && c.call_method(Some("org.freedesktop.DBus"), "/", Some("org.freedesktop.DBus"), "GetId", &()).is_ok()
+fn send_to(daemon: &Daemon, to: &str) {
+    futures_lite::future::block_on(async {
+        let c = zbus::connection::Builder::address(&*daemon.1).unwrap().build().await.unwrap();
+        c.emit_signal(Some(to), "/a", "a.B", "S", &(99u32,)).await.unwrap();
+        // (the bus has it before it answers)
+        c.call_method(Some("org.freedesktop.DBus"), "/", Some("org.freedesktop.DBus"), "GetId", &()).await.unwrap();
+    });
 }
 
 #[test]
