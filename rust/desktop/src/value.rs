@@ -6,7 +6,7 @@
 //!   string: i32 length (-1: null) + UTF-8.
 
 use base::bus::zvariant::{DynamicType, ObjectPath, Signature, Str, Structure, Value};
-use base::bus::Message;
+use base::bus::{signature, Message};
 use base::wire::Reader;
 use base::{About, Failed, Result};
 use serde::ser::{SerializeMap, SerializeSeq, SerializeStruct, SerializeTuple};
@@ -218,6 +218,11 @@ impl Out {
             return Ok(());
         }
         let all: Structure = body.deserialize().about("a message of the desktop's")?;
+        let types = signature(m);
+        if types.starts_with('(') && one_type(&types).is_ok() {
+            // (one argument, which is a structure)
+            self.u8(b'T').i32(1);
+        }
         self.fields(all.fields(), with_fds)
     }
 
@@ -299,7 +304,7 @@ mod tests {
         let all = arguments(&mut r, signature, fds)?;
         r.end()?;
         let m = Message::signal("/a", "a.B", "C").unwrap().build(&all).about("the message")?;
-        assert_eq!(m.body().signature().to_string_no_parens(), signature);
+        assert_eq!(super::signature(&m), signature);
         let mut out = Out::default();
         out.message(&m, true)?;
         Ok(out)
@@ -326,6 +331,19 @@ mod tests {
         let all = there_and_back("aya{sv}a(ia{say})", full, &[]).unwrap();
         let expected = s().b(b"T").c(3).b(b"B").c(2).b(&[7, 8]).b(b"M").c(1).b(b"s").s("k").b(b"L").c(1).b(b"s").s("e");
         assert_eq!(all.bytes, expected.b(b"L").c(1).b(b"T").c(2).b(b"i").c(4).b(b"M").c(1).b(b"s").s("t").b(b"B").c(1).b(&[9]).0);
+    }
+
+    #[test]
+    fn structures_as_arguments() {
+        // (polkit's answer is one)
+        let one = || s().b(&[1, 0]).c(1).s("k").s("v");
+        let out = there_and_back("(bba{ss})", one(), &[]).unwrap();
+        let members = |s: Stream| s.b(b"T").c(3).b(b"b").b(&[1]).b(b"b").b(&[0]).b(b"M").c(1).b(b"s").s("k").b(b"s").s("v");
+        assert_eq!(out.bytes, members(s().b(b"T").c(1)).0);
+        assert_eq!(there_and_back("bba{ss}", one(), &[]).unwrap().bytes, members(s()).0);
+        let two = there_and_back("(i)(i)", s().n(1).n(2), &[]).unwrap();
+        assert_eq!(two.bytes, s().b(b"T").c(2).b(b"T").c(1).b(b"i").c(1).b(b"T").c(1).b(b"i").c(2).0);
+        assert_eq!(there_and_back("((i))", s().n(1), &[]).unwrap().bytes, s().b(b"T").c(1).b(b"T").c(1).b(b"T").c(1).b(b"i").c(1).0);
     }
 
     #[test]

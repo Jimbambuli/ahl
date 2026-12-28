@@ -1,7 +1,7 @@
 //! Objects of the broker on the bus: what a call to one of them is, by the interfaces the broker named (D-Bus' introspection XML), and what is answered
 //! here without it: introspection, the peer's calls, and everything that is not of a form the interfaces name.
 
-use base::bus::{body, zvariant::Value, Message};
+use base::bus::{body, signature, zvariant::Value, Message};
 use base::{Failed, Result};
 use std::collections::{BTreeSet, HashMap};
 use zbus::names::InterfaceName;
@@ -148,7 +148,7 @@ pub fn call(m: &Message, here: &[(i32, &Interface)], below: &BTreeSet<&str>) -> 
     }
     let found = here.iter().filter(|(_, i)| interface.is_none_or(|n| n == i.name)).find_map(|(id, i)| i.methods.get(member).map(|takes| (*id, takes)));
     let Some((id, takes)) = found else { return unknown(&format!("method {member}")) };
-    let given = m.body().signature().to_string_no_parens();
+    let given = signature(m);
     if given == *takes {
         Verdict::Broker(id)
     } else {
@@ -158,7 +158,7 @@ pub fn call(m: &Message, here: &[(i32, &Interface)], below: &BTreeSet<&str>) -> 
 
 fn property(m: &Message, member: &str, here: &[(i32, &Interface)]) -> Verdict {
     let refuse = |text: String| Verdict::Refuse("InvalidArgs", text);
-    let given = m.body().signature().to_string_no_parens();
+    let given = signature(m);
     let (interface, name) = match (member, &*given) {
         ("GetAll", "s") => (body::<String>(m).ok(), None),
         ("Get", "ss") => body::<(String, String)>(m).map_or((None, None), |(i, n)| (Some(i), Some(n))),

@@ -76,7 +76,36 @@ fn unfit(e: impl fmt::Display) -> CallError {
     CallError::Unfit(e.to_string())
 }
 
-/// The body of MESSAGE, if it is a T: `body::<(String, bool)>(&m)`.
+/// The types of MESSAGE's body as they are in its header. (zvariant's Signature is the same for a structure alone and for its members.)
+pub fn signature(message: &Message) -> String {
+    let bytes: &[u8] = message.data().bytes();
+    let number = |at: usize| {
+        let b = <[u8; 4]>::try_from(bytes.get(at..at + 4)?).ok()?;
+        let n = if bytes[0] == b'l' { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) };
+        usize::try_from(n).ok()
+    };
+    // (an array of structures of a code and a value: a path, a text, a signature or a number)
+    let find = || {
+        let (mut at, end) = (16, 16 + number(12)?);
+        while at < end {
+            let (code, kind) = (*bytes.get(at)?, *bytes.get(at + 2)?);
+            let (value, next) = match kind {
+                b'g' => (at + 4, at + 4 + 1 + usize::from(*bytes.get(at + 4)?) + 1),
+                b'u' => (at + 4, at + 8),
+                b's' | b'o' => (at + 4, at + 8 + number(at + 4)? + 1),
+                _ => return None,
+            };
+            if (code, kind) == (8, b'g') {
+                return String::from_utf8(bytes.get(value + 1..next - 1)?.to_vec()).ok();
+            }
+            at = next.next_multiple_of(8);
+        }
+        None
+    };
+    find().unwrap_or_default()
+}
+
+/// The body of MESSAGE, if it is a T: `body::<(String, bool)>(&m)`. (A body that is one structure is read as its members.)
 pub fn body<T: for<'d> DynamicDeserialize<'d>>(message: &Message) -> std::result::Result<T, CallError> {
     message.body().deserialize().map_err(unfit)
 }
@@ -596,5 +625,24 @@ fn first_text(m: &Message) -> String {
     match fields.first() {
         Some(zvariant::Value::Str(s)) => s.to_string(),
         _ => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_structure_alone_and_its_members() {
+        let of = |body: &dyn Fn(zbus::message::Builder) -> zbus::Result<Message>| {
+            let calls =
+                ["C", "Longer", "TheLongestOfThem"].map(|m| Message::method_call("/a/b", m).unwrap().interface("a.B").unwrap().destination("c.D").unwrap());
+            let all = calls.map(|c| signature(&body(c).unwrap()));
+            assert!(all[0] == all[1] && all[1] == all[2]);
+            all[0].clone()
+        };
+        assert_eq!((&*of(&|b| b.build(&(true, "x"))), &*of(&|b| b.build(&((true, "x"),)))), ("bs", "(bs)"));
+        assert_eq!((&*of(&|b| b.build(&())), &*of(&|b| b.build(&("x",))), &*of(&|b| b.build(&(vec![(1u8, 2i64)],)))), ("", "s", "a(yx)"));
+        assert_eq!(of(&|b| b.build(&((1u8,), (2u8,)))), "(y)(y)");
     }
 }
