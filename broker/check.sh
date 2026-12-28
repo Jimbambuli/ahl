@@ -6,8 +6,8 @@ CHECK_MEMORY_GB=4 CHECK_DISK_GB=5   # below: limited
 CHECK_LANDLOCK=10   # the version with all that isolated processes are confined with (SEAL_LANDLOCK_FULL, broker/jni/seal.h)
 CHECK_FIFO=$AHL_RUN/check.fifo
 declare -gA CHECK_NAME=([libc]="C library" [programs]="Programs" [userns]="User namespaces" [sandbox]="Sandboxes" [fuse]="FUSE" [vulkan]="Graphics"
-  [wayland]="Windows" [gc]="Memory management" [landlock]="Landlock" [sound]="Sound" [portals]="Desktop portals" [memory]="Memory" [disk]="Free space")
-CHECK_POINTS="libc programs userns sandbox fuse vulkan wayland gc landlock sound portals memory disk"
+  [wayland]="Windows" [gc]="Memory management" [pressure]="Memory pressure" [landlock]="Landlock" [sound]="Sound" [portals]="Desktop portals" [memory]="Memory" [disk]="Free space")
+CHECK_POINTS="libc programs userns sandbox fuse vulkan wayland gc pressure landlock sound portals memory disk"
 
 says() { printf '%s\t%s\t%s\t%s\t%s\n' "$1" $POINT "$2" "$3" "$4"; }   # STATE CASE ARG SENTENCE
 ask() { timeout 10 $AHL_N/bin/ahl_check $1 2> /dev/null; }
@@ -47,6 +47,11 @@ check_wayland() {
 check_gc() {
   if [ "$(uname -m)" = aarch64 ] || grep -qx "userfaultfd yes" <<< "$KERNEL"; then says good good "" "The kernel has what Android's memory management uses."
   else says limited none "" "The kernel does not offer userfaultfd: Android compiles its own code once at the first start, and its memory management is an older one. A kernel with CONFIG_USERFAULTFD has neither."; fi
+}
+# (as device-world.sh asks for lmkd)
+check_pressure() {
+  if { read -r _ < /proc/pressure/memory; } 2> /dev/null; then says good good "" "Android sees when the computer's memory gets short."
+  else says limited none "" "The kernel does not tell when memory gets short: Android then does not end apps in the background early. Start the kernel with the parameter psi=1."; fi
 }
 check_landlock() {
   local n; n=$(sed -n 's/^landlock //p' <<< "$KERNEL")

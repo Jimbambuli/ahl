@@ -110,6 +110,10 @@ marks as by exception only, each with the reason why AHL may hand it on. A new o
 `ahl check` (`ahl-x86_64.AppImage check`) says it point by point, also before the first start and without a desktop session; the same is in AHL Settings, Troubleshooting. The text holds no
 personal data. The points and their limits: `broker/check.sh`.
 
+### A kernel without pressure stall information
+
+Where `/proc/pressure/memory` is missing (Alpine's kernels, unless started with `psi=1`), Android's low memory killer runs but gets no signal: apps in the background are not ended early when memory gets short.
+
 ## Backup of everything
 
 AHL Settings, Storage, or `ahl backup FILE` and `ahl restore FILE`: one file (a tar; `broker/backup.sh` says what is in it), not encrypted, for the user alone (mode 0600). The apps end for it.

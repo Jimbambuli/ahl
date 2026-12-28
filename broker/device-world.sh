@@ -114,6 +114,9 @@ for k in ro.vendor.build.security_patch ro.vendor.boot_security_patch; do [ -n "
   [ -z "$f" ] || prop ro.vendor.api_level $f; }
 # adbd: none in the world, so stopped; running in a debuggable app's sandbox, where the broker serves its JDWP role (ART's adbconnection waits for it)
 prop init.svc.adbd stopped
+# A kernel without pressure stall information (Alpine's, unless started with psi=1): lmkd ends when it cannot set its triggers, and ActivityManagerService waits 3 s for it,
+# its lock held, at each change of a process. Without thresholds lmkd sets none and serves
+{ read -r l < /proc/pressure/memory; } 2> /dev/null || for k in partial complete; do prop ro.lmk.psi_${k}_stall_ms 0; done
 # a CTS test world's adbd (box.sh adbd): its properties are in the tree's test part, which the package does not have
 [ -z "$AHL_TEST_ADBD" ] || [ ! -f $DV/test/adbd/build.prop ] || while IFS= read -r l; do [[ $l != [^#]*=* ]] || prop "${l%%=*}" "${l#*=}"; done < $DV/test/adbd/build.prop
 # the starter's «Verbose logs» for the property service until the broker sets ahl.logs
