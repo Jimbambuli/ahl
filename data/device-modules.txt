@@ -191,7 +191,8 @@ system/etc/init/netbpfload.rc com.android.adbd
 platform-bootclasspath platform-systemserverclasspath
 # AOSP's SELinux policy for the decisions of the service manager's role (ahl.Broker.Sm.canFind, servicemanager's Access): the
 # compiled policy, read through libsepol (external/selinux userspace-policy, AHL_SELINUX_POLICY), and the services' contexts
-precompiled_sepolicy libsepol plat_service_contexts system_ext_service_contexts product_service_contexts vendor_service_contexts
+# PackageManagerService starts only with the platform's signatures and their seinfo (plat_mac_permissions.xml)
+plat_mac_permissions.xml precompiled_sepolicy libsepol plat_service_contexts system_ext_service_contexts product_service_contexts vendor_service_contexts
 # the files' labels, from which the native services' domains follow (ahl.Hals: init's transition on its executable's label)
 plat_file_contexts system_ext_file_contexts product_file_contexts vendor_file_contexts
 # the properties' contexts: one area per context, as init makes them (ahl_property_area), and what an app's domain reads of them
