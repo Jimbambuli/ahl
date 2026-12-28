@@ -479,6 +479,7 @@
     <string name="update_fail_space">Pro aktualizaci není dost volného místa</string>
     <string name="update_fail_gnupg">V tomto systému chybí program gpg (GnuPG)</string>
     <string name="update_none">Toto AHL bylo sestaveno bez aktualizací</string>
+    <string name="update_system">Aktualizace přicházejí se systémem</string>
     <string name="first_updates">Hledat aktualizace AHL?</string>
     <string name="first_updates_text">Jednou týdně. Lze změnit v Aktualizacích.</string>
     <string name="updates_apps">Aplikace</string>

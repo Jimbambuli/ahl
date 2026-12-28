@@ -473,6 +473,7 @@
     <string name="update_fail_space">可用空间不足，无法更新</string>
     <string name="update_fail_gnupg">此系统缺少程序 gpg (GnuPG)</string>
     <string name="update_none">此 AHL 在构建时未包含更新功能</string>
+    <string name="update_system">更新随系统一起提供</string>
     <string name="first_updates">检查 AHL 更新？</string>
     <string name="first_updates_text">每周一次。可随时在“更新”中更改。</string>
     <string name="updates_apps">应用</string>

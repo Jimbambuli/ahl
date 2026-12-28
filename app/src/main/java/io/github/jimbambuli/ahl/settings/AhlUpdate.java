@@ -82,7 +82,7 @@ final class AhlUpdate {
             card.removeAllViews();
             progress = null;
             if (b.getBoolean("possible")) rows(b, state, why, size > 0);
-            else Ui.note(card, a.getString(R.string.update_none)).setId(R.id.update_state);
+            else Ui.note(card, a.getString(state.equals("system") ? R.string.update_system : R.string.update_none)).setId(R.id.update_state);
         }
         if (progress != null && size > 0) {
             progress.setProgressCompat((int) (loaded * 1000 / size), false);
