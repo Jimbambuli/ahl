@@ -42,18 +42,30 @@ const SERVE: &str = "--serve";
 /// Goes on as PROGRAM (its name, its arguments); returns only if it cannot. OWN: arguments for the helper itself, which served() returns.
 pub fn start(fd: i32, own: &[OsString], program: &[OsString]) -> Result<()> {
     let (Some((name, args)), true) = (program.split_first(), fd > 2) else { return Err(Failed::new("usage: FD PROGRAM ARG...")) };
-    let (serve, hal) = socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, SocketFlags::CLOEXEC, None).about("a socket pair")?;
     // (the whole program anew, with its end as its standard input: a copy of this process would need unsafe code)
     let mut me = Command::new(std::env::current_exe().about("this program")?);
-    me.arg(SERVE).arg(std::process::id().to_string()).args(own).stdin(Stdio::from(serve));
-    me.spawn().about("the helper beside the HAL")?;
+    me.arg(SERVE).arg(std::process::id().to_string()).args(own);
+    beside(fd, me)?;
+    let e = Command::new(name).args(args).exec();
+    Err(Failed { status: 127, text: format!("{}: {e}", name.to_string_lossy()) })
+}
+
+/// Starts HELPER beside this process, which is about to go on as the HAL: HELPER's standard input is one end of a socket pair, the HAL's is at FD.
+pub fn beside(fd: i32, mut helper: Command) -> Result<()> {
+    let (serve, hal) = socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, SocketFlags::CLOEXEC, None).about("a socket pair")?;
     let hal = fcntl_dupfd_cloexec(&hal, fd).about("the HAL's descriptor")?;
     if hal.as_raw_fd() != fd {
         return Err(Failed::new(format!("descriptor {fd} is not free")));
     }
+    helper.stdin(Stdio::from(serve)).spawn().about("the helper beside the HAL")?;
     fcntl_setfd(&hal, FdFlags::empty()).about("the HAL's descriptor")?;
-    let e = Command::new(name).args(args).exec();
-    Err(Failed { status: 127, text: format!("{}: {e}", name.to_string_lossy()) })
+    std::mem::forget(hal); // (the HAL's from here on)
+    Ok(())
+}
+
+/// In a helper that beside() started: its end of the socket pair.
+pub fn socket() -> Result<OwnedFd> {
+    std::io::stdin().as_fd().try_clone_to_owned().about("the socket")
 }
 
 /// In the helper that serves: its end of the socket pair and OWN of start(); none: this is the first start.
@@ -67,6 +79,5 @@ pub fn served() -> Result<Option<(OwnedFd, Vec<OsString>)>> {
     if hal.is_none() || getppid().map(|p| p.as_raw_nonzero().get()) != hal {
         return Err(Failed::new("the HAL has ended")); // before the signal was set
     }
-    let end = std::io::stdin().as_fd().try_clone_to_owned().about("the socket")?;
-    Ok(Some((end, args.collect())))
+    Ok(Some((socket()?, args.collect())))
 }

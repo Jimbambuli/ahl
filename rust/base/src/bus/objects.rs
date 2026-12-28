@@ -118,6 +118,10 @@ impl Objects {
         self.all.iter().filter(move |(_, i)| i.contains_key(interface)).map(|(path, _)| &**path)
     }
 
+    pub fn has(&self, path: &str, interface: &str) -> bool {
+        self.all.get(path).is_some_and(|i| i.contains_key(interface))
+    }
+
     pub fn value(&self, path: &str, interface: &str, name: &str) -> Option<&Value<'static>> {
         self.all.get(path)?.get(interface)?.get(name).map(|v| &**v)
     }

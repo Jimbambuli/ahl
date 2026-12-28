@@ -32,7 +32,7 @@ impl<'a> Reader<'a> {
         self.bytes(n).map(|_| ())
     }
 
-    numbers! { u8: u8 i32: i32 u32: u32 i64: i64 u64: u64 f32: f32 f64: f64 }
+    numbers! { u8: u8 u16: u16 i16: i16 i32: i32 u32: u32 i64: i64 u64: u64 f32: f32 f64: f64 }
 
     pub fn left(&self) -> usize {
         self.left.len()
