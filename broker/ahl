@@ -102,7 +102,7 @@ SLOW="the Android services did not answer within $START_S s, see $AHL_LOG/broker
 await_serving() { local t=$((SECONDS + START_S)); while running; do ! serving || return 0; [ $SECONDS -lt $t ] || [ -e $AHL_RUN/backup ] || return 2; sleep 0.1; done; return 1; }
 # a data directory of another layout (layout.sh: ahl_settle) is moved aside first; one command at a time, never under a running broker
 mkdir -p ${W%/*}; exec 8< ${W%/*}; flock 8
-mkdir -p $W
+mkdir -p $W; chmod 700 $W   # (what an app leaves there is no other user's to run or read)
 if [ ! -e $W/broker.lock ] || ! running; then o=$(ahl_settle $W)   # (running makes the lock file: not in a directory to keep)
   [ ! -e $W/restore ] || { . $AHL_B/backup.sh; restore_settle; }
   [ -z "$o" ] || { o="The data in $W are of another version of AHL. They are kept unchanged in $o; AHL starts empty."; echo "ahl: $o" >&2; [ -t 2 ] || tell_desktop "$o"; }; fi

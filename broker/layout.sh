@@ -1,7 +1,7 @@
 # layout.sh: the one place that names the paths of AHL's data directory (sourced by ahl and box.sh). ahl_layout HOME exports:
 #   AHL_HOME   HOME (ahl_home: $XDG_DATA_HOME/ahl)
 #   AHL_REG    reg/       installed packages (Android's /data/app)
-#   AHL_APPS   apps/PKG/  an app's data: ce/, de/, prof/, root/ (its /data); system and shared-uid packages live in a group directory (apps/sys/pkg/PKG, apps/uid-UID/PKG)
+#   AHL_APPS   apps/PKG/  an app's data: ce/, de/, prof/, root/ (its /data), gpu/ (its render server's shader cache); system and shared-uid packages live in a group directory (apps/sys/pkg/PKG, apps/uid-UID/PKG)
 #   AHL_SYS    broker/    the Android world's /data (system/: the system services' state)
 #   AHL_STORE  storage/   the shared storage of each user: storage/N is /storage/emulated/N
 #   AHL_LOG    log/       broker.log, shell-CMD.log, PKG.log, system.log, native services' logs. broker.log and PKG.log begin anew
@@ -76,7 +76,7 @@ ahl_settle() {
   # (an empty file: the machine went down while it was written, the data are this layout's)
   if [ -s $h/layout ] || [ -e $h/reg/packages.conf ] || [[ "$(readlink $h/broker/dalvik-cache)$(readlink $h/broker/resource-cache)" == /run/* ]]; then
     while [ -e $h.earlier-$n ]; do n=$((n+1)); done
-    mv $h $h.earlier-$n && echo $h.earlier-$n
+    chmod 700 $h; mv $h $h.earlier-$n && echo $h.earlier-$n
   fi
   mkdir -p $h && echo "$AHL_LAYOUT" > $h/layout.new && sync $h/layout.new && mv -f $h/layout.new $h/layout
 }

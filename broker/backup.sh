@@ -3,17 +3,31 @@
 #   date (seconds), data yes|no, parts, size (bytes). Then the parts of the data directory by their names; links into it start with /AHL-HOME/.
 #   With the data all apps' own (keystore2's keys are in broker/misc/keystore) and the shared storage; without them only what is installed, AHL's settings, permissions
 #   and notification settings. Never caches, compiled code (made again at the next start), logs
-# A restore unpacks beside the data ($W/restore), then the parts change places: what was there stays in $W/earlier-N until the user deletes it.
+# A restore unpacks beside the data ($W/restore) and takes only what AHL itself writes (restore_own: the file may be anybody's), then the parts change places: what was there stays
+#   in $W/earlier-N until the user deletes it.
 #   $W/backup: the outcome for AHL Settings (ahl.AppConfig: backup), KEY VALUE a line: what backup|restore, state done|cancelled|failed, why space|write|fat|file|newer|format|arch, file, size, earlier, time
 #   $AHL_RUN/backup: its request, a line each: backup|restore, data yes|no, the file
 BACKUP_FORMAT=1 BACKUP_BASE="broker reg keychain" BACKUP_DATA="apps storage"
 BACKUP_CANCELLED=130
 
-backup_tar() {   # -|TARGET ARGS: tar in a sandbox that may write TARGET alone. As its root: an app's files may be closed to their owner too
+# never in a backup, nor taken from one (tar's patterns): caches, logs, and compiled code, which ART trusts and makes anew
+BACKUP_NEVER='reg/*/oat
+broker/system/package_cache/*
+broker/cache/*
+broker/anr/*
+broker/tombstones/*
+broker/system/dropbox/*
+broker/app-staging/*
+broker/misc/apexdata/com.android.art/*
+broker/dalvik-cache/*
+apps/*/gpu'
+
+backup_box() {   # -|TARGET CMD...: in a sandbox that may write TARGET alone. As its root: an app's files may be closed to their owner too
   local b=(); [ "$1" = - ] || b=(--bind "$1" "$1"); shift
   LC_ALL=C bwrap --unshare-user --unshare-pid --unshare-net --die-with-parent --uid 0 --gid 0 --cap-add CAP_DAC_OVERRIDE --cap-add CAP_FOWNER --cap-add CAP_FSETID \
-    --ro-bind / / --dev /dev "${b[@]}" tar "$@"
+    --ro-bind / / --dev /dev "${b[@]}" "$@"
 }
+backup_tar() { local t=$1; shift; backup_box "$t" tar "$@"; }
 # backup_work STATUS FILE_DESCRIPTOR BYTES CMD...: CMD, whose place in FILE_DESCRIPTOR says how far it is; in a window with a button to cancel, or at the terminal (Ctrl+C)
 backup_work() {
   local s=$1 fd=$2 n=$3 p w= at last= r=0 cancelled=; shift 3
@@ -54,7 +68,7 @@ backup_run() {
   for x in $BACKUP_BASE $([ $data = no ] || echo $BACKUP_DATA); do [ ! -d $W/$x ] || parts+=($x); done
   # AHL Settings' own data are settings
   [ $data = yes ] || for x in $AHL_APPS/$STARTER; do [ ! -d $x ] || parts+=(${x#$W/}); done
-  { printf '%s\n' 'reg/*/oat' 'broker/system/package_cache/*' 'broker/cache/*' 'broker/anr/*' 'broker/tombstones/*' 'broker/system/dropbox/*' 'broker/app-staging/*'; } > $t/patterns
+  echo "$BACKUP_NEVER" > $t/patterns
   ahl_app_caches | sed "s|^$(readlink -f $W)/||; s|^$W/||; s|\$|/|" | sed 's|[][*?\\]|\\&|g; s|$|*|' >> $t/patterns
   args=(--format=pax --pax-option=delete=atime,delete=ctime --sparse --owner=0 --group=0 --numeric-owner --anchored --wildcards -X $t/patterns
     --transform "s|^$(readlink -f $W)/|/AHL-HOME/|RHs" --transform "s|^$W/|/AHL-HOME/|RHs" -C $t ahl-backup -C $W "${parts[@]}")
@@ -85,8 +99,37 @@ backup_about() {
   for v in ${ABOUT[parts]}; do [[ " $BACKUP_BASE $BACKUP_DATA apps/$STARTER " = *" $v "* ]] || return 1; done
 }
 restore_unpack() {
-  backup_tar $d -x -f - --preserve-permissions --no-same-owner --delay-directory-restore --transform "s|^/AHL-HOME/|$(readlink -f $W)/|RHs" \
+  backup_tar $d -x -f - --anchored --wildcards "${never[@]}" --preserve-permissions --no-same-owner --delay-directory-restore --transform "s|^/AHL-HOME/|$(readlink -f $W)/|RHs" \
     -C $d ${ABOUT[parts]} <&$in > $AHL_LOG/restore.log 2>&1
+}
+# restore_own: of what is unpacked in $d only what AHL writes stays. An app's files are the app's, whose sandbox alone follows their links; everywhere else AHL opens and binds paths, so
+# a link there is one that AHL makes (device-world.sh, box.sh, ahl.StandIns) or it goes, as devices do; no program is set-user-id, and a file with another name in another app's directory
+# or in AHL's own becomes two. LEFT: how many entries that were. 1: not done
+restore_own() {
+  local h=$(readlink -f $W) f=$AHL_RUN/restore-found kind i p to x own go=() twice=() app='^apps/[^/]+/(ce|de|prof)/.'
+  local -A zone; LEFT=0
+  for x in ${ABOUT[parts]}; do [ -d $d/${x%%/*} ] && [ ! -L $d/${x%%/*} ] || { echo "$x is no directory" > $AHL_LOG/restore.log; return 1; }; done
+  { backup_box $d find $d -xdev -type f -perm /6000 -exec chmod ug-s {} + &&
+    backup_box - find $d -xdev \( -type f -links +1 -printf 'file\0%i\0%P\0\0' -o ! -type f ! -type d -printf 'link\0%i\0%P\0%l\0' \) > $f; } 2> $AHL_LOG/restore.log || return 1
+  while IFS= read -r -d '' kind && IFS= read -r -d '' i && IFS= read -r -d '' p && IFS= read -r -d '' to; do
+    if [ $kind = file ]; then x=$p; [[ ! $p =~ ^apps/[^/]+/ ]] || x=${BASH_REMATCH[0]}
+      [ "${zone[$i]:=$x}" = "$x" ] || twice+=("$d/$p"); continue; fi
+    [[ ! $p =~ $app ]] || continue
+    x=${p##*/} own=
+    case $p in
+      broker/app) own=$h/reg;; broker/media) own=$h/storage;; broker/user/0) own=../data;;
+      broker/dalvik-cache|broker/misc/keychain|broker/resource-cache|broker/misc/shared_relro) own=$h/$x;;
+      broker/data/"$x") own=$h/apps/$x/ce;; broker/user_de/0/"$x") own=$h/apps/$x/de;; broker/misc/profiles/cur/0/"$x") own=$h/apps/$x/prof;;
+      storage/0/Download|storage/0/Documents|storage/0/Pictures|storage/0/Music|storage/0/Movies) own=$to;;   # (the desktop's folder: made anew, or removed, before anything reads it)
+      storage/0/Android/data/"$x"|storage/0/Android/media/"$x"|storage/0/Android/obb/"$x") [[ ! $to =~ ^\.\./\.uid-[0-9]+/ ]] || own=${BASH_REMATCH[0]}${p#storage/0/Android/};;
+      apps/*/root/user/0) own=/data/data;;
+    esac
+    [ -n "$to" ] && [ "$to" = "$own" ] || go+=("$d/$p")
+  done < $f; rm -f $f
+  LEFT=$((${#go[@]} + ${#twice[@]})); [ $LEFT != 0 ] || return 0
+  printf 'left out: %q\n' "${go[@]#$d/}" "${twice[@]#$d/}" > $AHL_LOG/restore.log
+  [ ${#go[@]} = 0 ] || printf '%s\0' "${go[@]}" | backup_box $d xargs -0 rm -f -- || return 1
+  [ ${#twice[@]} = 0 ] || printf '%s\0' "${twice[@]}" | backup_box $d xargs -0 -n 1 sh -c 'cp -p --sparse=always -- "$1" "$1.ahl-new" && mv -f -- "$1.ahl-new" "$1"' sh || return 1
 }
 # backup_fits FILE: may this AHL take it? Else WHY and TEXT
 backup_fits() {
@@ -101,13 +144,14 @@ backup_fits() {
 }
 # restore_run FILE
 restore_run() {
-  local f=$1 r=0 d=$W/restore in x k p e n=1 names
+  local f=$1 r=0 d=$W/restore in x k p e n=1 names never=() LEFT=0
   backup_fits "$f" || { backup_failed restore "$f" $WHY "$TEXT"; return; }
   restore_clean; mkdir $d
+  while read -r x; do never+=("--exclude=$x"); done <<< "$BACKUP_NEVER"
   exec {in}< "$f" || { backup_failed restore "$f" file "$f cannot be read"; return; }
   backup_work restore $in ${ABOUT[size]} restore_unpack || r=$?
   exec {in}<&-
-  for x in broker reg; do [ $r != 0 ] || { [ -d $d/$x ] && [ ! -L $d/$x ]; } || r=1; done
+  [ $r != 0 ] || { [[ " ${ABOUT[parts]} " = *" broker "* && " ${ABOUT[parts]} " = *" reg "* ]] && restore_own; } || r=1
   if [ $r != 0 ]; then
     x=$(head -1 $AHL_LOG/restore.log 2> /dev/null); restore_clean
     [ $r = $BACKUP_CANCELLED ] || { backup_failed restore "$f" file "$f is damaged, nothing was changed: $x"; return; }
@@ -121,6 +165,7 @@ restore_run() {
   [ ! -f $d/broker/system/app-config ] || sed -i '/^[^ ]* offered /d' $d/broker/system/app-config
   while [ -e $W/earlier-$n ]; do n=$((n + 1)); done
   sync -f $d; echo $W/earlier-$n > $d/ready.new; sync $d/ready.new; mv $d/ready.new $d/ready
+  [ $LEFT = 0 ] || echo "ahl: $LEFT entries of $f are not what AHL writes and were left out (they are named in $AHL_LOG/restore.log): somebody may have changed this file" >&2
   restore_settle && backup_ended restore "done" "$f" size ${ABOUT[size]} data ${ABOUT[data]} earlier earlier-$n
 }
 restore_clean() { [ ! -e $W/restore ] || backup_delete restore; }

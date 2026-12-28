@@ -14,6 +14,7 @@ import java.nio.file.Path;
  */
 final class HeldDir implements AutoCloseable {
     private static final int O_PATH = 010000000;
+    private static final String APPS = System.getenv("AHL_APPS");
     private static final int MAX_DEPTH = 1000;   // a descriptor each
     private final android.os.ParcelFileDescriptor fd;
     private final String self;
@@ -29,7 +30,8 @@ final class HeldDir implements AutoCloseable {
     }
 
     /** where d is. Its own directory is the system's, found by its path with the system's links on the way (the world's /data is one), and so is
-     *  a link in its place (box.sh's). A relative one leads through what the app can change: no link on that way is followed. null: nowhere */
+     *  a link in its place (box.sh's). A relative one leads through what the app can change: no link on that way is followed. One in an app's directory
+     *  of AHL_APPS leads only further into it, whoever put it there. null: nowhere */
     private static Place place(Path d, int links) throws IOException {
         d = d.toAbsolutePath();
         HeldDir in = open(d.getParent().toString(), 0);
@@ -39,6 +41,11 @@ final class HeldDir implements AutoCloseable {
         Path to;
         try { to = Path.of(Os.readlink(in.path(name))); }
         catch (ErrnoException e) { in.close(); throw new IOException(d + ": " + e.getMessage(), e); }
+        if (APPS != null && d.normalize().startsWith(APPS) && (to.isAbsolute() || to.normalize().startsWith(".."))) {
+            in.close();
+            D.warn("a link leads out of an app's directory: left alone: " + d + " -> " + to);
+            return null;
+        }
         if (to.isAbsolute()) {
             in.close();
             if (links == 8) throw new IOException(d + ": too many links");

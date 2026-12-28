@@ -18,7 +18,7 @@ export AHL_REAL=$(readlink -f $AHL_HOME)   # for every box.sh of this world
 # (below a shared user id's directory only its packages', whose names have a dot: root/ there is the /data its apps change)
 rm -rf --one-file-system $AHL_APPS/*/root/app $AHL_APPS/uid-*/*.*/root/app
 V=$AHL_RUN/device; O=$(mktemp -d $AHL_HOME/old-XXXXXX); mv $V ${AHL_VIEW}* $O/ 2> /dev/null || true
-rm -rf --one-file-system $AHL_HOME/old-* & WP=${AHL_VIEW}pub; mkdir -p $V/socket $V/home $V/propviews ${AHL_VIEW}props ${AHL_VIEW}desktop $WP/linkerconfig $WP/product; chmod 700 $V
+rm -rf --one-file-system $AHL_HOME/old-* $AHL_HOME/venus-cache/mesa_shader_cache* & WP=${AHL_VIEW}pub; mkdir -p $V/socket $V/home $V/propviews ${AHL_VIEW}props ${AHL_VIEW}desktop $WP/linkerconfig $WP/product; chmod 700 $V
 # WP: what every sandbox reads as one read-only view (box.sh), with V/props and V/socket/desktop a view (layout.sh: AHL_VIEW)
 $N/bin/links $WP $V/pub ${AHL_VIEW}props $V/props ${AHL_VIEW}desktop $V/socket/desktop
 log() { echo "device-world: $*" >&2; }
@@ -138,28 +138,32 @@ env -i PATH=/system/bin "${ID[@]}" AHL_SELINUX_POLICY=/vendor/etc/selinux/precom
 . $B/render-server.sh; render_server_start $V/venus; ln -s $V/venus/vtest /dev/socket/venus
 # The system calls of an app's sandbox, as Flatpak's seccomp filter has them: only the socket families AF_UNSPEC, AF_UNIX, AF_INET,
 # AF_INET6, AF_NETLINK (a device keeps the others from an app by SELinux, which the world has not), no namespaces and no mounts, for the zygote
-# with its capabilities either (box.sh). The BPF program as bwrap takes it (--seccomp), x86_64 and aarch64 system calls only, ENOSYS for another architecture
+# with its capabilities either (box.sh), and no set-user-id file, which another user of the computer could start where the data directory is not closed to him. The BPF program as bwrap takes it (--seccomp), x86_64 and aarch64 system calls only, ENOSYS for another architecture
 {
   LD=0x20 JEQ=0x15 JGE=0x35 JSET=0x45 RET=0x06 ALLOW=0x7fff0000 ERRNO=0x00050000 BP=()   # BPF_LD|BPF_W|BPF_ABS, BPF_JMP|BPF_JEQ|BPF_K, JGE and JSET alike, BPF_RET|BPF_K; SECCOMP_RET_*
   ins() { local x; printf -v x '\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x' $(($1 & 255)) $(($1 >> 8)) $2 $3 $(($4 & 255)) $(($4 >> 8 & 255)) $(($4 >> 16 & 255)) $(($4 >> 24 & 255)); BP+=("$x"); }
   # A kernel that keeps no names of anonymous mappings (Fedora's) refuses them, and Scudo's malloc() then leaves EINVAL in the caller's errno: such a call succeeds, as on every device.
   # Whether it keeps them: the ones of a bionic program's own mappings
   NAMES=$((ERRNO | 0)); /system/bin/grep -qF '[anon:' /proc/self/maps && NAMES=$ALLOW
-  # calls ARCH SOCKET CLONE PRCTL REFUSED...: an architecture's part, which begins and ends with a decision of its own
-  calls() { local a=$1 s=$2 c=$3 p=$4 n; shift 4
-    ins $LD 0 0 4; ins $JEQ 0 $((2 * $# + 27)) $a   # the architecture (seccomp_data.arch): another one's part follows
+  # calls ARCH SOCKET CLONE PRCTL "OPEN..." "MODE..." REFUSED...: an architecture's part, which begins and ends with a decision of its own. OPEN (a call that makes a file) and MODE: NUMBER:ARGUMENT, its mode's
+  # place in args, an OPEN's flags are the one before
+  calls() { local a=$1 s=$2 c=$3 p=$4 o=$5 m=$6 n all=("${BP[@]}"); shift 6; BP=()
     ins $LD 0 0 0                                   # the call's number
     for n; do ins $JEQ 0 1 $n; ins $RET 0 0 $((ERRNO | 1)); done   # EPERM
-    ins $JEQ 0 1 435; ins $RET 0 0 $((ERRNO | 38))  # clone3, whose flags are in memory: ENOSYS, libc then takes clone
+    for n in $m; do ins $JEQ 0 4 ${n%:*}; ins $LD 0 0 $((16 + 8 * ${n#*:})); ins $JSET 0 1 0x800; ins $RET 0 0 $((ERRNO | 1)); ins $RET 0 0 $ALLOW; done   # S_ISUID
+    for n in $o; do ins $JEQ 0 6 ${n%:*}; ins $LD 0 0 $((8 + 8 * ${n#*:})); ins $JSET 0 3 0x400040; ins $LD 0 0 $((16 + 8 * ${n#*:})); ins $JSET 0 1 0xc00; ins $RET 0 0 $((ERRNO | 1)); ins $RET 0 0 $ALLOW; done   # O_CREAT or O_TMPFILE with S_ISUID or S_ISGID
+    for n in 435 437; do ins $JEQ 0 1 $n; ins $RET 0 0 $((ERRNO | 38)); done   # clone3, openat2, whose flags and mode are in memory: ENOSYS as an older kernel, callers then take clone and openat
     ins $JEQ 0 4 $p; ins $LD 0 0 16; ins $JEQ 0 1 0x53564d41; ins $RET 0 0 $NAMES; ins $RET 0 0 $ALLOW   # prctl(PR_SET_VMA)
     ins $JEQ 0 4 $c; ins $LD 0 0 16; ins $JSET 0 1 0x7e020000; ins $RET 0 0 $((ERRNO | 1)); ins $RET 0 0 $ALLOW   # clone with a CLONE_NEW* flag (args[0])
     ins $JEQ 1 0 $s; ins $RET 0 0 $ALLOW            # not socket
-    ins $LD 0 0 16; for n in 0 1 2 10 16; do ins $JEQ 0 1 $n; ins $RET 0 0 $ALLOW; done; ins $RET 0 0 $((ERRNO | 97)); }   # the family (args[0]): EAFNOSUPPORT
+    ins $LD 0 0 16; for n in 0 1 2 10 16; do ins $JEQ 0 1 $n; ins $RET 0 0 $ALLOW; done; ins $RET 0 0 $((ERRNO | 97))   # the family (args[0]): EAFNOSUPPORT
+    local part=("${BP[@]}"); BP=("${all[@]}"); ins $LD 0 0 4; ins $JEQ 0 ${#part[@]} $a; BP+=("${part[@]}"); }   # the architecture (seccomp_data.arch): another one's part follows
   # unshare, setns, mount, umount2, pivot_root, chroot; the same numbers everywhere: open_tree, move_mount, fsopen, fsconfig, fsmount, fspick, mount_setattr, open_tree_attr
   NR="428 429 430 431 432 433 442 467"
   ins $LD 0 0 0; ins $JGE 0 3 0x40000000; ins $LD 0 0 4; ins $JEQ 0 1 0xc000003e; ins $RET 0 0 $((ERRNO | 38))   # an x32 call
-  calls 0xc000003e 41 56 157 272 308 165 166 155 161 $NR     # AUDIT_ARCH_X86_64
-  calls 0xc00000b7 198 220 167 97 268 40 39 41 51 $NR        # AUDIT_ARCH_AARCH64
+  # open, openat; chmod, fchmod, fchmodat, fchmodat2, creat, mknod, mknodat (io_uring: AOSP's own filter)
+  calls 0xc000003e 41 56 157 "2:2 257:3" "90:1 91:1 268:2 452:2 85:1 133:1 259:2" 272 308 165 166 155 161 $NR   # AUDIT_ARCH_X86_64
+  calls 0xc00000b7 198 220 167 "56:3" "52:1 53:2 452:2 33:2" 97 268 40 39 41 51 $NR                            # AUDIT_ARCH_AARCH64
   ins $RET 0 0 $((ERRNO | 38))
   printf -v x %s "${BP[@]}"; printf "$x" > $V/app-seccomp.bpf
 }

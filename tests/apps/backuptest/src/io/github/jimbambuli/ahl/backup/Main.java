@@ -97,6 +97,23 @@ public class Main extends Activity {
         step("shared", () -> {
             try (InputStream s = getContentResolver().openInputStream(Uri.parse(prefs().getString("shared", "content://none")))) { return new String(s.readAllBytes()); }
         });
+        // a program that would run as the user, by each way to make one (tests/smoke/restoretest.sh)
+        step("suid", () -> {
+            File d = new File(getFilesDir(), "suid"); d.mkdir();
+            String r = "";
+            for (String how : new String[] {"open", "chmod", "fchmod", "plain"}) {
+                String f = new File(d, how).getPath(); java.io.FileDescriptor fd = null;
+                try {
+                    fd = android.system.Os.open(f, android.system.OsConstants.O_CREAT | android.system.OsConstants.O_WRONLY, how.equals("open") ? 04755 : 0755);
+                    if (how.equals("chmod")) android.system.Os.chmod(f, 04755);
+                    if (how.equals("fchmod")) android.system.Os.fchmod(fd, 04755);
+                    if (how.equals("plain")) { android.system.Os.chmod(f, 0750); android.system.Os.fchmod(fd, 02755); }
+                    r += how + "=" + Integer.toOctalString(android.system.Os.stat(f).st_mode & 07777) + " ";
+                } catch (android.system.ErrnoException e) { r += how + "=e" + e.errno + " "; }
+                finally { if (fd != null) android.system.Os.close(fd); }
+            }
+            return r.trim();
+        });
         step("android-id", () -> Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID));
         step("camera", () -> checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED);
         step("contacts", () -> checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED);

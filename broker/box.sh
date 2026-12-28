@@ -21,6 +21,20 @@ names() { exec {H1}< /dev/null {H2}< /dev/null; hn=(--perms 0000 --ro-bind-data 
 # aconfigd's flag storage, read only in every process as on a device, else an app reads no flag of the new storage
 # WP: what every sandbox reads as one read-only view (device-world.sh), beside the property area P
 WP=${AHL_VIEW}pub AC=${AHL_VIEW}pub/aconfig P=${AHL_VIEW}props
+# no link leads a sandbox out of the data directory, whoever made it: inside BWRAP_ARGS... looks where each path below it that is mounted really is (or in the device tree: /product's)
+stray() { echo "box.sh: $1 leads to ${2:-nowhere}: not started" >&2; exit 1; }
+inside() {
+  local a=() r i
+  while [ $# -gt 2 ]; do case $1 in --bind|--ro-bind|--bind-try|--ro-bind-try) case $2 in $AHL_HOME/*|$AHL_REAL/*) [ ! -e "$2" ] || a+=("$2");; esac; shift 2;; esac; shift; done
+  [ ${#a[@]} != 0 ] || return 0
+  mapfile -d '' -t r < <(readlink -zf -- "${a[@]}")
+  for i in "${!a[@]}"; do [[ ${r[i]} = $AHL_REAL/* || ${r[i]} = $DV/* ]] || stray "${a[i]}" "${r[i]}"; done
+}
+# own_dirs DIR NAME...: an app's DIR and what of it is mounted are directories, or links that stay in DIR
+own_dirs() {
+  local d=$1 n r; shift; [ ! -L $d ] || stray $d "$(readlink $d)"
+  for n; do [ ! -L $d/$n ] || { r=$(readlink -f $d/$n); [[ $r = $AHL_REAL/apps/${d##*/}/* ]] || stray $d/$n "$r"; }; done
+}
 AHL_STORAGE=${AHL_VIEW}fuse/sock   # the shared storage's program (ahl.StorageProgram)
 acb=(--ro-bind-try $AC/maps /metadata/aconfig/maps --ro-bind-try $AC/boot /metadata/aconfig/boot)
 # init's PATH on a device; /bin links to /system/bin there, as bionic's popen and system run /bin/sh where it exists
@@ -48,9 +62,9 @@ if [ "$role" = hal ]; then
   un=(--unshare-all --hostname localhost) pr=(--proc /proc)
   [ -n "$AHL_HAL_PIDS" ] && un=(--unshare-ipc --unshare-uts --hostname localhost --unshare-net --unshare-cgroup-try) pr=(--bind /proc /proc)
   hn=(); [ -n "$AHL_HAL_NET" ] && hn=(--share-net)
-  # the Codec2 HAL (AHL_HAL_VAAPI): its VA-API helper (glibc, outside the sandbox, with /dev/dri) starts it with the control socket at
-  # fd 9 and ends with it; without the helper the HAL lists no decoders
-  va=(); [ -n "$AHL_HAL_VAAPI" ] && [ -x $AHL_N/bin/ahl_vaapi ] && va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH $AHL_N/bin/ahl_vaapi 9)
+  # the Codec2 HAL (AHL_HAL_VAAPI): its VA-API helper (glibc, outside the sandbox) starts it with the control socket at
+  # fd 9 and ends with it, and the codec process with the GPU in another sandbox (render-server.sh); without the helper the HAL lists no decoders
+  va=(); [ -n "$AHL_HAL_VAAPI" ] && [ -x $AHL_N/bin/ahl_vaapi ] && { . $B/render-server.sh; codec_sandbox; va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH $AHL_N/bin/ahl_vaapi 9 "${CODEC_SANDBOX[@]}" 9 --); }
   # the audio HAL (AHL_HAL_AUDIO): its audio helper (glibc, outside the sandbox: PipeWire, or PulseAudio where
   # that has the sound, only what the launcher names) starts it with its socket at fd 9; without the helper every stream plays to nothing
   [ -n "$AHL_HAL_AUDIO" ] && [ -x $AHL_N/bin/ahl_audio_pipewire ] &&
@@ -116,6 +130,7 @@ if [ "$role" = hal ]; then
   [ -n "$wl" ] && hb+=(--bind $wl /run/ahl/wayland)
   he=(); for v in "${ie[@]}"; do he+=(--setenv "${v%%=*}" "${v#*=}"); done   # after --clearenv (bwrap applies them in order)
   [ ${#va[@]} = 0 ] || va=(setpriv --no-new-privs "${va[@]}")   # (bwrap itself sets it for the service)
+  inside "${hb[@]}"
   exec "${va[@]}" bwrap --die-with-parent --new-session "${un[@]}" "${hn[@]}" --cap-drop ALL "${hb[@]}" --clearenv --setenv PATH $DP "${he[@]}" "${is[@]}" "$@"
 fi
 # box.sh appzygote PACKAGE UID SOCK (ahl.SystemZygote): the app's sandbox with AOSP's zygote in the device ART, unchanged; every process
@@ -160,12 +175,13 @@ if [ "$role" = appzygote ]; then
   # in a cgroup of its own (host.sh), and before the broker's processes the kernel's choice when memory ends, an app before the system's packages
   [ -z "$AHL_CGROUP" ] || { c=$AHL_CGROUP/app-$uid; mkdir -p $c && echo $AHL_APP_MEMORY > $c/memory.max; echo 0 > $c/cgroup.procs; } 2> /dev/null || true
   o=$(( $(< /proc/self/oom_score_adj) + ${AHL_APP_SHARED:+-100} + 200 )); printf %s $(( o > 1000 ? 1000 : o )) > /proc/self/oom_score_adj   # (no line end: musl writes it as a second value)
-  . $B/render-server.sh; render_server_start ${AHL_VIEW}venus-app-$uid   # ready below, when the sandbox takes its socket
   # /data/data holds user 0's credential protected data and /data/user/0 links to it, as in an app's mount namespace on a device (Zygote
   # isolateAppData), so that /data/data/PKG/... is the same file by either name; an older root's user/0 directory becomes data
-  PD=$AHL_APPS/$pkg; mkdir -p $d $PD; d=$(readlink -f $d); export AHL_APP_DIR=$d   # the app's own directory
+  PD=$AHL_APPS/$pkg; for p in $pkg "${UP[@]}" "${PK[@]}"; do own_dirs $AHL_APPS/$p ce de prof; done; own_dirs $d root gpu
+  mkdir -p $d $PD; d=$(readlink -f $d); export AHL_APP_DIR=$d   # the app's own directory
+  . $B/render-server.sh; render_server_start ${AHL_VIEW}venus-app-$uid $d/gpu   # ready below, when the sandbox takes its socket; its cache goes with the app
   # no link of an app's own leads this start elsewhere (root/ is its /data: without Landlock's layer below AHL_OWN, and before it, its to change)
-  for e in data user user_de user_de/0 misc misc/profiles misc/profiles/cur $CP $RP misc/apexdata misc/apexdata/com.android.art; do [ ! -L $d/root/$e ] || rm $d/root/$e; done
+  for e in app cache system system_de data user user_de user_de/0 misc misc/profiles misc/profiles/cur $CP $RP misc/apexdata misc/apexdata/com.android.art; do [ ! -L $d/root/$e ] || rm $d/root/$e; done
   X=(); for e in $PASS; do X+=($d/root/$e); done   # (data: below)
   mkdir -p $d/root/app $d/root/user $d/root/misc "${X[@]:1}"; [ -n "$AHL_APP_NO_DATA" ] || mkdir -p $PD/ce $PD/de $PD/prof
   [ -d $d/root/user/0 ] && [ ! -L $d/root/user/0 ] && [ ! -e $d/root/data ] && mv -T $d/root/user/0 $d/root/data
@@ -236,14 +252,16 @@ if [ "$role" = appzygote ]; then
   # As on a device its processes have no no_new_privs, by which apps tell an altered system: nosuid on every mount, no capability and an empty bounding set
   # keep an exec from gaining anything. The zygote alone has the two capabilities AOSP's needs for its seccomp filter and to empty the bounding set, valid in
   # the innermost user namespace, which owns no mount, network or pid namespace; $SC refuses it mounts and namespaces too
-  exec $AHL_N/bin/storagemount $AHL_STORAGE $mu $M $([ $mu = processes ] || echo $EP "${UP[@]}") -- bwrap --die-with-parent --new-session --unshare-all --hostname localhost --allow-new-privs --cap-drop ALL --cap-add CAP_SYS_ADMIN --cap-add CAP_SETPCAP \
-    --unshare-user --disable-userns --uid $muid --gid $muid "${net[@]}" --seccomp $SC \
-    --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor "${pd[@]}" --ro-bind $DV/apex /apex --symlink /system/bin /bin --ro-bind $WP/linkerconfig /linkerconfig \
-    --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem "${pr[@]}" "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --ro-bind $PV /dev/__properties__ "${acb[@]}" \
-    --bind $d/root /data "${pass[@]}" --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain ${BD:+--ro-bind $BD /data/misc/apexdata/com.android.art/dalvik-cache} $SRB $SR /data/misc/shared_relro --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" "${pm[@]}" \
-    "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/statsdw /dev/socket/statsdw --bind-try $DW/socket/tombstoned_java_trace /dev/socket/tombstoned_java_trace --bind-try $DW/socket/tombstoned_crash_apps /dev/socket/tombstoned_crash ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} ${AHL_APP_LOGDR:+--bind-try $AHL_APP_LOGDR /dev/socket/logdr} ${AHL_APP_JDWP:+--bind-try $AHL_APP_JDWP /dev/socket/jdwp-control} --bind ${AHL_VIEW}venus-app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" "${dbg[@]}" \
-    --chdir / --clearenv --setenv PATH $DP "${NE[@]}" --setenv LD_PRELOAD $pl "${ap[@]}" \
-    --setenv AHL_ZYGOTE_SOCKETS 1 --setenv AHL_SYS $SY ${AHL_WEBVIEW_ADDRESS:+--setenv AHL_WEBVIEW_ADDRESS $AHL_WEBVIEW_ADDRESS} --setenv AHL_STORE_FD $SF ${AHL_STORAGE_SYSTEM:+--setenv AHL_HANDED_FD 99} "${own[@]}" ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_BOOT_IMAGE:+--setenv AHL_BOOT_IMAGE $AHL_BOOT_IMAGE} /system/bin/app_process64 -Xzygote "${BO[@]}" /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1
+  sb=(--die-with-parent --new-session --unshare-all --hostname localhost --allow-new-privs --cap-drop ALL --cap-add CAP_SYS_ADMIN --cap-add CAP_SETPCAP
+    --unshare-user --disable-userns --uid $muid --gid $muid "${net[@]}" --seccomp $SC
+    --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor "${pd[@]}" --ro-bind $DV/apex /apex --symlink /system/bin /bin --ro-bind $WP/linkerconfig /linkerconfig
+    --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem "${pr[@]}" "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --ro-bind $PV /dev/__properties__ "${acb[@]}"
+    --bind $d/root /data "${pass[@]}" --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain ${BD:+--ro-bind $BD /data/misc/apexdata/com.android.art/dalvik-cache} $SRB $SR /data/misc/shared_relro --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" "${pm[@]}"
+    "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/statsdw /dev/socket/statsdw --bind-try $DW/socket/tombstoned_java_trace /dev/socket/tombstoned_java_trace --bind-try $DW/socket/tombstoned_crash_apps /dev/socket/tombstoned_crash ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} ${AHL_APP_LOGDR:+--bind-try $AHL_APP_LOGDR /dev/socket/logdr} ${AHL_APP_JDWP:+--bind-try $AHL_APP_JDWP /dev/socket/jdwp-control} --bind ${AHL_VIEW}venus-app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" "${dbg[@]}"
+    --chdir / --clearenv --setenv PATH $DP "${NE[@]}" --setenv LD_PRELOAD $pl "${ap[@]}"
+    --setenv AHL_ZYGOTE_SOCKETS 1 --setenv AHL_SYS $SY ${AHL_WEBVIEW_ADDRESS:+--setenv AHL_WEBVIEW_ADDRESS $AHL_WEBVIEW_ADDRESS} --setenv AHL_STORE_FD $SF ${AHL_STORAGE_SYSTEM:+--setenv AHL_HANDED_FD 99} "${own[@]}" ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_BOOT_IMAGE:+--setenv AHL_BOOT_IMAGE $AHL_BOOT_IMAGE} /system/bin/app_process64 -Xzygote "${BO[@]}" /system/bin --zygote --socket-name=zygote "${LP[@]}")
+  inside --bind $M /mnt "${sb[@]}"
+  exec $AHL_N/bin/storagemount $AHL_STORAGE $mu $M $([ $mu = processes ] || echo $EP "${UP[@]}") -- bwrap "${sb[@]}" < /dev/null > /dev/null 2>&1
 fi
 # box.sh reader SOCK: the reader (jni/reader.c), one per world: a read-only descriptor the broker hands to an app of another uid group is the
 # reader's descriptor of the same file, opened in its read-only view, so that no write, truncate, chmod or utimes through it works (EROFS). It
@@ -254,6 +272,7 @@ if [ "$role" = reader ]; then
   IFS=: read -r -a fl <<< "$AHL_FOLDERS"; for f in "${fl[@]}"; do [ -d "${f#*=}" ] && FD+=("${f#*=}"); done
   AL=(/storage/emulated=${RO[0]} /data/data=${RO[1]}=ce /data/user_de/0=${RO[1]}=de)
   rb=(); for d in "${RO[@]}" "${FD[@]}" $DV; do rb+=(--ro-bind "$d" "$d"); done
+  inside "${rb[@]}" --bind ${sock%/*} /
   exec bwrap --die-with-parent --new-session --unshare-all --unshare-user --disable-userns --cap-drop ALL --ro-bind /usr /usr \
     $(system_dirs lib lib64 bin) --proc /proc --dev /dev --ro-bind $AHL_N/bin/reader $AHL_N/bin/reader "${rb[@]}" --bind ${sock%/*} ${sock%/*} \
     $AHL_N/bin/reader $sock "${RO[@]}" "${FD[@]}" $DV "${AL[@]}"
@@ -282,12 +301,14 @@ if [ "$role" = am ] || [ "$role" = adbd ]; then
   ne=(); for v in "${ie[@]}" "${se[@]}"; do ne+=(--setenv "${v%%=*}" "${v#*=}"); done
   M=${AHL_VIEW}mnt-2000; mkdir -p $M
   names
-  exec $AHL_N/bin/storagemount $AHL_STORAGE 2000 $M -- bwrap --die-with-parent "${un[@]}" --cap-drop ALL --unshare-user --uid 2000 --gid 2000 \
-    --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $WP/linkerconfig /linkerconfig \
-    "${pr[@]}" "${hn[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --ro-bind $P /dev/__properties__ "${acb[@]}" \
-    --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/property_service_shell /dev/socket/property_service --ro-bind $B $B --bind $SH /data --bind $AHL_SYS/misc/profman /data/misc/profman --ro-bind $AHL_REG /data/app --bind $SH/broker.sock /dev/socket/rpc_servicemanager \
-    --bind $M/0 /storage/emulated/0 --bind-try $AHL_STORE/0/Android /storage/emulated/0/Android --dir /storage/self --symlink /storage/emulated/0 /storage/self/primary --symlink /storage/self/primary /sdcard \
-    --chmod 0555 /storage/emulated --chmod 0555 /storage/self --chmod 0555 /storage \
-    --symlink /system/bin /bin --chdir / --clearenv --setenv PATH $DP "${ne[@]}" "${xb[@]}" "${cl[@]}"
+  sb=(--die-with-parent "${un[@]}" --cap-drop ALL --unshare-user --uid 2000 --gid 2000
+    --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $WP/linkerconfig /linkerconfig
+    "${pr[@]}" "${hn[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --ro-bind $P /dev/__properties__ "${acb[@]}"
+    --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/property_service_shell /dev/socket/property_service --ro-bind $B $B --bind $SH /data --bind $AHL_SYS/misc/profman /data/misc/profman --ro-bind $AHL_REG /data/app --bind $SH/broker.sock /dev/socket/rpc_servicemanager
+    --bind $M/0 /storage/emulated/0 --bind-try $AHL_STORE/0/Android /storage/emulated/0/Android --dir /storage/self --symlink /storage/emulated/0 /storage/self/primary --symlink /storage/self/primary /sdcard
+    --chmod 0555 /storage/emulated --chmod 0555 /storage/self --chmod 0555 /storage
+    --symlink /system/bin /bin --chdir / --clearenv --setenv PATH $DP "${ne[@]}" "${xb[@]}" "${cl[@]}")
+  inside --bind $M /mnt "${sb[@]}"
+  exec $AHL_N/bin/storagemount $AHL_STORAGE 2000 $M -- bwrap "${sb[@]}"
 fi
 echo "box.sh: role?" >&2; exit 2
