@@ -498,6 +498,7 @@ public class MainActivity extends AppCompatActivity {
     /** Self-test at start: says in one sentence what the world runs without, again only when that has changed since the user's OK. */
     private void selfTestAtStart() {
         work.execute(() -> {
+            Backups.ended(this, t -> remembered.edit().putString("backup", t).apply(), remembered.getString("backup", null));
             List<String> limits = settings.limits(getPackageName());
             if (limits == null) return;
             String known = String.join(",", limits);

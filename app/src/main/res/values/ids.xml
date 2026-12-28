@@ -155,4 +155,11 @@
     <item name="first_updates_no" type="id" />
     <item name="remove_ahl" type="id" />
     <item name="remove_ahl_data" type="id" />
+    <item name="shown_check" type="id" />
+    <item name="check_computer" type="id" />
+    <item name="check_copy" type="id" />
+    <item name="backup_all" type="id" />
+    <item name="restore_all" type="id" />
+    <item name="restore_kept" type="id" />
+    <item name="backup_data" type="id" />
 </resources>
