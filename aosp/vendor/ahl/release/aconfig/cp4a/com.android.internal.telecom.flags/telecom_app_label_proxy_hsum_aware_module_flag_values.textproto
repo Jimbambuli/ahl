@@ -1,0 +1,8 @@
+# With it an app's first phone account is named by its package: PhoneAccountRegistrar.addOrReplacePhoneAccount asks for the label of the user
+# CURRENT, for which PackageManager knows no app. It is for devices whose system user has no apps
+flag_value {
+  package: "com.android.internal.telecom.flags"
+  name: "telecom_app_label_proxy_hsum_aware_module"
+  state: DISABLED
+  permission: READ_ONLY
+}
