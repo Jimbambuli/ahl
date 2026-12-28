@@ -16,7 +16,7 @@ R = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 SEC = R + '/aosp/security'
 GIT = 'https://android.googlesource.com/'
 BUL = 'https://source.android.com/docs/security/bulletin/%s/%s-01?hl=en'
-OURS = ('16', '16-qpr2')   # the versions of a bulletin's table that concern Android 16 QPR2
+OURS = ('17', '17-qpr2')   # the versions of a bulletin's table that concern Android 17 QPR2
 
 
 def get(url, tries=6):
@@ -126,7 +126,7 @@ def current():
     with contextlib.redirect_stdout(text):
         table(None)
     out += ['AOSP: ' + l for l in text.getvalue().split('\n') if re.match(r'\d{4}-\d\d: open', l)]
-    level = re.search(r'^\+.*string_value: "(.*?)"', open(R + '/aosp/patches/build-release-0001-security-patch-level.diff').read(), re.M).group(1)
+    level = re.search(r'string_value: "(.*?)"', open(R + '/aosp/vendor/ahl/release/flag_values/cp4a/RELEASE_PLATFORM_SECURITY_PATCH.textproto').read()).group(1)
     if 'last complete month: ' + level not in text.getvalue():
         out.append('AOSP: security_patch is %s, but %s' % (level, text.getvalue().strip().split('\n')[-1]))
     top, late = webview_newer()
