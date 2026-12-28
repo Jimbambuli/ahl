@@ -10,6 +10,7 @@ external/libxkbcommon external-libxkbcommon-0001-visible-to-ahl-s-input.diff inp
 external/mesa3d external-mesa3d-0001-venus-vtest-dmabuf-and-fences.diff graphics
 external/mesa3d external-mesa3d-0002-venus-descriptor-pools-for-ycbcr.diff graphics
 external/minigbm external-minigbm-0001-udmabuf-backend.diff graphics
+external/perfetto external-perfetto-0001-category-loads-its-library.diff faults
 external/selinux external-selinux-0001-userspace-policy.diff one-uid
 frameworks/av frameworks-av-0001-camera-client-pid.diff pid-namespaces
 frameworks/av frameworks-av-0002-clients-on-the-bus-of-their-mix.diff sound
