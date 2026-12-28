@@ -13,8 +13,9 @@
     <string name="setup_microg">Configurar microG…</string>
     <string name="background">Seguir en marcha sin apps abiertas</string>
     <string name="background_always">Siempre</string>
-    <string name="background_hint">Este tiempo después de cerrar la última app, AHL se cierra. A partir de entonces, los mensajes, recordatorios y descargas programadas de las apps no llegan hasta que vuelvas a abrir una app. AHL sigue en marcha mientras haya música, una llamada, navegación o una descarga en curso, o una alarma puesta.</string>
-    <string name="background_hint_always">AHL sigue en marcha y se inicia con la sesión del escritorio. Solo así llegan los mensajes de forma fiable sin una app abierta. Usa siempre algo de memoria.</string>
+    <string name="background_hint">AHL se cierra este tiempo después de la última app. A partir de entonces ya no llegan mensajes de las apps.</string>
+    <string name="background_hint_none">AHL se cierra con la última app. A partir de entonces ya no llegan mensajes de las apps.</string>
+    <string name="background_hint_always">AHL sigue en marcha y se inicia con la sesión del escritorio. Usa siempre algo de memoria.</string>
     <string name="about">Acerca de AHL</string>
     <string name="self_test">Autoprueba</string>
     <string name="self_test_none">no se ha informado ningún valor</string>
@@ -38,6 +39,7 @@
     <string name="bar_system">Del sistema</string>
     <string name="bar_nav">Del sistema + barra de navegación</string>
     <string name="mouse_as_touch">Ratón como toque</string>
+    <string name="mouse_as_touch_hint">El botón izquierdo del ratón es un dedo. En los juegos, activado desde el principio.</string>
     <string name="mouse_gestures">Atajos del ratón como gestos táctiles</string>
     <string name="mouse_gestures_hint">Ctrl + rueda amplía con dos dedos, Ctrl + Mayús + rueda los gira, alrededor del puntero. Desactivado: la app recibe la rueda.</string>
     <string name="debug">Depuración</string>
@@ -60,7 +62,6 @@
     <string name="status_stopped">detenida (no iniciada desde la instalación o la detención forzada)</string>
     <string name="java_only">Solo Java</string>
     <string name="translated">%1$s (traducido)</string>
-    <string name="also_contains">%1$s (también contiene %2$s)</string>
     <string name="not_supported">No compatible (%1$s)</string>
     <string name="microg_offer_q">Esta app usa servicios de Google. ¿Configurar microG?</string>
     <string name="microg_first_text">Servicios de Google para apps (notificaciones push, inicio de sesión). Una app solo obtiene los permisos de microG si microG se instaló antes que ella, así que configúralo primero. Descargado del repositorio oficial de microG y verificado.</string>
@@ -82,10 +83,9 @@
     <string name="limits">AHL funciona con limitaciones: %1$s.</string>
     <string name="limit_sound">sin sonido (sin PipeWire ni PulseAudio)</string>
     <string name="limit_gpu">sin aceleración gráfica (sin GPU)</string>
-    <string name="limit_portal">el portal del escritorio no responde</string>
     <string name="limit_isolated">protección reducida de los procesos aislados</string>
     <string name="report">Informe de errores</string>
-    <string name="report_text">Un zip con las versiones de AHL y Android, las funciones del sistema, los registros y los cierres. Se quitan tu carpeta personal, tu nombre de usuario, el nombre del ordenador, el correo electrónico y las direcciones de red. Revísalo antes de compartirlo:</string>
+    <string name="report_text">Un zip con las versiones de AHL y Android, las funciones del sistema, los registros y los cierres. Se quitan tu carpeta personal, tu nombre de usuario, el nombre del ordenador, las contraseñas y las direcciones de correo y de red en la medida en que AHL las reconoce; el registro de una app aún puede contener datos personales. El informe de AHL nombra todas las apps instaladas. Revísalo antes de compartirlo:</string>
     <string name="report_save">Guardar…</string>
     <string name="report_saved">Informe de errores guardado</string>
     <string name="report_not_saved">Informe de errores no guardado (%1$s)</string>
@@ -95,7 +95,7 @@
     <string name="cannot_open_logs">No se puede abrir la carpeta de registros</string>
     <string name="crashed">%1$s se cerró inesperadamente.</string>
     <string name="exit_10">Código de salida 10: fallo (una excepción que la app no capturó)</string>
-    <string name="sig_segv">SIGSEGV: error de memoria</string>
+    <string name="sig_segv">Error del programa (SIGSEGV)</string>
     <string name="sig_abrt">SIGABRT: abortada por el entorno de ejecución o una biblioteca</string>
     <string name="sig_other">Señal %1$d</string>
     <string name="crash_anr">No responde: Android cerró la aplicación (ANR)</string>
@@ -118,9 +118,7 @@
     <string name="install_anyway">Instalar de todos modos</string>
     <string name="only_32bit">%1$s es una aplicación de 32 bits. AHL solo ejecuta aplicaciones de 64 bits.</string>
     <string name="install_other_apps">Instalar aplicaciones desconocidas</string>
-    <string name="widget_add">Añadir widget…</string>
     <string name="pin_shortcut_q">¿Añadir «%1$s» de %2$s al menú?</string>
-    <string name="pin_widget_q">¿Añadir el widget «%1$s» de %2$s?</string>
     <string name="pin_add">Añadir</string>
     <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">Tamaño</string>
@@ -267,9 +265,9 @@
     <string name="privacy_location_none">El escritorio no tiene servicio de ubicación</string>
     <string name="privacy_not_asked">Aún no se ha preguntado</string>
     <string name="privacy_autostart">Iniciar con la sesión del escritorio</string>
-    <string name="privacy_autostart_entry">Permitido: AHL se inicia con la sesión porque hay una alarma puesta o porque siempre sigue en marcha</string>
+    <string name="privacy_autostart_entry">Sí</string>
     <string name="privacy_autostart_refused">Denegado por el escritorio</string>
-    <string name="privacy_autostart_none">No hace falta ahora: no hay ninguna alarma puesta y AHL no sigue siempre en marcha</string>
+    <string name="privacy_autostart_none">No, no hace falta</string>
     <string name="privacy_desktop_text">El escritorio guarda estas decisiones. Se cambian en los ajustes del escritorio para las aplicaciones y sus permisos.</string>
     <string name="privacy_android">Privacidad</string>
     <string name="privacy_android_hint">La página de privacidad de Android: el panel de privacidad con los accesos recientes de las apps y el administrador de permisos</string>
@@ -312,9 +310,7 @@
     <string name="splash_screen">Pantalla de bienvenida</string>
     <string name="splash_screen_hint">Muestra AHL y el progreso del inicio desde el clic hasta que se abre la ventana de la aplicación.</string>
     <string name="desktop_start">Segundo plano e inicio automático</string>
-    <string name="desktop_autostart_text">Mientras haya una alarma puesta, o si siempre sigue en marcha, AHL se añade al inicio automático del escritorio para estar en marcha tras el próximo inicio de sesión.</string>
-    <string name="desktop_widgets">Widgets</string>
-    <string name="desktop_widgets_hint">Cada widget en una ventana propia del escritorio</string>
+    <string name="desktop_autostart_text">Solo con una alarma puesta o con el ajuste «Siempre».</string>
     <!-- About AHL -->
     <string name="about_what">Aplicaciones de Android en el escritorio de Linux</string>
     <string name="about_versions_title">Versiones</string>
@@ -461,11 +457,28 @@
     <string name="app_language_hint">Elección propia de Android para esta app; el idioma del sistema es el del escritorio</string>
     <string name="updates_installed">Instalado</string>
     <string name="updates_ahl">Actualizar AHL</string>
-    <string name="updates_ahl_text">AHL se actualiza fuera de Android, de la forma en que se instaló. Si llegó como Flatpak, ejecuta este comando en un terminal o actualízalo en el centro de software del escritorio:</string>
-    <string name="updates_flatpak">Comando</string>
-    <string name="updates_releases">Versiones publicadas</string>
-    <string name="updates_releases_none">Todavía no se ha publicado una dirección para las versiones.</string>
-    <string name="updates_restart">La nueva versión arranca con el próximo inicio de AHL; entonces se cierran todas las apps.</string>
+    <string name="update_not_yet">Aún no se han buscado actualizaciones</string>
+    <string name="update_last">Última búsqueda: %1$s</string>
+    <string name="update_current">AHL está actualizado</string>
+    <string name="update_found">Hay una nueva versión de AHL</string>
+    <string name="update_loading">Descargando la actualización</string>
+    <string name="update_ready">La nueva versión está lista</string>
+    <string name="update_ready_text">Se inicia con el próximo inicio de AHL. Para volver atrás, inicia el archivo %1$s.</string>
+    <string name="update_look">Buscar ahora</string>
+    <string name="update_often">Buscar actualizaciones</string>
+    <string name="update_never">Nunca</string>
+    <string name="update_daily">Cada día</string>
+    <string name="update_weekly">Cada semana</string>
+    <string name="update_monthly">Cada mes</string>
+    <string name="update_fail_net">El servidor de actualizaciones no responde</string>
+    <string name="update_fail_signature">Actualización rechazada: no está firmada por AHL</string>
+    <string name="update_fail_older">Actualización rechazada: es más antigua que tu AHL</string>
+    <string name="update_fail_write">AHL no puede escribir en la carpeta %1$s</string>
+    <string name="update_fail_space">No hay espacio libre suficiente para la actualización</string>
+    <string name="update_fail_gnupg">Falta el programa gpg (GnuPG) en este sistema</string>
+    <string name="update_none">Este AHL se compiló sin actualizaciones</string>
+    <string name="first_updates">¿Buscar actualizaciones de AHL?</string>
+    <string name="first_updates_text">Una vez por semana. Se puede cambiar en Actualizaciones.</string>
     <string name="updates_apps">Apps</string>
     <string name="updates_aurora">Abrir Aurora Store</string>
     <string name="updates_aurora_text">Su pestaña «Actualizaciones» lista las apps con una versión nueva</string>
@@ -497,10 +510,15 @@
     <string name="life_transfer">Transfiriendo archivos: %1$s</string>
     <string name="life_alarm">Alarma o temporizador: %1$s (%2$s)</string>
     <string name="life_always">Configurado para seguir siempre en ejecución</string>
-    <string name="life_none">No queda nada por hacer: AHL se cierra solo</string>
+    <string name="life_none">Solo está abierto AHL Settings</string>
     <string name="tray">Icono en la bandeja del sistema</string>
     <string name="tray_hint">Visible mientras AHL está en ejecución. Su menú muestra las aplicaciones abiertas, las usadas recientemente y «Cerrar AHL».</string>
+    <string name="tray_starting">AHL se está iniciando</string>
+    <string name="tray_ending">AHL se está cerrando</string>
     <string name="tray_running">AHL está en ejecución</string>
+    <string name="tray_always">AHL está siempre en ejecución</string>
+    <string name="tray_why">AHL está en ejecución: %1$s</string>
+    <string name="tray_ends">AHL se cierra a las %1$s</string>
     <string name="tray_recent">Usadas recientemente</string>
     <string name="tray_settings">Abrir AHL Settings</string>
     <string name="checking">Comprobando…</string>
@@ -511,6 +529,9 @@
     <string name="google_check">Buscar actualizaciones de microG</string>
     <string name="google_check_hint">Consulta el repositorio de microG (microg.org) solo cuando tocas</string>
     <string name="google_up_to_date">microG está actualizado</string>
+    <string name="google_daily">Buscar actualizaciones una vez al día</string>
+    <string name="google_daily_text">Al abrir AHL Settings, como máximo una vez cada 24 horas: consulta microg.org. Nada se instala por sí solo.</string>
+    <string name="google_newer">Hay una versión más reciente de microG</string>
     <string name="first_steps">Primeros pasos</string>
     <string name="first_steps_hint">Configurar Aurora Store y microG, abrir un archivo APK</string>
     <string name="first_welcome">Te damos la bienvenida a AHL</string>
@@ -526,4 +547,9 @@
     <string name="retry">Reintentar</string>
     <string name="first_state_done">Hecho</string>
     <string name="first_state_open">Pendiente</string>
+    <string name="remove_ahl">Quitar AHL</string>
+    <string name="remove_ahl_hint">Quita AHL del escritorio: sus entradas de menú y su inicio automático</string>
+    <string name="remove_ahl_text">Desaparecen las entradas de menú de AHL y de todas las apps, y AHL se cierra. También se quita lo configurado con tu contraseña; el escritorio la pedirá.</string>
+    <string name="remove_ahl_data">Borrar también todas las apps y sus datos. No se puede deshacer.</string>
+    <string name="remove_ahl_do">Quitar</string>
 </resources>

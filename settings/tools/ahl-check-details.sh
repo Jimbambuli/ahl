@@ -1,4 +1,4 @@
-# AHL check of the starter app's details (sourced by the runtime's tests/smoke/pkg.sh, LANG=de_CH.UTF-8): menu entry, Android
+# AHL check of the starter app's details (sourced by the runtime's tests/smoke/pkg.sh, LANG=de_DE.UTF-8): menu entry, Android
 # version, window bar, debug, permissions, data, the question of another installer, the message about an end.
 # env: AHL_STARTER_APK (this app). Results: $O/summary.txt, screenshots $O/shot-*.png
 ST=io.github.jimbambuli.ahl.settings P=io.github.jimbambuli.ahl.st B=$T/broker L=$APPS/$P.log
@@ -30,14 +30,14 @@ $CLI $P > /dev/null 2>&1; waitlog $L 'ST create sdk 34' 20 > /dev/null
 chk "... and the app sees it" "grep -q 'ST create sdk 34' $L"
 chk "permission of the app not granted" "grep -q 'camera false' $L"
 $CLI $P -- --es cmd kill > /dev/null 2>&1; sleep 2   # its window lies over the details
-drive $ST "click:Schliessen" wait:1 "scrollto:Kamera" shot:4 "click:Kamera" wait:2 > $O/d6.txt
+drive $ST "click:Schließen" wait:1 "scrollto:Kamera" shot:4 "click:Kamera" wait:2 > $O/d6.txt
 chk "permission switched on" "grep -q 'granted android.permission.CAMERA to $P' $AHL_HOME/broker.log"
 drive $ST "scrollto:Daten löschen…" "click:Daten löschen…" wait:2 shot:5-question "click:Daten löschen" wait:3 > $O/d7.txt
 chk "data deleted after the question" "grep -q 'data of $P cleared' $AHL_HOME/broker.log"
 $CLI $P > /dev/null 2>&1; sleep 2; $CLI $P -- --es cmd exit > /dev/null 2>&1; sleep 2
 drive $ST "see:Start test wurde unexpected" shot:6-end dump > $O/d8.txt
 chk "its end told" "grep -q 'wurde unerwartet beendet' $O/d8.txt"
-drive $ST "click:Schliessen" wait:1 > /dev/null
+drive $ST "click:Schließen" wait:1 > /dev/null
 for d in storage media/0; do [ -d $AHL_HOME/run/$d ] && mkdir -p $AHL_HOME/run/$d/Android/data/$P/files && cp $B/mod.apk $AHL_HOME/run/$d/Android/data/$P/files/; done   # where the test app reads it (its external files dir, as startertest.sh)
 $CLI $P > /dev/null 2>&1; sleep 1; n=$(wc -l < $L); $CLI $P -- --es cmd install > /dev/null 2>&1; sleep 3
 drive $ST shot:7-install "see:Mod installieren?" "click:Installieren" wait:4 > $O/d9.txt

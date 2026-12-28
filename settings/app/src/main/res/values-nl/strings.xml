@@ -13,8 +13,9 @@
     <string name="setup_microg">microG instellen…</string>
     <string name="background">Actief blijven zonder open app</string>
     <string name="background_always">Altijd</string>
-    <string name="background_hint">Zo lang na het sluiten van de laatste app stopt AHL. Daarna komen berichten, herinneringen en geplande downloads van apps pas aan als je weer een app opent. AHL blijft actief zolang er muziek, een gesprek, navigatie of een download loopt of er een wekker is gezet.</string>
-    <string name="background_hint_always">AHL blijft actief en start met de sessie van het bureaublad. Alleen zo komen berichten betrouwbaar aan zonder open app. Gebruikt voortdurend wat geheugen.</string>
+    <string name="background_hint">Zo lang na de laatste app sluit AHL af. Daarna komen er geen berichten van apps meer aan.</string>
+    <string name="background_hint_none">AHL sluit af met de laatste app. Daarna komen er geen berichten van apps meer aan.</string>
+    <string name="background_hint_always">AHL blijft actief en start met de sessie van het bureaublad. Dat gebruikt voortdurend wat geheugen.</string>
     <string name="about">Over AHL</string>
     <string name="self_test">Zelftest</string>
     <string name="self_test_none">geen waarden gemeld</string>
@@ -38,6 +39,7 @@
     <string name="bar_system">Van het systeem</string>
     <string name="bar_nav">Van het systeem + navigatiebalk</string>
     <string name="mouse_as_touch">Muis als aanraking</string>
+    <string name="mouse_as_touch_hint">De linkermuisknop is een vinger. Bij games vanaf het begin aan.</string>
     <string name="mouse_gestures">Muissneltoetsen als aanraakgebaren</string>
     <string name="mouse_gestures_hint">Ctrl + scrollwiel zoomt met twee vingers, Ctrl + Shift + scrollwiel draait ze, rond de aanwijzer. Uit: de app krijgt het scrollwiel.</string>
     <string name="debug">Debug</string>
@@ -60,7 +62,6 @@
     <string name="status_stopped">gestopt (niet gestart sinds de installatie of geforceerd stoppen)</string>
     <string name="java_only">Alleen Java</string>
     <string name="translated">%1$s (vertaald)</string>
-    <string name="also_contains">%1$s (bevat ook %2$s)</string>
     <string name="not_supported">Niet ondersteund (%1$s)</string>
     <string name="microg_offer_q">Deze app gebruikt Google-diensten. microG instellen?</string>
     <string name="microg_first_text">Google-diensten voor apps (pushberichten, aanmelden). Een app krijgt de rechten van microG alleen als microG vóór de app is geïnstalleerd, dus stel het eerst in. Gedownload uit de officiële microG-repository en gecontroleerd.</string>
@@ -80,10 +81,9 @@
     <string name="limits">AHL draait met beperkingen: %1$s.</string>
     <string name="limit_sound">geen geluid (geen PipeWire of PulseAudio)</string>
     <string name="limit_gpu">geen grafische versnelling (geen GPU)</string>
-    <string name="limit_portal">het bureaubladportaal antwoordt niet</string>
     <string name="limit_isolated">verminderde bescherming van geïsoleerde processen</string>
     <string name="report">Foutrapport</string>
-    <string name="report_text">Een zip met de versies van AHL en Android, de functies van het systeem, de logboeken en de crashes. Je thuismap, gebruikersnaam, computernaam, e-mail en netwerkadressen zijn verwijderd. Controleer het voordat je het deelt:</string>
+    <string name="report_text">Een zip met de versies van AHL en Android, de functies van het systeem, de logboeken en de crashes. Je thuismap, gebruikersnaam, computernaam, wachtwoorden, e-mail- en netwerkadressen zijn verwijderd voor zover AHL ze herkent; het logboek van een app kan nog steeds persoonlijke gegevens bevatten. Het rapport over AHL noemt alle geïnstalleerde apps. Controleer het voordat je het deelt:</string>
     <string name="report_save">Opslaan…</string>
     <string name="report_saved">Foutrapport opgeslagen</string>
     <string name="report_not_saved">Foutrapport niet opgeslagen (%1$s)</string>
@@ -93,7 +93,7 @@
     <string name="cannot_open_logs">Kan de logboekmap niet openen</string>
     <string name="crashed">%1$s is onverwacht gestopt.</string>
     <string name="exit_10">Afsluitcode 10: crash (een uitzondering die de app niet heeft opgevangen)</string>
-    <string name="sig_segv">SIGSEGV: geheugenfout</string>
+    <string name="sig_segv">Programmafout (SIGSEGV)</string>
     <string name="sig_abrt">SIGABRT: afgebroken door de runtime of een bibliotheek</string>
     <string name="sig_other">Signaal %1$d</string>
     <string name="crash_anr">Reageert niet: Android heeft de app beëindigd (ANR)</string>
@@ -116,9 +116,7 @@
     <string name="install_anyway">Toch installeren</string>
     <string name="only_32bit">%1$s is een 32-bits app. AHL voert alleen 64-bits apps uit.</string>
     <string name="install_other_apps">Onbekende apps installeren</string>
-    <string name="widget_add">Widget toevoegen…</string>
     <string name="pin_shortcut_q">«%1$s» van %2$s aan het menu toevoegen?</string>
-    <string name="pin_widget_q">Widget «%1$s» van %2$s toevoegen?</string>
     <string name="pin_add">Toevoegen</string>
     <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">Grootte</string>
@@ -265,9 +263,9 @@
     <string name="privacy_location_none">Het bureaublad heeft geen locatieservice</string>
     <string name="privacy_not_asked">Nog niet gevraagd</string>
     <string name="privacy_autostart">Starten met de sessie van het bureaublad</string>
-    <string name="privacy_autostart_entry">Toegestaan: AHL start met de sessie, omdat er een wekker is gezet of omdat het altijd actief blijft</string>
+    <string name="privacy_autostart_entry">Ja</string>
     <string name="privacy_autostart_refused">Geweigerd door het bureaublad</string>
-    <string name="privacy_autostart_none">Nu niet nodig: er is geen wekker gezet en AHL blijft niet altijd actief</string>
+    <string name="privacy_autostart_none">Nee, niet nodig</string>
     <string name="privacy_desktop_text">Het bureaublad bewaart deze beslissingen. Ze worden gewijzigd in de instellingen van het bureaublad voor toepassingen en hun rechten.</string>
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">De privacypagina van Android: het privacydashboard met de recente toegang van apps, de rechtenbeheerder</string>
@@ -310,9 +308,7 @@
     <string name="splash_screen">Opstartscherm</string>
     <string name="splash_screen_hint">Toont AHL en de voortgang van het starten vanaf de klik tot het venster van de app opent.</string>
     <string name="desktop_start">Achtergrond en automatisch starten</string>
-    <string name="desktop_autostart_text">Zolang er een wekker is gezet, of als het altijd actief blijft, zet AHL zichzelf in het automatisch starten van het bureaublad, zodat het na de volgende aanmelding actief is.</string>
-    <string name="desktop_widgets">Widgets</string>
-    <string name="desktop_widgets_hint">Elke widget in een eigen venster op het bureaublad</string>
+    <string name="desktop_autostart_text">Alleen als er een wekker is gezet of bij de instelling ‘Altijd’.</string>
     <!-- About AHL -->
     <string name="about_what">Android-apps op het Linux-bureaublad</string>
     <string name="about_versions_title">Versies</string>
@@ -459,11 +455,28 @@
     <string name="app_language_hint">Eigen keuze van Android voor deze app; de systeemtaal is die van de desktop</string>
     <string name="updates_installed">Geïnstalleerd</string>
     <string name="updates_ahl">AHL bijwerken</string>
-    <string name="updates_ahl_text">AHL wordt buiten Android bijgewerkt, zoals het is geïnstalleerd. Kwam het als Flatpak, voer dan dit commando uit in een terminal of werk het bij in het softwarecentrum van de desktop:</string>
-    <string name="updates_flatpak">Commando</string>
-    <string name="updates_releases">Releases</string>
-    <string name="updates_releases_none">Er is nog geen adres voor releases gepubliceerd.</string>
-    <string name="updates_restart">De nieuwe versie start bij de volgende start van AHL; dan worden alle apps gesloten.</string>
+    <string name="update_not_yet">Nog niet naar updates gezocht</string>
+    <string name="update_last">Laatst gezocht: %1$s</string>
+    <string name="update_current">AHL is up-to-date</string>
+    <string name="update_found">Er is een nieuwe versie van AHL</string>
+    <string name="update_loading">Update wordt gedownload</string>
+    <string name="update_ready">De nieuwe versie is klaar</string>
+    <string name="update_ready_text">Die start bij de volgende start van AHL. Terug kan met het bestand %1$s.</string>
+    <string name="update_look">Nu zoeken</string>
+    <string name="update_often">Naar updates zoeken</string>
+    <string name="update_never">Nooit</string>
+    <string name="update_daily">Dagelijks</string>
+    <string name="update_weekly">Wekelijks</string>
+    <string name="update_monthly">Maandelijks</string>
+    <string name="update_fail_net">De updateserver antwoordt niet</string>
+    <string name="update_fail_signature">Update geweigerd: niet door AHL ondertekend</string>
+    <string name="update_fail_older">Update geweigerd: ouder dan je AHL</string>
+    <string name="update_fail_write">AHL mag niet schrijven in de map %1$s</string>
+    <string name="update_fail_space">Te weinig vrije ruimte voor de update</string>
+    <string name="update_fail_gnupg">Het programma gpg (GnuPG) ontbreekt op dit systeem</string>
+    <string name="update_none">Deze AHL is zonder updates gebouwd</string>
+    <string name="first_updates">Naar updates van AHL zoeken?</string>
+    <string name="first_updates_text">Eén keer per week. Te wijzigen onder Updates.</string>
     <string name="updates_apps">Apps</string>
     <string name="updates_aurora">Aurora Store openen</string>
     <string name="updates_aurora_text">Het tabblad «Updates» toont de apps met een nieuwe versie</string>
@@ -495,10 +508,15 @@
     <string name="life_transfer">Brengt bestanden over: %1$s</string>
     <string name="life_alarm">Wekker of timer: %1$s (%2$s)</string>
     <string name="life_always">Ingesteld om altijd actief te blijven</string>
-    <string name="life_none">Niets meer te doen: AHL sluit zichzelf af</string>
+    <string name="life_none">Alleen AHL Settings is open</string>
     <string name="tray">Pictogram in het systeemvak</string>
     <string name="tray_hint">Zichtbaar zolang AHL actief is. Het menu toont geopende en onlangs gebruikte apps en ‘AHL afsluiten’.</string>
+    <string name="tray_starting">AHL wordt gestart</string>
+    <string name="tray_ending">AHL wordt afgesloten</string>
     <string name="tray_running">AHL is actief</string>
+    <string name="tray_always">AHL blijft altijd actief</string>
+    <string name="tray_why">AHL is actief: %1$s</string>
+    <string name="tray_ends">AHL sluit af om %1$s</string>
     <string name="tray_recent">Onlangs gebruikt</string>
     <string name="tray_settings">AHL Settings openen</string>
     <string name="checking">Controleren…</string>
@@ -509,6 +527,9 @@
     <string name="google_check">Controleren op updates van microG</string>
     <string name="google_check_hint">Raadpleegt de microG-repository (microg.org) pas als je tikt</string>
     <string name="google_up_to_date">microG is up-to-date</string>
+    <string name="google_daily">Eén keer per dag naar updates zoeken</string>
+    <string name="google_daily_text">Bij het openen van AHL Settings, hoogstens één keer per 24 uur: vraagt microg.org. Er wordt niets vanzelf geïnstalleerd.</string>
+    <string name="google_newer">Er is een nieuwere versie van microG</string>
     <string name="first_steps">Eerste stappen</string>
     <string name="first_steps_hint">Aurora Store en microG instellen, een APK-bestand openen</string>
     <string name="first_welcome">Welkom bij AHL</string>
@@ -524,4 +545,9 @@
     <string name="retry">Opnieuw proberen</string>
     <string name="first_state_done">Voltooid</string>
     <string name="first_state_open">Nog te doen</string>
+    <string name="remove_ahl">AHL verwijderen</string>
+    <string name="remove_ahl_hint">Haalt AHL van de desktop: menu-items en automatisch starten</string>
+    <string name="remove_ahl_text">De menu-items van AHL en van alle apps verdwijnen en AHL stopt. Wat met je wachtwoord is ingesteld gaat ook weg; de desktop vraagt er dan om.</string>
+    <string name="remove_ahl_data">Ook alle apps en hun gegevens verwijderen. Dit kan niet ongedaan worden gemaakt.</string>
+    <string name="remove_ahl_do">Verwijderen</string>
 </resources>

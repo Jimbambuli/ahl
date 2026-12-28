@@ -13,8 +13,9 @@
     <string name="setup_microg">microG をセットアップ…</string>
     <string name="background">アプリを開いていないときの動作時間</string>
     <string name="background_always">常に</string>
-    <string name="background_hint">最後のアプリを閉じてからこの時間が経つと、AHL は終了します。その後、アプリのメッセージ、リマインダー、予定されたダウンロードは、次にアプリを開くまで届きません。音楽、通話、ナビ、ダウンロードの実行中や、アラームの設定中は、AHL は終了しません。</string>
-    <string name="background_hint_always">AHL は動作し続け、デスクトップ セッションとともに起動します。アプリを開いていなくてもメッセージが確実に届くのは、この設定だけです。常に少しメモリを使用します。</string>
+    <string name="background_hint">最後のアプリを閉じてからこの時間が経つと、AHL は終了します。その後、アプリのメッセージは届きません。</string>
+    <string name="background_hint_none">最後のアプリと同時に AHL も終了します。その後、アプリのメッセージは届きません。</string>
+    <string name="background_hint_always">AHL は動作し続け、デスクトップ セッションとともに起動します。常に少しメモリを使用します。</string>
     <string name="about">AHL について</string>
     <string name="self_test">セルフテスト</string>
     <string name="self_test_none">報告された値はありません</string>
@@ -38,6 +39,7 @@
     <string name="bar_system">システム</string>
     <string name="bar_nav">システム + ナビゲーションバー</string>
     <string name="mouse_as_touch">マウスをタッチとして使う</string>
+    <string name="mouse_as_touch_hint">マウスの左ボタンが指になります。ゲームでは最初からオンです。</string>
     <string name="mouse_gestures">マウスのショートカットをタッチ操作として使う</string>
     <string name="mouse_gestures_hint">Ctrl + ホイールでポインタを中心に 2 本指でズーム、Ctrl + Shift + ホイールで回転します。オフ: アプリはホイールを受け取ります。</string>
     <string name="debug">デバッグ</string>
@@ -60,7 +62,6 @@
     <string name="status_stopped">停止中（インストールまたは強制停止以降、起動されていません）</string>
     <string name="java_only">Javaのみ</string>
     <string name="translated">%1$s（翻訳済み）</string>
-    <string name="also_contains">%1$s（%2$sも含む）</string>
     <string name="not_supported">非対応（%1$s）</string>
     <string name="microg_offer_q">このアプリは Google のサービスを使用します。microG をセットアップしますか？</string>
     <string name="microg_first_text">アプリ向けの Google サービス(プッシュ通知、サインイン)。アプリが microG の権限を得られるのは、microG がそのアプリより先にインストールされている場合だけです。先に設定してください。microG 公式リポジトリからダウンロードして検証済み。</string>
@@ -78,10 +79,9 @@
     <string name="limits">AHL は制限付きで動作しています: %1$s。</string>
     <string name="limit_sound">音声なし(PipeWire / PulseAudio なし)</string>
     <string name="limit_gpu">グラフィックアクセラレーションなし(GPU なし)</string>
-    <string name="limit_portal">デスクトップポータルが応答しません</string>
     <string name="limit_isolated">分離プロセスの保護が低下しています</string>
     <string name="report">エラーレポート</string>
-    <string name="report_text">AHL と Android のバージョン、システムの機能、ログ、クラッシュを含む zip です。ホームフォルダー、ユーザー名、コンピューター名、メールアドレス、ネットワークアドレスは削除されています。共有する前に確認してください:</string>
+    <string name="report_text">AHL と Android のバージョン、システムの機能、ログ、クラッシュを含む zip です。ホームフォルダー、ユーザー名、コンピューター名、パスワード、メールアドレス、ネットワークアドレスは、AHL が認識できる範囲で削除されています。アプリのログには個人情報が残っている場合があります。AHL のレポートにはインストール済みのすべてのアプリ名が含まれます。共有する前に確認してください:</string>
     <string name="report_save">保存…</string>
     <string name="report_saved">エラーレポートを保存しました</string>
     <string name="report_not_saved">エラーレポートを保存できません (%1$s)</string>
@@ -91,7 +91,7 @@
     <string name="cannot_open_logs">ログフォルダーを開けません</string>
     <string name="crashed">%1$s が予期せず終了しました。</string>
     <string name="exit_10">終了コード 10: クラッシュ（アプリが捕捉しなかった例外）</string>
-    <string name="sig_segv">SIGSEGV: メモリエラー</string>
+    <string name="sig_segv">プログラムエラー (SIGSEGV)</string>
     <string name="sig_abrt">SIGABRT: ランタイムまたはライブラリによる中止</string>
     <string name="sig_other">シグナル %1$d</string>
     <string name="crash_anr">応答なし: Android がアプリを終了しました (ANR)</string>
@@ -114,9 +114,7 @@
     <string name="install_anyway">それでもインストール</string>
     <string name="only_32bit">%1$s は 32 ビットアプリです。AHL は 64 ビットアプリのみ実行します。</string>
     <string name="install_other_apps">不明なアプリのインストール</string>
-    <string name="widget_add">ウィジェットを追加…</string>
     <string name="pin_shortcut_q">%2$s の「%1$s」をメニューに追加しますか?</string>
-    <string name="pin_widget_q">%2$s のウィジェット「%1$s」を追加しますか?</string>
     <string name="pin_add">追加</string>
     <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">サイズ</string>
@@ -263,9 +261,9 @@
     <string name="privacy_location_none">デスクトップに位置情報サービスがありません</string>
     <string name="privacy_not_asked">まだ確認されていません</string>
     <string name="privacy_autostart">デスクトップ セッションとともに起動</string>
-    <string name="privacy_autostart_entry">許可: アラームが設定されているか、常に動作する設定のため、AHL はセッションとともに起動します</string>
+    <string name="privacy_autostart_entry">はい</string>
     <string name="privacy_autostart_refused">デスクトップが拒否しました</string>
-    <string name="privacy_autostart_none">現在は不要: アラームは設定されておらず、常に動作する設定でもありません</string>
+    <string name="privacy_autostart_none">いいえ（不要）</string>
     <string name="privacy_desktop_text">これらの決定はデスクトップが保持します。変更は、デスクトップのアプリケーションと権限の設定で行います。</string>
     <string name="privacy_android">プライバシー</string>
     <string name="privacy_android_hint">Android のプライバシー ページ: アプリの最近のアクセスを表示するプライバシー ダッシュボード、権限マネージャー</string>
@@ -308,9 +306,7 @@
     <string name="splash_screen">スプラッシュ画面</string>
     <string name="splash_screen_hint">クリックからアプリのウィンドウが開くまで、AHL と起動の進行状況を表示します。</string>
     <string name="desktop_start">バックグラウンドと自動起動</string>
-    <string name="desktop_autostart_text">アラームが設定されている間、または常に動作する設定の場合、AHL は自分自身をデスクトップの自動起動に追加し、次回のログイン後に動作するようにします。</string>
-    <string name="desktop_widgets">ウィジェット</string>
-    <string name="desktop_widgets_hint">各ウィジェットをデスクトップ上の独立したウィンドウで表示</string>
+    <string name="desktop_autostart_text">アラームの設定中、または「常に」に設定した場合のみ。</string>
     <!-- About AHL -->
     <string name="about_what">Linux デスクトップ上の Android アプリ</string>
     <string name="about_versions_title">バージョン</string>
@@ -457,11 +453,28 @@
     <string name="app_language_hint">このアプリに対する Android 独自の選択です。システムの言語はデスクトップの言語です</string>
     <string name="updates_installed">インストール済み</string>
     <string name="updates_ahl">AHL の更新</string>
-    <string name="updates_ahl_text">AHL は Android の外で、インストールした方法で更新します。Flatpak で入れた場合は、端末で次のコマンドを実行するか、デスクトップのソフトウェアセンターで更新してください:</string>
-    <string name="updates_flatpak">コマンド</string>
-    <string name="updates_releases">リリース</string>
-    <string name="updates_releases_none">リリースのアドレスはまだ公開されていません。</string>
-    <string name="updates_restart">新しいバージョンは AHL の次回起動で始まります。その際、すべてのアプリが終了します。</string>
+    <string name="update_not_yet">まだ更新を確認していません</string>
+    <string name="update_last">前回の確認: %1$s</string>
+    <string name="update_current">AHL は最新です</string>
+    <string name="update_found">AHL の新しいバージョンがあります</string>
+    <string name="update_loading">更新をダウンロード中</string>
+    <string name="update_ready">新しいバージョンの準備ができました</string>
+    <string name="update_ready_text">次に AHL を起動したときに使われます。戻すにはファイル %1$s を起動してください。</string>
+    <string name="update_look">今すぐ確認</string>
+    <string name="update_often">更新を確認する</string>
+    <string name="update_never">しない</string>
+    <string name="update_daily">毎日</string>
+    <string name="update_weekly">毎週</string>
+    <string name="update_monthly">毎月</string>
+    <string name="update_fail_net">更新サーバーが応答しません</string>
+    <string name="update_fail_signature">更新を拒否しました: AHL の署名ではありません</string>
+    <string name="update_fail_older">更新を拒否しました: お使いの AHL より古いバージョンです</string>
+    <string name="update_fail_write">AHL はフォルダー %1$s に書き込めません</string>
+    <string name="update_fail_space">更新に必要な空き容量が足りません</string>
+    <string name="update_fail_gnupg">このシステムに gpg (GnuPG) がありません</string>
+    <string name="update_none">この AHL は更新なしでビルドされています</string>
+    <string name="first_updates">AHL の更新を確認しますか?</string>
+    <string name="first_updates_text">週に 1 回。「アップデート」でいつでも変更できます。</string>
     <string name="updates_apps">アプリ</string>
     <string name="updates_aurora">Aurora Store を開く</string>
     <string name="updates_aurora_text">「アップデート」タブに新しいバージョンのあるアプリが並びます</string>
@@ -493,10 +506,15 @@
     <string name="life_transfer">ファイルを転送中: %1$s</string>
     <string name="life_alarm">アラームまたはタイマー: %1$s（%2$s）</string>
     <string name="life_always">常に動作し続ける設定です</string>
-    <string name="life_none">することがないため、AHL は自動的に終了します</string>
+    <string name="life_none">開いているのは AHL Settings だけです</string>
     <string name="tray">システムトレイのアイコン</string>
     <string name="tray_hint">AHL の動作中に表示されます。メニューには、開いているアプリ、最近使ったアプリ、「AHL を終了」があります。</string>
+    <string name="tray_starting">AHL を起動しています</string>
+    <string name="tray_ending">AHL を終了しています</string>
     <string name="tray_running">AHL は動作中です</string>
+    <string name="tray_always">AHL は常に動作します</string>
+    <string name="tray_why">AHL は動作中です：%1$s</string>
+    <string name="tray_ends">AHL は %1$s に終了します</string>
     <string name="tray_recent">最近使ったアプリ</string>
     <string name="tray_settings">AHL Settings を開く</string>
     <string name="checking">確認中…</string>
@@ -507,6 +525,9 @@
     <string name="google_check">microGの更新を確認</string>
     <string name="google_check_hint">タップしたときだけmicroGリポジトリ（microg.org）に問い合わせます</string>
     <string name="google_up_to_date">microGは最新です</string>
+    <string name="google_daily">1 日 1 回アップデートを確認</string>
+    <string name="google_daily_text">AHL Settings を開いたとき、24 時間に 1 回まで microg.org に問い合わせます。自動でインストールされることはありません。</string>
+    <string name="google_newer">microG の新しいバージョンがあります</string>
     <string name="first_steps">はじめに</string>
     <string name="first_steps_hint">Aurora Store と microG のセットアップ、APK ファイルを開く</string>
     <string name="first_welcome">AHL へようこそ</string>
@@ -522,4 +543,9 @@
     <string name="retry">再試行</string>
     <string name="first_state_done">完了</string>
     <string name="first_state_open">未完了</string>
+    <string name="remove_ahl">AHL を削除</string>
+    <string name="remove_ahl_hint">AHL のメニュー項目と自動起動をデスクトップから取り除きます</string>
+    <string name="remove_ahl_text">AHL とすべてのアプリのメニュー項目がなくなり、AHL は終了します。パスワードで設定した項目も削除され、その際にパスワードが求められます。</string>
+    <string name="remove_ahl_data">すべてのアプリとそのデータも削除します。元に戻せません。</string>
+    <string name="remove_ahl_do">削除</string>
 </resources>

@@ -254,7 +254,8 @@ final class AppDetailPage extends Page {
 
         Ui.heading(own, R.string.app_gestures);
         LinearLayout input = Ui.card(own);
-        Ui.toggle(input, a.getString(R.string.mouse_as_touch), null, s.mouseAsTouch(), on -> save("mouse", on ? "1" : null));
+        Ui.toggle(input, a.getString(R.string.mouse_as_touch), a.getString(R.string.mouse_as_touch_hint), s.mouseAsTouch(),
+                on -> save("mouse", on ? "1" : "0"));
         Ui.toggle(input, a.getString(R.string.mouse_gestures), a.getString(R.string.mouse_gestures_hint), s.gestures(),
                 on -> save("gestures", on ? null : "0"));
 

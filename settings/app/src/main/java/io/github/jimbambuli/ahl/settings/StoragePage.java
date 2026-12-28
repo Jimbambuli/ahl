@@ -6,16 +6,20 @@ import android.os.StatFs;
 import android.text.format.Formatter;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
 import androidx.core.widget.NestedScrollView;
+
+import com.google.android.material.checkbox.MaterialCheckBox;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.List;
 
 final class StoragePage extends Page {
-    private LinearLayout used, cache, list, backup;
+    private LinearLayout used, cache, list, backup, remove;
 
     private record Row(Apps.App app, StorageStats stats) {
     }
@@ -47,6 +51,8 @@ final class StoragePage extends Page {
         list = Ui.card(column);
         Ui.heading(column, R.string.storage_backup);
         backup = Ui.card(column);
+        Ui.heading(column, R.string.remove_ahl);
+        remove = Ui.card(column);
         load();
         return page;
     }
@@ -131,6 +137,26 @@ final class StoragePage extends Page {
         Ui.fact(backup, a.getString(R.string.storage_android_backup), a.getString(androidBackup(a)
                 ? R.string.storage_android_backup_yes : R.string.storage_android_backup_no)).setId(R.id.storage_android_backup);
         Ui.note(backup, a.getString(R.string.storage_android_backup_text));
+        remove.removeAllViews();
+        Ui.next(remove, R.id.remove_ahl, a.getString(R.string.remove_ahl), a.getString(R.string.remove_ahl_hint), v -> uninstall());
+    }
+
+    private void uninstall() {
+        MaterialCheckBox data = new MaterialCheckBox(a);
+        data.setId(R.id.remove_ahl_data);
+        data.setText(R.string.remove_ahl_data);
+        FrameLayout room = new FrameLayout(a);
+        room.setPadding(Ui.dp(a, 20), Ui.dp(a, 8), Ui.dp(a, 20), 0);
+        room.addView(data);
+        new MaterialAlertDialogBuilder(a).setTitle(R.string.remove_ahl).setMessage(R.string.remove_ahl_text).setView(room)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.remove_ahl_do, (d, w) -> {
+                    boolean all = data.isChecked();
+                    a.message(a.getString(R.string.quit_now));
+                    MainActivity.config.execute(() -> {
+                        if (!a.settings.uninstall(a.getPackageName(), all)) a.ui.post(() -> a.message(a.getString(R.string.quit_failed)));
+                    });
+                }).show();
     }
 
     static boolean androidBackup(MainActivity a) {

@@ -1,12 +1,11 @@
 package io.github.jimbambuli.ahl.settings;
 
+import android.appwidget.AppWidgetHost;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.pm.PackageInfo;
-import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -35,7 +34,6 @@ import androidx.slidingpanelayout.widget.SlidingPaneLayout;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 
-import java.io.File;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -90,34 +88,8 @@ public class MainActivity extends AppCompatActivity {
     private android.content.SharedPreferences remembered;
     private OnBackPressedCallback back;
     private Snackbar limitsBar;  // the self-test's message, while shown
-    private static final java.util.ArrayDeque<File> setupQueue = new java.util.ArrayDeque<>();
-    private static File setupDir;  // downloaded setup APKs during install
-    private static String setupName;  // setup under way, for its outcome
-    private static String setupFailure;  // English, for the log
-    private static boolean setupUpdate;  // the setup under way updates the installed microG instead of installing it
-    /** What the last check for microG updates found (null: not asked yet); the page lists those still newer than what is installed. */
-    List<Setup.Update> microgUpdates;
-    private boolean microgChecking;
-    static final String AURORA_NAME = "Aurora Store", MICROG_NAME = "microG";
-    /** Bytes of the file being downloaded; size -1: unknown. */
-    record Loaded(long bytes, long size) {
-    }
-
-    static Loaded setupLoaded;  // null: no download under way
-    static boolean setupInstalling;  // the setup's downloads are done
-    static final java.util.Map<String, String> setupFailed = new java.util.HashMap<>();  // setup by name: why its last try failed, for the user
-    private Runnable afterSetup;  // install waiting for microG's setup
-    private static String openAfter;  // VIEW install: Open is offered afterwards
-
     private final ActivityResultLauncher<String[]> pick =
-            registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(), this::install);
-
-    private final BroadcastReceiver installStatus = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context c, Intent i) {
-            onInstallStatus(i);
-        }
-    };
+            registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(), Installs::install);
 
     /** The broker reports an app crash (ApplicationExitInfo reason, exit code or signal) and may hand over a PendingIntent for its logs. */
     static final String ACTION_APP_ENDED = "io.github.jimbambuli.ahl.settings.APP_ENDED";
@@ -144,11 +116,12 @@ public class MainActivity extends AppCompatActivity {
         EdgeToEdge.enable(this);
         super.onCreate(state);
         shown = this;
+        Installs.start(this);
         remembered = getSharedPreferences("window-state", MODE_PRIVATE);
         selected = state != null ? state.getString("selected") : remembered.getString("selected", null);
         settings = new AppSettingsStore(getContentResolver());
         setContentView(R.layout.activity_main);
-        if (state == null) Widgets.restore(this);
+        if (state == null) new AppWidgetHost(this, 1024).deleteHost();  // widgets placed by a version that showed them
         if (state == null) selfTestAtStart();
         panes = findViewById(R.id.panes);
         ViewCompat.setOnApplyWindowInsetsListener(panes, (v, insets) -> {
@@ -184,7 +157,6 @@ public class MainActivity extends AppCompatActivity {
         });
         panes.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> updateBack());
 
-        registerReceiver(installStatus, new IntentFilter(Installer.ACTION_STATUS), RECEIVER_NOT_EXPORTED);
         registerReceiver(appEnded, new IntentFilter(ACTION_APP_ENDED), RECEIVER_NOT_EXPORTED);
         IntentFilter pf = new IntentFilter();
         pf.addAction(Intent.ACTION_PACKAGE_ADDED);
@@ -213,6 +185,11 @@ public class MainActivity extends AppCompatActivity {
         }
         if (state != null && selected != null && s == Section.APPS) AppsPage.reopen(this, selected);
         handleView(getIntent());
+        Installs.shown(this);
+        if (state == null) {
+            Installs.opened();
+            AhlUpdate.opened(this);
+        }
     }
 
     private void nav() {
@@ -346,18 +323,26 @@ public class MainActivity extends AppCompatActivity {
     protected void onNewIntent(@NonNull Intent intent) {
         super.onNewIntent(intent);
         handleView(intent);
+        Installs.opened();
+        AhlUpdate.opened(this);
     }
 
     /** Started as an app, not for a file, a page or a setup. */
     private static boolean plain(Intent i) {
-        return i.getData() == null && !i.hasExtra("page") && (i.getComponent() == null || !i.getComponent().getClassName().endsWith(".Setup"));
+        return i.getData() == null && !i.hasExtra("page") && !by(i, ".Setup");
     }
 
-    /** Opened from the file manager, or by the Setup alias (INSTALL_PACKAGES holders only) to set up Aurora Store or microG. */
+    /** Started by this alias, which only holders of INSTALL_PACKAGES may start: the shell. */
+    private static boolean by(Intent i, String alias) {
+        return i.getComponent() != null && i.getComponent().getClassName().endsWith(alias);
+    }
+
+    /** A file opened on the desktop (alias Open), or Aurora Store or microG to set up (alias Setup). */
     private void handleView(Intent intent) {
-        if (intent.getComponent() != null && intent.getComponent().getClassName().endsWith(".Setup")) {
+        if (by(intent, ".Setup")) {
             boolean microg = "microg".equals(intent.getStringExtra("setup"));
-            setup(microg ? MICROG_NAME : AURORA_NAME, microg, false);
+            Installs.setup(microg ? Installs.MICROG_NAME : Installs.AURORA_NAME, microg, false,
+                    intent.getParcelableExtra("answer", android.os.Messenger.class));
             intent.setComponent(getComponentName());
             return;
         }
@@ -366,9 +351,9 @@ public class MainActivity extends AppCompatActivity {
             for (Section s : Section.values()) if (!s.planned && s.name().equalsIgnoreCase(page)) open(s, true);
             intent.removeExtra("page");
         }
-        if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
-            confirmView(intent.getData());
-            intent.setAction(Intent.ACTION_MAIN);
+        if (by(intent, ".Open") && intent.getData() != null) {
+            Installs.confirm(List.of(intent.getData()));
+            intent.setComponent(getComponentName());
         }
     }
 
@@ -416,11 +401,11 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        unregisterReceiver(installStatus);
         unregisterReceiver(packages);
         unregisterReceiver(appEnded);
         while (!pages.isEmpty()) pages.pop().gone();
         if (shown == this) shown = null;
+        Installs.gone(this);
         super.onDestroy();
     }
 
@@ -533,7 +518,7 @@ public class MainActivity extends AppCompatActivity {
         List<String> parts = new ArrayList<>();
         for (String l : limits) {
             int r = l.equals("sound") ? R.string.limit_sound : l.equals("gpu") ? R.string.limit_gpu
-                    : l.equals("portal") ? R.string.limit_portal : l.equals("isolated") ? R.string.limit_isolated : 0;
+                    : l.equals("isolated") ? R.string.limit_isolated : 0;
             if (r != 0) parts.add(getString(r));
         }
         return parts.isEmpty() ? null : getString(R.string.limits, String.join(", ", parts));
@@ -602,180 +587,13 @@ public class MainActivity extends AppCompatActivity {
     void confirmSetup(int title, int text, String name, boolean microg) {
         new MaterialAlertDialogBuilder(this).setTitle(title).setMessage(text)
                 .setNegativeButton(R.string.not_now, null)
-                .setPositiveButton(R.string.set_up, (d, w) -> setup(name, microg, false)).show();
+                .setPositiveButton(R.string.set_up, (d, w) -> Installs.setup(name, microg, false)).show();
     }
 
     void confirmMicrogUpdate() {
         new MaterialAlertDialogBuilder(this).setTitle(R.string.update_microg_q).setMessage(R.string.update_microg_text)
                 .setNegativeButton(R.string.not_now, null)
-                .setPositiveButton(R.string.update, (d, w) -> setup(MICROG_NAME, true, true)).show();
-    }
-
-    /** Asks the microG repository, on the user's tap only, which of the installed microG packages have a newer version. */
-    void checkMicrog(Runnable then) {
-        if (microgChecking || setupDir != null) return;
-        microgChecking = true;
-        message(getString(R.string.checking));
-        work.execute(() -> {
-            try {
-                List<Setup.Update> found = Setup.microgUpdates(Setup.microgIndex(Setup.MICROG_SOURCE), this::installedCode);
-                ui.post(() -> {
-                    microgChecking = false;
-                    microgUpdates = found;
-                    then.run();
-                });
-            } catch (java.io.IOException | RuntimeException e) {
-                ui.post(() -> {
-                    microgChecking = false;
-                    new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.cannot_check, getString(setupReason(e))))
-                            .setMessage(e.getMessage()).setPositiveButton(android.R.string.ok, null).show();
-                });
-            }
-        });
-    }
-
-    long installedCode(String pkg) {
-        try {
-            return getPackageManager().getPackageInfo(pkg, 0).getLongVersionCode();
-        } catch (PackageManager.NameNotFoundException e) {
-            return -1;
-        }
-    }
-
-    /** The checked updates that are still newer than what is installed now. */
-    List<Setup.Update> pendingMicrogUpdates() {
-        List<Setup.Update> pending = new ArrayList<>();
-        if (microgUpdates != null) for (Setup.Update u : microgUpdates) if (u.release().code() > installedCode(u.pkg())) pending.add(u);
-        return pending;
-    }
-
-    /** Downloads Aurora Store or the missing microG packages and installs them in turn: the next session is committed only after the previous result (two open confirmations leave one unanswered). */
-    void setup(String name, boolean microg, boolean update) {
-        if (setupDir != null) return;           // a setup is still running
-        setupUpdate = update;
-        if (!setupShown()) message(getString(R.string.setting_up));
-        File dir = new File(getCacheDir(), "setup-" + System.nanoTime());
-        setupDir = dir;
-        setupName = name;
-        setupFailure = null;
-        setupFailed.remove(name);
-        long[] told = {0};
-        Setup.progress = (bytes, size) -> {
-            long now = android.os.SystemClock.uptimeMillis();
-            if (now - told[0] < 100 && bytes != size) return;
-            told[0] = now;
-            ui.post(() -> {
-                if (setupDir != dir || setupInstalling) return;
-                setupLoaded = new Loaded(bytes, size);
-                setupChanged();
-            });
-        };
-        setupChanged();
-        work.execute(() -> {
-            try {
-                if (!dir.mkdirs()) throw new java.io.IOException("cannot create " + dir);
-                List<File> apks = new ArrayList<>();
-                if (microg) {
-                    byte[] index = Setup.microgIndex(Setup.MICROG_SOURCE);
-                    Setup.Verifier verify = Setup.verifier(this, Setup.MICROG_SOURCE.signer());
-                    if (update) {
-                        for (Setup.Update u : Setup.microgUpdates(index, this::installedCode)) {
-                            apks.add(Setup.microg(verify, Setup.MICROG_SOURCE, u.pkg(), index, dir));
-                        }
-                    } else {
-                        for (String pkg : Setup.MICROG) if (!installed(pkg)) apks.add(Setup.microg(verify, Setup.MICROG_SOURCE, pkg, index, dir));
-                    }
-                } else {
-                    apks.add(Setup.aurora(this, dir));
-                }
-                ui.post(() -> {
-                    setupInstalling = true;
-                    setupLoaded = null;
-                    setupChanged();
-                    setupQueue.addAll(apks);
-                    commitNextSetup();
-                });
-            } catch (java.io.IOException | RuntimeException e) {
-                ui.post(() -> {
-                    setupFailure = String.valueOf(e.getMessage());
-                    int reason = setupReason(e);
-                    String text = getString(R.string.cannot_setup, name, getString(reason));
-                    setupFailed.put(name, reason == R.string.setup_reason_network ? getString(R.string.first_network) : text);
-                    if (!setupShown()) new MaterialAlertDialogBuilder(this).setTitle(text)
-                            .setMessage(e.getMessage()).setPositiveButton(android.R.string.ok, null).show();
-                    endSetup();
-                });
-            }
-        });
-    }
-
-    /** The name of the setup under way, null if there is none. */
-    static String setupName() {
-        return setupDir == null ? null : setupName;
-    }
-
-    /** The page shown tells how the setup goes. */
-    private static boolean setupShown() {
-        return shown != null && shown.page() != null && shown.page().showsSetup();
-    }
-
-    private static void setupChanged() {
-        if (shown != null && shown.page() != null) shown.page().setupChanged();
-    }
-
-    private static int setupReason(Throwable e) {
-        if (e.getCause() instanceof java.io.IOException) return setupReason(e.getCause());
-        if (e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException || e instanceof java.net.NoRouteToHostException
-                || e instanceof java.net.SocketTimeoutException || e instanceof javax.net.ssl.SSLException) return R.string.setup_reason_network;
-        // broken off on the way
-        if (e instanceof java.net.ProtocolException || e instanceof java.net.SocketException || e instanceof java.io.EOFException) return R.string.setup_reason_download;
-        String m = String.valueOf(e.getMessage());
-        if (m.contains("checksum") || m.contains("not signed") || m.contains("is not ")) return R.string.setup_reason_check;
-        if (m.contains("incompletely") || m.contains("ended early") || m.contains("larger than expected") || m.contains("HTTP")) return R.string.setup_reason_download;
-        return R.string.setup_reason_other;
-    }
-
-    private void commitNextSetup() {
-        File apk = setupQueue.poll();
-        if (apk == null) {
-            endSetup();
-            return;
-        }
-        String pkg = apk.getName().replaceFirst("\\.apk$", "");
-        work.execute(() -> {
-            try {
-                Installer.commit(this, List.of(apk), pkg, true, false);
-            } catch (java.io.IOException | RuntimeException e) {
-                ui.post(() -> {
-                    if (setupFailure == null) setupFailure = pkg + ": " + e.getMessage();
-                    setupFailed.put(setupName, getString(R.string.cannot_install, setupName, e.getMessage()));
-                    if (!setupShown()) message(getString(R.string.cannot_install, pkg, e.getMessage()));
-                    commitNextSetup();
-                });
-            }
-        });
-    }
-
-    private void endSetup() {
-        if (setupName != null) android.util.Log.i("AhlSettings", "setup " + setupName + (setupFailure == null ? ": done" : ": failed: " + setupFailure));
-        if (setupName != null && setupFailure == null && "microG".equals(setupName) && !setupUpdate) offerReinstall();
-        setupName = null;
-        Runnable then = afterSetup;   // the app that waited for microG, after its setup (whatever came of it)
-        afterSetup = null;
-        if (then != null) then.run();
-        setupQueue.clear();
-        if (setupDir != null) {
-            File dir = setupDir;
-            work.execute(() -> Installer.deleteTree(dir));
-        }
-        setupDir = null;
-        setupInstalling = false;
-        setupLoaded = null;
-        setupChanged();
-    }
-
-    private boolean installed(String pkg) {
-        return Apps.installed(this, pkg);
+                .setPositiveButton(R.string.update, (d, w) -> Installs.setup(Installs.MICROG_NAME, true, true)).show();
     }
 
     private boolean onDrag(View v, DragEvent e) {
@@ -789,234 +607,11 @@ public class MainActivity extends AppCompatActivity {
                 for (int i = 0; clip != null && i < clip.getItemCount(); i++) {
                     if (clip.getItemAt(i).getUri() != null) uris.add(clip.getItemAt(i).getUri());
                 }
-                install(uris);
+                if (uris.stream().allMatch(u -> Installs.DESKTOP_FILES.equals(u.getAuthority()))) Installs.install(uris);
+                else Installs.confirm(uris);   // out of an app's window: it chose what to give
                 return !uris.isEmpty();
             default:
                 return true;
-        }
-    }
-
-    void install(List<Uri> uris) {
-        if (uris == null || uris.isEmpty()) return;
-        String name = Installer.displayName(getContentResolver(), uris.get(0));
-        message(getString(R.string.installing));
-        work.execute(() -> {
-            File dir = new File(getCacheDir(), "install-" + System.nanoTime());
-            boolean asking = false;
-            try {
-                List<File> apks = Installer.prepare(this, uris, dir);
-                PackageInfo p = Installer.base(getPackageManager(), apks);
-                String label = p != null ? getPackageManager().getApplicationLabel(p.applicationInfo).toString() : name;
-                if (Installer.only32Bit(apks)) {
-                    ui.post(() -> message(getString(R.string.only_32bit, label)));
-                } else if (p != null && Installer.old(p)) {
-                    asking = true;
-                    ui.post(() -> askOld(apks, dir, label));
-                } else if (Installer.usesGms(getPackageManager(), apks) && !installed(Setup.GMS)) {
-                    asking = true;
-                    ui.post(() -> microgFirst(() -> commitAsked(apks, dir, label, false), () -> Installer.deleteTree(dir)));
-                } else {
-                    Installer.commit(this, apks, name, false, false);
-                    ui.post(() -> message(getString(R.string.preparing)));
-                }
-            } catch (java.io.IOException | RuntimeException e) {
-                ui.post(() -> message(getString(R.string.cannot_install, name, e.getMessage())));
-            } finally {
-                if (!asking) Installer.deleteTree(dir);
-            }
-        });
-    }
-
-    private void askOld(List<File> apks, File dir, String label) {
-        boolean[] yes = {false};
-        new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.old_target_q, label)).setMessage(R.string.old_target_text)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.install_anyway, (d, w) -> {
-                    yes[0] = true;
-                    commitAsked(apks, dir, label, true);
-                })
-                .setOnDismissListener(d -> {
-                    if (!yes[0]) work.execute(() -> Installer.deleteTree(dir));
-                }).show();
-    }
-
-    private void commitAsked(List<File> apks, File dir, String label, boolean old) {
-        message(getString(R.string.installing));
-        work.execute(() -> {
-            try {
-                Installer.commit(this, apks, label, false, old);
-            } catch (java.io.IOException | RuntimeException e) {
-                ui.post(() -> message(getString(R.string.cannot_install, label, e.getMessage())));
-            } finally {
-                Installer.deleteTree(dir);
-            }
-        });
-    }
-
-    /** An APK opened from outside: asks first (Install or Update), afterwards Open, like Android's PackageInstaller. */
-    private void confirmView(Uri uri) {
-        String name = Installer.displayName(getContentResolver(), uri);
-        work.execute(() -> {
-            File dir = new File(getCacheDir(), "install-" + System.nanoTime());
-            try {
-                List<File> apks = Installer.prepare(this, List.of(uri), dir);
-                PackageManager pm = getPackageManager();
-                PackageInfo info = Installer.base(pm, apks);
-                if (info == null) throw new java.io.IOException("not an APK");
-                CharSequence label = pm.getApplicationLabel(info.applicationInfo);
-                if (Installer.only32Bit(apks)) {
-                    Installer.deleteTree(dir);
-                    ui.post(() -> message(getString(R.string.only_32bit, label)));
-                    return;
-                }
-                android.graphics.drawable.Drawable icon = pm.getApplicationIcon(info.applicationInfo);
-                boolean update = installed(info.packageName);
-                boolean gms = Installer.usesGms(pm, apks) && !installed(Setup.GMS);
-                ui.post(() -> askInstall(apks, dir, info, label.toString(), icon, update, gms));
-            } catch (java.io.IOException | RuntimeException e) {
-                Installer.deleteTree(dir);
-                ui.post(() -> message(getString(R.string.cannot_install, name, e.getMessage())));
-            }
-        });
-    }
-
-    private void askInstall(List<File> apks, File dir, PackageInfo p, String label, android.graphics.drawable.Drawable icon,
-            boolean update, boolean gms) {
-        boolean[] yes = {false};
-        boolean old = Installer.old(p);
-        String version = p.versionName != null ? p.versionName : String.valueOf(p.getLongVersionCode());
-        new MaterialAlertDialogBuilder(this).setIcon(icon)
-                .setTitle(getString(update ? R.string.update_q : R.string.install_q, label))
-                .setMessage(getString(R.string.version) + " " + version + (old ? "\n\n" + getString(R.string.old_target_text) : ""))
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(old ? R.string.install_anyway : update ? R.string.update : R.string.install, (d, w) -> {
-                    yes[0] = true;
-                    openAfter = p.packageName;
-                    if (gms) microgFirst(() -> commitAsked(apks, dir, label, old), () -> work.execute(() -> Installer.deleteTree(dir)));
-                    else commitAsked(apks, dir, label, old);
-                })
-                .setOnDismissListener(d -> {
-                    if (!yes[0]) work.execute(() -> Installer.deleteTree(dir));
-                }).show();
-    }
-
-    /** An app that uses Google services while microG is missing: asked first, because a permission microG defines is granted only if microG is there at the app's install. */
-    private void microgFirst(Runnable install, Runnable dropped) {
-        boolean[] chosen = {false};
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.microg_offer_q).setMessage(R.string.microg_first_text)
-                .setNegativeButton(R.string.not_now, (d, w) -> { chosen[0] = true; install.run(); })
-                .setPositiveButton(R.string.set_up, (d, w) -> {
-                    chosen[0] = true;
-                    if (setupDir != null) { install.run(); return; }
-                    afterSetup = install;
-                    setup(MICROG_NAME, true, false);
-                })
-                .setOnDismissListener(d -> { if (!chosen[0]) dropped.run(); }).show();
-    }
-
-    private void offerOpen(String pkg, String label) {
-        Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
-        MaterialAlertDialogBuilder d = new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.installed_app, label))
-                .setNegativeButton(R.string.done, null);
-        if (launch != null) d.setPositiveButton(R.string.open, (x, w) -> startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
-        d.show();
-    }
-
-    private void onInstallStatus(Intent i) {
-        int status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
-        String name = i.getStringExtra(Installer.EXTRA_NAME);
-        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            Intent confirm = i.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
-            if (confirm != null) startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            return;
-        }
-        boolean setup = i.getBooleanExtra(Installer.EXTRA_SETUP, false);
-        if (setup) {
-            if (status != PackageInstaller.STATUS_SUCCESS && setupFailure == null) {
-                String r = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-                setupFailure = name + ": " + (status == PackageInstaller.STATUS_FAILURE_ABORTED ? "not confirmed" : r == null ? "status " + status : r);
-            }
-            ui.post(this::commitNextSetup);
-        }
-        if (status == PackageInstaller.STATUS_SUCCESS) {
-            String pkg = i.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME);
-            String label = name;
-            try {
-                label = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0)).toString();
-            } catch (android.content.pm.PackageManager.NameNotFoundException | NullPointerException ignored) {
-                // fall back to the file name
-            }
-            if (!setup || !setupShown()) message(getString(R.string.installed_app, label));
-            for (Page p : pages) p.packagesChanged();
-            if (pkg != null && section == Section.APPS && pages.size() == 1) AppsPage.reopen(this, pkg);
-            // the stores filter by uses-feature but Android installs anyway, so say it here
-            String missing = pkg == null ? null : missingFeatures(pkg);
-            if (missing != null) {
-                android.util.Log.i("AhlSettings", pkg + " needs features this system lacks: " + missing);
-                new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.installed_app, label))
-                        .setMessage(getString(R.string.missing_features, label, missing)).setPositiveButton(android.R.string.ok, null).show();
-            }
-            if (pkg != null && pkg.equals(openAfter)) {
-                openAfter = null;
-                offerOpen(pkg, label);
-            }
-            return;
-        }
-        String reason = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-        if (status == PackageInstaller.STATUS_FAILURE_ABORTED) return;
-        if (setup && setupName != null) {
-            setupFailed.put(setupName, getString(R.string.cannot_install, setupName, reason == null ? "status " + status : reason));
-            if (setupShown()) return;
-        }
-        if (reason != null && reason.contains("INSTALL_FAILED_MISSING_SPLIT")) {
-            message(getString(R.string.missing_split, name));
-        } else {
-            message(getString(R.string.cannot_install, name, reason == null ? "status " + status : reason));
-        }
-    }
-
-    /** Apps installed before microG that ask for a permission it defines: reinstalling grants it. System apps are not named. Said once after microG's setup. */
-    private void offerReinstall() {
-        PackageManager pm = getPackageManager();
-        List<String> names = new ArrayList<>();
-        for (PackageInfo p : pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS))) {
-            if (p.applicationInfo == null || (p.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
-                    || Setup.MICROG.contains(p.packageName) || p.requestedPermissions == null) continue;
-            for (int i = 0; i < p.requestedPermissions.length; i++) {
-                if ((p.requestedPermissionsFlags[i] & PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0) continue;
-                if (normalOfMicrog(pm, p.requestedPermissions[i])) {
-                    names.add(pm.getApplicationLabel(p.applicationInfo).toString());
-                    break;
-                }
-            }
-        }
-        if (names.isEmpty()) return;
-        android.util.Log.i("AhlSettings", "without microG's permissions: " + names);
-        new MaterialAlertDialogBuilder(this).setTitle(getResources().getQuantityString(R.plurals.microg_reinstall_q, names.size()))
-                .setMessage(getResources().getQuantityString(R.plurals.microg_reinstall_text, names.size(), String.join(", ", names)))
-                .setPositiveButton(android.R.string.ok, null).show();
-    }
-
-    private static boolean normalOfMicrog(PackageManager pm, String permission) {
-        try {
-            android.content.pm.PermissionInfo pi = pm.getPermissionInfo(permission, 0);
-            return Setup.MICROG.contains(pi.packageName) && pi.getProtection() == android.content.pm.PermissionInfo.PROTECTION_NORMAL;
-        } catch (PackageManager.NameNotFoundException e) {
-            return false;
-        }
-    }
-
-    private String missingFeatures(String pkg) {
-        try {
-            PackageInfo p = getPackageManager().getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(PackageManager.GET_CONFIGURATIONS));
-            List<String> m = new ArrayList<>();
-            if (p.reqFeatures != null) for (android.content.pm.FeatureInfo f : p.reqFeatures) {
-                if (f.name == null || (f.flags & android.content.pm.FeatureInfo.FLAG_REQUIRED) == 0) continue;
-                if (!getPackageManager().hasSystemFeature(f.name, f.version)) m.add(f.name);
-            }
-            return m.isEmpty() ? null : String.join(", ", m);
-        } catch (PackageManager.NameNotFoundException e) {
-            return null;
         }
     }
 
@@ -1069,11 +664,28 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    void message(String text) {
+    /** An app was installed: the page Apps shows its details. */
+    void installed(String pkg) {
+        for (Page p : pages) p.packagesChanged();
+        if (pkg != null && section == Section.APPS && pages.size() == 1) AppsPage.reopen(this, pkg);
+    }
+
+    /** The daily look found a newer microG: its row on the pages that have it, else a message that leads there. */
+    void newerMicrog() {
+        if (section == Section.GOOGLE || section == Section.UPDATES) page().packagesChanged();
+        else message(getString(R.string.google_newer), R.string.page_google, () -> open(Section.GOOGLE, true));
+    }
+
+    /** The window shown, null if there is none. */
+    static MainActivity shown() {
+        return shown;
+    }
+
+    static void message(String text) {
         if (shown != null) Snackbar.make(shown.panes, text, Snackbar.LENGTH_LONG).show();
     }
 
-    void message(String text, int action, Runnable run) {
+    static void message(String text, int action, Runnable run) {
         if (shown != null) Snackbar.make(shown.panes, text, Snackbar.LENGTH_LONG).setAction(action, v -> run.run()).show();
     }
 }

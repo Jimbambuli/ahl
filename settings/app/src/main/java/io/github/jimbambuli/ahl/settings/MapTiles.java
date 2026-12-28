@@ -28,11 +28,12 @@ final class MapTiles {
     static final String URL = "https://tile.openstreetmap.org/%d/%d/%d.png";
     static final String COPYRIGHT = "https://www.openstreetmap.org/copyright";
     static final int SIZE = 256, MAX_LEVEL = 19;
+    private static final int LEAST = 48;   // tiles kept in memory; a large map: twice those in view
     private static final int TIMEOUT_MS = 15000, RETRY_MS = 60000;
     private static MapTiles instance;
 
     private final String userAgent;
-    private final LruCache<String, Bitmap> memory = new LruCache<>(48);
+    private final LruCache<String, Bitmap> memory = new LruCache<>(LEAST);
     private final ExecutorService fetch = Executors.newFixedThreadPool(2);
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Set<String> wanted = new HashSet<>();
@@ -64,6 +65,8 @@ final class MapTiles {
     synchronized void shown(int z, int x0, int y0, int x1, int y1) {
         wanted.clear();
         for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) wanted.add(key(z, x, y));
+        int size = Math.max(LEAST, 2 * wanted.size());
+        if (memory.maxSize() != size) memory.resize(size);
     }
 
     Bitmap cached(int z, int x, int y) {

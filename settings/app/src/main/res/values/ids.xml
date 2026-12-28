@@ -53,7 +53,6 @@
     <item name="storage_android_backup" type="id" />
     <item name="update_ahl" type="id" />
     <item name="update_runtime" type="id" />
-    <item name="update_command" type="id" />
     <item name="update_aurora" type="id" />
     <item name="language_region" type="id" />
     <!-- app details -->
@@ -92,9 +91,9 @@
     <item name="microg_push" type="id" />
     <item name="microg_setup" type="id" />
     <item name="microg_check" type="id" />
+    <item name="microg_daily" type="id" />
     <item name="microg_update" type="id" />
     <!-- AHL's own rows -->
-    <item name="add_widget" type="id" />
     <item name="background_time" type="id" />
     <item name="background_value" type="id" />
     <item name="background_hint" type="id" />
@@ -145,4 +144,14 @@
     <item name="aosp_licences" type="id" />
     <item name="world_restart" type="id" />
     <item name="world_clear_cache" type="id" />
+    <item name="update_state" type="id" />
+    <item name="update_go" type="id" />
+    <item name="update_often" type="id" />
+    <item name="update_amount" type="id" />
+    <item name="first_updates" type="id" />
+    <item name="first_updates_state" type="id" />
+    <item name="first_updates_yes" type="id" />
+    <item name="first_updates_no" type="id" />
+    <item name="remove_ahl" type="id" />
+    <item name="remove_ahl_data" type="id" />
 </resources>

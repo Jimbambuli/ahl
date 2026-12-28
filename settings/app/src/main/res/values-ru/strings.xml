@@ -13,8 +13,9 @@
     <string name="setup_microg">Настроить microG…</string>
     <string name="background">Работать без открытых приложений</string>
     <string name="background_always">Всегда</string>
-    <string name="background_hint">Через это время после закрытия последнего приложения AHL завершает работу. После этого сообщения, напоминания и запланированные загрузки приложений придут, только когда вы снова откроете приложение. AHL продолжает работать, пока идёт музыка, звонок, навигация или загрузка либо установлен будильник.</string>
-    <string name="background_hint_always">AHL продолжает работать и запускается вместе с сеансом рабочего стола. Только так сообщения надёжно приходят без открытых приложений. Постоянно требуется немного памяти.</string>
+    <string name="background_hint">Через это время после последнего приложения AHL завершает работу. После этого сообщения приложений не приходят.</string>
+    <string name="background_hint_none">AHL завершается вместе с последним приложением. После этого сообщения приложений не приходят.</string>
+    <string name="background_hint_always">AHL продолжает работать и запускается вместе с сеансом рабочего стола. Постоянно требуется немного памяти.</string>
     <string name="about">О приложении AHL</string>
     <string name="self_test">Самопроверка</string>
     <string name="self_test_none">значения не сообщены</string>
@@ -38,6 +39,7 @@
     <string name="bar_system">От системы</string>
     <string name="bar_nav">От системы + панель навигации</string>
     <string name="mouse_as_touch">Мышь как касание</string>
+    <string name="mouse_as_touch_hint">Левая кнопка мыши становится пальцем. В играх включено с самого начала.</string>
     <string name="mouse_gestures">Сочетания мыши как жесты касания</string>
     <string name="mouse_gestures_hint">Ctrl + колесо масштабирует двумя пальцами, Ctrl + Shift + колесо поворачивает их вокруг указателя. Выкл.: приложение получает колесо.</string>
     <string name="debug">Отладка</string>
@@ -60,7 +62,6 @@
     <string name="status_stopped">остановлено (не запускалось с момента установки или принудительной остановки)</string>
     <string name="java_only">Только Java</string>
     <string name="translated">%1$s (переведено)</string>
-    <string name="also_contains">%1$s (также содержит %2$s)</string>
     <string name="not_supported">Не поддерживается (%1$s)</string>
     <string name="microg_offer_q">Это приложение использует сервисы Google. Настроить microG?</string>
     <string name="microg_first_text">Сервисы Google для приложений (push-уведомления, вход). Приложение получает разрешения microG, только если microG был установлен раньше него, поэтому сначала настройте microG. Загружено из официального репозитория microG и проверено.</string>
@@ -84,10 +85,9 @@
     <string name="limits">AHL работает с ограничениями: %1$s.</string>
     <string name="limit_sound">нет звука (нет ни PipeWire, ни PulseAudio)</string>
     <string name="limit_gpu">нет графического ускорения (нет GPU)</string>
-    <string name="limit_portal">портал рабочего стола не отвечает</string>
     <string name="limit_isolated">сниженная защита изолированных процессов</string>
     <string name="report">Отчёт об ошибке</string>
-    <string name="report_text">Архив zip с версиями AHL и Android, возможностями системы, журналами и сбоями. Домашняя папка, имя пользователя, имя компьютера, адрес электронной почты и сетевые адреса удалены. Проверьте его, прежде чем делиться:</string>
+    <string name="report_text">Архив zip с версиями AHL и Android, возможностями системы, журналами и сбоями. Домашняя папка, имя пользователя, имя компьютера, пароли, адреса электронной почты и сетевые адреса удалены, насколько AHL их распознаёт; журнал приложения всё же может содержать личные данные. В отчёте об AHL перечислены все установленные приложения. Проверьте его, прежде чем делиться:</string>
     <string name="report_save">Сохранить…</string>
     <string name="report_saved">Отчёт об ошибке сохранён</string>
     <string name="report_not_saved">Отчёт об ошибке не сохранён (%1$s)</string>
@@ -97,7 +97,7 @@
     <string name="cannot_open_logs">Не удалось открыть папку журналов</string>
     <string name="crashed">%1$s неожиданно завершилось.</string>
     <string name="exit_10">Код выхода 10: сбой (исключение, которое приложение не перехватило)</string>
-    <string name="sig_segv">SIGSEGV: ошибка памяти</string>
+    <string name="sig_segv">Ошибка программы (SIGSEGV)</string>
     <string name="sig_abrt">SIGABRT: прервано средой выполнения или библиотекой</string>
     <string name="sig_other">Сигнал %1$d</string>
     <string name="crash_anr">Не отвечает: Android завершил приложение (ANR)</string>
@@ -120,9 +120,7 @@
     <string name="install_anyway">Всё равно установить</string>
     <string name="only_32bit">%1$s — 32-битное приложение. AHL запускает только 64-битные приложения.</string>
     <string name="install_other_apps">Установка неизвестных приложений</string>
-    <string name="widget_add">Добавить виджет…</string>
     <string name="pin_shortcut_q">Добавить «%1$s» из %2$s в меню?</string>
-    <string name="pin_widget_q">Добавить виджет «%1$s» из %2$s?</string>
     <string name="pin_add">Добавить</string>
     <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">Размер</string>
@@ -269,9 +267,9 @@
     <string name="privacy_location_none">У рабочего стола нет службы определения местоположения</string>
     <string name="privacy_not_asked">Ещё не запрашивалось</string>
     <string name="privacy_autostart">Запускать вместе с сеансом рабочего стола</string>
-    <string name="privacy_autostart_entry">Разрешено: AHL запускается с сеансом, так как установлен будильник или он работает всегда</string>
+    <string name="privacy_autostart_entry">Да</string>
     <string name="privacy_autostart_refused">Отклонено рабочим столом</string>
-    <string name="privacy_autostart_none">Сейчас не нужно: будильник не установлен, и AHL не работает постоянно</string>
+    <string name="privacy_autostart_none">Нет, не нужно</string>
     <string name="privacy_desktop_text">Эти решения хранит рабочий стол. Их можно изменить в настройках рабочего стола для приложений и их разрешений.</string>
     <string name="privacy_android">Конфиденциальность</string>
     <string name="privacy_android_hint">Страница конфиденциальности Android: панель управления конфиденциальностью с последними обращениями приложений, менеджер разрешений</string>
@@ -314,9 +312,7 @@
     <string name="splash_screen">Заставка</string>
     <string name="splash_screen_hint">Показывает AHL и ход запуска от щелчка до открытия окна приложения.</string>
     <string name="desktop_start">Фоновый режим и автозапуск</string>
-    <string name="desktop_autostart_text">Пока установлен будильник или если он должен работать всегда, AHL добавляет себя в автозапуск рабочего стола, чтобы работать после следующего входа.</string>
-    <string name="desktop_widgets">Виджеты</string>
-    <string name="desktop_widgets_hint">Каждый виджет в отдельном окне на рабочем столе</string>
+    <string name="desktop_autostart_text">Только если установлен будильник или выбрано «Всегда».</string>
     <!-- About AHL -->
     <string name="about_what">Приложения Android на рабочем столе Linux</string>
     <string name="about_versions_title">Версии</string>
@@ -463,11 +459,28 @@
     <string name="app_language_hint">Собственный выбор Android для этого приложения; язык системы — язык рабочего стола</string>
     <string name="updates_installed">Установлено</string>
     <string name="updates_ahl">Обновление AHL</string>
-    <string name="updates_ahl_text">AHL обновляется вне Android так, как был установлен. Если он пришёл как Flatpak, выполните эту команду в терминале или обновите его в центре приложений рабочего стола:</string>
-    <string name="updates_flatpak">Команда</string>
-    <string name="updates_releases">Выпуски</string>
-    <string name="updates_releases_none">Адрес для выпусков пока не опубликован.</string>
-    <string name="updates_restart">Новая версия запустится при следующем запуске AHL; все приложения при этом закроются.</string>
+    <string name="update_not_yet">Обновления ещё не искали</string>
+    <string name="update_last">Последний поиск: %1$s</string>
+    <string name="update_current">Установлена последняя версия AHL</string>
+    <string name="update_found">Доступна новая версия AHL</string>
+    <string name="update_loading">Загрузка обновления</string>
+    <string name="update_ready">Новая версия готова</string>
+    <string name="update_ready_text">Она запустится при следующем запуске AHL. Чтобы вернуться, запустите файл %1$s.</string>
+    <string name="update_look">Искать сейчас</string>
+    <string name="update_often">Искать обновления</string>
+    <string name="update_never">Никогда</string>
+    <string name="update_daily">Ежедневно</string>
+    <string name="update_weekly">Еженедельно</string>
+    <string name="update_monthly">Ежемесячно</string>
+    <string name="update_fail_net">Сервер обновлений не отвечает</string>
+    <string name="update_fail_signature">Обновление отклонено: оно не подписано AHL</string>
+    <string name="update_fail_older">Обновление отклонено: оно старее установленного AHL</string>
+    <string name="update_fail_write">AHL не может записывать в папку %1$s</string>
+    <string name="update_fail_space">Недостаточно места для обновления</string>
+    <string name="update_fail_gnupg">В этой системе нет программы gpg (GnuPG)</string>
+    <string name="update_none">Эта сборка AHL не поддерживает обновления</string>
+    <string name="first_updates">Искать обновления AHL?</string>
+    <string name="first_updates_text">Раз в неделю. Можно изменить в разделе «Обновления».</string>
     <string name="updates_apps">Приложения</string>
     <string name="updates_aurora">Открыть Aurora Store</string>
     <string name="updates_aurora_text">Его вкладка «Обновления» показывает приложения с новой версией</string>
@@ -499,10 +512,15 @@
     <string name="life_transfer">Передаёт файлы: %1$s</string>
     <string name="life_alarm">Будильник или таймер: %1$s (%2$s)</string>
     <string name="life_always">Настроено: работает всегда</string>
-    <string name="life_none">Больше нечего делать: AHL завершится сам</string>
+    <string name="life_none">Открыто только приложение AHL Settings</string>
     <string name="tray">Значок в системном лотке</string>
     <string name="tray_hint">Виден, пока AHL работает. В меню: открытые и недавние приложения и «Завершить AHL».</string>
+    <string name="tray_starting">AHL запускается</string>
+    <string name="tray_ending">AHL завершается</string>
     <string name="tray_running">AHL работает</string>
+    <string name="tray_always">AHL работает всегда</string>
+    <string name="tray_why">AHL работает: %1$s</string>
+    <string name="tray_ends">AHL завершится в %1$s</string>
     <string name="tray_recent">Недавние</string>
     <string name="tray_settings">Открыть AHL Settings</string>
     <string name="checking">Проверка…</string>
@@ -513,6 +531,9 @@
     <string name="google_check">Проверить обновления microG</string>
     <string name="google_check_hint">Обращается к репозиторию microG (microg.org) только после нажатия</string>
     <string name="google_up_to_date">microG обновлён</string>
+    <string name="google_daily">Искать обновления раз в день</string>
+    <string name="google_daily_text">При открытии AHL Settings, не чаще одного раза в 24 часа: запрашивает microg.org. Само ничего не устанавливается.</string>
+    <string name="google_newer">Доступна более новая версия microG</string>
     <string name="first_steps">Первые шаги</string>
     <string name="first_steps_hint">Настроить Aurora Store и microG, открыть файл APK</string>
     <string name="first_welcome">Добро пожаловать в AHL</string>
@@ -528,4 +549,9 @@
     <string name="retry">Повторить</string>
     <string name="first_state_done">Выполнено</string>
     <string name="first_state_open">Ещё не выполнено</string>
+    <string name="remove_ahl">Удалить AHL</string>
+    <string name="remove_ahl_hint">Убирает AHL с рабочего стола: пункты меню и автозапуск</string>
+    <string name="remove_ahl_text">Пункты меню AHL и всех приложений исчезнут, AHL завершится. Настроенное с вашим паролем тоже удалится; система спросит пароль.</string>
+    <string name="remove_ahl_data">Удалить также все приложения и их данные. Это нельзя отменить.</string>
+    <string name="remove_ahl_do">Удалить</string>
 </resources>

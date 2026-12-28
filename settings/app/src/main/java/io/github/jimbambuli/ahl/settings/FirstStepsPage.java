@@ -41,10 +41,11 @@ final class FirstStepsPage extends Page {
     View create(ViewGroup parent) {
         View v = LayoutInflater.from(a).inflate(R.layout.page_first_steps, parent, false);
         LinearLayout rows = v.findViewById(R.id.first_rows);
-        aurora = new Step(rows, MainActivity.AURORA_NAME, R.string.first_aurora_text, R.id.first_aurora, R.id.first_aurora_state, R.id.first_aurora_button);
-        microg = new Step(rows, MainActivity.MICROG_NAME, R.string.first_microg_text, R.id.first_microg, R.id.first_microg_state, R.id.first_microg_button);
+        aurora = new Step(rows, Installs.AURORA_NAME, R.string.first_aurora_text, R.id.first_aurora, R.id.first_aurora_state, R.id.first_aurora_button);
+        microg = new Step(rows, Installs.MICROG_NAME, R.string.first_microg_text, R.id.first_microg, R.id.first_microg_state, R.id.first_microg_button);
         apk = new Step(rows, a.getString(R.string.first_apk), R.string.first_apk_text, R.id.first_apk, R.id.first_apk_state, R.id.first_apk_button);
         apk.button(R.string.first_choose, x -> a.pickApks());
+        askUpdates(rows);
         v.findViewById(R.id.first_later).setOnClickListener(x -> {
             a.close(this);
             a.message(a.getString(R.string.first_where));
@@ -94,12 +95,41 @@ final class FirstStepsPage extends Page {
         apk.done(Apps.byUser(a, List.of(Setup.AURORA, Setup.GMS, Setup.VENDING)));
     }
 
+    /** Whether AHL looks for its own updates; without an answer it never does. */
+    private void askUpdates(LinearLayout rows) {
+        MainActivity.config.execute(() -> {
+            android.os.Bundle b = a.settings.updates(a.getPackageName());
+            if (b == null || !b.getBoolean("possible")) return;
+            a.ui.post(() -> {
+                if (a.isDestroyed()) return;
+                Step s = new Step(rows, a.getString(R.string.first_updates), R.string.first_updates_text, R.id.first_updates, R.id.first_updates_state, R.id.first_updates_yes);
+                s.done(false);
+                s.other.setVisibility(View.VISIBLE);
+                s.other.setId(R.id.first_updates_no);
+                s.other.setText(R.string.no);
+                s.other.setContentDescription(s.name + " " + a.getString(R.string.no));
+                s.other.setOnClickListener(v -> answered(s, null, true));
+                s.button(R.string.yes, v -> answered(s, "weekly", true));
+                if (b.getString("often") != null) answered(s, b.getString("often"), false);
+            });
+        });
+    }
+
+    private void answered(Step s, String often, boolean put) {
+        if (put) MainActivity.config.execute(() -> a.settings.put(a.getPackageName(), "updates", often));
+        s.done(true);
+        s.button.setVisibility(View.GONE);
+        s.other.setVisibility(View.GONE);
+        s.state.setText(AhlUpdate.often(a, often));
+        s.state.setVisibility(View.VISIBLE);
+    }
+
     /** A row: a circle that becomes a check mark, what it is for, its button and, during a setup, how far it is. */
     private final class Step {
         final String name;
         final ImageView sign;
         final TextView state;
-        final com.google.android.material.button.MaterialButton button;
+        final com.google.android.material.button.MaterialButton button, other;
         final LinearProgressIndicator progress;
         final View row;
 
@@ -117,6 +147,7 @@ final class FirstStepsPage extends Page {
             state.setId(stateId);
             button = row.findViewById(R.id.step_button);
             button.setId(buttonId);
+            other = row.findViewById(R.id.step_other);
             progress = row.findViewById(R.id.step_progress);
             progress.setMax(1000);
             rows.addView(row);
@@ -135,13 +166,13 @@ final class FirstStepsPage extends Page {
 
         void setup(boolean done, boolean ofMicrog) {
             done(done);
-            boolean mine = name.equals(MainActivity.setupName());
-            String failed = done || mine ? null : MainActivity.setupFailed.get(name);
-            button(failed != null ? R.string.retry : R.string.set_up, v -> a.setup(name, ofMicrog, false));
-            button.setEnabled(done || MainActivity.setupName() == null);
+            boolean mine = name.equals(Installs.setupName());
+            String failed = done || mine ? null : Installs.setupFailed.get(name);
+            button(failed != null ? R.string.retry : R.string.set_up, v -> Installs.setup(name, ofMicrog, false));
+            button.setEnabled(done || Installs.setupName() == null);
             String text = failed;
             if (mine) {
-                MainActivity.Loaded l = MainActivity.setupLoaded;
+                Installs.Loaded l = Installs.setupLoaded;
                 boolean known = l != null && l.size() > 0;
                 if (progress.getVisibility() != View.VISIBLE || progress.isIndeterminate() == known) {
                     progress.setVisibility(View.GONE);  // the indicator changes its kind only while hidden
@@ -149,7 +180,7 @@ final class FirstStepsPage extends Page {
                     progress.setVisibility(View.VISIBLE);
                 }
                 if (known) progress.setProgressCompat((int) (l.bytes() * 1000 / l.size()), false);
-                text = a.getString(MainActivity.setupInstalling ? R.string.installing : R.string.setting_up);
+                text = a.getString(Installs.setupInstalling ? R.string.installing : R.string.setting_up);
                 if (known) text += " " + Formatter.formatShortFileSize(a, l.bytes()) + " / " + Formatter.formatShortFileSize(a, l.size());
             } else {
                 progress.setVisibility(View.GONE);

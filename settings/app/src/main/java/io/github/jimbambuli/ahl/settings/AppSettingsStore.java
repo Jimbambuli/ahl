@@ -18,7 +18,7 @@ final class AppSettingsStore {
     AppSettings get(String pkg) {
         Bundle b = call("get", pkg, null);
         if (b == null) return null;
-        return new AppSettings(b.getString("mouse") != null,
+        return new AppSettings(b.getBoolean("mouse_touch"),
                 !"0".equals(b.getString("gestures")),
                 (Boolean) b.get("menu_entry"), b.getBoolean("preparing"), b.getString("bar"), b.getString("backswipe") != null,
                 b.getString("backkey"), "1".equals(b.getString("fullscreen")),
@@ -244,6 +244,22 @@ final class AppSettingsStore {
         }
     }
 
+    /** AHL's own updates: "possible", "often" (daily, weekly, monthly; null: never) and what broker/update.sh says ("state", "why", "checked" ...); null: not here. */
+    Bundle updates(String starter) {
+        return call("updates", starter, null);
+    }
+
+    /** what: check, load or cancel; the answer comes with updates(). */
+    void updates(String starter, String what) {
+        Bundle b = new Bundle();
+        b.putString("do", what);
+        try {
+            resolver.call(PROVIDER, "updates", starter, b);
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
+            android.util.Log.w("ahl", "updates: " + what, e);
+        }
+    }
+
     /** Why AHL runs now, a line each ("why"), and the names of the other running apps ("apps"); null: not known (an older runtime). */
     Bundle life(String starter) {
         return call("life", starter, null);
@@ -255,6 +271,18 @@ final class AppSettingsStore {
             resolver.call(PROVIDER, "quit", starter, null);
             return true;
         } catch (IllegalArgumentException | SecurityException e) {
+            return false;
+        }
+    }
+
+    /** Ends AHL and takes it off the desktop, with data the apps and their data too; false: not here. */
+    boolean uninstall(String starter, boolean data) {
+        Bundle b = new Bundle();
+        b.putString("uninstall", data ? "purge" : "keep");
+        try {
+            resolver.call(PROVIDER, "quit", starter, b);
+            return true;
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
             return false;
         }
     }

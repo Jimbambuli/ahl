@@ -13,8 +13,9 @@
     <string name="setup_microg">设置 microG…</string>
     <string name="background">没有打开的应用时继续运行</string>
     <string name="background_always">始终</string>
-    <string name="background_hint">关闭最后一个应用后，经过这段时间 AHL 就会退出。此后，应用的消息、提醒和计划的下载要等到您再次打开应用时才会到达。正在播放音乐、通话、导航或下载时，或设有闹钟时，AHL 会继续运行。</string>
-    <string name="background_hint_always">AHL 会一直运行，并随桌面会话启动。只有这样，在没有打开应用时消息才能可靠到达。会持续占用一些内存。</string>
+    <string name="background_hint">关闭最后一个应用后，经过这段时间 AHL 就会退出。此后不再收到应用的消息。</string>
+    <string name="background_hint_none">AHL 随最后一个应用一起退出。此后不再收到应用的消息。</string>
+    <string name="background_hint_always">AHL 会一直运行，并随桌面会话启动。会持续占用一些内存。</string>
     <string name="about">关于 AHL</string>
     <string name="self_test">自检</string>
     <string name="self_test_none">未报告任何值</string>
@@ -38,6 +39,7 @@
     <string name="bar_system">系统提供</string>
     <string name="bar_nav">系统提供 + 导航栏</string>
     <string name="mouse_as_touch">鼠标作为触摸</string>
+    <string name="mouse_as_touch_hint">鼠标左键相当于手指。游戏默认开启。</string>
     <string name="mouse_gestures">将鼠标快捷方式用作触摸手势</string>
     <string name="mouse_gestures_hint">Ctrl + 滚轮以指针为中心用两指缩放，Ctrl + Shift + 滚轮旋转。关闭：应用收到滚轮。</string>
     <string name="debug">调试</string>
@@ -60,7 +62,6 @@
     <string name="status_stopped">已停止（自安装或强制停止后未启动）</string>
     <string name="java_only">仅 Java</string>
     <string name="translated">%1$s（已翻译）</string>
-    <string name="also_contains">%1$s（还包含 %2$s）</string>
     <string name="not_supported">不支持（%1$s）</string>
     <string name="microg_offer_q">此应用使用 Google 服务。设置 microG？</string>
     <string name="microg_first_text">为应用提供的 Google 服务(推送消息、登录)。只有在 microG 先于应用安装时，应用才能获得 microG 的权限，因此请先设置 microG。从 microG 官方仓库下载并已校验。</string>
@@ -78,10 +79,9 @@
     <string name="limits">AHL 在受限状态下运行：%1$s。</string>
     <string name="limit_sound">没有声音(没有 PipeWire 或 PulseAudio)</string>
     <string name="limit_gpu">没有图形加速(没有 GPU)</string>
-    <string name="limit_portal">桌面门户没有响应</string>
     <string name="limit_isolated">隔离进程的保护降低</string>
     <string name="report">错误报告</string>
-    <string name="report_text">一个 zip，包含 AHL 和 Android 的版本、系统的功能、日志和崩溃。您的主文件夹、用户名、计算机名、电子邮件和网络地址已被移除。分享前请先检查：</string>
+    <string name="report_text">一个 zip，包含 AHL 和 Android 的版本、系统的功能、日志和崩溃。您的主文件夹、用户名、计算机名、密码、电子邮件地址和网络地址已在 AHL 能识别的范围内移除；应用的日志仍可能包含个人数据。AHL 的报告会列出所有已安装的应用。分享前请先检查：</string>
     <string name="report_save">保存…</string>
     <string name="report_saved">错误报告已保存</string>
     <string name="report_not_saved">错误报告未保存（%1$s）</string>
@@ -91,7 +91,7 @@
     <string name="cannot_open_logs">无法打开日志文件夹</string>
     <string name="crashed">%1$s 意外退出。</string>
     <string name="exit_10">退出代码 10：崩溃（应用未捕获的异常）</string>
-    <string name="sig_segv">SIGSEGV：内存错误</string>
+    <string name="sig_segv">程序错误（SIGSEGV）</string>
     <string name="sig_abrt">SIGABRT：被运行时或库中止</string>
     <string name="sig_other">信号 %1$d</string>
     <string name="crash_anr">无响应：Android 已结束该应用 (ANR)</string>
@@ -114,9 +114,7 @@
     <string name="install_anyway">仍然安装</string>
     <string name="only_32bit">%1$s 是 32 位应用。AHL 只运行 64 位应用。</string>
     <string name="install_other_apps">安装未知应用</string>
-    <string name="widget_add">添加微件…</string>
     <string name="pin_shortcut_q">将 %2$s 的“%1$s”添加到菜单?</string>
-    <string name="pin_widget_q">添加 %2$s 的微件“%1$s”?</string>
     <string name="pin_add">添加</string>
     <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">大小</string>
@@ -263,9 +261,9 @@
     <string name="privacy_location_none">桌面没有位置服务</string>
     <string name="privacy_not_asked">尚未询问</string>
     <string name="privacy_autostart">随桌面会话启动</string>
-    <string name="privacy_autostart_entry">已允许：由于设有闹钟或 AHL 始终运行，AHL 随会话启动</string>
+    <string name="privacy_autostart_entry">是</string>
     <string name="privacy_autostart_refused">已被桌面拒绝</string>
-    <string name="privacy_autostart_none">目前不需要：没有设闹钟，AHL 也未设为始终运行</string>
+    <string name="privacy_autostart_none">否，不需要</string>
     <string name="privacy_desktop_text">这些决定由桌面保存。可在桌面针对应用程序及其权限的设置中更改。</string>
     <string name="privacy_android">隐私</string>
     <string name="privacy_android_hint">Android 的隐私页面：显示应用近期访问记录的隐私信息中心、权限管理器</string>
@@ -308,9 +306,7 @@
     <string name="splash_screen">启动画面</string>
     <string name="splash_screen_hint">从点击到应用窗口打开，显示 AHL 和启动进度。</string>
     <string name="desktop_start">后台和自动启动</string>
-    <string name="desktop_autostart_text">设有闹钟时，或设为始终运行时，AHL 会把自己加入桌面的自动启动，以便在下次登录后运行。</string>
-    <string name="desktop_widgets">微件</string>
-    <string name="desktop_widgets_hint">每个微件显示在桌面上各自的窗口中</string>
+    <string name="desktop_autostart_text">仅在设有闹钟或设为“始终”时。</string>
     <!-- About AHL -->
     <string name="about_what">Linux 桌面上的 Android 应用</string>
     <string name="about_versions_title">版本</string>
@@ -457,11 +453,28 @@
     <string name="app_language_hint">Android 针对此应用的自有选项;系统语言即桌面的语言</string>
     <string name="updates_installed">已安装</string>
     <string name="updates_ahl">更新 AHL</string>
-    <string name="updates_ahl_text">AHL 在 Android 之外更新,方式与安装时相同。如果是以 Flatpak 安装的,请在终端中运行此命令,或在桌面的软件中心更新:</string>
-    <string name="updates_flatpak">命令</string>
-    <string name="updates_releases">发布版本</string>
-    <string name="updates_releases_none">尚未公布发布版本的地址。</string>
-    <string name="updates_restart">新版本在 AHL 下次启动时生效;届时所有应用都会关闭。</string>
+    <string name="update_not_yet">尚未检查更新</string>
+    <string name="update_last">上次检查：%1$s</string>
+    <string name="update_current">AHL 已是最新版本</string>
+    <string name="update_found">AHL 有新版本</string>
+    <string name="update_loading">正在下载更新</string>
+    <string name="update_ready">新版本已就绪</string>
+    <string name="update_ready_text">下次启动 AHL 时生效。如需退回，请启动文件 %1$s。</string>
+    <string name="update_look">立即检查</string>
+    <string name="update_often">检查更新</string>
+    <string name="update_never">从不</string>
+    <string name="update_daily">每天</string>
+    <string name="update_weekly">每周</string>
+    <string name="update_monthly">每月</string>
+    <string name="update_fail_net">更新服务器没有响应</string>
+    <string name="update_fail_signature">更新被拒绝：不是由 AHL 签名</string>
+    <string name="update_fail_older">更新被拒绝：版本比当前的 AHL 旧</string>
+    <string name="update_fail_write">AHL 无法写入文件夹 %1$s</string>
+    <string name="update_fail_space">可用空间不足，无法更新</string>
+    <string name="update_fail_gnupg">此系统缺少程序 gpg (GnuPG)</string>
+    <string name="update_none">此 AHL 在构建时未包含更新功能</string>
+    <string name="first_updates">检查 AHL 更新？</string>
+    <string name="first_updates_text">每周一次。可随时在“更新”中更改。</string>
     <string name="updates_apps">应用</string>
     <string name="updates_aurora">打开 Aurora Store</string>
     <string name="updates_aurora_text">其“更新”标签页列出有新版本的应用</string>
@@ -493,10 +506,15 @@
     <string name="life_transfer">正在传输文件：%1$s</string>
     <string name="life_alarm">闹钟或计时器：%1$s（%2$s）</string>
     <string name="life_always">已设为始终运行</string>
-    <string name="life_none">没有其他任务：AHL 将自动退出</string>
+    <string name="life_none">只有 AHL Settings 处于打开状态</string>
     <string name="tray">系统托盘图标</string>
     <string name="tray_hint">AHL 运行时显示。菜单中有已打开的应用、最近使用的应用和“退出 AHL”。</string>
+    <string name="tray_starting">AHL 正在启动</string>
+    <string name="tray_ending">AHL 正在退出</string>
     <string name="tray_running">AHL 正在运行</string>
+    <string name="tray_always">AHL 始终运行</string>
+    <string name="tray_why">AHL 正在运行：%1$s</string>
+    <string name="tray_ends">AHL 将于 %1$s 退出</string>
     <string name="tray_recent">最近使用</string>
     <string name="tray_settings">打开 AHL Settings</string>
     <string name="checking">正在检查…</string>
@@ -507,6 +525,9 @@
     <string name="google_check">检查 microG 更新</string>
     <string name="google_check_hint">仅在你点按时才查询 microG 仓库（microg.org）</string>
     <string name="google_up_to_date">microG 已是最新</string>
+    <string name="google_daily">每天检查一次更新</string>
+    <string name="google_daily_text">打开 AHL Settings 时，24 小时内最多一次：查询 microg.org。不会自动安装任何内容。</string>
+    <string name="google_newer">microG 有新版本</string>
     <string name="first_steps">入门</string>
     <string name="first_steps_hint">设置 Aurora Store 和 microG，打开 APK 文件</string>
     <string name="first_welcome">欢迎使用 AHL</string>
@@ -522,4 +543,9 @@
     <string name="retry">重试</string>
     <string name="first_state_done">已完成</string>
     <string name="first_state_open">未完成</string>
+    <string name="remove_ahl">移除 AHL</string>
+    <string name="remove_ahl_hint">从桌面移除 AHL 的菜单项和自动启动</string>
+    <string name="remove_ahl_text">AHL 和所有应用的菜单项将消失,AHL 会结束。用密码设置的内容也会移除,届时桌面会要求输入密码。</string>
+    <string name="remove_ahl_data">同时删除所有应用及其数据。此操作无法撤销。</string>
+    <string name="remove_ahl_do">移除</string>
 </resources>

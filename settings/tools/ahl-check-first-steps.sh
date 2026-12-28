@@ -2,7 +2,7 @@
 # AHL check of the page First steps with its setups, in a world of the runtime's tests/smoke/world.sh: no connection, a download that breaks off,
 # one that goes on, Aurora Store and microG installed. Never the network: the source is 127.0.0.1 (ahl-check-first-steps-source.py) and the app a
 # test build (ahl-check-first-steps-build.sh). When the page comes and goes: the runtime's smoke part firststeps.
-# env: AHL_SETTINGS_APK (the test build), AURORA AURORA_VERSION GMS GMS_CODE VENDING VENDING_CODE (APKs and what they are), LOCALE (as de_CH),
+# env: AHL_SETTINGS_APK (the test build), AURORA AURORA_VERSION GMS GMS_CODE VENDING VENDING_CODE (APKs and what they are), LOCALE (as de_DE),
 #   SRC_PORT (the source's port), SHOTS (a directory for the pictures)
 # usage: ahl-check-first-steps.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 HERE=$(dirname $(readlink -f $0)); WORLD_OUTPUT=1600x1400

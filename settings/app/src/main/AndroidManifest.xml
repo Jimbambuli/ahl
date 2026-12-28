@@ -24,13 +24,12 @@
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.REAL_GET_TASKS"
         tools:ignore="ProtectedPermissions" />
+    <!-- no app's overlay over the questions to install -->
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Devices page: Wi-Fi and network state -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- widget host, as a launcher holds it -->
-    <uses-permission android:name="android.permission.BIND_APPWIDGET"
-        tools:ignore="ProtectedPermissions" />
 
     <!-- usesNonSdkApi (IActivityManager.setDebugApp) only takes effect for system apps -->
     <application
@@ -64,28 +63,15 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden|navigation">
-            <!-- its pages stay usable at any size chosen -->
+            <!-- its pages stay usable at any size chosen; no gravity: the default (center) makes Android place and size the window
+                 anew at each start into its task -->
             <layout
+                android:gravity=""
                 android:minWidth="320dp"
                 android:minHeight="320dp" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <!-- open APK files and split bundles from the file manager -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="content" />
-                <data android:mimeType="application/vnd.android.package-archive" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="content" />
-                <data android:mimeType="application/octet-stream" />
-                <data android:mimeType="application/zip" />
-                <data android:mimeType="application/x-zip-compressed" />
             </intent-filter>
         </activity>
         <activity-alias
@@ -93,18 +79,23 @@
             android:targetActivity=".MainActivity"
             android:permission="android.permission.INSTALL_PACKAGES"
             android:exported="true" />
-        <!-- one task per widget -->
-        <activity
-            android:name=".WidgetActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:theme="@style/Theme.Starter" />
-        <activity
-            android:name=".AddWidgetActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:taskAffinity=""
-            android:theme="@style/Theme.Starter.Confirm" />
+        <!-- APK files and split bundles opened on the desktop: only the shell (the command line) may start it and only for the desktop's
+             documents, so that no app offers an install here; Android's PackageInstaller takes those of apps, with its check of unknown sources -->
+        <activity-alias
+            android:name=".Open"
+            android:targetActivity=".MainActivity"
+            android:permission="android.permission.INSTALL_PACKAGES"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:host="io.github.jimbambuli.ahl.desktopfiles.documents" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+            </intent-filter>
+        </activity-alias>
         <!-- pin requests reach the default launcher -->
         <activity
             android:name=".PinActivity"
@@ -114,7 +105,6 @@
             android:theme="@style/Theme.Starter.Confirm">
             <intent-filter>
                 <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
-                <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
             </intent-filter>
         </activity>
         <!-- bound by LocationManagerService via config_networkLocationProviderPackageName; only the system may bind -->

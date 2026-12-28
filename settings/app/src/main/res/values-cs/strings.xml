@@ -13,8 +13,9 @@
     <string name="setup_microg">Nastavit microG…</string>
     <string name="background">Běžet dál bez otevřené aplikace</string>
     <string name="background_always">Vždy</string>
-    <string name="background_hint">Tak dlouho po zavření poslední aplikace se AHL ukončí. Zprávy, připomenutí a naplánovaná stahování aplikací pak dorazí, až znovu otevřete nějakou aplikaci. AHL zůstane spuštěné, dokud hraje hudba, probíhá hovor, navigace nebo stahování nebo je nastavený budík.</string>
-    <string name="background_hint_always">AHL běží dál a spouští se s relací pracovní plochy. Jen tak zprávy spolehlivě dorazí i bez otevřené aplikace. Trvale to vyžaduje trochu paměti.</string>
+    <string name="background_hint">Tak dlouho po poslední aplikaci se AHL ukončí. Pak už zprávy aplikací nepřicházejí.</string>
+    <string name="background_hint_none">AHL se ukončí s poslední aplikací. Pak už zprávy aplikací nepřicházejí.</string>
+    <string name="background_hint_always">AHL běží dál a spouští se s relací pracovní plochy. Trvale to vyžaduje trochu paměti.</string>
     <string name="about">O aplikaci AHL</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">nebyly hlášeny žádné hodnoty</string>
@@ -38,6 +39,7 @@
     <string name="bar_system">Ze systému</string>
     <string name="bar_nav">Ze systému + navigační lišta</string>
     <string name="mouse_as_touch">Myš jako dotyk</string>
+    <string name="mouse_as_touch_hint">Levé tlačítko myši je prst. U her zapnuto od začátku.</string>
     <string name="mouse_gestures">Zkratky myši jako dotyková gesta</string>
     <string name="mouse_gestures_hint">Ctrl + kolečko přibližuje dvěma prsty, Ctrl + Shift + kolečko je otáčí, kolem ukazatele. Vypnuto: aplikace dostává kolečko.</string>
     <string name="debug">Ladění</string>
@@ -60,7 +62,6 @@
     <string name="status_stopped">zastavena (od instalace nebo vynuceného zastavení nebyla spuštěna)</string>
     <string name="java_only">Pouze Java</string>
     <string name="translated">%1$s (přeloženo)</string>
-    <string name="also_contains">%1$s (obsahuje také %2$s)</string>
     <string name="not_supported">Nepodporováno (%1$s)</string>
     <string name="microg_offer_q">Tato aplikace používá služby Google. Nastavit microG?</string>
     <string name="microg_first_text">Služby Google pro aplikace (push oznámení, přihlášení). Aplikace získá oprávnění microG jen tehdy, když byl microG nainstalován před ní, proto jej nejprve nastavte. Staženo z oficiálního repozitáře microG a ověřeno.</string>
@@ -84,10 +85,9 @@
     <string name="limits">AHL běží s omezeními: %1$s.</string>
     <string name="limit_sound">žádný zvuk (chybí PipeWire i PulseAudio)</string>
     <string name="limit_gpu">žádná grafická akcelerace (chybí GPU)</string>
-    <string name="limit_portal">portál pracovní plochy neodpovídá</string>
     <string name="limit_isolated">omezená ochrana izolovaných procesů</string>
     <string name="report">Hlášení o chybě</string>
-    <string name="report_text">Archiv zip s verzemi AHL a Androidu, funkcemi systému, protokoly a pády. Domovská složka, uživatelské jméno, název počítače, e-mail a síťové adresy jsou odstraněny. Před sdílením jej zkontrolujte:</string>
+    <string name="report_text">Archiv zip s verzemi AHL a Androidu, funkcemi systému, protokoly a pády. Domovská složka, uživatelské jméno, název počítače, hesla, e-mailové a síťové adresy jsou odstraněny, pokud je AHL rozpozná; protokol aplikace může přesto obsahovat osobní údaje. Hlášení o AHL uvádí všechny nainstalované aplikace. Před sdílením jej zkontrolujte:</string>
     <string name="report_save">Uložit…</string>
     <string name="report_saved">Hlášení o chybě uloženo</string>
     <string name="report_not_saved">Hlášení o chybě nebylo uloženo (%1$s)</string>
@@ -97,7 +97,7 @@
     <string name="cannot_open_logs">Nelze otevřít složku protokolů</string>
     <string name="crashed">%1$s neočekávaně skončila.</string>
     <string name="exit_10">Návratový kód 10: pád (výjimka, kterou aplikace nezachytila)</string>
-    <string name="sig_segv">SIGSEGV: chyba paměti</string>
+    <string name="sig_segv">Chyba programu (SIGSEGV)</string>
     <string name="sig_abrt">SIGABRT: přerušeno běhovým prostředím nebo knihovnou</string>
     <string name="sig_other">Signál %1$d</string>
     <string name="crash_anr">Nereaguje: Android aplikaci ukončil (ANR)</string>
@@ -120,9 +120,7 @@
     <string name="install_anyway">Přesto nainstalovat</string>
     <string name="only_32bit">%1$s je 32bitová aplikace. AHL spouští pouze 64bitové aplikace.</string>
     <string name="install_other_apps">Instalace neznámých aplikací</string>
-    <string name="widget_add">Přidat widget…</string>
     <string name="pin_shortcut_q">Přidat «%1$s» z aplikace %2$s do nabídky?</string>
-    <string name="pin_widget_q">Přidat widget «%1$s» z aplikace %2$s?</string>
     <string name="pin_add">Přidat</string>
     <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">Velikost</string>
@@ -269,9 +267,9 @@
     <string name="privacy_location_none">Pracovní plocha nemá službu určování polohy</string>
     <string name="privacy_not_asked">Zatím nezeptáno</string>
     <string name="privacy_autostart">Spustit s relací pracovní plochy</string>
-    <string name="privacy_autostart_entry">Povoleno: AHL se spustí s relací, protože je nastavený budík nebo běží vždy</string>
+    <string name="privacy_autostart_entry">Ano</string>
     <string name="privacy_autostart_refused">Odmítnuto pracovní plochou</string>
-    <string name="privacy_autostart_none">Teď není potřeba: není nastavený žádný budík a AHL neběží vždy</string>
+    <string name="privacy_autostart_none">Ne, není potřeba</string>
     <string name="privacy_desktop_text">Tato rozhodnutí uchovává pracovní plocha. Mění se v nastavení pracovní plochy pro aplikace a jejich oprávnění.</string>
     <string name="privacy_android">Soukromí</string>
     <string name="privacy_android_hint">Stránka Androidu o soukromí: panel soukromí s nedávnými přístupy aplikací, správce oprávnění</string>
@@ -314,9 +312,7 @@
     <string name="splash_screen">Úvodní obrazovka</string>
     <string name="splash_screen_hint">Zobrazuje AHL a průběh spouštění od kliknutí až po otevření okna aplikace.</string>
     <string name="desktop_start">Pozadí a automatické spuštění</string>
-    <string name="desktop_autostart_text">Dokud je nastavený budík nebo pokud má běžet vždy, AHL se přidá do automatického spouštění pracovní plochy, aby po příštím přihlášení běželo.</string>
-    <string name="desktop_widgets">Widgety</string>
-    <string name="desktop_widgets_hint">Každý widget ve vlastním okně na pracovní ploše</string>
+    <string name="desktop_autostart_text">Jen s nastaveným budíkem nebo volbou „Vždy“.</string>
     <!-- About AHL -->
     <string name="about_what">Aplikace pro Android na linuxové pracovní ploše</string>
     <string name="about_versions_title">Verze</string>
@@ -463,11 +459,28 @@
     <string name="app_language_hint">Vlastní volba Androidu pro tuto aplikaci; jazyk systému je jazyk plochy</string>
     <string name="updates_installed">Nainstalováno</string>
     <string name="updates_ahl">Aktualizace AHL</string>
-    <string name="updates_ahl_text">AHL se aktualizuje mimo Android tak, jak byl nainstalován. Pokud přišel jako Flatpak, spusťte tento příkaz v terminálu nebo jej aktualizujte ve správci softwaru plochy:</string>
-    <string name="updates_flatpak">Příkaz</string>
-    <string name="updates_releases">Vydání</string>
-    <string name="updates_releases_none">Adresa pro vydání zatím není zveřejněna.</string>
-    <string name="updates_restart">Nová verze se spustí při dalším startu AHL; všechny aplikace se pak zavřou.</string>
+    <string name="update_not_yet">Aktualizace se ještě nehledaly</string>
+    <string name="update_last">Poslední hledání: %1$s</string>
+    <string name="update_current">AHL je aktuální</string>
+    <string name="update_found">Je k dispozici nová verze AHL</string>
+    <string name="update_loading">Stahování aktualizace</string>
+    <string name="update_ready">Nová verze je připravena</string>
+    <string name="update_ready_text">Spustí se při příštím spuštění AHL. Zpět se vrátíte spuštěním souboru %1$s.</string>
+    <string name="update_look">Hledat nyní</string>
+    <string name="update_often">Hledat aktualizace</string>
+    <string name="update_never">Nikdy</string>
+    <string name="update_daily">Denně</string>
+    <string name="update_weekly">Týdně</string>
+    <string name="update_monthly">Měsíčně</string>
+    <string name="update_fail_net">Server aktualizací neodpovídá</string>
+    <string name="update_fail_signature">Aktualizace odmítnuta: není podepsána AHL</string>
+    <string name="update_fail_older">Aktualizace odmítnuta: je starší než vaše AHL</string>
+    <string name="update_fail_write">AHL nesmí zapisovat do složky %1$s</string>
+    <string name="update_fail_space">Pro aktualizaci není dost volného místa</string>
+    <string name="update_fail_gnupg">V tomto systému chybí program gpg (GnuPG)</string>
+    <string name="update_none">Toto AHL bylo sestaveno bez aktualizací</string>
+    <string name="first_updates">Hledat aktualizace AHL?</string>
+    <string name="first_updates_text">Jednou týdně. Lze změnit v Aktualizacích.</string>
     <string name="updates_apps">Aplikace</string>
     <string name="updates_aurora">Otevřít Aurora Store</string>
     <string name="updates_aurora_text">Jeho karta «Aktualizace» uvádí aplikace s novou verzí</string>
@@ -499,10 +512,15 @@
     <string name="life_transfer">Přenáší soubory: %1$s</string>
     <string name="life_alarm">Budík nebo časovač: %1$s (%2$s)</string>
     <string name="life_always">Nastaveno: běží vždy</string>
-    <string name="life_none">Už není co dělat: AHL se ukončí samo</string>
+    <string name="life_none">Otevřené je jen Nastavení AHL</string>
     <string name="tray">Ikona v systémové liště</string>
     <string name="tray_hint">Zobrazuje se, dokud AHL běží. Nabídka obsahuje otevřené a naposledy použité aplikace a „Ukončit AHL“.</string>
+    <string name="tray_starting">AHL se spouští</string>
+    <string name="tray_ending">AHL se ukončuje</string>
     <string name="tray_running">AHL běží</string>
+    <string name="tray_always">AHL běží stále</string>
+    <string name="tray_why">AHL běží: %1$s</string>
+    <string name="tray_ends">AHL se ukončí v %1$s</string>
     <string name="tray_recent">Naposledy použité</string>
     <string name="tray_settings">Otevřít AHL Settings</string>
     <string name="checking">Kontrola…</string>
@@ -513,6 +531,9 @@
     <string name="google_check">Zkontrolovat aktualizace microG</string>
     <string name="google_check_hint">Úložiště microG (microg.org) se zeptá, až klepnete</string>
     <string name="google_up_to_date">microG je aktuální</string>
+    <string name="google_daily">Hledat aktualizace jednou denně</string>
+    <string name="google_daily_text">Při otevření AHL Settings, nejvýše jednou za 24 hodin: dotáže se microg.org. Nic se neinstaluje samo.</string>
+    <string name="google_newer">Je k dispozici novější verze microG</string>
     <string name="first_steps">První kroky</string>
     <string name="first_steps_hint">Nastavit Aurora Store a microG, otevřít soubor APK</string>
     <string name="first_welcome">Vítejte v AHL</string>
@@ -528,4 +549,9 @@
     <string name="retry">Zkusit znovu</string>
     <string name="first_state_done">Hotovo</string>
     <string name="first_state_open">Zatím ne</string>
+    <string name="remove_ahl">Odebrat AHL</string>
+    <string name="remove_ahl_hint">Odebere AHL z plochy: položky nabídky a automatické spuštění</string>
+    <string name="remove_ahl_text">Zmizí položky nabídky AHL a všech aplikací a AHL se ukončí. Odebere se i to, co bylo nastaveno s vaším heslem; systém se na něj zeptá.</string>
+    <string name="remove_ahl_data">Smazat také všechny aplikace a jejich data. Nelze vrátit zpět.</string>
+    <string name="remove_ahl_do">Odebrat</string>
 </resources>

@@ -13,8 +13,9 @@
     <string name="setup_microg">microG einrichten…</string>
     <string name="background">Ohne offene App weiterlaufen</string>
     <string name="background_always">Immer</string>
-    <string name="background_hint">So lange nach dem Schliessen der letzten App beendet sich AHL. Danach kommen Nachrichten, Erinnerungen und geplante Downloads von Apps erst an, wenn Sie wieder eine App öffnen. AHL bleibt, solange Musik, ein Anruf, eine Navigation oder ein Download läuft oder ein Wecker gestellt ist.</string>
-    <string name="background_hint_always">AHL läuft weiter und startet mit der Desktop-Sitzung. Nur so kommen Nachrichten ohne offene App sicher an. Braucht dauerhaft etwas Arbeitsspeicher.</string>
+    <string name="background_hint">So lange nach der letzten App beendet sich AHL. Danach kommen keine Nachrichten von Apps mehr an.</string>
+    <string name="background_hint_none">AHL beendet sich mit der letzten App. Danach kommen keine Nachrichten von Apps mehr an.</string>
+    <string name="background_hint_always">AHL läuft weiter und startet mit der Desktop-Sitzung. Das braucht dauerhaft etwas Arbeitsspeicher.</string>
     <string name="about">Über AHL</string>
     <string name="self_test">Selbsttest</string>
     <string name="self_test_none">keine Werte gemeldet</string>
@@ -38,10 +39,11 @@
     <string name="bar_system">Vom System</string>
     <string name="bar_nav">Vom System + Navigationsleiste</string>
     <string name="mouse_as_touch">Maus als Finger</string>
+    <string name="mouse_as_touch_hint">Die linke Maustaste ist ein Finger. Bei Spielen von Anfang an ein.</string>
     <string name="mouse_gestures">Maus-Kürzel als Touch-Gesten</string>
     <string name="mouse_gestures_hint">Strg + Mausrad zoomt mit zwei Fingern, Strg + Umschalt + Mausrad dreht sie, um den Mauszeiger herum. Aus: Die App erhält das Mausrad.</string>
     <string name="debug">Debug</string>
-    <string name="debug_hint">Jeweils eine App, wie «Debug-App auswählen» in den Entwickleroptionen von Android. Android beendet die App; ab ihrem nächsten Start läuft sie als Debug-App.</string>
+    <string name="debug_hint">Jeweils eine App, wie „Debug-App auswählen“ in den Entwickleroptionen von Android. Android beendet die App; ab ihrem nächsten Start läuft sie als Debug-App.</string>
     <string name="installing">Wird installiert…</string>
     <string name="installed_app">%1$s installiert</string>
     <string name="cannot_install">%1$s kann nicht installiert werden: %2$s</string>
@@ -60,7 +62,6 @@
     <string name="status_stopped">gestoppt (seit der Installation oder dem Beenden nicht gestartet)</string>
     <string name="java_only">Nur Java</string>
     <string name="translated">%1$s (übersetzt)</string>
-    <string name="also_contains">%1$s (enthält auch %2$s)</string>
     <string name="not_supported">Nicht unterstützt (%1$s)</string>
     <string name="microg_offer_q">Diese App nutzt Google-Dienste. microG einrichten?</string>
     <string name="microg_first_text">Google-Dienste für Apps (Push-Nachrichten, Anmeldung). Eine App erhält die Berechtigungen von microG nur, wenn microG vor ihr installiert wurde, darum zuerst einrichten. Aus dem offiziellen microG-Repository geladen und geprüft.</string>
@@ -80,20 +81,19 @@
     <string name="limits">AHL läuft mit Einschränkungen: %1$s.</string>
     <string name="limit_sound">kein Ton (weder PipeWire noch PulseAudio)</string>
     <string name="limit_gpu">keine Grafikbeschleunigung (keine GPU)</string>
-    <string name="limit_portal">das Desktop-Portal antwortet nicht</string>
     <string name="limit_isolated">reduzierter Schutz isolierter Prozesse</string>
     <string name="report">Fehlerbericht</string>
-    <string name="report_text">Er enthält die Versionen von AHL und Android, die Funktionen des Systems, die Protokolle und die Abstürze. Ihr Home-Ordner, Ihr Benutzername, der Computername, E-Mail- und Netzwerkadressen sind entfernt. Prüfen Sie ihn, bevor Sie ihn teilen:</string>
+    <string name="report_text">Er enthält die Versionen von AHL und Android, die Funktionen des Systems, die Protokolle und die Abstürze. Ihr Home-Ordner, Ihr Benutzername, der Computername, Passwörter, E-Mail- und Netzwerkadressen sind entfernt, soweit AHL sie erkennt; das Protokoll einer App kann trotzdem Persönliches enthalten. Der Bericht über AHL nennt alle installierten Apps. Prüfen Sie ihn, bevor Sie ihn teilen:</string>
     <string name="report_save">Speichern…</string>
     <string name="report_saved">Fehlerbericht gespeichert</string>
     <string name="report_not_saved">Fehlerbericht nicht gespeichert (%1$s)</string>
     <string name="report_none">Kein Fehlerbericht: das System hat nicht geantwortet</string>
-    <string name="close">Schliessen</string>
+    <string name="close">Schließen</string>
     <string name="open_logs">Protokollordner öffnen</string>
     <string name="cannot_open_logs">Protokollordner kann nicht geöffnet werden</string>
     <string name="crashed">%1$s wurde unerwartet beendet.</string>
     <string name="exit_10">Exit-Code 10: Absturz (eine Ausnahme, die die App nicht abgefangen hat)</string>
-    <string name="sig_segv">SIGSEGV: Speicherfehler</string>
+    <string name="sig_segv">Programmfehler (SIGSEGV)</string>
     <string name="sig_abrt">SIGABRT: Abbruch durch die Laufzeit oder eine Bibliothek</string>
     <string name="sig_other">Signal %1$d</string>
     <string name="crash_anr">Reagiert nicht: Android hat die App beendet (ANR)</string>
@@ -116,12 +116,10 @@
     <string name="install_anyway">Trotzdem installieren</string>
     <string name="only_32bit">%1$s ist eine 32-Bit-App. AHL führt nur 64-Bit-Apps aus.</string>
     <string name="install_other_apps">Installieren unbekannter Apps</string>
-    <string name="widget_add">Widget hinzufügen…</string>
-    <string name="pin_shortcut_q">«%1$s» von %2$s zum Menü hinzufügen?</string>
-    <string name="pin_widget_q">Widget «%1$s» von %2$s hinzufügen?</string>
+    <string name="pin_shortcut_q">„%1$s“ von %2$s zum Menü hinzufügen?</string>
     <string name="pin_add">Hinzufügen</string>
     <!-- Autofill and credential providers (AOSP Settings strings) -->
-    <string name="sort_size">Grösse</string>
+    <string name="sort_size">Größe</string>
     <string name="bar_default">Wie für alle Apps</string>
     <string name="bar_all">Für alle Apps. Was in den Details einer App gewählt ist, geht vor.</string>
     <string name="back_swipe">Zurück mit Wischen vom Fensterrand</string>
@@ -136,7 +134,7 @@
     <string name="window_minimize">%1$s minimieren</string>
     <string name="window_maximize">%1$s maximieren</string>
     <string name="window_restore">%1$s wiederherstellen</string>
-    <string name="window_close">%1$s schliessen</string>
+    <string name="window_close">%1$s schließen</string>
     <string name="window_home">Startbildschirm</string>
     <string name="window_overview">Übersicht</string>
     <string name="autofill_app" msgid="7595308061826307921">"Autofill-Service"</string>
@@ -153,7 +151,7 @@
     <string name="location_search_attribution">Suche: Nominatim, © OpenStreetMap-Mitwirkende</string>
     <string name="location_map_attribution">Karte: Natural Earth</string>
     <string name="location_map">Weltkarte: klicken, um den Ort festzulegen</string>
-    <string name="location_zoom_in">Vergrössern</string>
+    <string name="location_zoom_in">Vergrößern</string>
     <string name="location_zoom_out">Verkleinern</string>
     <string name="location_place">Ort von Hand</string>
     <string name="location_no_place">Kein Ort festgelegt. Auf die Karte klicken oder einen Ort suchen.</string>
@@ -200,7 +198,7 @@
     <!-- App details -->
     <string name="menu_entry_hint">Im Anwendungsmenü des Desktops</string>
     <string name="app_window">Fenster</string>
-    <string name="window_start_size">Grösse beim Start</string>
+    <string name="window_start_size">Größe beim Start</string>
     <string name="window_width">Breite</string>
     <string name="window_height">Höhe</string>
     <string name="window_keep_ratio">Seitenverhältnis festhalten</string>
@@ -208,11 +206,11 @@
     <string name="window_ratio_about">%1$s (etwa %2$s)</string>
     <string name="window_fullscreen">Im Vollbild starten</string>
     <string name="window_fullscreen_hint">F11 schaltet um</string>
-    <string name="window_remember">Grösse merken</string>
-    <string name="window_remember_hint">Beim Schliessen übernommen, oben sichtbar</string>
+    <string name="window_remember">Größe merken</string>
+    <string name="window_remember_hint">Beim Schließen übernommen, oben sichtbar</string>
     <string name="window_place">Lage merken</string>
     <string name="window_place_hint">Öffnet sich dort, wo es zuletzt war</string>
-    <string name="pip_close">Schliessen</string>
+    <string name="pip_close">Schließen</string>
     <string name="pip_expand">Ganzes Fenster</string>
     <string name="app_gestures">Gesten und Eingabe</string>
     <!-- Input and gestures -->
@@ -247,15 +245,15 @@
     <string name="devices_all_features">Alle Funktionen</string>
     <!-- Display -->
     <string name="display_dark_theme">Dunkles Design</string>
-    <string name="display_dark_theme_hint">Folgt dem hellen oder dunklen Stil und dem Massstab des Desktops. Eine Einstellung auf den Seiten von Android bleibt auch nach einem Neustart von AHL, bis der Desktop sich ändert.</string>
+    <string name="display_dark_theme_hint">Folgt dem hellen oder dunklen Stil und dem Maßstab des Desktops. Eine Einstellung auf den Seiten von Android bleibt auch nach einem Neustart von AHL, bis der Desktop sich ändert.</string>
     <string name="display_theme_dark">Dunkel</string>
     <string name="display_theme_light">Hell</string>
     <string name="display_theme_desktop">%1$s, vom Desktop</string>
     <string name="display_theme_own">%1$s, in Android eingestellt (Desktop: %2$s)</string>
     <string name="display_density_plain">%1$d dpi</string>
-    <string name="display_density_desktop">%1$d dpi, vom Desktop (Massstab %2$s)</string>
+    <string name="display_density_desktop">%1$d dpi, vom Desktop (Maßstab %2$s)</string>
     <string name="display_density_own">%1$d dpi, in Android eingestellt (Desktop: %2$d dpi)</string>
-    <string name="display_text_size">Text- und Anzeigegrösse</string>
+    <string name="display_text_size">Text- und Anzeigegröße</string>
     <string name="display_display">Anzeige</string>
     <string name="bar_all_apps">Fensterleiste aller Apps</string>
     <!-- Privacy -->
@@ -265,9 +263,9 @@
     <string name="privacy_location_none">Der Desktop hat keinen Standortdienst</string>
     <string name="privacy_not_asked">Noch nicht gefragt</string>
     <string name="privacy_autostart">Mit der Desktop-Sitzung starten</string>
-    <string name="privacy_autostart_entry">Erlaubt: AHL startet mit der Sitzung, weil ein Wecker gestellt ist oder es immer weiterläuft</string>
+    <string name="privacy_autostart_entry">Ja</string>
     <string name="privacy_autostart_refused">Vom Desktop verweigert</string>
-    <string name="privacy_autostart_none">Jetzt nicht nötig: kein Wecker ist gestellt, und AHL läuft nicht immer weiter</string>
+    <string name="privacy_autostart_none">Nein, nicht nötig</string>
     <string name="privacy_desktop_text">Der Desktop verwaltet diese Entscheidungen. Sie werden in den Einstellungen des Desktops für Anwendungen und ihre Berechtigungen geändert.</string>
     <string name="privacy_android">Datenschutz</string>
     <string name="privacy_android_hint">Die Datenschutzseite von Android: das Datenschutz-Dashboard mit den letzten Zugriffen von Apps, die Berechtigungsverwaltung</string>
@@ -310,9 +308,7 @@
     <string name="splash_screen">Startbild</string>
     <string name="splash_screen_hint">Zeigt AHL und den Fortschritt des Starts vom Klick, bis sich das Fenster der App öffnet.</string>
     <string name="desktop_start">Hintergrund und Autostart</string>
-    <string name="desktop_autostart_text">Solange ein Wecker gestellt ist oder wenn es immer weiterläuft, trägt sich AHL in den Autostart des Desktops ein, damit es nach der nächsten Anmeldung läuft.</string>
-    <string name="desktop_widgets">Widgets</string>
-    <string name="desktop_widgets_hint">Jedes Widget in einem eigenen Fenster auf dem Desktop</string>
+    <string name="desktop_autostart_text">Nur bei gestelltem Wecker oder Einstellung „Immer“.</string>
     <!-- About AHL -->
     <string name="about_what">Android-Apps auf dem Linux-Desktop</string>
     <string name="about_versions_title">Versionen</string>
@@ -396,7 +392,7 @@
     <string name="trouble_crash">Absturz</string>
     <string name="trouble_hang">Reagiert nicht</string>
     <string name="trouble_debug_start">Auf einen Debugger warten</string>
-    <string name="trouble_debug_text">Die App startet neu und wartet, bis sich ein Debugger verbindet (JDWP). «ahl debug» auf der Kommandozeile nennt ihren Socket.</string>
+    <string name="trouble_debug_text">Die App startet neu und wartet, bis sich ein Debugger verbindet (JDWP). „ahl debug“ auf der Kommandozeile nennt ihren Socket.</string>
     <string name="trouble_debug_started">Die App wartet auf einen Debugger</string>
     <string name="trouble_debug_not">Nur eine App, die zum Debuggen gebaut ist (android:debuggable), kann für einen Debugger gestartet werden.</string>
     <string name="trouble_world">AHL und Android</string>
@@ -410,7 +406,7 @@
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Entwickleroptionen</string>
     <string name="trouble_developer_text">Die eigenen Einstellungen von Android für Entwickler</string>
-    <string name="trouble_developer_off">Aus. Zum Einschalten auf der Android-Seite «Über das Gerät» siebenmal auf «Build-Nummer» tippen.</string>
+    <string name="trouble_developer_off">Aus. Zum Einschalten auf der Android-Seite „Über das Gerät“ siebenmal auf „Build-Nummer“ tippen.</string>
     <string name="trouble_restart_title">Neustart</string>
     <string name="trouble_restart">AHL neu starten</string>
     <string name="trouble_restart_text">Alle Apps werden beendet wie beim Herunterfahren des Computers, danach startet AHL wieder.</string>
@@ -434,7 +430,7 @@
     <string name="storage_disk_value">%1$s frei von %2$s</string>
     <string name="storage_installed">Installierte Apps</string>
     <string name="storage_values">App %1$s · Daten %2$s · Cache %3$s</string>
-    <string name="storage_no_access">Die Grössen sind nicht bekannt: AHL Settings hat keinen Nutzungszugriff.</string>
+    <string name="storage_no_access">Die Größen sind nicht bekannt: AHL Settings hat keinen Nutzungszugriff.</string>
     <string name="storage_cache">Cache</string>
     <string name="storage_clear_all">Cache aller Apps leeren</string>
     <string name="storage_clear_all_text">Gibt %1$s frei. Die Daten der Apps bleiben.</string>
@@ -459,14 +455,31 @@
     <string name="app_language_hint">Androids eigene Wahl für diese App; die Systemsprache ist die des Desktops</string>
     <string name="updates_installed">Installiert</string>
     <string name="updates_ahl">AHL aktualisieren</string>
-    <string name="updates_ahl_text">AHL wird ausserhalb von Android aktualisiert, so wie es installiert wurde. Kam es als Flatpak, diesen Befehl im Terminal ausführen oder es in der Software-Verwaltung des Desktops aktualisieren:</string>
-    <string name="updates_flatpak">Befehl</string>
-    <string name="updates_releases">Veröffentlichungen</string>
-    <string name="updates_releases_none">Eine Adresse für Veröffentlichungen gibt es noch nicht.</string>
-    <string name="updates_restart">Die neue Version startet mit dem nächsten Start von AHL; dabei werden alle Apps beendet.</string>
+    <string name="update_not_yet">Noch nie nach Updates gesucht</string>
+    <string name="update_last">Letzte Suche: %1$s</string>
+    <string name="update_current">AHL ist aktuell</string>
+    <string name="update_found">Eine neue Version von AHL ist verfügbar</string>
+    <string name="update_loading">Update wird geladen</string>
+    <string name="update_ready">Die neue Version ist bereit</string>
+    <string name="update_ready_text">Sie startet mit dem nächsten Start von AHL. Zurück geht es mit der Datei %1$s.</string>
+    <string name="update_look">Jetzt suchen</string>
+    <string name="update_often">Nach Updates suchen</string>
+    <string name="update_never">Nie</string>
+    <string name="update_daily">Täglich</string>
+    <string name="update_weekly">Wöchentlich</string>
+    <string name="update_monthly">Monatlich</string>
+    <string name="update_fail_net">Der Update-Server antwortet nicht</string>
+    <string name="update_fail_signature">Update abgelehnt: Es ist nicht von AHL signiert</string>
+    <string name="update_fail_older">Update abgelehnt: Es ist älter als dein AHL</string>
+    <string name="update_fail_write">AHL darf im Ordner %1$s nicht schreiben</string>
+    <string name="update_fail_space">Zu wenig freier Speicher für das Update</string>
+    <string name="update_fail_gnupg">Das Programm gpg (GnuPG) fehlt auf diesem System</string>
+    <string name="update_none">Dieses AHL wurde ohne Updates gebaut</string>
+    <string name="first_updates">Nach AHL-Updates suchen?</string>
+    <string name="first_updates_text">Einmal pro Woche. Unter Updates jederzeit änderbar.</string>
     <string name="updates_apps">Apps</string>
     <string name="updates_aurora">Aurora Store öffnen</string>
-    <string name="updates_aurora_text">Sein Reiter «Updates» zeigt die Apps mit neuer Version</string>
+    <string name="updates_aurora_text">Sein Reiter „Updates“ zeigt die Apps mit neuer Version</string>
     <string name="updates_no_aurora">Aurora Store prüft die Updates Ihrer Apps</string>
     <string name="updates_apps_text">AHL Settings hat keine Liste der Apps mit Updates: Android hat dafür keine Quelle, jeder Store kennt nur seine eigenen.</string>
     <string name="display_language_title">Sprache und Region</string>
@@ -495,10 +508,15 @@
     <string name="life_transfer">Überträgt Dateien: %1$s</string>
     <string name="life_alarm">Wecker oder Timer: %1$s (%2$s)</string>
     <string name="life_always">Eingestellt: läuft immer weiter</string>
-    <string name="life_none">Nichts mehr zu tun: AHL beendet sich von selbst</string>
+    <string name="life_none">Nur AHL Settings ist offen</string>
     <string name="tray">Symbol im Systemabschnitt</string>
-    <string name="tray_hint">Sichtbar, solange AHL läuft. Das Menü zeigt offene und zuletzt benutzte Apps und «AHL beenden».</string>
+    <string name="tray_hint">Sichtbar, solange AHL läuft. Das Menü zeigt offene und zuletzt benutzte Apps und „AHL beenden“.</string>
+    <string name="tray_starting">AHL startet</string>
+    <string name="tray_ending">AHL wird beendet</string>
     <string name="tray_running">AHL läuft</string>
+    <string name="tray_always">AHL läuft immer</string>
+    <string name="tray_why">AHL läuft: %1$s</string>
+    <string name="tray_ends">AHL beendet sich um %1$s</string>
     <string name="tray_recent">Zuletzt benutzt</string>
     <string name="tray_settings">AHL Settings öffnen</string>
     <string name="checking">Wird geprüft…</string>
@@ -509,6 +527,9 @@
     <string name="google_check">Nach microG-Aktualisierungen suchen</string>
     <string name="google_check_hint">Fragt das microG-Repository (microg.org) erst, wenn du tippst</string>
     <string name="google_up_to_date">microG ist aktuell</string>
+    <string name="google_daily">Einmal am Tag nach Aktualisierungen suchen</string>
+    <string name="google_daily_text">Beim Öffnen von AHL Settings, höchstens einmal in 24 Stunden: fragt microg.org. Installiert wird nichts von selbst.</string>
+    <string name="google_newer">Für microG gibt es eine neuere Version</string>
     <string name="first_steps">Erste Schritte</string>
     <string name="first_steps_hint">Aurora Store und microG einrichten, eine APK-Datei öffnen</string>
     <string name="first_welcome">Willkommen bei AHL</string>
@@ -519,9 +540,14 @@
     <string name="first_apk_text">Eine App installieren, die als Datei vorliegt</string>
     <string name="first_choose">Datei wählen</string>
     <string name="first_later">Später</string>
-    <string name="first_where">«Erste Schritte» ist jederzeit unter «Über AHL» zu finden.</string>
+    <string name="first_where">„Erste Schritte“ ist jederzeit unter „Über AHL“ zu finden.</string>
     <string name="first_network">Keine Verbindung zum Server. Internetverbindung prüfen und erneut versuchen.</string>
     <string name="retry">Erneut versuchen</string>
     <string name="first_state_done">Erledigt</string>
     <string name="first_state_open">Noch offen</string>
+    <string name="remove_ahl">AHL entfernen</string>
+    <string name="remove_ahl_hint">Nimmt AHL vom Desktop: Menüeinträge und Autostart</string>
+    <string name="remove_ahl_text">Die Menüeinträge von AHL und allen Apps verschwinden, und AHL wird beendet. Was mit deinem Passwort eingerichtet wurde, geht ebenfalls; der Desktop fragt dann danach.</string>
+    <string name="remove_ahl_data">Auch alle Apps und ihre Daten löschen. Das lässt sich nicht rückgängig machen.</string>
+    <string name="remove_ahl_do">Entfernen</string>
 </resources>
