@@ -34,7 +34,8 @@ own (D-Bus, PulseAudio's callbacks) runs in a thread that hands values to an inb
 | Wayland | `wayland-client`, `wayland-protocols` | its Rust backend, no libwayland |
 | GTK 3, Vulkan's loader | none; `ash` | loaded, not linked: AHL is built and starts without them. GTK for `splash` alone: the desktop's fonts, theme, X11, keyboard and screen reader in Rust are almost 90 crates and up to 0.7 s for the first look at the fonts |
 | FUSE | none | `storage` is the kernel to MediaProvider and the file system to the kernel, and passes most messages on as they are; `fuser` mounts for itself and has the second half alone |
-| PipeWire, PulseAudio, PC/SC | `pipewire`, `libpulse-binding`, `pcsc` | bindings: their protocols have no other implementation to rely on |
+| PipeWire | none; `pw`, on `dl` | a binding of what is used, the library loaded at run time: a program starts without it, the build needs no headers. The crate `pipewire` links it, needs libclang and 47 crates more, and has no filters (MIDI) |
+| PulseAudio, PC/SC | none; `audio_pulse/src/pulse.rs`, `nfc/src/pcsc.rs` | as PipeWire |
 
 Another one only where it saves more code of AHL's than it brings. All have to build with the `rust-version` of `Cargo.toml` (Debian 13's compiler) and come from Cargo.lock:
 `cargo update -p NAME --precise VERSION` where the newest needs a later one. `components/linux.sh` builds without the network; `data/licenses.txt` names the licence of each.
