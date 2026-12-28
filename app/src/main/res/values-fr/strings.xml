@@ -86,6 +86,7 @@
     <string name="limit_sound">pas de son (pas de PipeWire ni PulseAudio)</string>
     <string name="limit_gpu">pas d\'accélération graphique (pas de GPU)</string>
     <string name="limit_isolated">protection réduite des processus isolés</string>
+    <string name="limit_apps">applis ayant accès à Internet moins bien séparées du bureau</string>
     <string name="report">Rapport d\'erreur</string>
     <string name="report_text">Un zip avec les versions d\'AHL et d\'Android, les fonctionnalités du système, les journaux et les plantages. Votre dossier personnel, votre nom d\'utilisateur, le nom de l\'ordinateur, les mots de passe, les adresses e-mail et réseau sont retirés dans la mesure où AHL les reconnaît ; le journal d\'une application peut encore contenir des données personnelles. Le rapport sur AHL nomme toutes les applications installées. Vérifiez-le avant de le partager :</string>
     <string name="report_save">Enregistrer…</string>
@@ -632,6 +633,7 @@
     <string name="check_wayland_less">Il manque au bureau %1$s : méthodes de saisie, capture de la souris, glisser-déposer ou focus ne marchent qu\'en partie. Un bureau plus récent peut aider.</string>
     <string name="check_gc_none">Le noyau n\'offre pas userfaultfd : Android démarre lentement et prend plus de mémoire. Utilisez un noyau qui l\'a.</string>
     <string name="check_landlock_less">Les processus isolés, comme les pages web, sont un peu moins protégés (Landlock version %1$s) ; tout le reste fonctionne. Un noyau plus récent apporte le reste.</string>
+    <string name="check_landlock_open">Avec ce noyau, les applis ayant accès à Internet sont moins bien séparées du bureau (Landlock version %1$s) ; les processus isolés, comme les pages web, sont aussi moins protégés. Tout le reste fonctionne. Un noyau à partir de Linux 6.12 avec Landlock comble cette lacune.</string>
     <string name="check_sound_none">Ni PipeWire ni PulseAudio ne tourne : les applis sont muettes. Installez et démarrez PipeWire.</string>
     <string name="check_portals_none">Le portail du bureau ne répond pas : pas de dialogue de fichiers, pas de liens vers le navigateur, pas de partage d\'écran. Installez xdg-desktop-portal et la partie pour votre bureau.</string>
     <string name="check_portals_less">Il manque au portail du bureau %1$s ; les applis s\'en passent. La partie de xdg-desktop-portal pour votre bureau peut l\'ajouter.</string>
@@ -665,6 +667,7 @@
     <string name="restore_all">Restaurer une sauvegarde</string>
     <string name="restore_all_text">À partir d\'un fichier écrit par AHL</string>
     <string name="restore_text">Sauvegarde du %1$s (%2$s, AHL %3$s). Elle prend la place de toutes les applis et données présentes ici. Celles-ci sont gardées jusqu\'à ce que vous les supprimiez. AHL ferme toutes les applis et redémarre.</string>
+    <string name="restore_own">Ne restaurez que vos propres sauvegardes : un fichier venant de quelqu\'un d\'autre peut contenir des applis ayant déjà toutes les autorisations.</string>
     <string name="restore_no_data">Elle ne contient pas de données d\'applis : les applis démarrent comme neuves.</string>
     <string name="restore_code">Si AHL demande ensuite un code de récupération, c\'est celui de l\'AHL qui a écrit la sauvegarde.</string>
     <string name="restore_do">Restaurer</string>

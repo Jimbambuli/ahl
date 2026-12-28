@@ -524,7 +524,7 @@ public class MainActivity extends AppCompatActivity {
         List<String> parts = new ArrayList<>();
         for (String l : limits) {
             int r = l.equals("sound") ? R.string.limit_sound : l.equals("gpu") ? R.string.limit_gpu
-                    : l.equals("isolated") ? R.string.limit_isolated : 0;
+                    : l.equals("isolated") ? R.string.limit_isolated : l.equals("apps") ? R.string.limit_apps : 0;
             if (r != 0) parts.add(getString(r));
         }
         return parts.isEmpty() ? null : getString(R.string.limits, String.join(", ", parts));

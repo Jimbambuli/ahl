@@ -84,6 +84,7 @@
     <string name="limit_sound">no sound (no PipeWire or PulseAudio)</string>
     <string name="limit_gpu">no graphics acceleration (no GPU)</string>
     <string name="limit_isolated">reduced protection of isolated processes</string>
+    <string name="limit_apps">apps with internet access less well separated from the desktop</string>
     <string name="report">Error report</string>
     <string name="report_text">A zip with the versions of AHL and Android, the system\'s features, the logs and the crashes. Your home folder, user name, computer name, passwords, e-mail and network addresses are removed as far as AHL recognises them; an app\'s log can still hold personal data. The world\'s report names every installed app. Check it before you share it:</string>
     <string name="report_save">Save…</string>
@@ -641,6 +642,7 @@
     <string name="check_wayland_less">The desktop lacks %1$s: input methods, mouse capture, drag and drop or focus work only in part. A newer desktop may help.</string>
     <string name="check_gc_none">The kernel does not offer userfaultfd: Android starts slowly and needs more memory. Use a kernel that has it.</string>
     <string name="check_landlock_less">Isolated processes, such as web pages, are protected a little less (version %1$s of Landlock); all else works. A newer kernel brings the rest.</string>
+    <string name="check_landlock_open">On this kernel, apps with internet access are separated from the desktop less well (Landlock version %1$s); isolated processes, such as web pages, are protected less too. All else works. A kernel from Linux 6.12 on with Landlock closes the gap.</string>
     <string name="check_sound_none">Neither PipeWire nor PulseAudio runs: apps are silent. Install and start PipeWire.</string>
     <string name="check_portals_none">The desktop\'s portal does not answer: no file dialog, no links to the browser, no screen sharing. Install xdg-desktop-portal and the part for your desktop.</string>
     <string name="check_portals_less">The desktop\'s portal lacks %1$s; apps do without. The part of xdg-desktop-portal for your desktop may add it.</string>
@@ -674,6 +676,7 @@
     <string name="restore_all">Restore a backup</string>
     <string name="restore_all_text">From a file that AHL has written</string>
     <string name="restore_text">Backup of %1$s (%2$s, AHL %3$s). It takes the place of all apps and data that are here now. Those are kept until you delete them. AHL closes all apps and starts again.</string>
+    <string name="restore_own">Only restore backups you made yourself: a file from someone else can contain apps that already have every permission.</string>
     <string name="restore_no_data">It has no app data: the apps start as new.</string>
     <string name="restore_code">If AHL asks for a recovery code afterwards, it is the one of the AHL that wrote the backup.</string>
     <string name="restore_do">Restore</string>

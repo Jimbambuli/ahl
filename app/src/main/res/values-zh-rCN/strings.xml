@@ -82,6 +82,7 @@
     <string name="limit_sound">没有声音(没有 PipeWire 或 PulseAudio)</string>
     <string name="limit_gpu">没有图形加速(没有 GPU)</string>
     <string name="limit_isolated">隔离进程的保护降低</string>
+    <string name="limit_apps">可访问互联网的应用与桌面的隔离较弱</string>
     <string name="report">错误报告</string>
     <string name="report_text">一个 zip，包含 AHL 和 Android 的版本、系统的功能、日志和崩溃。您的主文件夹、用户名、计算机名、密码、电子邮件地址和网络地址已在 AHL 能识别的范围内移除；应用的日志仍可能包含个人数据。AHL 的报告会列出所有已安装的应用。分享前请先检查：</string>
     <string name="report_save">保存…</string>
@@ -628,6 +629,7 @@
     <string name="check_wayland_less">桌面缺少 %1$s:输入法、鼠标捕获、拖放或焦点只能部分工作。较新的桌面可能有帮助。</string>
     <string name="check_gc_none">内核不提供 userfaultfd:Android 启动慢,并占用更多内存。请使用支持它的内核。</string>
     <string name="check_landlock_less">网页等隔离进程的保护略弱 (Landlock 版本 %1$s),其他一切正常。较新的内核会补上其余部分。</string>
+    <string name="check_landlock_open">在此内核上,可访问互联网的应用与桌面的隔离较弱 (Landlock 版本 %1$s);网页等隔离进程的保护也较弱。其他一切正常。带有 Landlock 的 Linux 6.12 或更高版本内核可弥补这一不足。</string>
     <string name="check_sound_none">PipeWire 和 PulseAudio 都没有运行:应用没有声音。请安装并启动 PipeWire。</string>
     <string name="check_portals_none">桌面的门户没有响应:没有文件对话框、浏览器链接和屏幕共享。请安装 xdg-desktop-portal 以及适合你桌面的部分。</string>
     <string name="check_portals_less">桌面的门户缺少 %1$s,应用将无法使用它。适合你桌面的 xdg-desktop-portal 部分可能会补上。</string>
@@ -661,6 +663,7 @@
     <string name="restore_all">恢复备份</string>
     <string name="restore_all_text">从 AHL 写入的文件恢复</string>
     <string name="restore_text">%1$s 的备份 (%2$s,AHL %3$s)。它将取代这里现有的所有应用和数据。现有内容会保留,直到你将其删除。AHL 会关闭所有应用并重新启动。</string>
+    <string name="restore_own">请只恢复你自己创建的备份:他人的文件可能包含已拥有所有权限的应用。</string>
     <string name="restore_no_data">其中没有应用数据:应用将像新安装的一样启动。</string>
     <string name="restore_code">如果之后 AHL 要求输入恢复代码,请使用写入此备份的 AHL 的代码。</string>
     <string name="restore_do">恢复</string>

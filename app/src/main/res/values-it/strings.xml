@@ -86,6 +86,7 @@
     <string name="limit_sound">nessun audio (nessun PipeWire né PulseAudio)</string>
     <string name="limit_gpu">nessuna accelerazione grafica (nessuna GPU)</string>
     <string name="limit_isolated">protezione ridotta dei processi isolati</string>
+    <string name="limit_apps">app con accesso a Internet separate meno bene dal desktop</string>
     <string name="report">Rapporto errori</string>
     <string name="report_text">Uno zip con le versioni di AHL e Android, le funzionalità del sistema, i log e gli arresti anomali. La cartella home, il nome utente, il nome del computer, le password, gli indirizzi e-mail e di rete sono rimossi per quanto AHL li riconosce; il log di un\'app può comunque contenere dati personali. Il rapporto su AHL elenca tutte le app installate. Controllalo prima di condividerlo:</string>
     <string name="report_save">Salva…</string>
@@ -632,6 +633,7 @@
     <string name="check_wayland_less">Al desktop manca %1$s: metodi di immissione, cattura del mouse, trascinamento o focus funzionano solo in parte. Un desktop più recente può aiutare.</string>
     <string name="check_gc_none">Il kernel non offre userfaultfd: Android si avvia lentamente e usa più memoria. Usa un kernel che lo ha.</string>
     <string name="check_landlock_less">I processi isolati, come le pagine web, sono un po\' meno protetti (Landlock versione %1$s); tutto il resto funziona. Un kernel più recente porta il resto.</string>
+    <string name="check_landlock_open">Con questo kernel le app con accesso a Internet sono separate meno bene dal desktop (Landlock versione %1$s); anche i processi isolati, come le pagine web, sono meno protetti. Tutto il resto funziona. Un kernel da Linux 6.12 in poi con Landlock colma la lacuna.</string>
     <string name="check_sound_none">Non è attivo né PipeWire né PulseAudio: le app sono mute. Installa e avvia PipeWire.</string>
     <string name="check_portals_none">Il portale del desktop non risponde: niente finestra dei file, niente link al browser, niente condivisione dello schermo. Installa xdg-desktop-portal e la parte per il tuo desktop.</string>
     <string name="check_portals_less">Al portale del desktop manca %1$s; le app ne fanno a meno. La parte di xdg-desktop-portal per il tuo desktop può aggiungerlo.</string>
@@ -665,6 +667,7 @@
     <string name="restore_all">Ripristina un backup</string>
     <string name="restore_all_text">Da un file scritto da AHL</string>
     <string name="restore_text">Backup del %1$s (%2$s, AHL %3$s). Prende il posto di tutte le app e i dati che sono qui ora. Questi restano conservati finché non li elimini. AHL chiude tutte le app e si riavvia.</string>
+    <string name="restore_own">Ripristina solo backup fatti da te: un file di altri può contenere app che hanno già tutte le autorizzazioni.</string>
     <string name="restore_no_data">Non contiene dati delle app: le app partono come nuove.</string>
     <string name="restore_code">Se poi AHL chiede un codice di recupero, è quello dell\'AHL che ha scritto il backup.</string>
     <string name="restore_do">Ripristina</string>

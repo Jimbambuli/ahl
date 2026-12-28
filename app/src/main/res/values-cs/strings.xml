@@ -88,6 +88,7 @@
     <string name="limit_sound">žádný zvuk (chybí PipeWire i PulseAudio)</string>
     <string name="limit_gpu">žádná grafická akcelerace (chybí GPU)</string>
     <string name="limit_isolated">omezená ochrana izolovaných procesů</string>
+    <string name="limit_apps">aplikace s přístupem k internetu hůře oddělené od plochy</string>
     <string name="report">Hlášení o chybě</string>
     <string name="report_text">Archiv zip s verzemi AHL a Androidu, funkcemi systému, protokoly a pády. Domovská složka, uživatelské jméno, název počítače, hesla, e-mailové a síťové adresy jsou odstraněny, pokud je AHL rozpozná; protokol aplikace může přesto obsahovat osobní údaje. Hlášení o AHL uvádí všechny nainstalované aplikace. Před sdílením jej zkontrolujte:</string>
     <string name="report_save">Uložit…</string>
@@ -634,6 +635,7 @@
     <string name="check_wayland_less">Ploše chybí %1$s: vstupní metody, zachycení myši, přetahování nebo fokus fungují jen zčásti. Novější plocha může pomoci.</string>
     <string name="check_gc_none">Jádro nenabízí userfaultfd: Android se spouští pomalu a potřebuje více paměti. Použijte jádro, které ho má.</string>
     <string name="check_landlock_less">Izolované procesy, například webové stránky, jsou chráněny o něco méně (Landlock verze %1$s); vše ostatní funguje. Novější jádro přinese zbytek.</string>
+    <string name="check_landlock_open">S tímto jádrem jsou aplikace s přístupem k internetu hůře odděleny od plochy (Landlock verze %1$s); méně chráněné jsou i izolované procesy, například webové stránky. Vše ostatní funguje. Jádro od verze Linux 6.12 s Landlock tuto mezeru uzavírá.</string>
     <string name="check_sound_none">Neběží PipeWire ani PulseAudio: aplikace jsou němé. Nainstalujte a spusťte PipeWire.</string>
     <string name="check_portals_none">Portál plochy neodpovídá: žádný dialog souborů, žádné odkazy do prohlížeče, žádné sdílení obrazovky. Nainstalujte xdg-desktop-portal a část pro svou plochu.</string>
     <string name="check_portals_less">Portálu plochy chybí %1$s; aplikace se bez toho obejdou. Část xdg-desktop-portal pro vaši plochu to může doplnit.</string>
@@ -667,6 +669,7 @@
     <string name="restore_all">Obnovit zálohu</string>
     <string name="restore_all_text">Ze souboru, který zapsal AHL</string>
     <string name="restore_text">Záloha z %1$s (%2$s, AHL %3$s). Nahradí všechny aplikace a data, která tu teď jsou. Ta zůstanou uložená, dokud je nesmažete. AHL zavře všechny aplikace a znovu se spustí.</string>
+    <string name="restore_own">Obnovujte jen vlastní zálohy: soubor od někoho jiného může obsahovat aplikace, které už mají všechna oprávnění.</string>
     <string name="restore_no_data">Neobsahuje data aplikací: aplikace začnou jako nové.</string>
     <string name="restore_code">Pokud se AHL potom zeptá na obnovovací kód, je to kód toho AHL, které zálohu zapsalo.</string>
     <string name="restore_do">Obnovit</string>

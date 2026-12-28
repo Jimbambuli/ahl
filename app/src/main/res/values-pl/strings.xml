@@ -88,6 +88,7 @@
     <string name="limit_sound">brak dźwięku (brak PipeWire ani PulseAudio)</string>
     <string name="limit_gpu">brak akceleracji grafiki (brak GPU)</string>
     <string name="limit_isolated">ograniczona ochrona procesów izolowanych</string>
+    <string name="limit_apps">aplikacje z dostępem do internetu słabiej oddzielone od pulpitu</string>
     <string name="report">Raport błędów</string>
     <string name="report_text">Archiwum zip z wersjami AHL i Androida, funkcjami systemu, dziennikami i awariami. Twój katalog domowy, nazwa użytkownika, nazwa komputera, hasła, adresy e-mail i sieciowe są usunięte, o ile AHL je rozpozna; dziennik aplikacji może nadal zawierać dane osobowe. Raport o AHL wymienia wszystkie zainstalowane aplikacje. Sprawdź go, zanim go udostępnisz:</string>
     <string name="report_save">Zapisz…</string>
@@ -634,6 +635,7 @@
     <string name="check_wayland_less">Pulpitowi brakuje %1$s: metody wprowadzania, przechwytywanie myszy, przeciąganie lub fokus działają tylko częściowo. Nowszy pulpit może pomóc.</string>
     <string name="check_gc_none">Jądro nie oferuje userfaultfd: Android uruchamia się wolno i zużywa więcej pamięci. Użyj jądra, które to ma.</string>
     <string name="check_landlock_less">Procesy izolowane, na przykład strony internetowe, są nieco słabiej chronione (Landlock w wersji %1$s); cała reszta działa. Nowsze jądro przyniesie resztę.</string>
+    <string name="check_landlock_open">Z tym jądrem aplikacje z dostępem do internetu są słabiej oddzielone od pulpitu (Landlock w wersji %1$s); procesy izolowane, na przykład strony internetowe, też są słabiej chronione. Cała reszta działa. Jądro od wersji Linux 6.12 z Landlock usuwa tę lukę.</string>
     <string name="check_sound_none">Nie działa ani PipeWire, ani PulseAudio: aplikacje są nieme. Zainstaluj i uruchom PipeWire.</string>
     <string name="check_portals_none">Portal pulpitu nie odpowiada: brak okna plików, odnośników do przeglądarki i udostępniania ekranu. Zainstaluj xdg-desktop-portal i część dla swojego pulpitu.</string>
     <string name="check_portals_less">Portalowi pulpitu brakuje %1$s; aplikacje obywają się bez tego. Część xdg-desktop-portal dla Twojego pulpitu może to dodać.</string>
@@ -667,6 +669,7 @@
     <string name="restore_all">Przywróć kopię</string>
     <string name="restore_all_text">Z pliku zapisanego przez AHL</string>
     <string name="restore_text">Kopia z %1$s (%2$s, AHL %3$s). Zajmie miejsce wszystkich aplikacji i danych, które są tu teraz. Te zostaną zachowane, dopóki ich nie usuniesz. AHL zamknie wszystkie aplikacje i uruchomi się ponownie.</string>
+    <string name="restore_own">Przywracaj tylko własne kopie: plik od kogoś innego może zawierać aplikacje, które mają już wszystkie uprawnienia.</string>
     <string name="restore_no_data">Nie zawiera danych aplikacji: aplikacje zaczną jak nowe.</string>
     <string name="restore_code">Jeśli AHL zapyta potem o kod odzyskiwania, chodzi o kod tego AHL, które zapisało kopię.</string>
     <string name="restore_do">Przywróć</string>

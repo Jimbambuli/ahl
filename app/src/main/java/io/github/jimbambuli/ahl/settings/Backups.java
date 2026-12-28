@@ -83,7 +83,7 @@ final class Backups {
         String text = a.getString(R.string.restore_text, DateFormat.getLongDateFormat(a).format(new Date(date * 1000)),
                 Formatter.formatShortFileSize(a, number(f.getString("size"))), f.getString("ahl"));
         if ("no".equals(f.getString("data"))) text += "\n\n" + a.getString(R.string.restore_no_data);
-        d.setMessage(text + "\n\n" + a.getString(R.string.restore_code)).setNegativeButton(android.R.string.cancel, null)
+        d.setMessage(text + "\n\n" + a.getString(R.string.restore_own) + "\n\n" + a.getString(R.string.restore_code)).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.restore_do, (x, w) -> start(a, true, true, f.getString("path"))).show();
     }
 

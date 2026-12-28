@@ -86,6 +86,7 @@
     <string name="limit_sound">sin sonido (sin PipeWire ni PulseAudio)</string>
     <string name="limit_gpu">sin aceleración gráfica (sin GPU)</string>
     <string name="limit_isolated">protección reducida de los procesos aislados</string>
+    <string name="limit_apps">apps con acceso a internet peor separadas del escritorio</string>
     <string name="report">Informe de errores</string>
     <string name="report_text">Un zip con las versiones de AHL y Android, las funciones del sistema, los registros y los cierres. Se quitan tu carpeta personal, tu nombre de usuario, el nombre del ordenador, las contraseñas y las direcciones de correo y de red en la medida en que AHL las reconoce; el registro de una app aún puede contener datos personales. El informe de AHL nombra todas las apps instaladas. Revísalo antes de compartirlo:</string>
     <string name="report_save">Guardar…</string>
@@ -632,6 +633,7 @@
     <string name="check_wayland_less">Al escritorio le falta %1$s: los métodos de entrada, la captura del ratón, arrastrar y soltar o el foco funcionan solo en parte. Un escritorio más nuevo puede ayudar.</string>
     <string name="check_gc_none">El kernel no ofrece userfaultfd: Android arranca despacio y usa más memoria. Usa un kernel que lo tenga.</string>
     <string name="check_landlock_less">Los procesos aislados, como las páginas web, están algo menos protegidos (Landlock versión %1$s); todo lo demás funciona. Un kernel más nuevo trae el resto.</string>
+    <string name="check_landlock_open">Con este kernel, las apps con acceso a internet están peor separadas del escritorio (Landlock versión %1$s); los procesos aislados, como las páginas web, también están menos protegidos. Todo lo demás funciona. Un kernel a partir de Linux 6.12 con Landlock cierra esta brecha.</string>
     <string name="check_sound_none">No está activo ni PipeWire ni PulseAudio: las apps no suenan. Instala e inicia PipeWire.</string>
     <string name="check_portals_none">El portal del escritorio no responde: sin diálogo de archivos, sin enlaces al navegador, sin compartir pantalla. Instala xdg-desktop-portal y la parte para tu escritorio.</string>
     <string name="check_portals_less">Al portal del escritorio le falta %1$s; las apps se las arreglan sin ello. La parte de xdg-desktop-portal para tu escritorio puede añadirlo.</string>
@@ -665,6 +667,7 @@
     <string name="restore_all">Restaurar una copia</string>
     <string name="restore_all_text">De un archivo escrito por AHL</string>
     <string name="restore_text">Copia del %1$s (%2$s, AHL %3$s). Ocupa el lugar de todas las apps y datos que hay aquí ahora. Estos se conservan hasta que los elimines. AHL cierra todas las apps y vuelve a iniciarse.</string>
+    <string name="restore_own">Restaura solo copias hechas por ti: un archivo de otra persona puede contener apps que ya tienen todos los permisos.</string>
     <string name="restore_no_data">No contiene datos de las apps: las apps empiezan como nuevas.</string>
     <string name="restore_code">Si después AHL pide un código de recuperación, es el del AHL que escribió la copia.</string>
     <string name="restore_do">Restaurar</string>

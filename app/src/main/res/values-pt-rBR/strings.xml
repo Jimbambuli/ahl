@@ -86,6 +86,7 @@
     <string name="limit_sound">sem som (sem PipeWire nem PulseAudio)</string>
     <string name="limit_gpu">sem aceleração gráfica (sem GPU)</string>
     <string name="limit_isolated">proteção reduzida dos processos isolados</string>
+    <string name="limit_apps">apps com acesso à internet menos separados da área de trabalho</string>
     <string name="report">Relatório de erros</string>
     <string name="report_text">Um zip com as versões do AHL e do Android, os recursos do sistema, os logs e as falhas. Sua pasta pessoal, seu nome de usuário, o nome do computador, as senhas e os endereços de e-mail e de rede são removidos até onde o AHL os reconhece; o log de um app ainda pode conter dados pessoais. O relatório do AHL cita todos os apps instalados. Confira antes de compartilhar:</string>
     <string name="report_save">Salvar…</string>
@@ -632,6 +633,7 @@
     <string name="check_wayland_less">Falta ao desktop %1$s: métodos de entrada, captura do mouse, arrastar e soltar ou foco funcionam só em parte. Um desktop mais novo pode ajudar.</string>
     <string name="check_gc_none">O kernel não oferece userfaultfd: o Android inicia devagar e usa mais memória. Use um kernel que o tenha.</string>
     <string name="check_landlock_less">Processos isolados, como páginas da web, ficam um pouco menos protegidos (Landlock versão %1$s); todo o resto funciona. Um kernel mais novo traz o restante.</string>
+    <string name="check_landlock_open">Neste kernel, os apps com acesso à internet ficam menos separados da área de trabalho (Landlock versão %1$s); processos isolados, como páginas da web, também ficam menos protegidos. Todo o resto funciona. Um kernel a partir do Linux 6.12 com Landlock fecha essa lacuna.</string>
     <string name="check_sound_none">Nem PipeWire nem PulseAudio está ativo: os apps ficam sem som. Instale e inicie o PipeWire.</string>
     <string name="check_portals_none">O portal do desktop não responde: sem diálogo de arquivos, sem links para o navegador, sem compartilhamento de tela. Instale o xdg-desktop-portal e a parte para o seu desktop.</string>
     <string name="check_portals_less">Falta ao portal do desktop %1$s; os apps ficam sem isso. A parte do xdg-desktop-portal para o seu desktop pode adicioná-lo.</string>
@@ -665,6 +667,7 @@
     <string name="restore_all">Restaurar um backup</string>
     <string name="restore_all_text">De um arquivo gravado pelo AHL</string>
     <string name="restore_text">Backup de %1$s (%2$s, AHL %3$s). Ele toma o lugar de todos os apps e dados que estão aqui agora. Estes ficam guardados até você excluí-los. O AHL fecha todos os apps e inicia de novo.</string>
+    <string name="restore_own">Restaure apenas backups feitos por você: um arquivo de outra pessoa pode conter apps que já têm todas as permissões.</string>
     <string name="restore_no_data">Ele não tem dados dos apps: os apps começam como novos.</string>
     <string name="restore_code">Se depois o AHL pedir um código de recuperação, é o do AHL que gravou o backup.</string>
     <string name="restore_do">Restaurar</string>
