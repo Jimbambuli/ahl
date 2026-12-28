@@ -18,6 +18,7 @@ final class AppConfig {
         if (!there(System.getenv("AHL_PIPEWIRE")) && !there(System.getenv("AHL_PULSE"))) l.add("sound");
         if (!pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL)) l.add("gpu");
         if (android.os.SystemProperties.get("ro.ahl.isolated_protection").startsWith("reduced")) l.add("isolated");
+        if (android.os.SystemProperties.get("ro.ahl.sys_view").startsWith("reduced")) l.add("apps");
         return l;
     }
     private static boolean there(String socket) { return socket != null && !socket.isEmpty() && new java.io.File(socket).exists(); }
