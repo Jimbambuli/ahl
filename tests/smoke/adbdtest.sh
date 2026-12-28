@@ -33,7 +33,7 @@ AHL_TREE=$N $N/broker/ahl boot; AHL_TREE=$N apps $N > $O/apps2.txt 2>&1
 none $N "a tree without the test part, AHL_TEST_ADBD=1"
 stopworld
 # a test world and an adb server of its own, in a network namespace of its own, without USB
-mkdir -p $O/adbhome/.android $AHL_SHELL/misc/adb; export HOME=$O/adbhome ADB_MDNS_AUTO_CONNECT=0 ADB_USB=0 ADB_EMU=0
+mkdir -p $O/adbhome/.android $AHL_SHELL/misc/adb; unset TMPDIR; export HOME=$O/adbhome ADB_MDNS_AUTO_CONNECT=0 ADB_USB=0 ADB_EMU=0
 AD=$(readlink -f $T/device)/test/host/adb; $AD keygen $HOME/.android/adbkey; cp $HOME/.android/adbkey.pub $AHL_SHELL/misc/adb/adb_keys
 $CLI boot   # the world starts adbd
 for i in $(seq 300); do [ -S $AHL_SHELL/adbd.sock ] && break; sleep 0.1; done

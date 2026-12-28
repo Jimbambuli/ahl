@@ -7,10 +7,10 @@ SELF=$(dirname "$(readlink -f "$0")")
 X=$(mktemp -d /tmp/ahl-slow.XXXXXX)   # (a socket's path is short)
 chk() { local r="ok    "; eval "$2" || { r="FAIL  " ok=1; }; echo "$r $1" | tee -a $O/summary.txt; }
 mkdir -p $X/tree/broker $X/tree/own/bin $X/bin $X/w $X/run $X/home
-cp $T/broker/{ahl,layout.sh,update.sh,ask} $X/tree/broker/
+cp $T/broker/{ahl,layout.sh,update.sh,check.sh} $X/tree/broker/; ln -s $T/own/bin/ask $X/tree/own/bin/ask
 # the native world's sandbox is not the matter here
 cat > $X/tree/broker/host.sh <<E
-host_ready() { :; }; host_scope() { :; }; session_env() { :; }
+host_ready() { :; }; host_scope() { :; }; host_sound() { :; }; session_env() { :; }
 world_sandbox() { python3 -I $SELF/slowstart.py $X/w; }
 E
 printf '#!/bin/bash\necho "$1" >> %s\nexec /usr/bin/sleep 0.002\n' $X/polls > $X/bin/sleep
