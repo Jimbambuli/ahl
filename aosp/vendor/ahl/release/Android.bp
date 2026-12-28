@@ -3,8 +3,6 @@
 //
 // RELEASE_PLATFORM_SECURITY_PATCH: the last month without an open CVE in aosp/security. Not AOSP's "-05", which is about
 // kernels and vendors' drivers: AHL has none.
-// RELEASE_UPROBESTATS_BRIDGE_SERVICE: off, as the module com.android.uprobestats is not in the world (statistics by eBPF). Its jars in
-// the boot class path the images are compiled for, but not in the world's, made ART refuse all compiled code of the system.
 release_config_contributions {
     name: "release_config_contributions-vendor_ahl_release",
     srcs: [
