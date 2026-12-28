@@ -1,6 +1,6 @@
 # The device-ART broker's system services (model L): AOSP's services unchanged, started one by one with
 # AOSP's SystemServiceManager in SystemServer's order (ahl.SystemServices.boot). One step per line: NAME, then where
-# SystemServer (frameworks/base/services/java/com/android/server/SystemServer.java, android16-qpr2) does the same.
+# SystemServer (frameworks/base/services/java/com/android/server/SystemServer.java, android17-qpr2) does the same.
 # AOSP has no catching up of boot phases for a service started later (SystemServiceManager.startService calls onStart only,
 # probe P6e f38): a service the fixed set needs belongs in this list, before the step "ready".
 # Native services: init's services of /system/etc/init, unchanged as bionic processes of uid 1000, started
@@ -43,228 +43,237 @@ native lmkd            AOSP's low memory killer daemon (init class core), unchan
 native tombstoned      an app's ANR report: ActivityManagerService asks it for the app's Java threads (SIGQUIT, /dev/socket/tombstoned_java_trace),
 #                       kept in /data/anr and told by ApplicationExitInfo.getTraceInputStream; knows an app by its pid (box.sh hal)
 #                       and keeps the tombstones of native crashes in /data/tombstones, which it gets from the apps through ahl.Crashes
-step ctx                run() :968-1031 (system context, SystemServiceManager, Perfetto :846, start count :851, fonts :990)
+step ctx                SystemServer.run (system context, SystemServiceManager, Perfetto, start count)
 step zygote             ZygoteProcess' socket /dev/socket/zygote: the app's process through AHL's app zygote (ahl.SystemZygote)
-step art                startBootstrapServices :1187 ArtModuleServiceInitializer
-step compat             :1211-1215 PlatformCompat, PlatformCompatNative, AppCompatCallbacks
-step fileintegrity      :1224 FileIntegrityService (an app's FileIntegrityManager)
-step installer          :1229 Installer
+step art                ArtModuleServiceInitializer
+step compat             PlatformCompat, PlatformCompatNative, AppCompatCallbacks
+step fileintegrity      FileIntegrityService (an app's FileIntegrityManager)
+step installer          Installer
 step deviceidentifiers  startBootstrapServices DeviceIdentifiersPolicyService
-step featureflags       FeatureFlagsService ("feature_flags", `cmd feature_flags`)
-step urigrants          :1246 UriGrantsManagerService
-step access             :1266-1270 PermissionMigrationHelper, AppOpMigrationHelper, AccessCheckingService
-step atms               :1276 ActivityTaskManagerService
-step ams                :1278-1281 ActivityManagerService
-step power              :1301, :1305, :1311 PowerManagerService, ThermalManagerService, initPowerManagement
-step lights             :1331 LightsService
-step display            :1340 DisplayManagerService
-step phase_display      :1345 PHASE_WAIT_FOR_DEFAULT_DISPLAY
-step pms                :1357-1382 DomainVerificationService, PackageManagerService, DexUseManagerLocal
+step urigrants          UriGrantsManagerService
+step access             PermissionMigrationHelper, AppOpMigrationHelper, AccessCheckingService
+step atms               ActivityTaskManagerService
+step ams                ActivityManagerService
+step power              PowerManagerService, ThermalManagerService, initPowerManagement
+step lights             LightsService
+step display            DisplayManagerService
+step phase_display      PHASE_WAIT_FOR_DEFAULT_DISPLAY
+step pms                DomainVerificationService, PackageManagerService, DexUseManagerLocal
 step systemzygote       AHL: the zygote of the system's packages is started here, on a thread of its own (init's "start zygote" beside system_server):
 #                       its sandbox needs the packages' names and data directories (ahl.SystemZygote.startSystem)
-step users              :1397 UserManagerService
-step setsys             :1403, :1408, :1412 AttributeCache, setSystemProcess, PlatformCompat's package receiver
-step overlay            :1425-1426 OverlayManagerService (getSystemService(OverlayManager): DocumentsUI asks it for its theme
+step users              UserManagerService
+step setsys             AttributeCache, setSystemProcess, PlatformCompat's package receiver
+step overlay            OverlayManagerService (getSystemService(OverlayManager): DocumentsUI asks it for its theme
 #                       overlays when its process starts, ThemeOverlayManager; without the service it crashes)
-step resources          :1430 ResourcesManagerService ("resources", `cmd resources dump`)
-step sensorprivacy      :1437 SensorPrivacyService
+step resources          ResourcesManagerService ("resources", `cmd resources dump`)
+step sensorprivacy      SensorPrivacyService
 step sensor             startBootstrapServices SensorService (its sensors: AOSP's sensors multi-HAL with AHL's sub-HAL on the
 #                       desktop's iio-sensor-proxy, data/device-modules.txt; without one the list is empty)
 step sysconfig          startOtherServices SystemConfigService
-step battery            startCoreServices :1467 BatteryService (health HAL)
-step usage              startCoreServices :1472-1474 UsageStatsService
-step webview            startCoreServices :1478-1481 WebViewUpdateService (FEATURE_WEBVIEW); its preparation at "ready" (:3360-3372, :3471)
-step rollback           :1500-1502 RollbackManagerService: the PackageManager asks it at every update that allows a downgrade (pm install -d) and ends without it
-step tombstones         startCoreServices :1505-1506 NativeTombstoneManagerService (ActivityManager.getHistoricalProcessExitReasons: WorkManager)
-step gpu                :1515-1517 GpuService (the updatable graphics driver's settings; the native service "gpu" is gpuservice above)
-step keyattestation     :1596-1598 KeyAttestationApplicationIdProviderService (keystore2 asks it for the application id of a key
+step battery            BatteryService (health HAL)
+step usage              UsageStatsService
+step webview            WebViewUpdateService (FEATURE_WEBVIEW); its preparation at "ready"
+step rollback           RollbackManagerService: the PackageManager asks it at every update that allows a downgrade (pm install -d) and ends without it
+step tombstones         NativeTombstoneManagerService (ActivityManager.getHistoricalProcessExitReasons: WorkManager)
+step gpu                GpuService (the updatable graphics driver's settings; the native service "gpu" is gpuservice above)
+step keyattestation     KeyAttestationApplicationIdProviderService (keystore2 asks it for the application id of a key
 #                       with an attestation challenge, add_required_parameters: get_aaid)
-step keychain           :1601 KeyChainSystemService (tells the KeyChain app of removed packages, whose key grants end)
-step schedulingpolicy   :1609-1610 SchedulingPolicyService ("scheduling_policy"): audioserver asks it for SCHED_FIFO of its fast
+step keychain           KeyChainSystemService (tells the KeyChain app of removed packages, whose key grants end)
+step schedulingpolicy   SchedulingPolicyService ("scheduling_policy"): audioserver asks it for SCHED_FIFO of its fast
 #                       mixer and capture threads and of an app's audio callback thread (requestPriority, which waits for the
 #                       service); the pids and tids as audioserver names them in its own pid namespace (frameworks/base pids-as-the-caller-names-them).
 #                       The scheduler then refuses SCHED_FIFO in the world: the thread keeps its policy (libahl_d_prio)
-step telecom            :1616-1622 TelecomLoaderService: at "ready" it binds TelecomService (the app Telecom, in this process): the calls of
+step telecom            TelecomLoaderService: at "ready" it binds TelecomService (the app Telecom, in this process): the calls of
 #                       apps with a self-managed account; no dialer and no calls of a modem
-step telephonyregistry  :1625-1627 TelephonyRegistry (the phone process, AOSP's TeleService, persistent, reports to it; it has the
+step telephonyregistry  TelephonyRegistry (the phone process, AOSP's TeleService, persistent, reports to it; it has the
 #                       desktop's modem with the features of telephony: device-world.sh, aosp/vendor/ahl/hal/radio); running
-#                       at "ready" (:3529-3533, systemRunning: the default subscription's changes)
-step accounts           :1636-1638 AccountManagerService
+#                       at "ready" (systemRunning: the default subscription's changes)
+step accounts           AccountManagerService
 step content            startOtherServices ContentService
 step providers          startOtherServices installSystemProviders (SettingsProvider)
 step settingsupgrade    AHL: the product's upgrade steps of the settings (SettingsProvider's way, which upgrades when the provider
 #                       is installed): ahl.SettingsUpgrade; before the services that read settings when they start (AudioService)
+step desktoptheme       AHL: the desktop's accent color (Settings portal accent-color) as the preset color of the theme setting, before
+#                       ThemeManagerService reads it for user 0: ahl.DesktopTheme
 step dropbox            startCoreServices DropBoxManagerService (after providers: its settings)
-step ecm                :1659-1663 EnhancedConfirmationService (service-permission.jar; PermissionController's dialog asks it)
-step hint               :1666-1668 HintManagerService: the service "performance_hint" of an app's PerformanceHintManager
+step ecm                EnhancedConfirmationService (service-permission.jar; PermissionController's dialog asks it)
+step hint               HintManagerService: the service "performance_hint" of an app's PerformanceHintManager
 #                       (ADPF, APerformanceHint; getSystemService waits for it); its sessions on the power HAL (power-default)
-step role               :1671-1678 RoleServicePlatformHelper, RoleService, SupervisionService
-step vibrator           :1687 VibratorManagerService (an app's VibratorManager; no vibrator HAL: it names no vibrator)
-step alarm              :1704 AlarmManagerService
-step input              :1709 InputManagerService
-step devicestate        :1713 DeviceStateManagerService
-step cameraproxy        :1716-1720 CameraServiceProxy (not with config.disable_cameraservice): media.camera.proxy, which cameraserver
+step allowlist          AllowlistService ("allowlist"): AppFunctionManagerService reads who may call an app's functions through it
+step role               RoleServicePlatformHelper, RoleService, SupervisionService
+step vibrator           VibratorManagerService (an app's VibratorManager; no vibrator HAL: it names no vibrator)
+step multisensory       MultisensoryService (an app's MultisensoryManager: sound and vibration of an action)
+step alarm              AlarmManagerService
+step input              InputManagerService
+step devicestate        DeviceStateManagerService
+step cameraproxy        CameraServiceProxy (not with config.disable_cameraservice): media.camera.proxy, which cameraserver
 #                       reports to (the device's state, the cameras' use)
-step wms                :1724-1764 WindowManagerService, input start, windowManagerAndInputReady; AHL: the desktop's close and focus of a
+step wms                WindowManagerService, input start, windowManagerAndInputReady; AHL: the desktop's close and focus of a
 #                       task's window from the Wayland bridge (ahl.DesktopTasks, as WMShell's caption on a device); a floating
 #                       window keeps the navigation bar of its task (ahl.WindowBar) in its insets (frameworks/base navigation-bar-of-a-floating-task)
-step bluetooth          :1767-1776 BluetoothService (service-bluetooth.jar of the APEX com.android.bt: bluetooth_manager) with
+step bluetooth          BluetoothService (service-bluetooth.jar of the APEX com.android.bt: bluetooth_manager) with
 #                       FEATURE_BLUETOOTH, which the product declares on every desktop (a deliberate deviation from a device, as Wi-Fi's). Its stack is AHL's stack app on the desktop's BlueZ in the place of AOSP's Bluetooth app (aosp/vendor/ahl/bluetooth). Android's Bluetooth starts as the desktop's
 #                       adapter is, on or off (Settings.Global.BLUETOOTH_ON, which BluetoothManagerService reads); without an
 #                       adapter at the world's start it is off and cannot be switched on (the user restriction DISALLOW_BLUETOOTH)
-step ipmetrics          :1779-1781 IpConnectivityMetrics ("connmetrics", "netd_listener"), where NetworkWatchlistService registers
+step ipmetrics          IpConnectivityMetrics ("connmetrics", "netd_listener"), where NetworkWatchlistService registers
 #                       its listener of network events; no netd here reports connects
-step watchlist          :1783-1785 NetworkWatchlistService ("network_watchlist"; NetworkWatchlistManager, `cmd network_watchlist`):
+step watchlist          NetworkWatchlistService ("network_watchlist"; NetworkWatchlistManager, `cmd network_watchlist`):
 #                       its watchlist config, its hash and report
-step pinner             :1787-1789 PinnerService (WebViewUpdateService pins the provider through it: SystemImpl.pinWebviewIfRequired)
-step appintegrity       :1803 AppIntegrityManagerService ("app_integrity")
-step logcat             :1807-1809 LogcatManagerService ("logcat"): logd asks it for the user's consent before a reader of an app's uid
+step pinner             PinnerService (WebViewUpdateService pins the provider through it: SystemImpl.pinWebviewIfRequired)
+step appintegrity       AppIntegrityManagerService ("app_integrity")
+step logcat             LogcatManagerService ("logcat"): logd asks it for the user's consent before a reader of an app's uid
 #                       with log credentials reads all logs (LogReaderList: waitForService, under its lock)
-step appfunction        :1818-1820 AppFunctionManagerService ("app_function"): an app's functions for assistants, indexed by AppSearch (step ready)
-step advancedprotection :1830-1833 AdvancedProtectionService ("advanced_protection"; AdvancedProtectionManager, Settings' Advanced Protection)
+step appinteraction     AppInteractionManagerService (an app's AppInteractionManager): AppFunctionManagerService asks it for the user's consent
+step appfunction        AppFunctionManagerService ("app_function"): an app's functions for assistants, indexed by AppSearch (step ready)
+step pccsandbox         PccSandboxManagerService: ActivityManagerService and UriGrantsManagerService ask it about components of the Private
+#                       Compute Core; an app's PccSandboxManager
+step advancedprotection AdvancedProtectionService ("advanced_protection"; AdvancedProtectionManager, Settings' Advanced Protection)
 step inputmethod        startOtherServices InputMethodManagerService
 step desktopinput       AHL: the desktop's text input (the Wayland bridge's zwp_text_input_v3) for the focused editor through the world's
 #                       only input method, AhlInputMethod (no window of its own; InputMethodManagerService unchanged): ahl.DesktopInput;
 #                       before InputMethodManagerService binds the input method (systemRunning at "ready"), which attaches to it
-step accessibility      :1887-1889 AccessibilityManagerService (an app's accessibility service: window content, gestures, global actions)
+step accessibility      AccessibilityManagerService (an app's accessibility service: window content, gestures, global actions)
 step displayready       startOtherServices MakeDisplayReady
-step storage            :1912 StorageManagerService
-step storagestats       :1922 StorageStatsService
-step uimode             :1933 UiModeManagerService
-step locale             :1936-1942 LocaleManagerService (an app's LocaleManager: its own languages; Settings' page of an app)
-step appwindowlayout    :1947 AppWindowLayoutSettingsService (an app's aspect ratio chosen by the user, restored after an installation)
-step hibernation        :1963 AppHibernationService
-step artmanager         :1967 DexOptHelper.initializeArtManagerLocal
-step updatepackages     :1970-1978 PackageManagerService.updatePackagesIfNeeded: ART Service's boot dexopt at the first start of
+step storage            StorageManagerService
+step storagestats       StorageStatsService
+step files              FileService (an app's FileManager); its one operation, into the Private Compute Core, is installd's: refused below
+step uimode             UiModeManagerService
+step locale             LocaleManagerService (an app's LocaleManager: its own languages; Settings' page of an app)
+step appwindowlayout    AppWindowLayoutSettingsService (an app's aspect ratio chosen by the user, restored after an installation)
+step hibernation        AppHibernationService
+step artmanager         DexOptHelper.initializeArtManagerLocal
+step updatepackages     PackageManagerService.updatePackagesIfNeeded: ART Service's boot dexopt at the first start of
 #                       the world and at the first after an update of it (DexOptHelper: reasons first-boot, boot-after-ota; the
 #                       world's fingerprints, device-world.sh), by artd; the apps of read-only partitions have the build's code
 #                       (after an update pm.dexopt.boot-after-ota=skip: ahl.AppCode compiles beside the running world)
-step locksettings       :1999 LockSettingsService
+step locksettings       LockSettingsService
 step devicepolicy       startOtherServices DevicePolicyManagerService
-step voiceinteraction   :2044 VoiceInteractionManagerService (Activity.isLocalVoiceInteractionSupported asks it without a check: an app got its
+step voiceinteraction   VoiceInteractionManagerService (Activity.isLocalVoiceInteractionSupported asks it without a check: an app got its
 #                       NullPointerException; no assistant is configured)
-step statusbar          :2048-2057 StatusBarManagerService: the system's side of the status bar; its bar is the desktop's (step
+step statusbar          StatusBarManagerService: the system's side of the status bar; its bar is the desktop's (step
 #                       desktopnotify: text toasts; no Android status bar); BiometricService's context needs it (BiometricContextProvider)
-step texttospeech       :2073 TextToSpeechManagerService (an app's TextToSpeech through the system)
-step speechrecognition  :2092 SpeechRecognitionManagerService (an app's SpeechRecognizer; no recognizer is configured, an installed one serves)
-step deviceidle         :2032 DeviceIdleController
-step netmanagement      :2155-2158 NetworkManagementService
-step fonts              :2164-2165 FontManagerService: the system font map an app gets at bindApplication (AMS attachApplicationLocked)
-step textservices       :2168-2172 TextServicesManagerService (not on a watch without the text service): an app's spell checker
+step texttospeech       TextToSpeechManagerService (an app's TextToSpeech through the system)
+step speechrecognition  SpeechRecognitionManagerService (an app's SpeechRecognizer; no recognizer is configured, an installed one serves)
+step deviceidle         DeviceIdleController
+step netmanagement      NetworkManagementService
+step fonts              FontManagerService: the system font map an app gets at bindApplication (AMS attachApplicationLocked)
+step textservices       TextServicesManagerService (not on a watch without the text service): an app's spell checker
 #                       (TextServicesManager: every EditText with spell checking asks it)
-step textclassification :2174-2179 TextClassificationManagerService (an app's TextClassifier; the classifier of ExtServices)
-step networkscore       :2182 NetworkScoreService ("network_score"; no scorer)
-step netpolicy          :2192-2196 NetworkPolicyManagerService
-step wifi               :2203-2213 WifiService and WifiScanningService (service-wifi.jar of the APEX com.android.wifi) with FEATURE_WIFI,
+step textclassification TextClassificationManagerService (an app's TextClassifier; the classifier of ExtServices)
+step networkscore       NetworkScoreService ("network_score"; no scorer)
+step netpolicy          NetworkPolicyManagerService
+step wifi               WifiService and WifiScanningService (service-wifi.jar of the APEX com.android.wifi) with FEATURE_WIFI,
 #                       which the product declares on every desktop (a deliberate deviation from a device: without a Wi-Fi
 #                       device the Wi-Fi is off): an app's WifiManager (MulticastLock,
 #                       the Wi-Fi state); the desktop's NetworkManager runs the device, the world has no wificond, supplicant or
 #                       Wi-Fi HAL, so WifiService has no interface of its own; the network NetworkManager
 #                       has on the device is the agent of step network, with its WifiInfo; WifiService reports NetworkManager's state,
 #                       connection and scans as externally managed Wi-Fi (packages/modules/Wifi wifi-run-by-another-system, ahl.HostWifi of step network)
-step pacproxy           :2254-2260 PacProxyService ("pac_proxy"; PacProxyManager): a PAC script's proxy, evaluated by AOSP's
+step pacproxy           PacProxyService ("pac_proxy"; PacProxyManager): a PAC script's proxy, evaluated by AOSP's
 #                       PacProcessor app with the WebView's PacProcessor, served by its ProxyHandler app on a local port
 #                       (com.android.pacprocessor, com.android.proxyhandler: data/device-modules.txt)
-step connectivity       :2263-2269 ConnectivityService (service-connectivity.jar, libservice-connectivity with
+step connectivity       ConnectivityService (service-connectivity.jar, libservice-connectivity with
 #                       packages/modules/Connectivity without-the-bpf-filesystem), its 8 BPF maps in memory (ahl.BpfMapsInMemory), bindConnectivityManager
-step securitystate      :2272-2275 SecurityStateManagerService ("security_state"; SecurityStateManager: the patch levels of system, kernel, WebView)
-step vpnmanager         :2282-2290 VpnManagerService ("vpn_management"; VpnService.prepare, VpnManager); its systemReady at
-#                       "ready" (:3445-3452). No VPN app runs here: its consent dialog (VpnDialogs) is not in the
+step securitystate      SecurityStateManagerService ("security_state"; SecurityStateManager: the patch levels of system, kernel, WebView)
+step vpnmanager         VpnManagerService ("vpn_management"; VpnService.prepare, VpnManager); its systemReady at
+#                       "ready". No VPN app runs here: its consent dialog (VpnDialogs) is not in the
 #                       world; a VPN of the desktop is a network of its own (step network)
 step network            the network_stack counterpart (a deliberate deviation from a device: each network's monitor reports
-#                       NetworkManager's result; SystemServer starts NetworkStackClient at :3483-3490) and NetworkManager's
+#                       NetworkManager's result; SystemServer starts NetworkStackClient there) and NetworkManager's
 #                       networks as NetworkAgents (ahl.NetworkAgents, the desktop side over the desktop bridge)
-step notification       :2342-2344 NotificationManagerService and the system's notification channels (SystemNotificationChannels)
-step devicestorage      :2349-2351 DeviceStorageMonitorService (DEVICE_STORAGE_LOW/OK, JobScheduler's storage-not-low constraint, the
+step bitmapoffload      BitmapOffloadService: NotificationManagerService keeps the pictures of notifications in files instead of its memory
+step contextualmode     ContextualModeManagerService: Do Not Disturb and the modes, which NotificationManagerService had before
+step notification       NotificationManagerService and the system's notification channels (SystemNotificationChannels)
+step devicestorage      DeviceStorageMonitorService (DEVICE_STORAGE_LOW/OK, JobScheduler's storage-not-low constraint, the
 #                       shell's cmd devicestoragemonitor)
-step timedetector       :2353-2358 TimeDetectorService (TimeManager: the system clock's state; the world never sets the machine's clock)
-step location           :2361-2363 LocationManagerService (LocationManager: PermissionController asks it which packages are location
+step timedetector       TimeDetectorService (TimeManager: the system clock's state; the world never sets the machine's clock)
+step location           LocationManagerService (LocationManager: PermissionController asks it which packages are location
 #                       providers); its network provider AHL Settings' (the overlay's config_networkLocationProviderPackageName:
 #                       the desktop's location through the broker, ahl.HostLocation, or the place set by hand), its GNSS provider
 #                       on AHL's GNSS HAL only where the world has a GPS (the switch "also as GPS" or the desktop's satellite
 #                       receiver: device-world.sh, ahl.Hals, aosp/vendor/ahl/hal/gnss) and AOSP's FusedLocation
 #                       as its fused provider
-step countrydetector    :2366-2371 CountryDetectorService, its systemRunning at "ready" (:3512-3518)
-step timezonedetector   :2374-2379 TimeZoneDetectorService (TimeManager's time zone: the desktop's, ahl.DesktopState, as the manual zone;
+step countrydetector    CountryDetectorService, its systemRunning at "ready"
+step timezonedetector   TimeZoneDetectorService (TimeManager's time zone: the desktop's, ahl.DesktopState, as the manual zone;
 #                       no automatic detection: no telephony, no geolocation provider)
-step search             :2408-2416 SearchManagerService (not on a watch; SearchManager: an app's getSystemService(SEARCH_SERVICE))
-step audio              :2440-2442 AudioService (the app buses of AHL's audio HAL with it: ahl.AppAudio)
-step soundtriggermiddleware :2455 SoundTriggerMiddlewareService (no sound trigger HAL: it has no module)
-step midi               :2488-2493 MidiService: virtual devices of apps are its own, the desktop's come from PipeWire (ahl.DesktopMidi, native/midi.c)
-step adb                :2496-2501 AdbService (IAdbManager, "adb"): Android's developer options ask it (AdbWireless-
+step search             SearchManagerService (not on a watch; SearchManager: an app's getSystemService(SEARCH_SERVICE))
+step theme              ThemeManagerService: Android's colors from the theme setting (step desktoptheme); no window before they are there
+step audio              AudioService (the app buses of AHL's audio HAL with it: ahl.AppAudio)
+step soundtriggermiddleware SoundTriggerMiddlewareService (no sound trigger HAL: it has no module)
+step midi               MidiService: virtual devices of apps are its own, the desktop's come from PipeWire (ahl.DesktopMidi, native/midi.c)
+step adb                AdbService (IAdbManager, "adb"): Android's developer options ask it (AdbWireless-
 #                       DebuggingPreferenceController); the world has no adbd, so debugging over USB or Wi-Fi stays off
-step usb                :2504-2512 UsbService (UsbManager: host devices) with FEATURE_USB_HOST, which device-world.sh declares when the
+step usb                UsbService (UsbManager: host devices) with FEATURE_USB_HOST, which device-world.sh declares when the
 #                       desktop's USB portal has a device at the world's start; without it no service, as a device without a USB
 #                       host port. Its devices are the portal's (frameworks/base usb-devices-of-a-portal, ahl.HostUsb): the portal's dialog is the
 #                       app's permission, openDevice hands out the portal's descriptor; no USB accessory mode, no USB port HAL
-step hardwareproperties :2527-2533 HardwarePropertiesManagerService (HardwarePropertiesManager: a device owner's temperatures)
-step twilight           :2538 TwilightService (UiModeManagerService's automatic night, ColorDisplayService: sunrise and sunset at the location)
-step jobscheduler       :2548 JobSchedulerService
-step soundtrigger       :2552 SoundTriggerService (VoiceInteractionManagerService's hotwords; without a HAL no module)
-step trust              :2555-2556 TrustManagerService (KeyguardManager: MediaProjectionManagerService's stop controller listens to it)
-step appwidget          :2565-2570 AppWidgetService (FEATURE_APP_WIDGETS: the product's android.software.app_widgets.xml, as AOSP's
+step hardwareproperties HardwarePropertiesManagerService (HardwarePropertiesManager: a device owner's temperatures)
+step twilight           TwilightService (UiModeManagerService's automatic night, ColorDisplayService: sunrise and sunset at the location)
+step jobscheduler       JobSchedulerService
+step soundtrigger       SoundTriggerService (VoiceInteractionManagerService's hotwords; without a HAL no module)
+step trust              TrustManagerService (KeyguardManager: MediaProjectionManagerService's stop controller listens to it)
+step appwidget          AppWidgetService (FEATURE_APP_WIDGETS: the product's android.software.app_widgets.xml, as AOSP's
 #                       PC and handheld devices declare it): an app's AppWidgetManager, which is null without it (the desktop shows no widgets)
-step sensornotification :2589-2591 SensorNotificationService: the broadcast DYNAMIC_SENSOR_CHANGED when the sensors HAL's meta sensor
+step sensornotification SensorNotificationService: the broadcast DYNAMIC_SENSOR_CHANGED when the sensors HAL's meta sensor
 #                       names a dynamic sensor that came or went (an app's DynamicSensorCallback and getDynamicSensorList)
-step certblocklister    :2625-2627 CertBlocklister: the certificate blocklists of the settings (pubkey_blacklist, serial_blacklist)
+step certblocklister    CertBlocklister: the certificate blocklists of the settings (pubkey_blacklist, serial_blacklist)
 #                       written to /data/misc/keychain, which every app's Conscrypt reads (broker/box.sh shows it read only)
-step blobstore          :2641 BlobStoreManagerService ("blob_store"; an app's BlobStoreManager: blobs shared between apps)
-step dream              :2646 DreamManagerService (UiModeManagerService asks it in every scheduled change of the night mode); the screen saver is
+step blobstore          BlobStoreManagerService ("blob_store"; an app's BlobStoreManager: blobs shared between apps)
+step dream              DreamManagerService (UiModeManagerService asks it in every scheduled change of the night mode); the screen saver is
 #                       the desktop's: the overlay's config_dreamsSupported false
-step print              :2660 PrintManagerService (PrintManager) with FEATURE_PRINTING, which device-world.sh declares when the desktop has the
+step print              PrintManagerService (PrintManager) with FEATURE_PRINTING, which device-world.sh declares when the desktop has the
 #                       Print portal; the spooler is AOSP's with the desktop's print dialog (AhlPrintSpooler, ahl.DesktopPrint)
-step attestation        :2667 AttestationVerificationManagerService (CompanionDeviceManagerService's secure channel)
-step companion          :2670-2674 CompanionDeviceManagerService (FEATURE_COMPANION_DEVICE_SETUP: the product's
+step attestation        AttestationVerificationManagerService (CompanionDeviceManagerService's secure channel)
+step companion          CompanionDeviceManagerService (FEATURE_COMPANION_DEVICE_SETUP: the product's
 #                       android.software.companion_device_setup.xml): an app's CompanionDeviceManager; the dialog of an
 #                       association request is the system app CompanionDeviceManager's, which finds the devices with the
 #                       world's Bluetooth (and Wi-Fi) as any app does
-step virtualdevice      :2688-2692 VirtualDeviceManagerService (config_enableVirtualDeviceManager; an app's VirtualDeviceManager, the mouse keys of
+step virtualdevice      VirtualDeviceManagerService (config_enableVirtualDeviceManager; an app's VirtualDeviceManager, the mouse keys of
 #                       AccessibilityManagerService)
-step restrictions       :2694-2696 RestrictionsManagerService: an app's RestrictionsManager (getSystemService(RESTRICTIONS_SERVICE)
+step restrictions       RestrictionsManagerService: an app's RestrictionsManager (getSystemService(RESTRICTIONS_SERVICE)
 #                       was null: Chrome's policy loader ended it, hasRestrictionsProvider; Settings' Wi-Fi page asks it too)
 step mediasession       startOtherServices MediaSessionService
-step mediaresourcemonitor :2732-2736 MediaResourceMonitorService (FEATURE_PICTURE_IN_PICTURE; MediaCodec's resources of apps)
-step mediarouter        :2744-2751 MediaRouterService (MediaProjectionManagerService's constructor registers with it), its systemRunning at "ready" (:3538-3542)
-step biometric          :2754-2787 BiometricService and AuthService (BiometricManager, BiometricPrompt, KeyguardManager's checks);
+step mediaresourcemonitor MediaResourceMonitorService (FEATURE_PICTURE_IN_PICTURE; MediaCodec's resources of apps)
+step mediarouter        MediaRouterService (MediaProjectionManagerService's constructor registers with it), its systemRunning at "ready"
+step biometric          BiometricService and AuthService (BiometricManager, BiometricPrompt, KeyguardManager's checks);
 #                       FaceService, IrisService and FingerprintService only with their feature: none without the sensor, as on a
 #                       device without one; FingerprintService with a reader of the desktop's fprintd (device-world.sh: the
-#                       feature; AHL's fingerprint HAL, aosp/vendor/ahl/hal/fingerprint); BiometricPrompt's dialog through
-#                       StatusBarManagerService's bar (ahl.DesktopStatusBar: AhlDesktopFiles' DesktopBiometricPrompt)
-step authenticationpolicy :2789-2803 SecureLockDeviceService (flag secure_lockdown, on in bp4a), AuthenticationPolicyService (not on a
-#                       watch, TV or car)
-step shortcut           :2837-2842 ShortcutService, LauncherAppsService (an app's shortcuts; the default launcher confirms a pin request)
-step crossprofileapps   :2845-2847 CrossProfileAppsService (an app's CrossProfileApps; Settings' page of an app asks it)
-step people             :2850 PeopleService (PeopleManager: conversations, their status)
-step playbackmetrics    :2854 MediaMetricsManagerService ("media_metrics"; MediaMetricsManager: the session ids of ExoPlayer and MediaCodec)
-step installcontrol     :2857-2862 BackgroundInstallControlService (which apps other apps installed in the background)
-step mediaprojection    :2865-2866 MediaProjectionManagerService (an app's screen capture; its consent dialog,
+#                       feature; AHL's fingerprint HAL, aosp/vendor/ahl/hal/fingerprint); BiometricPrompt's dialog:
+#                       ahl.DesktopPrompt with AhlDesktopFiles' DesktopBiometricPrompt
+step authenticationpolicy AuthenticationPolicySettingsService, SecureLockDeviceService, AuthenticationPolicyService
+step shortcut           ShortcutService, LauncherAppsService (an app's shortcuts; the default launcher confirms a pin request)
+step crossprofileapps   CrossProfileAppsService (an app's CrossProfileApps; Settings' page of an app asks it)
+step people             PeopleService (PeopleManager: conversations, their status)
+step playbackmetrics    MediaMetricsManagerService ("media_metrics"; MediaMetricsManager: the session ids of ExoPlayer and MediaCodec)
+step installcontrol     BackgroundInstallControlService (which apps other apps installed in the background)
+step mediaprojection    MediaProjectionManagerService (an app's screen capture; its consent dialog,
 #                       config_mediaProjectionPermissionDialogComponent, is AhlDesktopFiles' DesktopScreenCast, then the desktop's)
 step colordisplay       startOtherServices ColorDisplayService
 step grammatical        startOtherServices GrammaticalInflectionService
-step slice              :2935-2939 SliceManagerService (not with FEATURE_SLICES_DISABLED; an app's SliceManager, Settings' slices)
-step stats              :2950 StatsCompanion (service-statsd.jar)
-step sdksandbox         :2974-2977 SdkSandboxManagerService: an app's SdkSandboxManager (null without it: androidx's sdkruntime client crashed).
+step slice              SliceManagerService (not with FEATURE_SLICES_DISABLED; an app's SliceManager, Settings' slices)
+step stats              StatsCompanion (service-statsd.jar)
+step sdksandbox         SdkSandboxManagerService: an app's SdkSandboxManager (null without it: androidx's sdkruntime client crashed).
 #                       Its sandbox is off by AOSP's default (disable_sdk_sandbox): it answers LOAD_SDK_SDK_SANDBOX_DISABLED
-step mms                :3042-3047 MmsServiceBroker ("imms") with the feature of telephony (a modem: device-world.sh), running at
-#                       "ready" (:3547-3554); without AOSP's MMS app (com.android.mms.service: MMS over the carrier's mobile
+step mms                MmsServiceBroker ("imms") with the feature of telephony (a modem: device-world.sh), running at
+#                       "ready"; without AOSP's MMS app (com.android.mms.service: MMS over the carrier's mobile
 #                       data, which the world does not have): an app's MMS fail (aosp/vendor/ahl/hal/README.md)
-step autofill           :3049-3053 AutofillManagerService (FEATURE_AUTOFILL: the product's android.software.autofill.xml)
-step credential         :3055-3065 CredentialManagerService (FEATURE_CREDENTIALS: the product's android.software.credentials.xml)
-step clipboard          :3077-3079 ClipboardService (after autofill and content capture; an app's ClipboardManager: copy and paste
+step autofill           AutofillManagerService (FEATURE_AUTOFILL: the product's android.software.autofill.xml)
+step credential         CredentialManagerService (FEATURE_CREDENTIALS: the product's android.software.credentials.xml)
+step clipboard          ClipboardService (after autofill and content capture; an app's ClipboardManager: copy and paste
 #                       between the apps of the world; the desktop's clipboard: step desktopclipboard)
-step selectiontoolbar   :3085 SelectionToolbarManagerService: apps draw their own toolbar (the flag of the remote one is off)
-step appbinding         :3090 AppBindingService (keeps the default SMS app's service bound)
-step mediacommunication :3292-3293 MediaCommunicationService (service-media-s.jar)
-step sensitivecontent   :3311-3316 SensitiveContentProtectionManagerService (a window with sensitive content during a screen capture)
-step ready              :3107-3474 lock settings ready, the system context's configuration, AppOpsPolicy, boot phases 480-600, PermissionPolicyService, SafetyCenterService after phase 520
-#                       (:3278-3280; AccessibilityManagerService asks it at phase 600), systemReady of the services; before phase 520
-#                       GameManagerService (:3246-3248, "game": an app's GameManager), after it AppSearch (:3282-3283, "app_search")
-#                       before phase 520 RangingService (:3260-3272; the feature bluetooth_le), after it AppCompatOverridesService
-#                       (:3297) and HealthConnectManagerService (:3301; its app HealthConnectController is in its APEX);
-#                       after phase 600 TetheringManager's service (:3496-3509), in this process (packages/modules/Connectivity tethering-in-the-system-process): it
+step selectiontoolbar   SelectionToolbarManagerService: without SystemUI apps draw their own toolbar (aosp/vendor/ahl/release: the flag of its
+#                       renderer is off)
+step appbinding         AppBindingService (keeps the default SMS app's service bound)
+step contentrestriction ContentRestrictionService (an app's ContentRestrictionManager; no app with the role checks content)
+step mediacommunication MediaCommunicationService (service-media-s.jar)
+step sensitivecontent   SensitiveContentProtectionManagerService (a window with sensitive content during a screen capture)
+step ready              lock settings ready, the system context's configuration, AppOpsPolicy, boot phases 480-600, PermissionPolicyService, SafetyCenterService after phase 520
+#                       (AccessibilityManagerService asks it at phase 600), systemReady of the services; before phase 520
+#                       GameManagerService ("game": an app's GameManager), after it AppSearch ("app_search")
+#                       before phase 520 RangingService (the feature bluetooth_le), after it AppCompatOverridesService
+#                       and HealthConnectManagerService (its app HealthConnectController is in its APEX);
+#                       after phase 600 TetheringManager's service, in this process (packages/modules/Connectivity tethering-in-the-system-process): it
 #                       answers "not supported" (ro.tether.denied), sharing the network is the desktop's
-step desktoptheme       AHL: the desktop's accent color (Settings portal accent-color) as the preset color of the theme setting, and that setting's
-#                       color overlays as SystemUI's ThemeOverlayController makes them, with AOSP's monet: ahl.DesktopTheme
 step boot               the first idle of the home activity (ActivityTaskSupervisor.checkFinishBootingLocked): stand-in, no home app
 step desktopidle        AHL: Android's display follows the desktop session (logind IdleHint/LockedHint/PrepareForSleep, org.freedesktop.ScreenSaver)
 #                       and keeps it awake while Android keeps its display on (portal Inhibit, org.freedesktop.ScreenSaver.Inhibit): ahl.DesktopIdle
@@ -303,7 +312,6 @@ step desktoptray        AHL: an icon in the desktop's system tray while the worl
 # ahl.SystemServices and these lines when the broker is built: a service that is in neither fails the build.
 absent NetworkStatsServiceInitializer needs eBPF programs, which no unprivileged world loads
 absent NetworkStackClient AHL's counterpart of the network stack (step network)
-absent ConnectivityServiceInitializerB VCN: a carrier's virtual network over mobile data, which is the desktop's (ModemManager)
 absent WallpaperManagerService the wallpaper is the desktop's (config_enableWallpaperService false)
 absent NetworkTimeUpdateService,GnssTimeUpdateService the clock is the desktop's
 absent LocationTimeZoneManagerService the time zone is the desktop's (step timezonedetector)
@@ -312,7 +320,7 @@ absent DockObserver,WiredAccessoryManager docks and headsets are the desktop's (
 absent GestureLauncherService gestures of a power key and sensors, which a window has not
 absent EmergencyAffordanceService emergency calls: no calling
 absent AltitudeService serves a vendor's GNSS HAL; AHL's does not ask it
-absent SerialService,SerialManagerService the product configures no serial port (config_serialPorts), the new one's flag is off
+absent SerialManagerService,HidPermissionManagerService serial ports and HID devices of the desktop: their device files are not in the world, and no portal gives them
 absent startISensorManagerService,startHidlServices for vendor processes that use HIDL services: none here
 absent RecoverySystemService,SystemUpdateManagerService,UpdateLockService,DynamicSystemService the world is updated with AHL
 absent PersistentDataBlockService,OemLockService a boot loader's lock and data block: none
@@ -334,15 +342,18 @@ absent IntrusionDetectionService sends security logs to a server
 absent AdServicesManagerService,OnDevicePersonalizationSystemService advertising: sends data out; without on-device personalization's apps (its APEX's patch)
 absent OnDeviceIntelligenceManagerService,WearableSensingManagerService no provider configured
 absent MusicRecognitionManagerService,AmbientContextManagerService,AppPredictionManagerService,ContentSuggestionsManagerService,SearchUiManagerService,SmartspaceManagerService,ContextualSearchManagerService,WallpaperEffectsGenerationManagerService,TranslationManagerService,SystemCaptionsManagerService,ContentCaptureManagerService,AttentionManagerService,RotationResolverManagerService no provider configured: SystemServer does not start them either
-absent ConsumerIrService,BroadcastRadioService,BackupManagerService,ContextHubSystemService,HdmiControlService,TvInputManagerService,TvInteractiveAppManagerService,TunerResourceManagerService,LowpanService,RttService,WifiAwareService,WifiP2pService,UsdService,UwbService,DeviceLockService feature not declared: SystemServer does not start them either
-absent ThemeManagerService flag off, and it makes no overlays yet (it only tells listeners of the setting): ahl.DesktopTheme
-absent TaskContinuityManagerService,UniversalClipboardService,AnomalyDetectorService,UprobeStatsService,UserRecoveryManagerService,WatchRangingService flag off: SystemServer does not start them either
-absent BitmapOffloadService its only client, NotificationManagerService, has the flag for it off
-absent DynamicCodeLoggingService,SelinuxAuditLogsService daily jobs that log for the maker
+absent ConsumerIrService,BroadcastRadioService,BackupManagerService,ContextHubSystemService,HdmiControlService,TvInputManagerService,TvInteractiveAppManagerService,TunerResourceManagerService,LowpanService,RttService,WifiAwareService,WifiP2pService,UsdService,UwbService,DeviceLockService,NpuManagerService,AiSealSystemService feature not declared: SystemServer does not start them either
+absent PowerAttributionService,DataLeakPreventionService,LskfResetManagerService,ClockManagerService,CrossDeviceTrustManagerService,DeviceToDeviceService flag off: SystemServer does not start them either
+absent SafetyEvaluatorManagerService,GestureIntentService,AppLockService,PersonalContextManagerService not configured (config_defaultSafetyEvaluatorService, config_enableGestureIntentService, config_enableAppLock, config_enablePersonalContextManagerService): SystemServer does not start them either
+absent TaskContinuityManagerService,WatchRangingService,AgentAuthService for the user's other devices bound to this one: a watch, a phone to hand a task over to, an agent there
+absent TrustTokenManagerService tokens of the maker's server that attest the device to the user's other devices
+absent ContentSafetyManagerService its provider is not configured
+absent AnomalyDetectorService,SignalCollectorService,BinderStatsConsumerService,UprobeStatsBridgeService measure apps and the system for the maker's statistics (the last one with eBPF)
+absent SelinuxAuditLogsService a daily job that logs for the maker
 absent PruneInstantAppsJobService no instant apps
 absent IsolatedCompilationService compilation in a virtual machine: the property is off
 absent TvRemoteService,MediaQualityService only on a TV
-absent ThermalObserver,DisplayOffloadService,WearPowerService,HealthService,SystemStateDisplayService,WearConnectivityService,WearDisplayService,WearDebugService,WearTimeService,WearSettingsService,ModeManagerService,WristOrientationService,WearGestureService,WearInputService only on a watch
+absent ThermalObserver,DisplayOffloadService,WearPowerService,HealthService,SystemStateDisplayService,WearConnectivityService,WearDisplayService,WearDebugService,WearTimeService,WearSettingsService,ModeManagerService,WearGestureService,WearInputService only on a watch
 absent CarServiceHelperService,IoTSystemService,ArcSystemHealthService,ArcPersistentDataBlockService only in a car, on an embedded device or in ChromeOS
 # What SystemServer calls beside the starts, and is not called here: "omits CALL,CALL reason" (tools/service-list.py checks both)
 omits Watchdog.pauseWatchingCurrentThread,Watchdog.resumeWatchingCurrentThread,Watchdog.registerSettingsObserver the Watchdog does not run: it would end the world after 60 s without an answer (open: whether it should)
@@ -354,15 +365,14 @@ omits RuntimeInit.setDefaultApplicationWtfHandler,schedulePendingSystemServerWtf
 omits SQLiteCompatibilityWalFlags.reset flags for devices upgraded from Android 8; without init they are read when the settings are there
 omits VMRuntime.getRuntime the broker's heap is set at its start
 omits Build.ensureFingerprintProperty,SystemTimeZone.initializeTimeZoneSettingsIfRequired the world's properties are made before its start (device-world.sh)
-omits Typeface.loadPreinstalledSystemFontMap FontManagerService does it (step fonts)
 omits Trace.registerWithPerfetto needs traced, which does not run here
 omits setStartInfo,isFirstBoot,isDeviceUpgrading,updateMetricsIfNeeded,OdsignStatsLogger.triggerStatsWrite,LogMteState.register statistics of a device's starts and updates
 omits performFstrimIfNeeded the disk is the desktop's
 omits ShutdownThread.rebootOrShutdown a shutdown left over from the last start: the world ends with AHL
 omits getGlobalLock,sealStartedServices for SystemServer's own later steps
-omits CommunalProfileInitializer.removeCommunalProfileIfPresent,UserManager.isCommunalProfileEnabled,HsumBootUserInitializer.getDumpable no communal profile, no headless system user
+omits MessageQueue.setUseDeliQueue the queue without a lock is the default (MessageQueue.getUseConcurrent)
+omits CommunalProfileInitializer.removeCommunalProfileIfPresent,UserManager.isCommunalProfileEnabled,HsumBootUserInitializer.getDumpable,getMultiuserManagedDeviceProvisioningState no communal profile, no headless system user
 omits ZYGOTE_PROCESS.preloadDefault the zygote for 32 bit: none
-omits CrashRecoveryAdaptor.initializeCrashrecoveryModuleService,CrashRecoveryAdaptor.packageWatchdogNoteBoot,CrashRecoveryAdaptor.rescuePartyRegisterHealthObserver CrashRecoveryModule above
 omits ApexManager.getApexSystemServices ApexSystemServices above
 omits setWiredAccessoryCallbacks,setDevicePolicySafetyChecker,setContentCaptureManager of services absent above
 omits AppFunctionManagerConfiguration.isSupported true here
@@ -380,15 +390,15 @@ refused installd freeCache StorageManager.allocateBytes on a full disk: the IOEx
 refused installd createFsveritySetupAuthToken,enableFsverity FileIntegrityManager.setupFsVerity (system API): IOException
 refused installd getAppCrates,getUserCrates StorageStatsManager.queryCrates* (test API): IOException
 refused installd snapshotAppData,restoreAppDataSnapshot,destroyAppDataSnapshot rollbacks (RollbackManager, system API): the rollback fails
-refused installd destroyUserData,reconcileSdkData,restoreconAppData,linkNativeLibraryDirectory,migrateLegacyObbData,moveCompleteApp,onPrivateVolumeRemoved,tryMountDataMirror further users, SDK sandboxes, SELinux labels, 32-bit libraries, adopted volumes: the system logs the failure
-refused installd clearAppProfiles,controlDexOptBlocking,copySystemProfile,createProfileSnapshot,deleteOdex,deleteReferenceProfile,destroyAppProfiles,destroyProfileSnapshot,dexopt,dumpProfiles,getOdexVisibility,hashSecondaryDexFile,mergeProfiles,moveAb,prepareAppProfile,reconcileSecondaryDexFile,rmdex ART Service's artd does it since Android 14
-standin vold android.os.IVold zero:supportsCheckpoint,needsCheckpoint,commitChanges,onUserAdded,setCeStorageProtection,fixupAppDir,onSecureKeyguardStateChanged   no vold until CTS asks for it; StandIns.Vold (also the emulated volume of the shared storage: setListener, reset, onUserStarted/Stopped, mount with MediaProvider's FUSE session over a socket, unmount, setupAppDir; getStorageSize)
+refused installd destroyUserData,reconcileSdkData,linkNativeLibraryDirectory,migrateLegacyObbData,moveCompleteApp,onPrivateVolumeRemoved,tryMountDataMirror further users, SDK sandboxes, SELinux labels, 32-bit libraries, adopted volumes: the system logs the failure
+refused installd destroyPccData no data of the Private Compute Core: PackageManager logs the failure
+standin vold android.os.IVold zero:supportsCheckpoint,needsCheckpoint,commitChanges,onUserAdded,setCeStorageProtection,fixupAppDir,onSecureKeyguardStateChanged,setMaxLockElapsedTime   no vold until CTS asks for it; StandIns.Vold (also the emulated volume of the shared storage: setListener, reset, onUserStarted/Stopped, mount with MediaProvider's FUSE session over a socket, unmount, setupAppDir; getStorageSize)
 refused vold createObb,destroyObb StorageManager.mountObb: OnObbStateChangeListener gets ERROR_COULD_NOT_MOUNT (a loop device needs root)
 refused vold openAppFuseFile StorageManager.openProxyFileDescriptor: its mount has ended already (mountAppFuse), IOException
 refused vold addAppIds,addSandboxIds,destroySandboxForApp,ensureAppDirsCreated,prepareSandboxForApp,remountAppStorageDirs,remountUid,unmountAppStorageDirs,bindMount,abortFuse mounts of the shared storage per app: box.sh makes them
 refused vold benchmark,createStubVolume,destroyStubVolume,encryptFstab,forgetPartition,format,fstrim,moveStorage,mountFstab,partition disks and volumes are the desktop's
-refused vold abortIdleMaint,getStorageLifeTime,getWriteAmount,getWriteBoosterBufferAvailablePercent,getWriteBoosterBufferSize,getWriteBoosterLifeTimeEstimate,refreshLatestWrite,runIdleMaint,setGCUrgentPace,setWriteBoosterBufferFlush,setWriteBoosterBufferOn the flash's upkeep is the desktop's
-refused vold abortChanges,isCheckpointing,markBootAttempt,needsRollback,prepareCheckpoint,resetCheckpoint,restoreCheckpoint,restoreCheckpointPart,startCheckpoint,supportsBlockCheckpoint,supportsFileCheckpoint no checkpoints of /data (supportsCheckpoint: false)
+refused vold controlAliasingSpace,getAliasingState,abortIdleMaint,getStorageLifeTime,getWriteAmount,getWriteBoosterBufferAvailablePercent,getWriteBoosterBufferSize,getWriteBoosterLifeTimeEstimate,refreshLatestWrite,runIdleMaint,setGCUrgentPace,setWriteBoosterBufferFlush,setWriteBoosterBufferOn the flash's upkeep is the desktop's
+refused vold syncStorage,abortChanges,isCheckpointing,markBootAttempt,needsRollback,prepareCheckpoint,resetCheckpoint,restoreCheckpoint,restoreCheckpointPart,startCheckpoint,supportsBlockCheckpoint,supportsFileCheckpoint no checkpoints of /data (supportsCheckpoint: false)
 refused vold createUserStorageKeys,destroyDsuMetadataKey,destroyUserStorage,destroyUserStorageKeys,earlyBootEnded,fbeEnable,initUser0,lockCeStorage,onUserRemoved,setStorageBindingSeed,unlockCeStorage no file-based encryption, no further users
 refused vold incFsEnabled,mountIncFs,setIncFsMountOptions,unmountIncFs no incremental file system
 refused vold monitor,shutdown no process of vold to watch or to end; the caller logs it
