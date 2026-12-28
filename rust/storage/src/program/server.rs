@@ -2,7 +2,7 @@
 //! the system's packages here, and most calls are one short question.
 
 use crate::callers::Processes;
-use crate::data::{Done, Threads, MOUNT_JOBS};
+use crate::data::{CachedReads, Done, Threads, MOUNT_JOBS};
 use crate::fuse::{self, Me, Name};
 use crate::hold::{Hold, Round};
 use crate::mount::{Mount, Sandbox};
@@ -103,6 +103,7 @@ pub struct Server {
     /// numbers of nodes, files, mounts and connections: none twice
     pub ids: u64,
     pub buffers: Buffers,
+    pub cached_reads: CachedReads,
     killed_looked: Instant,
     late_looked: Instant,
 }
@@ -135,6 +136,7 @@ pub fn run(sock: &Path, watcher: OwnedFd) -> Result<std::convert::Infallible> {
         files_max: files / 4 * 3,
         ids: FIRST_ID,
         buffers: Buffers::default(),
+        cached_reads: CachedReads::new(),
         killed_looked: now,
         late_looked: now,
     };
@@ -247,6 +249,7 @@ impl Server {
     // --- the mounts
     fn mount_ready(&mut self, id: u64, flags: epoll::EventFlags) {
         let mut b = self.buffers.take();
+        self.cached_reads.turn();
         for _ in 0..TURN {
             let Some(device) = self.mounts.get(&id).map(|m| m.device.clone()) else { break };
             // (one that has ended is read to hear it, paused or not)

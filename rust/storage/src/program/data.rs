@@ -13,7 +13,8 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
 const THREADS: usize = 8;
-const SMALL: usize = 16 << 10;
+/// So much is read at once in a mount's turn, so that no other's waits for it.
+const TURN_BYTES: usize = 256 << 10;
 pub const MOUNT_JOBS: u32 = 4;
 
 pub struct Job {
@@ -35,13 +36,33 @@ pub enum Done {
     Free { mount: u64 },
 }
 
-/// A small read whose bytes are in the page cache: done at once, which takes less than to wake a thread.
-pub fn cached(file: &OwnedFd, data: Data) -> Option<Vec<u8>> {
-    let Data::Read { offset, size: size @ ..=SMALL } = data else { return None };
-    let mut b = vec![0; size];
-    // (fewer bytes: the file's end, or the rest is not in the cache)
-    let n = preadv2(file, &mut [IoSliceMut::new(&mut b)], offset, ReadWriteFlags::NOWAIT).ok()?;
-    (n == size).then_some(b)
+/// Reads whose bytes are in the page cache: done at once by the main thread, which takes less than to wake another.
+pub struct CachedReads {
+    buffer: Vec<u8>,
+    left: usize,
+}
+
+impl CachedReads {
+    pub fn new() -> CachedReads {
+        CachedReads { buffer: vec![0; DATA_MAX], left: 0 }
+    }
+
+    /// Another mount's turn begins.
+    pub fn turn(&mut self) {
+        self.left = TURN_BYTES;
+    }
+
+    /// None: a thread's work. The bytes are not all in the cache, the file ends there, its file system cannot tell, or the turn has had its share.
+    pub fn read(&mut self, file: &OwnedFd, data: Data) -> Option<&[u8]> {
+        let Data::Read { offset, size } = data else { return None };
+        let b = self.buffer.get_mut(..size).filter(|_| size <= self.left)?;
+        let n = preadv2(file, &mut [IoSliceMut::new(b)], offset, ReadWriteFlags::NOWAIT).ok()?;
+        if n < size {
+            return None;
+        }
+        self.left -= size;
+        Some(b)
+    }
 }
 
 pub struct Threads {
@@ -120,12 +141,21 @@ mod tests {
     }
 
     #[test]
-    fn a_small_read_at_once() {
+    fn a_cached_read_at_once() {
         let (_, _, file, path) = both();
-        let read = |offset, size| cached(&file, Data::Read { offset, size });
+        let mut reads = CachedReads::new();
+        let ten = Data::Read { offset: 0, size: 10 };
+        assert!(reads.read(&file, ten).is_none()); // no turn yet
+        reads.turn();
         // (a file system that cannot say what is cached: none, never something wrong)
-        assert!(read(2, 3).is_none_or(|b| b == b"234"));
-        assert!(read(8, 5).is_none() && read(0, SMALL + 1).is_none() && cached(&file, Data::Sync { data_only: true }).is_none());
+        let told = reads.read(&file, ten).map(<[u8]>::to_vec);
+        assert!(told.as_ref().is_none_or(|b| b == b"0123456789"));
+        assert_eq!(reads.left, TURN_BYTES - told.map_or(0, |b| b.len()));
+        for data in [Data::Read { offset: 8, size: 5 }, Data::Read { offset: 0, size: DATA_MAX + 1 }, Data::Sync { data_only: true }] {
+            assert!(reads.read(&file, data).is_none(), "{data:?}");
+        }
+        reads.left = 9;
+        assert!(reads.read(&file, ten).is_none());
         std::fs::remove_file(path).unwrap();
     }
 

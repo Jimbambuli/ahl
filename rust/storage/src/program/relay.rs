@@ -2,7 +2,7 @@
 //! sides put into each other's.
 
 use crate::callers::Who;
-use crate::data::{self, Job};
+use crate::data::Job;
 use crate::fuse::{self, Body, Caller, Data, Entry, Name, Notice, Op, Request};
 use crate::mount::{Handle, Mount};
 use crate::names::{child, fixed, hidden, holds_own, is_own_place, own_place, Kind, Pin};
@@ -129,8 +129,9 @@ impl Server {
                 if let Data::Seek { offset, whence } = work {
                     return seek_file(file, offset, whence).map(|at| Now(at.to_ne_bytes().to_vec()));
                 }
-                if let Some(read) = data::cached(file, work) {
-                    return Ok(Now(read));
+                if let Some(read) = self.cached_reads.read(file, work) {
+                    m.device.answer(r.unique, read);
+                    return Ok(Later);
                 }
                 let (file, node, device) = (file.clone(), h.node, m.device.clone());
                 let message = if r.changes { std::mem::replace(b, self.buffers.take()) } else { vec![] };
