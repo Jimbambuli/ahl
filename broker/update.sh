@@ -95,11 +95,21 @@ update_run() {   # one at a time; one that is ready waits for AHL's next start
   up_read; [ "${UP[state]}" != ready ] || return 0
   ( exec 3>&-; UPDATE_PID=; trap '[ -z "$UPDATE_PID" ] || kill $UPDATE_PID; exit 0' TERM; "$@" ) & UPDATE_JOB=$!
 }
+# a package's files were replaced (another file has components.txt's name): the new version's command ends this world if no app is open, else tells the user (ahl current)
+package_serve() {
+  local v; v=$(version); exec 4< $T/components.txt
+  while :; do
+    read -r -t 10 <&3 || [ ! $T/components.txt -ef /proc/self/fd/4 ] || continue
+    settled; [ -f $T/components.txt ] || continue
+    exec 4< $T/components.txt; [ "$(version)" != "$v" ] || continue
+    echo "AHL's package was updated"; $AHL_COMMAND boot
+  done
+}
 # beside the broker as long as it runs
 updates_serve() {
   local r=due s
   set +e; rm -f $UPDATE_FIFO
-  [ -z "$AHL_COMMAND" ] || { up_read; up_state system; return 0; }
+  [ -z "$AHL_COMMAND" ] || { up_read; up_state system; exec 3<> <(:); package_serve; }
   [ -n "$CLI" ] && [ -s $T/update/key ] || return 0
   UPDATE_JOB=; trap 'update_stop; rm -f $UPDATE_FIFO; exit 0' TERM
   # what was found is about the file it was found with; what was going on has ended

@@ -19,6 +19,9 @@
 #                      downloaded, or taken from AHL_LINUX_SOURCES=DIR (appimage/sources.sh: LINUX_SOURCES), then without the network
 #   make-ahl linux check   what this distribution lacks for it, and the command that installs it (data/packages.txt)
 #   make-ahl install ahl-android-VERSION-ARCH.tar.zst   both halves below DESTDIR/PREFIX (default /usr/local); APPARMOR=1: with a profile, for Ubuntu (README.md, "Packages")
+#                      a word after it, android or linux: only that half, for a package of its own; UDEV=1: with a rule that opens /dev/udmabuf to the session, where systemd's own does not
+#   make-ahl packages ahl-android-VERSION-ARCH.tar.zst   the packages ahl and ahl-android of this distribution (Debian, Ubuntu, Fedora, Alpine, Arch) in out/packages (packaging/)
+#   make-ahl packages check   what this distribution lacks for them, beside its own packaging tools (README.md)
 #   make-ahl pages     the update site for GitHub Pages: ahl-VERSION-pages.tar in out/, the project's page and the AppImages'
 #                      .zsync, always of both architectures; it hangs at the release, tools/github-pages.yml publishes it (README.md, "A release")
 #   make-ahl sources   the source archives beside a release: of every delivered part whose licence asks for its source (tools/sources.py),
@@ -75,11 +78,11 @@ say() { echo "make-ahl: $*"; }
 die() { echo "make-ahl: $*" >&2; exit 1; }
 # fetch URL FILE SHA256: downloaded once, checked
 fetch() {
-  [ -f "$2" ] && echo "$3  $2" | sha256sum -c --status && return 0
+  [ -f "$2" ] && echo "$3  $2" | sha256sum -c > /dev/null 2>&1 && return 0
   command -v curl > /dev/null || die "curl is missing to download $1; or put the file at $2"
   say "download $1"; curl -sSfL --retry 3 -o "$2.part" "$1" || die "download failed: $1"
   [[ $1 == *format=TEXT ]] && { base64 -d < "$2.part" > "$2.dec" && mv "$2.dec" "$2.part"; }
-  echo "$3  $2.part" | sha256sum -c --status || die "checksum of $1 is not $3"
+  echo "$3  $2.part" | sha256sum -c > /dev/null 2>&1 || die "checksum of $1 is not $3"
   mv "$2.part" "$2"
 }
 
@@ -97,12 +100,17 @@ appimage() {
 }
 
 # --- check
+# distribution: this one's column of data/packages.txt (DCOL) and the command that installs from it (DGET)
+distribution() {
+  DCOL= DGET=
+  case " $(. /etc/os-release 2> /dev/null; echo $ID $ID_LIKE) " in
+    *" debian "*|*" ubuntu "*) DCOL=0 DGET="sudo apt install";; *" fedora "*|*" rhel "*) DCOL=1 DGET="sudo dnf install";; *" arch "*) DCOL=2 DGET="sudo pacman -S --needed";;
+    *" alpine "*) DCOL=3 DGET="sudo apk add";; *suse*) DCOL=4 DGET="sudo zypper install";; esac
+}
 # lacking USE...: what of data/packages.txt this machine lacks (LACKS), and the command that installs it here (GET)
 lacking() {
-  local use what col=0 cmd= p names have; LACKS= GET=
-  case " $(. /etc/os-release 2> /dev/null; echo $ID $ID_LIKE) " in
-    *" debian "*|*" ubuntu "*) col=0 cmd="sudo apt install";; *" fedora "*|*" rhel "*) col=1 cmd="sudo dnf install";; *" arch "*) col=2 cmd="sudo pacman -S --needed";;
-    *" alpine "*) col=3 cmd="sudo apk add";; *suse*) col=4 cmd="sudo zypper install";; esac
+  local use what col cmd p names; LACKS= GET=
+  distribution; col=${DCOL:-0} cmd=$DGET
   while read -r use what names; do
     [[ " $* " = *" $use "* ]] || continue
     case $what in pc:*) pkg-config --exists ${what#pc:} 2> /dev/null;; py:*) python3 -c "import ${what#py:}" 2> /dev/null;; *) command -v $what > /dev/null;; esac && continue
@@ -214,7 +222,7 @@ webview() {
   f=ahl-webview-$WV_VERSION-$A_ISA
   sum=$(awk -v f=$f.apk '$2 == f {print $1}' $AHL_WEBVIEW_DIR/release/$f-SHA256SUMS)
   cp --reflink=auto $AHL_WEBVIEW_DIR/release/$f.apk $own.apk.part
-  echo "$sum  $own.apk.part" | sha256sum -c --status || die "$own.apk.part has not the checksum of $f-SHA256SUMS"
+  echo "$sum  $own.apk.part" | sha256sum -c > /dev/null 2>&1 || die "$own.apk.part has not the checksum of $f-SHA256SUMS"
   rm -f $own; mv $own.apk.part $own.apk; echo "$WV_VERSION $sum" > $own
   say "make-ahl build takes your own WebView $WV_VERSION from now on, sha256 $sum$([ "$sum" != "${!sha:-}" ] || echo " (the same file as the finished one)")"
   say "back to the finished APK: make-ahl webview --finished"
@@ -309,12 +317,13 @@ android() {
 }
 # the Linux half, with this system's compiler and libraries: LX/out
 LX=$C/linux-$ARCH
+linux_sources() { local f D=${AHL_LINUX_SOURCES:-$TL/linux}; mkdir -p $D; for f in $LINUX_SOURCES; do fetch "${AI_URL[$f]}" $D/$f ${AI_SHA[$f]}; done; }
 linux() {
   local f D=${AHL_LINUX_SOURCES:-$TL/linux}
   [ $ARCH = $(uname -m) ] || die "linux: for this machine's architecture only"
   all_there both linux || exit 1
   lacking codecs; [ -z "$LACKS" ] || say "without$LACKS: no video decoding by the graphics card (${GET:-})"
-  mkdir -p $D; for f in $LINUX_SOURCES; do fetch "${AI_URL[$f]}" $D/$f ${AI_SHA[$f]}; done
+  linux_sources
   . $R/components/linux.sh; . $R/components/version.sh
   [ ! -e $LX ] || rm -rf --one-file-system $LX; mkdir -p $LX
   set +e   # (in a condition the subshell would go on after an error)
@@ -323,16 +332,19 @@ linux() {
   [ $f = 0 ] || { grep -E "error|ERROR|FAILED" $LX/log >&2 || tail -20 $LX/log >&2; die "linux: the build failed ($LX/log)"; }
   echo "linux $(ahl_version) $(cd $LX/out && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-16)" > $LX/out/components.txt
 }
-# both halves below DESTDIR/PREFIX. Where AHL is and who updates it is said in one place, PREFIX/bin/ahl
+# both halves below DESTDIR/PREFIX, or for a package one of them: android, linux. Where AHL is and who updates it is said in one place, PREFIX/bin/ahl
 install_ahl() {
-  local f=$1 P=${PREFIX:-/usr/local} ID=io.github.Jimbambuli.AHL d t a v
+  local f=$1 h=$2 P=${PREFIX:-/usr/local} ID=io.github.Jimbambuli.AHL d t a v x=()
+  case $h in ""|android|linux) ;; *) die "install: ARCHIVE [android | linux]";; esac
   [ -f "$f" ] || die "install: the Android half: make-ahl install ahl-android-VERSION-$ARCH.tar.zst"
-  [ -f $LX/out/components.txt ] || die "install: make-ahl linux first"
+  [ "$h" = android ] || [ -f $LX/out/components.txt ] || die "install: make-ahl linux first"
   [[ $P = /* ]] && [[ $DESTDIR$P != *[[:space:]]* ]] || die "install: PREFIX is a path from / on, without spaces: $P"
   d=$DESTDIR$P t=$DESTDIR$P/lib/ahl
-  [ ! -e $t ] || die "install: $t is there, remove it first"
-  (cd "$(dirname "$f")" && sha256sum -c --status "$(basename "$f").sha256") || die "install: $f is not what $f.sha256 says"
-  mkdir -p $d; zstd -dc "$f" | tar -x -C $d --no-same-owner || die "install: $f is not readable"
+  [ ! -e $t/$([ "$h" != linux ] || echo own) ] || die "install: $t is there, remove it first"
+  (cd "$(dirname "$f")" && sha256sum -c > /dev/null 2>&1 "$(basename "$f").sha256") || die "install: $f is not what $f.sha256 says"
+  [ "$h" != linux ] || x=(lib/ahl/components.txt)
+  mkdir -p $d; zstd -dc < "$f" | tar -x -C $d --no-same-owner "${x[@]}" || die "install: $f is not readable"
+  [ "$h" != android ] || { rm $t/components.txt; return 0; }   # (it names both halves: the Linux half's)
   read -r _ v a < $t/components.txt; read -r _ LV _ < $LX/out/components.txt
   if [ "$v $a" != "$LV $ARCH" ]; then chmod -R u+w $t; rm -rf --one-file-system $t; die "install: the Android half is $v for $a, the Linux half $LV for $ARCH: both have to be the same"; fi
   cat $LX/out/components.txt $t/components.txt > $t/components.new; mv $t/components.new $t/components.txt
@@ -341,7 +353,7 @@ install_ahl() {
   install -Dm644 -t $d/share/applications $R/data/desktop/$ID.desktop
   install -Dm644 -t $d/share/icons/hicolor/scalable/apps $R/data/desktop/$ID.svg; install -Dm644 -t $d/share/icons/hicolor/symbolic/apps $R/data/desktop/$ID-symbolic.svg
   sed "s|@VERSION@|$v|" $R/data/desktop/$ID.metainfo.xml | install -Dm644 /dev/stdin $d/share/metainfo/$ID.metainfo.xml
-  . $R/broker/host.sh; echo "$UDEV_TEXT" | install -Dm644 /dev/stdin $d/lib/udev/rules.d/${UDEV_RULE##*/}
+  . $R/broker/host.sh; [ "${UDEV:-}" != 1 ] || echo "$UDEV_TEXT" | install -Dm644 /dev/stdin $d/lib/udev/rules.d/${UDEV_RULE##*/}
   [ "${APPARMOR:-}" != 1 ] || apparmor_profile ahl-package $P/lib/ahl/bin/bwrap | install -Dm644 /dev/stdin $DESTDIR/etc/apparmor.d/ahl-package
 }
 
@@ -426,7 +438,10 @@ case $1 in
       -j[0-9]*) LINUX_JOBS=${2#-j};; "") ;; *) die "linux [check | -jN]";;
     esac
     linux; say "linux done in $(( $(date +%s) - t )) s: $LX/out";;
-  install) install_ahl "${2:-}"; say "installed: ${DESTDIR:-}${PREFIX:-/usr/local}/lib/ahl";;
+  packages)
+    all_there both linux codecs || exit 1; [ "$2" != check ] || { say "packages: the libraries to build them are here"; exit; }
+    t=$(date +%s); . $R/packaging/build.sh; packages "${2:-}"; say "packages done in $(( $(date +%s) - t )) s: $O/packages"; ls -l $O/packages;;
+  install) install_ahl "${2:-}" "${3:-}"; say "installed: ${DESTDIR:-}${PREFIX:-/usr/local}/lib/ahl";;
   pages)
     t=$(date +%s); pages
     say "pages done in $(( $(date +%s) - t )) s: $O/ahl-$(cat $T/data/version)-pages.tar (the site: $O/pages)";;
@@ -444,6 +459,8 @@ case $1 in
       for f in $AI_SOURCES; do cp $TL/appimage/$f $O/sources/; echo "$f  ${AI_URL[$f]}" >> $O/sources/SOURCES.txt; done
       (cd $O/sources && rm -f SHA256SUMS && sha256sum -- * > ../SHA256SUMS.new && mv ../SHA256SUMS.new SHA256SUMS)
     fi
+    linux_sources; for f in $LINUX_SOURCES; do cp ${AHL_LINUX_SOURCES:-$TL/linux}/$f $O/sources/; done   # what the packages are built from, where the recipes and make-ahl linux look for it
+    (cd $O/sources && sha256sum $LINUX_SOURCES | sort -k2 - SHA256SUMS -u -o SHA256SUMS)
     say "sources done in $(( $(date +%s) - t )) s: $O/sources";;
   *) sed -n '2,/^set -eo/p' $0 | sed '$d; s/^# \{0,1\}//'; exit 2;;
 esac
