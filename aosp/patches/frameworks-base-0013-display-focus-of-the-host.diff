@@ -77,8 +77,8 @@ diff --git a/services/core/java/com/android/server/wm/DisplayContent.java b/serv
 +     */
 +    private boolean isHostWindow(WindowState w) {
 +        return mHostFocus != HOST_FOCUS_UNKNOWN && w.mActivityRecord == null && !w.mIsImWindow
-+                && !(mFocusedApp != null && UserHandle.isApp(w.mOwnerUid)
-+                        && mFocusedApp.isUid(w.mOwnerUid));
++                && !(mFocusedApp != null && UserHandle.isApp(w.getOwningUid())
++                        && mFocusedApp.isUid(w.getOwningUid()));
 +    }
 +
 +    /**

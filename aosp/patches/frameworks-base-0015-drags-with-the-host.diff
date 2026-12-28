@@ -28,7 +28,7 @@ diff --git a/services/core/java/com/android/server/wm/DragDropController.java b/
              }
              return dragToken;    // success!
          } catch (RuntimeException e) {
-@@ -360,6 +362,64 @@ class DragDropController {
+@@ -360,6 +362,65 @@ class DragDropController {
          }
      }
  
@@ -48,7 +48,8 @@ diff --git a/services/core/java/com/android/server/wm/DragDropController.java b/
 +            final IBinder token = new Binder();
 +            mDragState = new DragState(mService, this, token, null /* surface */,
 +                    View.DRAG_FLAG_GLOBAL | flags,
-+                    new Binder() /* the local window: none of Android's */);
++                    new DragWindow(mService, new Binder()) /* none of Android's */,
++                    android.view.InputDevice.SOURCE_MOUSE, 0 /* metaState */);
 +            mDragState.mPid = -1;   // no process of Android's
 +            mDragState.mUid = sourceUid;
 +            mDragState.mStartDragAlpha = 1;
@@ -93,7 +94,7 @@ diff --git a/services/core/java/com/android/server/wm/DragDropController.java b/
      /**
       * This is called from the drop target window that received ACTION_DROP
       * (see DragState#reportDropWindowLock()).
-@@ -563,7 +623,7 @@ class DragDropController {
+@@ -563,7 +624,7 @@ class DragDropController {
       */
      void handleMotionEvent(boolean keepHandling, int displayId, float newX, float newY) {
          synchronized (mService.mGlobalLock) {
@@ -102,7 +103,7 @@ diff --git a/services/core/java/com/android/server/wm/DragDropController.java b/
                  // The drag has ended but the clean-up message has not been processed by
                  // window manager. Drop events that occur after this until window manager
                  // has a chance to clean-up the input handle.
-@@ -625,6 +685,11 @@ class DragDropController {
+@@ -625,6 +686,11 @@ class DragDropController {
          }
  
          synchronized (mService.mGlobalLock) {

@@ -96,15 +96,15 @@ new file mode 100644
 +
 +package com.android.server;
 +
++import android.annotation.Hide;
 +import android.os.SystemClock;
 +import android.util.ArrayMap;
 +import android.util.Slog;
 +
 +/**
 + * The system services' writes that are still scheduled, done at the system's end.
-+ *
-+ * @hide
 + */
++@Hide
 +public final class PendingWrites {
 +    private static final String TAG = "PendingWrites";
 +

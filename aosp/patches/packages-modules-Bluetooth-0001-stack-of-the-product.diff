@@ -3,8 +3,8 @@ Bluetooth: an APEX without the stack, for a product with its own
 In AHL the adapter belongs to the desktop's BlueZ. AOSP's Bluetooth app would
 drive it itself. Leave the app and its native stack out of the APEX; the
 product's app implements the same binders. For it, offer the app's permission
-checks (Utils.java) as a filegroup and make the framework library visible to
-vendor code.
+checks (PermissionUtil.kt, Util.kt) as a filegroup and make the framework
+library and the flags those checks read visible to vendor code.
 
 diff --git a/android/app/Android.bp b/android/app/Android.bp
 --- a/android/app/Android.bp
@@ -47,6 +47,17 @@ diff --git a/apex/Android.bp b/apex/Android.bp
  
      prebuilts: [
          "audio_set_configurations_bfbs",
+diff --git a/flags/Android.bp b/flags/Android.bp
+--- a/flags/Android.bp
++++ b/flags/Android.bp
+@@ -71,6 +71,7 @@ java_aconfig_library {
+         "//packages/modules/Bluetooth/framework",
+         "//packages/modules/Bluetooth/framework/tests/bumble",
+         "//packages/modules/Bluetooth/service",
++        "//vendor:__subpackages__",
+     ],
+     apex_available: ["com.android.bt"],
+     libs: ["framework-configinfrastructure.stubs.module_lib"],
 diff --git a/framework/Android.bp b/framework/Android.bp
 --- a/framework/Android.bp
 +++ b/framework/Android.bp

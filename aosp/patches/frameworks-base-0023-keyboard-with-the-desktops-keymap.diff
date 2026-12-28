@@ -25,8 +25,8 @@ diff --git a/core/java/android/view/KeyCharacterMap.java b/core/java/android/vie
 +     * Gets the name this key character map was loaded under: its file, or the name its device gave a map it made.
 +     *
 +     * @return The name, or null if none.
-+     * @hide
 +     */
++    @Hide
 +    public String getLoadFileName() {
 +        return nativeGetLoadFileName(mPtr);
 +    }

@@ -23,7 +23,7 @@ diff --git a/core/java/android/os/Process.java b/core/java/android/os/Process.ja
          String[] procStatusLabels = { "Uid:" };
          long[] procStatusValues = new long[1];
          procStatusValues[0] = -1;
-@@ -1262,6 +1270,17 @@ public class Process {
+@@ -1262,6 +1270,16 @@ public class Process {
          return (int) procStatusValues[0];
      }
  
@@ -31,9 +31,8 @@ diff --git a/core/java/android/os/Process.java b/core/java/android/os/Process.ja
 +
 +    /**
 +     * Sets the record that {@link #getUidForPid} asks first: the uid a pid was started for, or -1.
-+     *
-+     * @hide
 +     */
++    @Hide
 +    public static void setRecordedUidOfPid(@Nullable java.util.function.IntUnaryOperator record) {
 +        sRecordedUidOfPid = record;
 +    }

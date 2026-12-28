@@ -68,8 +68,8 @@ diff --git a/core/java/android/os/Process.java b/core/java/android/os/Process.ja
 +     * Returns the ids of a process or thread in its pid namespaces, from this process' one inwards.
 +     * @param tid the process or thread id here
 +     * @return the ids, or null if there is no such process or thread
-+     * @hide
 +     */
++    @Hide
 +    @Nullable
 +    public static final int[] getNamespacePids(int tid) {
 +        final StrictMode.ThreadPolicy policy = StrictMode.allowThreadDiskReads();
