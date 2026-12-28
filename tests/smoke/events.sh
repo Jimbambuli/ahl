@@ -19,7 +19,7 @@ c() { echo "$*" >&7; sleep 0.3; }
 battery() { c set $UP org.freedesktop.UPower OnBattery $1; c set $DEV org.freedesktop.UPower.Device State "uint32 $2"; c set $DEV org.freedesktop.UPower.Device Percentage $3; }
 ev() { waitfor "EV .*$1" ${2:-30}; }
 battery true 2 15.0   # before the world: on battery, discharging, 15 %
-export LANG=de_CH.UTF-8; world_start
+export LANG=de_DE.UTF-8; world_start
 install_apks $B/evtest.apk
 start ev $P/.Main --ez io.github.jimbambuli.ahl.headless true
 ev 'alarm set' 60; sleep 2; applog $P > $O/before.log   # (still on battery)
@@ -45,7 +45,7 @@ ev 'TIME_TICK' 70
 install_apks $B/evtest.apk; ev 'manifest android.intent.action.MY_PACKAGE_REPLACED'
 applog $P > $O/app.log
 WKEEP=1 world_stop; cp $O/broker.log $O/broker1.log; cp $L $O/logcat1.txt   # the second start writes them anew
-export LANG=fr_CH.UTF-8; WH=$H world_start
+export LANG=fr_FR.UTF-8; WH=$H world_start
 ev 'manifest android.intent.action.LOCALE_CHANGED' 90
 applog $P > $O/app2.log
 world_stop; rm -rf $H
@@ -95,5 +95,5 @@ a "storage ok" 'registered android.intent.action.DEVICE_STORAGE_OK'
 a "configuration changed (dark, Settings portal)" 'registered android.intent.action.CONFIGURATION_CHANGED night true'
 a "TIME_TICK" 'registered android.intent.action.TIME_TICK'
 a "MY_PACKAGE_REPLACED after an update" 'manifest android.intent.action.MY_PACKAGE_REPLACED'
-chk "LOCALE_CHANGED when the desktop's language changed since the last run" "grep -qE 'manifest android.intent.action.LOCALE_CHANGED .* locale fr-CH' $O/app2.log && grep -qE 'desktop state: language de-CH(-[a-z0-9]+)* -> fr-CH' $O/broker.log"
+chk "LOCALE_CHANGED when the desktop's language changed since the last run" "grep -qE 'manifest android.intent.action.LOCALE_CHANGED .* locale fr-FR' $O/app2.log && grep -qE 'desktop state: language de-DE(-[a-z0-9]+)* -> fr-FR' $O/broker.log"
 world_end

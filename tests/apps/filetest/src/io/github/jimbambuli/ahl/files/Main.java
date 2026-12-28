@@ -170,8 +170,8 @@ public class Main extends Activity {
             android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, o);
         }
         android.media.ExifInterface e = new android.media.ExifInterface(j.getPath());
-        e.setAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE, "47/1,22/1,3684/100"); e.setAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE_REF, "N");
-        e.setAttribute(android.media.ExifInterface.TAG_GPS_LONGITUDE, "8/1,32/1,3012/100"); e.setAttribute(android.media.ExifInterface.TAG_GPS_LONGITUDE_REF, "E");
+        e.setAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE, "55/1,40/1,3396/100"); e.setAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE_REF, "N");
+        e.setAttribute(android.media.ExifInterface.TAG_GPS_LONGITUDE, "12/1,34/1,606/100"); e.setAttribute(android.media.ExifInterface.TAG_GPS_LONGITUDE_REF, "E");
         e.saveAttributes();
         byte[] jpg = java.nio.file.Files.readAllBytes(j.toPath());
         for (String[] f : new String[][] {{"a.png", "image/png", "DCIM/AhlFuse"}, {"gps.jpg", "image/jpeg", "DCIM/AhlFuse"}, {"del.png", "image/png", "DCIM/AhlFuse"},

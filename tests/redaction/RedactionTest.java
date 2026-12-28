@@ -45,8 +45,8 @@ public final class RedactionTest {
         // names, numbers, places, files
         out("SSID: \"Zuhause bei Mara\", BSSID: 11:22:33:44:55:66, hostname=blaubeere7", "Zuhause", "33:44", "blaubeere7");
         out("SSID: Zuhause bei Mara, freq 2412", "Zuhause", "bei Mara");
-        out("tel:+41441234567 dial +41 44 123 45 67 smsto:0791234567", "1234", "123 45", "0791");
-        out("Location[fused 47.376887,8.541694 hAcc=5] geo:47.3,8.5 lat=47.37 longitude: 8.54", "47.3", "8.54", "8.5 ");
+        out("tel:+442079460123 dial +44 20 7946 0123 smsto:07700900123", "9460", "7946 0", "0770");
+        out("Location[fused 55.676098,12.568337 hAcc=5] geo:55.6,12.5 lat=55.67 longitude: 12.56", "55.6", "12.56", "12.5 ");
         out("open /storage/emulated/0/Download/Lohn-2026.pdf /home/mara/Dokumente/Arzt.odt /home/other/x", "Lohn", "Arzt", "mara", "other");
         is("open /storage/emulated/0/Download/Lohn-2026.pdf", "open /storage/emulated/0/Download/<file-1>.pdf");
         out("content://com.android.externalstorage.documents/document/primary%3ADownload%2FLohn.pdf", "Lohn");

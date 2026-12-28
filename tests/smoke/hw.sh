@@ -25,7 +25,7 @@ w 'HW event 5 120'; c set /net/hadess/SensorProxy net.hadess.SensorProxy LightLe
 echo 500 > $IIO/in_accel_x_raw; w 'HW event 1 -4.90'
 w 'HW ndk event'
 c set /net/hadess/SensorProxy net.hadess.SensorProxy ProximityNear true; w 'HW unregistered'
-w 'HW location network'; c fix 47.0 8.0 30; w 'HW location network 47.0'
+w 'HW location network'; c fix 56.0 12.0 30; w 'HW location network 56.0'
 w 'HW wifi results after scan'
 sh() { bash \$AHL_B/box.sh am cmd cmd "\$@"; }
 sh location set-location-enabled false; w 'HW location mode changed: enabled false'; w 'wifi results mode changed'
@@ -71,9 +71,9 @@ chk $A 'HW display rotation 0 size 1280x800' "display"
 chk $A 'HW display changed 0 rotation [13] size 800x1280' "display follows the turned output"
 chk $A 'HW location enabled true providers .passive, network, fused. enabled .* feature true' "location providers (no gps)"
 chk $A 'HW location gps java.lang.IllegalArgumentException: provider "gps" does not exist' "no gps provider"
-chk $A 'HW location network 46.94809 7.44744 accuracy 25 altitude false' "GeoClue position"
-chk $A 'HW location last fused 46.94809' "last fused location"
-chk $A 'HW location network 47.00000' "GeoClue update"
+chk $A 'HW location network 55.67609 12.56831 accuracy 25 altitude false' "GeoClue position"
+chk $A 'HW location last fused 55.67609' "last fused location"
+chk $A 'HW location network 56.00000' "GeoClue update"
 chk $A 'HW location mode changed: enabled false' "location switched off"
 if sed -n '/mode changed: enabled false/,/mode changed: enabled true/p' $A | grep -q 'HW location network'; then echo "FAIL position while location is off"; ok=1; else echo "ok   no position while location is off"; fi
 chk $A 'HW location mode changed: enabled true' "location switched on"
