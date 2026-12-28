@@ -15,7 +15,9 @@
     <string name="background_always">Always</string>
     <string name="background_hint">This long after the last app, AHL ends. After that, no messages for apps arrive.</string>
     <string name="background_hint_none">AHL ends with the last app. After that, no messages for apps arrive.</string>
-    <string name="background_hint_always">AHL keeps running and starts with the desktop session. This always needs some memory.</string>
+    <string name="background_hint_always">AHL keeps running. This always needs some memory.</string>
+    <string name="start_boot">Start AHL when you log in</string>
+    <string name="start_boot_hint">AHL starts in the background and keeps running, also without an open app (above: “Always”). This always takes memory.</string>
     <string name="about">About AHL</string>
     <string name="self_test">Self-test</string>
     <string name="self_test_none">no values reported</string>
@@ -105,6 +107,7 @@
     <string name="menu_failed">Cannot change the menu entry of %1$s</string>
     <string name="drag_no_entry">%1$s has no menu entry</string>
     <string name="preparing">Preparing…</string>
+    <string name="installing_app">Installing %1$s and preparing it for fast starts. Large apps take a while.</string>
     <string name="install_q">Install %1$s?</string>
     <string name="update_q">Update %1$s?</string>
     <string name="install">Install</string>
@@ -268,7 +271,7 @@
     <string name="privacy_autostart">Start with the desktop session</string>
     <string name="privacy_autostart_entry">Yes</string>
     <string name="privacy_autostart_refused">Refused by the desktop</string>
-    <string name="privacy_autostart_none">No, not needed</string>
+    <string name="privacy_autostart_none">No</string>
     <string name="privacy_desktop_text">The desktop keeps these decisions. They are changed in the desktop\'s settings for applications and their permissions.</string>
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">Android\'s privacy page: the privacy dashboard with the recent accesses of apps, the permission manager</string>
@@ -312,7 +315,6 @@
     <string name="splash_screen">Splash screen</string>
     <string name="splash_screen_hint">Shows AHL and the progress of the start from the click until the app\'s window opens.</string>
     <string name="desktop_start">Background and autostart</string>
-    <string name="desktop_autostart_text">Only with an alarm set or the setting “Always”.</string>
     <!-- About AHL -->
     <string name="about_what">Android apps on the Linux desktop</string>
     <string name="about_versions_title">Versions</string>
@@ -513,6 +515,7 @@
     <string name="life_open">Open: %1$s</string>
     <string name="life_service">Working in the background: %1$s</string>
     <string name="life_transfer">Transferring files: %1$s</string>
+    <string name="life_install">Installing: %1$s</string>
     <string name="life_alarm">Alarm or timer: %1$s (%2$s)</string>
     <string name="life_always">Set to always keep running</string>
     <string name="life_none">Only AHL Settings is open</string>

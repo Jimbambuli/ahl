@@ -15,7 +15,9 @@
     <string name="background_always">Altijd</string>
     <string name="background_hint">Zo lang na de laatste app sluit AHL af. Daarna komen er geen berichten van apps meer aan.</string>
     <string name="background_hint_none">AHL sluit af met de laatste app. Daarna komen er geen berichten van apps meer aan.</string>
-    <string name="background_hint_always">AHL blijft actief en start met de sessie van het bureaublad. Dat gebruikt voortdurend wat geheugen.</string>
+    <string name="background_hint_always">AHL blijft actief. Dat gebruikt voortdurend wat geheugen.</string>
+    <string name="start_boot">AHL starten bij het aanmelden</string>
+    <string name="start_boot_hint">AHL start op de achtergrond en blijft actief, ook zonder open app (hierboven: ‘Altijd’). Dat gebruikt voortdurend geheugen.</string>
     <string name="about">Over AHL</string>
     <string name="self_test">Zelftest</string>
     <string name="self_test_none">geen waarden gemeld</string>
@@ -105,6 +107,7 @@
     <string name="menu_failed">Kan het menu-item van %1$s niet wijzigen</string>
     <string name="drag_no_entry">%1$s heeft geen menu-item</string>
     <string name="preparing">Voorbereiden…</string>
+    <string name="installing_app">%1$s wordt geïnstalleerd en voorbereid om snel te starten. Grote apps duren even.</string>
     <string name="install_q">%1$s installeren?</string>
     <string name="update_q">%1$s bijwerken?</string>
     <string name="install">Installeren</string>
@@ -265,7 +268,7 @@
     <string name="privacy_autostart">Starten met de sessie van het bureaublad</string>
     <string name="privacy_autostart_entry">Ja</string>
     <string name="privacy_autostart_refused">Geweigerd door het bureaublad</string>
-    <string name="privacy_autostart_none">Nee, niet nodig</string>
+    <string name="privacy_autostart_none">Nee</string>
     <string name="privacy_desktop_text">Het bureaublad bewaart deze beslissingen. Ze worden gewijzigd in de instellingen van het bureaublad voor toepassingen en hun rechten.</string>
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">De privacypagina van Android: het privacydashboard met de recente toegang van apps, de rechtenbeheerder</string>
@@ -308,7 +311,6 @@
     <string name="splash_screen">Opstartscherm</string>
     <string name="splash_screen_hint">Toont AHL en de voortgang van het starten vanaf de klik tot het venster van de app opent.</string>
     <string name="desktop_start">Achtergrond en automatisch starten</string>
-    <string name="desktop_autostart_text">Alleen als er een wekker is gezet of bij de instelling ‘Altijd’.</string>
     <!-- About AHL -->
     <string name="about_what">Android-apps op het Linux-bureaublad</string>
     <string name="about_versions_title">Versies</string>
@@ -507,6 +509,7 @@
     <string name="life_open">Geopend: %1$s</string>
     <string name="life_service">Bezig op de achtergrond: %1$s</string>
     <string name="life_transfer">Brengt bestanden over: %1$s</string>
+    <string name="life_install">Installeert: %1$s</string>
     <string name="life_alarm">Wekker of timer: %1$s (%2$s)</string>
     <string name="life_always">Ingesteld om altijd actief te blijven</string>
     <string name="life_none">Alleen AHL Settings is open</string>

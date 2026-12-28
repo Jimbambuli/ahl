@@ -73,10 +73,51 @@ final class Installs {
                 onInstallStatus(i);
             }
         }, new IntentFilter(Installer.ACTION_STATUS), Context.RECEIVER_NOT_EXPORTED);
+        app.getPackageManager().getPackageInstaller().registerSessionCallback(new PackageInstaller.SessionCallback() {
+            @Override
+            public void onCreated(int id) {
+            }
+
+            @Override
+            public void onBadgingChanged(int id) {
+            }
+
+            @Override
+            public void onActiveChanged(int id, boolean active) {
+                showWorking();
+            }
+
+            @Override
+            public void onProgressChanged(int id, float progress) {
+                showWorking();
+            }
+
+            @Override
+            public void onFinished(int id, boolean success) {
+                showWorking();
+            }
+        }, ui);
         // what a process that ended during a download or an install left
         File[] left = app.getCacheDir().listFiles((d, n) -> n.startsWith("setup-") || n.startsWith("install-"));
         if (left != null && left.length > 0) work.execute(() -> {
             for (File f : left) Installer.deleteTree(f);
+        });
+    }
+
+    /** The window names the app Android installs right now: it compiles it too, which takes a large one minutes. A session that waits for the user's answer is not active. */
+    static void showWorking() {
+        work.execute(() -> {
+            String name = null;
+            for (PackageInstaller.SessionInfo s : app.getPackageManager().getPackageInstaller().getMySessions()) {
+                if (s.isCommitted() && s.isActive()) name = String.valueOf(s.getAppLabel());
+            }
+            String label = name;
+            ui.post(() -> {
+                MainActivity w = MainActivity.shown();
+                if (w == null) return;
+                String of = !setupInstalling ? label : label == null || setupShown() ? null : setupName;
+                w.installing(of == null ? null : app.getString(R.string.installing_app, of));
+            });
         });
     }
 
@@ -118,6 +159,7 @@ final class Installs {
     /** A window is there: what waits for one is asked now. */
     static void shown(MainActivity w) {
         while (!w.isFinishing() && !waiting.isEmpty()) waiting.poll().show(w);
+        showWorking();
     }
 
     /** The window ends. The user closed it: its dialogs are closed too; it is only made anew (another theme or language): they wait for the new one. */
@@ -384,8 +426,7 @@ final class Installs {
                     asking = true;
                     ui.post(() -> microgFirst(apks, dir, label, false));
                 } else {
-                    Installer.commit(app, apks, name, false, false);
-                    ui.post(() -> MainActivity.message(app.getString(R.string.preparing)));
+                    Installer.commit(app, apks, label, false, false);
                 }
             } catch (IOException | RuntimeException e) {
                 ui.post(() -> MainActivity.message(app.getString(R.string.cannot_install, name, e.getMessage())));

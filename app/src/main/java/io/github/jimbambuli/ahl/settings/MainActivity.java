@@ -88,6 +88,7 @@ public class MainActivity extends AppCompatActivity {
     private android.content.SharedPreferences remembered;
     private OnBackPressedCallback back;
     private Snackbar limitsBar;  // the self-test's message, while shown
+    private Snackbar installBar;  // the installation under way
     private final ActivityResultLauncher<String[]> pick =
             registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(), Installs::install);
 
@@ -687,6 +688,30 @@ public class MainActivity extends AppCompatActivity {
 
     static void message(String text) {
         if (shown != null) Snackbar.make(shown.panes, text, Snackbar.LENGTH_LONG).show();
+    }
+
+    /** Shown until the installation ends (null); a short message takes its place for a while. */
+    void installing(String text) {
+        if (text == null) {
+            if (installBar != null) installBar.dismiss();
+            installBar = null;
+            return;
+        }
+        if (installBar != null) {
+            installBar.setText(text);
+            return;
+        }
+        installBar = Snackbar.make(panes, text, Snackbar.LENGTH_INDEFINITE).addCallback(new Snackbar.Callback() {
+            @Override
+            public void onDismissed(Snackbar b, int event) {
+                if (b != installBar || event != DISMISS_EVENT_CONSECUTIVE) return;
+                installBar = null;
+                ui.postDelayed(Installs::showWorking, 3000);
+            }
+        });
+        TextView t = installBar.getView().findViewById(com.google.android.material.R.id.snackbar_text);
+        if (t != null) t.setMaxLines(4);
+        installBar.show();
     }
 
     static void message(String text, int action, Runnable run) {

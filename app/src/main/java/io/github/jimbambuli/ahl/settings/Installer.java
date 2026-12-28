@@ -241,6 +241,7 @@ final class Installer {
         PackageInstaller pi = c.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params =
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppLabel(name);
         if (old) {
             try {
                 java.lang.reflect.Field f = PackageInstaller.SessionParams.class.getField("installFlags");

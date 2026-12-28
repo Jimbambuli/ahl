@@ -15,7 +15,9 @@
     <string name="background_always">Vždy</string>
     <string name="background_hint">Tak dlouho po poslední aplikaci se AHL ukončí. Pak už zprávy aplikací nepřicházejí.</string>
     <string name="background_hint_none">AHL se ukončí s poslední aplikací. Pak už zprávy aplikací nepřicházejí.</string>
-    <string name="background_hint_always">AHL běží dál a spouští se s relací pracovní plochy. Trvale to vyžaduje trochu paměti.</string>
+    <string name="background_hint_always">AHL běží dál. Trvale to vyžaduje trochu paměti.</string>
+    <string name="start_boot">Spouštět AHL při přihlášení</string>
+    <string name="start_boot_hint">AHL se spustí na pozadí a běží dál i bez otevřené aplikace (nahoře: „Vždy“). Trvale to zabírá paměť.</string>
     <string name="about">O aplikaci AHL</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">nebyly hlášeny žádné hodnoty</string>
@@ -109,6 +111,7 @@
     <string name="menu_failed">Položku v nabídce pro %1$s nelze změnit</string>
     <string name="drag_no_entry">%1$s nemá položku v nabídce</string>
     <string name="preparing">Příprava…</string>
+    <string name="installing_app">Instaluje se %1$s a připravuje se na rychlé spouštění. U velkých aplikací to chvíli trvá.</string>
     <string name="install_q">Nainstalovat %1$s?</string>
     <string name="update_q">Aktualizovat %1$s?</string>
     <string name="install">Nainstalovat</string>
@@ -269,7 +272,7 @@
     <string name="privacy_autostart">Spustit s relací pracovní plochy</string>
     <string name="privacy_autostart_entry">Ano</string>
     <string name="privacy_autostart_refused">Odmítnuto pracovní plochou</string>
-    <string name="privacy_autostart_none">Ne, není potřeba</string>
+    <string name="privacy_autostart_none">Ne</string>
     <string name="privacy_desktop_text">Tato rozhodnutí uchovává pracovní plocha. Mění se v nastavení pracovní plochy pro aplikace a jejich oprávnění.</string>
     <string name="privacy_android">Soukromí</string>
     <string name="privacy_android_hint">Stránka Androidu o soukromí: panel soukromí s nedávnými přístupy aplikací, správce oprávnění</string>
@@ -312,7 +315,6 @@
     <string name="splash_screen">Úvodní obrazovka</string>
     <string name="splash_screen_hint">Zobrazuje AHL a průběh spouštění od kliknutí až po otevření okna aplikace.</string>
     <string name="desktop_start">Pozadí a automatické spuštění</string>
-    <string name="desktop_autostart_text">Jen s nastaveným budíkem nebo volbou „Vždy“.</string>
     <!-- About AHL -->
     <string name="about_what">Aplikace pro Android na linuxové pracovní ploše</string>
     <string name="about_versions_title">Verze</string>
@@ -511,6 +513,7 @@
     <string name="life_open">Otevřeno: %1$s</string>
     <string name="life_service">Pracuje na pozadí: %1$s</string>
     <string name="life_transfer">Přenáší soubory: %1$s</string>
+    <string name="life_install">Instaluje: %1$s</string>
     <string name="life_alarm">Budík nebo časovač: %1$s (%2$s)</string>
     <string name="life_always">Nastaveno: běží vždy</string>
     <string name="life_none">Otevřené je jen Nastavení AHL</string>

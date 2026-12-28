@@ -15,7 +15,9 @@
     <string name="background_always">Всегда</string>
     <string name="background_hint">Через это время после последнего приложения AHL завершает работу. После этого сообщения приложений не приходят.</string>
     <string name="background_hint_none">AHL завершается вместе с последним приложением. После этого сообщения приложений не приходят.</string>
-    <string name="background_hint_always">AHL продолжает работать и запускается вместе с сеансом рабочего стола. Постоянно требуется немного памяти.</string>
+    <string name="background_hint_always">AHL продолжает работать. Постоянно требуется немного памяти.</string>
+    <string name="start_boot">Запускать AHL при входе в систему</string>
+    <string name="start_boot_hint">AHL запускается в фоне и продолжает работать даже без открытых приложений (выше: «Всегда»). Это постоянно занимает память.</string>
     <string name="about">О приложении AHL</string>
     <string name="self_test">Самопроверка</string>
     <string name="self_test_none">значения не сообщены</string>
@@ -109,6 +111,7 @@
     <string name="menu_failed">Не удаётся изменить пункт меню %1$s</string>
     <string name="drag_no_entry">У %1$s нет пункта меню</string>
     <string name="preparing">Подготовка…</string>
+    <string name="installing_app">%1$s: установка и подготовка к быстрому запуску. Для больших приложений нужно время.</string>
     <string name="install_q">Установить %1$s?</string>
     <string name="update_q">Обновить %1$s?</string>
     <string name="install">Установить</string>
@@ -269,7 +272,7 @@
     <string name="privacy_autostart">Запускать вместе с сеансом рабочего стола</string>
     <string name="privacy_autostart_entry">Да</string>
     <string name="privacy_autostart_refused">Отклонено рабочим столом</string>
-    <string name="privacy_autostart_none">Нет, не нужно</string>
+    <string name="privacy_autostart_none">Нет</string>
     <string name="privacy_desktop_text">Эти решения хранит рабочий стол. Их можно изменить в настройках рабочего стола для приложений и их разрешений.</string>
     <string name="privacy_android">Конфиденциальность</string>
     <string name="privacy_android_hint">Страница конфиденциальности Android: панель управления конфиденциальностью с последними обращениями приложений, менеджер разрешений</string>
@@ -312,7 +315,6 @@
     <string name="splash_screen">Заставка</string>
     <string name="splash_screen_hint">Показывает AHL и ход запуска от щелчка до открытия окна приложения.</string>
     <string name="desktop_start">Фоновый режим и автозапуск</string>
-    <string name="desktop_autostart_text">Только если установлен будильник или выбрано «Всегда».</string>
     <!-- About AHL -->
     <string name="about_what">Приложения Android на рабочем столе Linux</string>
     <string name="about_versions_title">Версии</string>
@@ -511,6 +513,7 @@
     <string name="life_open">Открыто: %1$s</string>
     <string name="life_service">Работает в фоне: %1$s</string>
     <string name="life_transfer">Передаёт файлы: %1$s</string>
+    <string name="life_install">Устанавливает: %1$s</string>
     <string name="life_alarm">Будильник или таймер: %1$s (%2$s)</string>
     <string name="life_always">Настроено: работает всегда</string>
     <string name="life_none">Открыто только приложение AHL Settings</string>
