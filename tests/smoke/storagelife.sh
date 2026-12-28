@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test "storagelife": the shared storage's program (broker/jni/storage.c) in a world. Who reaches the mount of the system's packages
+# Smoke test "storagelife": the shared storage's program (rust/storage) in a world. Who reaches the mount of the system's packages
 # (/mnt/user/0/emulated: MediaProvider's process alone), MediaProvider's opens of its own mount while its daemon is busy, 1000 files open at once,
 # and the program's end: killed, and stopped with its watcher, both while an app has a file open and waits in a call. No call hangs, the sandboxes
 # with its mounts end, the world has the storage again and an activity its state.

@@ -396,7 +396,7 @@ fn network(w: &World, a: &mut Args) {
 }
 
 /// The shared storage as on a device. An app: the FUSE mount in front of MediaProvider, which knows it by the mount (storagemount,
-/// jni/storage.c), over it its own data and obb directories (vold's BindMountStorageDirs). The system's packages, MediaProvider among them,
+/// storage), over it its own data and obb directories (vold's BindMountStorageDirs). The system's packages, MediaProvider among them,
 /// have the volume's lower file system itself, also at /data/media, and at /mnt/user/0/emulated the mount, where the program answers
 /// MediaProvider's process alone (its openWithFuse; ahl.SystemZygote names it), and the desktop's folders by their desktop paths.
 fn storage(w: &World, app: &App, mount: &Path, a: &mut Args) {

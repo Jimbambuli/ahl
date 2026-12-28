@@ -603,7 +603,7 @@ final class SystemZygote {
             // the SELinux domain of the app (Broker.appDomain): its view of the property area (ahl sandbox)
             String domain = shared != null ? null : Broker.appDomain(uid);
             if (domain != null) pb.environment().put("AHL_APP_DOMAIN", domain); else pb.environment().remove("AHL_APP_DOMAIN");
-            // the mount of the system's packages, whose files MediaProvider hands out (storagemount.c); this one ends with that one's program
+            // the mount of the system's packages, whose files MediaProvider hands out (storagemount); this one ends with that one's program
             AppZygote sys = shared != null ? null : BY_UID.get(SYSTEM);
             if (sys != null) pb.environment().put("AHL_STORAGE_SYSTEM", "/proc/" + sys.pid + "/root" + System.getenv("AHL_STORAGE").replaceFirst("fuse/sock$", "mnt-" + SYSTEM));
             else pb.environment().remove("AHL_STORAGE_SYSTEM");

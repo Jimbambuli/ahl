@@ -1,4 +1,4 @@
-# smoke part storage: the shared storage's FUSE mounts (broker/jni/storage.c) without a world, before a daemon of the test's own in MediaProvider's
+# smoke part storage: the shared storage's FUSE mounts (rust/storage) without a world, before a daemon of the test's own in MediaProvider's
 # place: identities, names, a new session, and that no call waits for ever (storage.py)
 group=2
 order=294

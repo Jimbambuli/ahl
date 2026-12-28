@@ -608,6 +608,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "storage"
+version = "1.0.0"
+dependencies = [
+ "base",
+ "rustix",
+]
+
+[[package]]
 name = "syn"
 version = "2.0.119"
 source = "registry+https://github.com/rust-lang/crates.io-index"

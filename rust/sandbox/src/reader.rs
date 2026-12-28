@@ -1,4 +1,4 @@
-//! The reader (jni/reader.c), one per world: a read-only descriptor the broker hands to an app of another uid group is the reader's
+//! The reader (storage/src/reader.rs), one per world: a read-only descriptor the broker hands to an app of another uid group is the reader's
 //! descriptor of the same file, opened in its read-only view, so that no write, truncate, chmod or utimes through it works (EROFS). It
 //! serves the broker alone on SOCK and opens only below its roots, read only: the shared storage and its desktop folders, the apps' data,
 //! the registry, the device world and the copies' directory (AHL_READER_COPIES), not the world's /data (it has the keys). No network, no

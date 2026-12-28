@@ -3,11 +3,12 @@
 #   ahl    AHL's start: one program, ahl PART ARG..., its parts:
 #            sandbox   the sandboxes of the world's processes: native services, apps, the shell client, the reader, the render servers
 #            world     the Android world around the broker: init's role
+#   storage   the shared storage: storage (the sandboxes' FUSE mounts before MediaProvider's session), storagemount (one of them), reader (read-only views)
 # Programs and parts share code, not rights: each role is a process of its own. A helper of a HAL is a crate and a program of its own (name: the program's,
 # ahl_NAME), so that a library of the desktop is loaded in that one alone. A crate more: Cargo.lock names it, appimage/sources.sh fetches it from there; its
 # licence is a line of data/licenses.txt. Programs of the tests have test in their name.
 [workspace]
-members = ["base", "sandbox", "world", "ahl", "nfc", "bluetooth"]
+members = ["base", "sandbox", "world", "ahl", "nfc", "bluetooth", "storage"]
 resolver = "2"
 
 [workspace.package]

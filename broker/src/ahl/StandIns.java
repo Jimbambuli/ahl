@@ -79,7 +79,7 @@ final class StandIns {
 
     /** vold as far as the services need it. As vold after a boot it knows of no unlocked CE storage: LockSettingsService unlocks it
      *  as on a device without file-based encryption. The shared storage is vold's emulated volume of /data/media, told to the
-     *  listener as vold tells it. The FUSE mounts are the sandboxes' (jni/storage.c): mount hands the callback one end of a socket pair as the FUSE device
+     *  listener as vold tells it. The FUSE mounts are the sandboxes' (rust/storage): mount hands the callback one end of a socket pair as the FUSE device
      *  for MediaProvider's daemon (packages/providers/MediaProvider fuse-over-a-socket), the program behind the mounts has the other. Every other call as a stand-in */
     static final class Vold extends StandIn {
         Vold(java.util.Set<String> zero) { super("vold", "android.os.IVold", zero); }

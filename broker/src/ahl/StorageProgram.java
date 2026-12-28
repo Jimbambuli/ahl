@@ -8,10 +8,10 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 
-/** The shared storage's program (jni/storage.c), whose FUSE mounts the sandboxes have (ahl sandbox): started here, asked every 2 s whether it answers,
+/** The shared storage's program (rust/storage), whose FUSE mounts the sandboxes have (ahl sandbox): started here, asked every 2 s whether it answers,
  *  and started anew when it ended. Its mounts end with it, so every sandbox that has one ends then, as vold ends the processes that use a volume it unmounts. */
 final class StorageProgram {
-    private static final int SESSION = 1, PROCESS = 3, STATE = 4, RECEIVER = 5, HOLD = 6;   // jni/storage.h
+    private static final int SESSION = 1, PROCESS = 3, STATE = 4, RECEIVER = 5, HOLD = 6;   // rust/storage/src/lib.rs
     private static final int ASK_MS = 2_000, STOPPED_MS = 10_000, DEAF_MS = 70_000;   // later than its own watcher's: this one is for when both are stopped
     private static final String SOCKET = System.getenv("AHL_STORAGE");
 
@@ -67,7 +67,7 @@ final class StorageProgram {
                 final long quiet = (System.nanoTime() - last) / 1_000_000;
                 if (quiet > DEAF_MS || (quiet > STOPPED_MS && stopped(pid))) {
                     D.warn("storage program: " + (stopped(pid) ? "stopped" : "no answer") + " for " + quiet / 1000 + " s: ended");
-                    // (Process.destroyForcibly is a SIGTERM here, which a stopped process does not get; what serves dies with its parent: jni/storage.c)
+                    // (Process.destroyForcibly is a SIGTERM here, which a stopped process does not get; what serves dies with its parent: rust/storage)
                     try { android.system.Os.kill(pid, android.system.OsConstants.SIGKILL); } catch (android.system.ErrnoException e) { D.warn("storage program: " + e); }
                     p.waitFor();
                 }

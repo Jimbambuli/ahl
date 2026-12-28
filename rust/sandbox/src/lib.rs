@@ -115,7 +115,7 @@ impl World {
         c
     }
 
-    /// The program that starts a sandbox with the shared storage of the Android uid USER mounted at DIR (jni/storagemount.c); PACKAGES
+    /// The program that starts a sandbox with the shared storage of the Android uid USER mounted at DIR (storagemount); PACKAGES
     /// have directories of their own mounted within.
     pub fn storage_mount<'a>(&self, user: &str, dir: &Path, packages: impl Iterator<Item = &'a String>) -> Command {
         let mut c = self.command(&self.helper("storagemount"));

@@ -6,14 +6,14 @@ and a library of the desktop is loaded where it is needed alone.
 ## One way to run
 One thread waits in `base::wait::any` for every descriptor the program serves (the HAL's socket, a library's descriptor, a pidfd, an inbox) and owns all state. No async runtime:
 Wayland, PipeWire's loop, FUSE and AHL's own sockets are descriptors already, a runtime would be a second loop around them and far more code than AHL's. A library with a loop of its
-own (D-Bus, PulseAudio's callbacks) runs in a thread that hands values to an inbox (`base::inbox`) and no state.
+own (D-Bus, PulseAudio's callbacks) runs in a thread that hands values to an inbox (`base::inbox`) and no state. A program with a descriptor per app may wait with epoll instead (`storage`), and give what waits for a disk to threads that know a file and no state.
 
 - A helper starts with `base::helper`, its messages go through `base::message`; `base/examples/echo.rs` has the whole shape.
 - D-Bus: `base::bus` (feature `bus` of `base`). `Bus::open` once, `listen` and `watch` for signals and names, `call` with a key of the helper's own type; the answers, signals
   and owners come from `events()` in the loop. `Objects` keeps what a service has. `ask` waits: only before the helper serves. `base/tests/bus.rs` has examples.
 - The other side is not trusted: a message becomes a type of its own (`TryFrom<&[u8]>`, by `base::wire`) before anything is done with it, its descriptors are `OwnedFd` from the start.
 - States are enums. Errors are `base::Result`; nothing from outside panics. Integers have a width.
-- `unsafe` only at the border to a C library, in one module of the helper that needs it (`#![allow(unsafe_code)]` there); everywhere else `#![forbid(unsafe_code)]`.
+- `unsafe` only at the border to a C library, or for a call of the kernel that has no safe form in `rustix`, in one module of the helper that needs it (`#![allow(unsafe_code)]` there); everywhere else `#![forbid(unsafe_code)]`.
 - What is another's to change is reached by `base::dir`, never by a path that was checked before.
 
 ## Libraries
@@ -22,6 +22,7 @@ own (D-Bus, PulseAudio's callbacks) runs in a thread that hands values to an inb
 | system calls | `rustix` | no libc crate, no `unsafe` |
 | D-Bus | `zbus` 5 with `blocking-api`, `async-io` | in a thread; no GLib |
 | Wayland | `wayland-client`, `wayland-protocols` | its Rust backend, no libwayland |
+| FUSE | none | `storage` is the kernel to MediaProvider and the file system to the kernel, and passes most messages on as they are; `fuser` mounts for itself and has the second half alone |
 | PipeWire, PulseAudio, PC/SC | `pipewire`, `libpulse-binding`, `pcsc` | bindings: their protocols have no other implementation to rely on |
 
 Another one only where it saves more code of AHL's than it brings. All have to build with the `rust-version` of `Cargo.toml` (Debian 13's compiler) and come from Cargo.lock:

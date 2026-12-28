@@ -1,7 +1,7 @@
 #!/bin/bash
-# Smoke test "fuse": the shared storage by path, a FUSE mount in each sandbox (broker/jni/storagemount.c) before the session of MediaProvider's
+# Smoke test "fuse": the shared storage by path, a FUSE mount in each sandbox (rust/storage: storagemount) before the session of MediaProvider's
 # FuseDaemon, which the vold stand-in opens. Apps use it by the kernel's calls (St.java: errno), Java's File API, the NDK and a program
-# they run (Pa.java); the program behind the mounts (storage.c) puts each app's uid into the requests, MediaProvider decides. A is
+# they run (Pa.java); the program behind the mounts (storage) puts each app's uid into the requests, MediaProvider decides. A is
 # io.github.jimbambuli.ahl.files (its pictures, one with GPS in its EXIF, a text file, 65 MiB of data), B
 # io.github.jimbambuli.ahl.files2, at the stages none, pictures (READ_MEDIA_IMAGES; then ACCESS_MEDIA_LOCATION), revoked,
 # partial access (READ_MEDIA_VISUAL_USER_SELECTED with a grant of one picture), all READ_MEDIA_*, MANAGE_EXTERNAL_STORAGE and
