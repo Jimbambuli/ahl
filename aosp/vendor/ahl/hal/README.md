@@ -385,7 +385,7 @@ broker's `ahl.HostWifi` tells NetworkManager's state, connection, scans and save
 
 | A device | Here |
 |---|---|
-| `android.hardware.wifi` where the device has Wi-Fi | on every desktop (`PRODUCT_COPY_FILES`), also without a Wi-Fi device: **the named deviation**. A desktop without one is a device whose Wi-Fi is off. Reason: Google Play implies the feature from `ACCESS_WIFI_STATE` and `CHANGE_WIFI_STATE` and offers such apps no device without it (JW Library: Play answers the world's profile without the feature with no version, with it with the app); apps written for phones take Wi-Fi for granted |
+| `android.hardware.wifi` where the device has Wi-Fi | on every desktop (`PRODUCT_COPY_FILES`), also without a Wi-Fi device: **the named deviation**. A desktop without one is a device whose Wi-Fi is off. Reason: Google Play implies the feature from `ACCESS_WIFI_STATE` and `CHANGE_WIFI_STATE` and offers such apps no device without it (seen with one: Play answers the world's profile without the feature with no version, with it with the app); apps written for phones take Wi-Fi for granted |
 | Wi-Fi on or off: the user's switch | NetworkManager's radio and its Wi-Fi devices: enabled while the radio is on and it runs a Wi-Fi device, else disabled; without NetworkManager a wireless interface that is up |
 | without a Wi-Fi device | `WifiManager` there, state disabled, no connection or DHCP info, no scan results, an app's scan refused, no saved networks (NetworkManager's saved Wi-Fi connections are no networks of a device without Wi-Fi) |
 | an app or Settings switches Wi-Fi | refused, as on a managed device: the user restrictions `DISALLOW_CHANGE_WIFI_STATE`, `DISALLOW_CONFIG_WIFI`, `DISALLOW_ADD_WIFI_CONFIG`; without a device it stays off |
