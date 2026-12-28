@@ -81,7 +81,7 @@ DownloadProvider
 # privileged permissions: a required module, which is no input of its target), whose
 # activity answers ACTION_PICK of a contact; without them ContentResolver finds no provider ("Unknown authority
 # com.android.contacts") and a pick no activity
-ContactsProvider contacts-provider-platform-compat-config CalendarProvider calendar-provider-compat-config Contacts privapp_whitelist_com.android.contacts
+ContactsPicker ContactsProvider contacts-provider-platform-compat-config CalendarProvider calendar-provider-compat-config Contacts privapp_whitelist_com.android.contacts
 # the user's own words (handheld_system.mk): the provider of UserDictionary.Words, which Settings' personal dictionary page and
 # apps with a spell check ask (shared uid android.uid.shared, in ContactsProvider's process)
 UserDictionaryProvider
@@ -355,7 +355,6 @@ absent system/system_ext/apex/com.android.vndk.*,system/apex/com.android.uprobes
 # --- open: AOSP's part would serve apps, a round of its own decides
 absent system/system_ext/framework/androidx.window.* Jetpack WindowManager's part of the device: activities side by side in one window (activity embedding), which ahl.DesktopTasks does not know yet; apps without it show one activity
 absent system/bin/zygote_cli,system/bin/zygote_next,system/lib64/libandroid_native_denylist.so,system/lib64/libzygote_species_android_native.so the zygote of app processes with native code alone: not started here yet
-absent system/priv-app/ContactsPicker/ContactsPicker.apk the picker of contacts of Android 17 (ACTION_PICK_CONTACTS)
 absent system/priv-app/EyeDropper/EyeDropper.apk the picker of a colour on the screen
 absent system/bin/hidservice,system/lib64/libandroid_hardware_hid.dylib.so,system/lib64/libhid_jni.so HID devices for apps (android.hardware.hid)
 absent system/etc/openxr/1/active_runtime.json,system/lib64/libopenxr.so the loader of OpenXR: no runtime here
