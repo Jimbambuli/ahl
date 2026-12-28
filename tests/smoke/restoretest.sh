@@ -10,7 +10,7 @@ chk "an app makes no set-user-id file ($S)" "[ '$S' = 'open=e1 chmod=e1 fchmod=e
 $CLI backup $O/saved/good.tar > $O/backup.txt 2>&1
 tar -tvf $O/saved/good.tar > $O/list.txt 2>&1
 python3 -I $B/badbackup.py $O/saved/good.tar $O/saved/bad.tar $P $A > $O/bad.txt 2>&1
-chmod 755 $ONE; (umask 022; $CLI list > /dev/null 2>&1); chk "the data directory is the user's alone ($(stat -c %a $ONE))" "[ \$(stat -c %a $ONE) = 700 ]"
+chmod 755 $ONE; (umask 022; $CLI list > /dev/null 2>&1); $CLI stop > /dev/null 2>&1; chk "the data directory is the user's alone ($(stat -c %a $ONE))" "[ \$(stat -c %a $ONE) = 700 ]"
 
 export AHL_HOME=$TWO APPSLOG=$TWO/log APPS=$TWO/apps
 $CLI restore $O/saved/bad.tar > $O/restore.txt 2>&1; echo "rc $?" >> $O/restore.txt
