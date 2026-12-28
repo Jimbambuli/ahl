@@ -5,30 +5,93 @@
 //!     'T' i32 n + values, 'h' i32 index into the descriptors sent along.
 //!   string: i32 length (-1: null) + UTF-8.
 
-use base::bus::zvariant::{Array, Dict, DynamicType, ObjectPath, Signature, Str, Structure, StructureBuilder, Value};
+use base::bus::zvariant::{DynamicType, ObjectPath, Signature, Str, Structure, Value};
 use base::bus::Message;
 use base::wire::Reader;
 use base::{About, Failed, Result};
+use serde::ser::{SerializeMap, SerializeSeq, SerializeStruct, SerializeTuple};
+use serde::{Serialize, Serializer};
 use std::os::fd::{AsFd, OwnedFd};
 
 /// Deeper than any message of D-Bus may be.
 const DEEPEST: u32 = 64;
 
-/// The arguments of a call, an answer or a signal; without any there is no structure.
-pub struct Arguments(Option<Structure<'static>>);
+/// A value on its way to the bus. (Not zvariant's Value: that sorts a dictionary, and has 64 bytes for each byte of a picture.)
+enum Typed {
+    /// of a type without others in it
+    Plain(Value<'static>),
+    Bytes(Vec<u8>),
+    Array(Vec<Typed>),
+    /// in the broker's order
+    Dict(Vec<(Typed, Typed)>),
+    Structure(Vec<Typed>),
+    Variant(Signature, Box<Typed>),
+}
 
-impl serde::Serialize for Arguments {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        match &self.0 {
-            Some(all) => all.serialize(s),
-            None => ().serialize(s),
+impl Serialize for Typed {
+    fn serialize<S: Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        match self {
+            Typed::Plain(v) => match v {
+                Value::Bool(v) => v.serialize(s),
+                Value::U8(v) => v.serialize(s),
+                Value::I16(v) => v.serialize(s),
+                Value::U16(v) => v.serialize(s),
+                Value::I32(v) => v.serialize(s),
+                Value::U32(v) => v.serialize(s),
+                Value::I64(v) => v.serialize(s),
+                Value::U64(v) => v.serialize(s),
+                Value::F64(v) => v.serialize(s),
+                Value::Str(v) => v.serialize(s),
+                Value::ObjectPath(v) => v.serialize(s),
+                Value::Signature(v) => v.serialize(s),
+                Value::Fd(v) => v.serialize(s),
+                _ => Err(serde::ser::Error::custom("a value with others in it")),
+            },
+            Typed::Bytes(b) => s.serialize_bytes(b),
+            Typed::Array(all) => {
+                let mut a = s.serialize_seq(Some(all.len()))?;
+                all.iter().try_for_each(|x| a.serialize_element(x))?;
+                a.end()
+            }
+            Typed::Dict(all) => {
+                let mut d = s.serialize_map(Some(all.len()))?;
+                all.iter().try_for_each(|(k, v)| d.serialize_entry(k, v))?;
+                d.end()
+            }
+            Typed::Structure(all) => members(all, s),
+            // (as zvariant's Value has it)
+            Typed::Variant(signature, v) => {
+                let mut x = s.serialize_struct("Variant", 2)?;
+                x.serialize_field("signature", signature)?;
+                x.serialize_field("value", v)?;
+                x.end()
+            }
+        }
+    }
+}
+
+fn members<S: Serializer>(all: &[Typed], s: S) -> std::result::Result<S::Ok, S::Error> {
+    let mut t = s.serialize_tuple(all.len())?;
+    all.iter().try_for_each(|x| t.serialize_element(x))?;
+    t.end()
+}
+
+/// The arguments of a call, an answer or a signal, with their types.
+pub struct Arguments(Signature, Vec<Typed>);
+
+impl Serialize for Arguments {
+    fn serialize<S: Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        if self.1.is_empty() {
+            ().serialize(s)
+        } else {
+            members(&self.1, s)
         }
     }
 }
 
 impl DynamicType for Arguments {
     fn signature(&self) -> Signature {
-        self.0.as_ref().map_or(Signature::Unit, |s| s.signature().clone())
+        self.0.clone()
     }
 }
 
@@ -45,15 +108,12 @@ pub fn string(r: &mut Reader) -> Result<Option<String>> {
 /// The arguments of the types SIGNATURE from the stream.
 pub fn arguments(r: &mut Reader, signature: &str, fds: &[OwnedFd]) -> Result<Arguments> {
     if signature.is_empty() {
-        return Ok(Arguments(None));
+        return Ok(Arguments(Signature::Unit, vec![]));
     }
-    let Signature::Structure(fields) = one_type(&format!("({signature})"))? else { return Err(Failed::new("no list of types")) };
-    let all = fields.iter().map(|f| typed(r, f, fds, 0)).collect::<Result<Vec<_>>>()?;
-    structure(all).map(|s| Arguments(Some(s)))
-}
-
-fn structure(fields: Vec<Value<'static>>) -> Result<Structure<'static>> {
-    fields.into_iter().fold(StructureBuilder::new(), StructureBuilder::append_field).build().about("a structure")
+    let types = one_type(&format!("({signature})"))?;
+    let Signature::Structure(fields) = &types else { return Err(Failed::new("no list of types")) };
+    let all = fields.iter().map(|f| typed(r, f, fds, 0)).collect::<Result<_>>()?;
+    Ok(Arguments(types, all))
 }
 
 /// TEXT as the signature of a single type.
@@ -66,7 +126,7 @@ fn one_type(text: &str) -> Result<Signature> {
     Ok(s)
 }
 
-fn typed(r: &mut Reader, signature: &Signature, fds: &[OwnedFd], depth: u32) -> Result<Value<'static>> {
+fn typed(r: &mut Reader, signature: &Signature, fds: &[OwnedFd], depth: u32) -> Result<Typed> {
     if depth > DEEPEST {
         return Err(Failed::new("values nested too deep"));
     }
@@ -76,7 +136,7 @@ fn typed(r: &mut Reader, signature: &Signature, fds: &[OwnedFd], depth: u32) -> 
         let n = r.i32()?;
         usize::try_from(n).ok().filter(|n| *n <= r.left()).ok_or_else(|| Failed::new("more elements than there is"))
     };
-    Ok(match signature {
+    Ok(Typed::Plain(match signature {
         Signature::Bool => Value::Bool(r.u8()? != 0),
         Signature::U8 => Value::U8(r.i64()? as u8),
         Signature::I16 => Value::I16(r.i64()? as i16),
@@ -89,40 +149,31 @@ fn typed(r: &mut Reader, signature: &Signature, fds: &[OwnedFd], depth: u32) -> 
         Signature::Str => Value::Str(Str::from(text(r)?)),
         Signature::ObjectPath => Value::ObjectPath(ObjectPath::try_from(text(r)?).about("an object path")?),
         Signature::Signature => Value::Signature(Signature::try_from(&*text(r)?).about("a signature")?),
-        Signature::Variant => {
-            let inner = one_type(&text(r)?)?;
-            Value::Value(Box::new(typed(r, &inner, fds, depth + 1)?))
-        }
         Signature::Fd => {
             let fd = usize::try_from(r.i32()?).ok().and_then(|i| fds.get(i)).ok_or_else(|| Failed::new("a descriptor that is not there"))?;
             Value::Fd(fd.try_clone().about("a descriptor")?.into())
         }
+        Signature::Variant => {
+            let inner = one_type(&text(r)?)?;
+            let value = typed(r, &inner, fds, depth + 1)?;
+            return Ok(Typed::Variant(inner, Box::new(value)));
+        }
+        Signature::Array(element) if *element.signature() == Signature::U8 => {
+            let n = count(r)?;
+            return Ok(Typed::Bytes(r.bytes(n)?.to_vec()));
+        }
         Signature::Array(element) => {
-            let (element, n) = (element.signature(), count(r)?);
-            let mut a = Array::new(element);
-            if *element == Signature::U8 {
-                for b in r.bytes(n)? {
-                    a.append(Value::U8(*b)).about("an array")?;
-                }
-            } else {
-                for _ in 0..n {
-                    a.append(typed(r, element, fds, depth + 1)?).about("an array")?;
-                }
-            }
-            Value::Array(a)
+            let n = count(r)?;
+            return Ok(Typed::Array((0..n).map(|_| typed(r, element.signature(), fds, depth + 1)).collect::<Result<_>>()?));
         }
         Signature::Dict { key, value } => {
-            let (key, value, n) = (key.signature(), value.signature(), count(r)?);
-            let mut d = Dict::new(key, value);
-            for _ in 0..n {
-                let k = typed(r, key, fds, depth + 1)?;
-                d.append(k, typed(r, value, fds, depth + 1)?).about("a dictionary")?;
-            }
-            Value::Dict(d)
+            let n = count(r)?;
+            let entry = |_| Ok((typed(r, key.signature(), fds, depth + 1)?, typed(r, value.signature(), fds, depth + 1)?));
+            return Ok(Typed::Dict((0..n).map(entry).collect::<Result<_>>()?));
         }
-        Signature::Structure(fields) => Value::Structure(structure(fields.iter().map(|f| typed(r, f, fds, depth + 1)).collect::<Result<_>>()?)?),
+        Signature::Structure(fields) => return Ok(Typed::Structure(fields.iter().map(|f| typed(r, f, fds, depth + 1)).collect::<Result<_>>()?)),
         Signature::Unit => return Err(Failed::new("a type that is none")),
-    })
+    }))
 }
 
 /// The body of a frame for the broker, and its descriptors.
@@ -275,6 +326,16 @@ mod tests {
         let all = there_and_back("aya{sv}a(ia{say})", full, &[]).unwrap();
         let expected = s().b(b"T").c(3).b(b"B").c(2).b(&[7, 8]).b(b"M").c(1).b(b"s").s("k").b(b"L").c(1).b(b"s").s("e");
         assert_eq!(all.bytes, expected.b(b"L").c(1).b(b"T").c(2).b(b"i").c(4).b(b"M").c(1).b(b"s").s("t").b(b"B").c(1).b(&[9]).0);
+    }
+
+    #[test]
+    fn a_dictionary_keeps_its_order() {
+        let stream = s().c(3).s("z").s("i").n(1).s("a").s("i").n(2).s("m").s("i").n(3).0;
+        let all = arguments(&mut Reader::new(&stream), "a{sv}", &[]).unwrap();
+        let m = Message::signal("/a", "a.B", "C").unwrap().build(&all).unwrap();
+        let bytes = m.body().data().bytes().to_vec();
+        let at = |k: u8| bytes.windows(6).position(|w| w == [1, 0, 0, 0, k, 0]).unwrap();
+        assert!(at(b'z') < at(b'a') && at(b'a') < at(b'm'));
     }
 
     #[test]
