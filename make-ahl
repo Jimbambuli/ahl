@@ -166,7 +166,7 @@ virgl_source() {
 }
 sdk() {
   flatpak --user remote-add --if-not-exists flathub $FLATHUB
-  flatpak --user install -y --noninteractive --arch=$ARCH flathub org.freedesktop.Platform//$AI_SDK org.freedesktop.Sdk//$AI_SDK
+  flatpak --user install -y --noninteractive --arch=$ARCH flathub org.freedesktop.Platform//$AI_SDK org.freedesktop.Sdk//$AI_SDK org.freedesktop.Sdk.Extension.rust-stable//$AI_SDK
   [ $ARCH = $(uname -m) ] || bash $R/tools/sysroot-$ARCH.sh $AI_SDK   # the libraries the build links with (build: SYSROOT)
 }
 settings_tools() {
@@ -327,7 +327,7 @@ linux() {
   . $R/components/linux.sh; . $R/components/version.sh
   [ ! -e $LX ] || rm -rf --one-file-system $LX; mkdir -p $LX
   set +e   # (in a condition the subshell would go on after an error)
-  ( set -e; linux_native $LX/native $LX/out/own --buildtype=release; linux_bwrap $LX/bwrap $LX/out/bin $D/bubblewrap-*.tar.*; linux_venus $LX/venus $LX/out/venus $D/virglrenderer-*.tar.* ) > $LX/log 2>&1
+  ( set -e; linux_native $LX/native $LX/out/own --buildtype=release; linux_rust $LX/rust $LX/out/own $D; linux_bwrap $LX/bwrap $LX/out/bin $D/bubblewrap-*.tar.*; linux_venus $LX/venus $LX/out/venus $D/virglrenderer-*.tar.* ) > $LX/log 2>&1
   f=$?; set -e
   [ $f = 0 ] || { grep -E "error|ERROR|FAILED" $LX/log >&2 || tail -20 $LX/log >&2; die "linux: the build failed ($LX/log)"; }
   echo "linux $(ahl_version) $(cd $LX/out && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-16)" > $LX/out/components.txt

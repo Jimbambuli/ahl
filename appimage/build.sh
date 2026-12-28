@@ -24,11 +24,11 @@ sed -i "s|@VERSION@|$(cat $T/data/version)|" $A/usr/share/metainfo/$ID.appdata.x
 install -m755 $H/AppRun $A/AppRun
 
 # in the SDK: AHL's own programs (components/linux.sh: the desktop's libraries are the SDK's there instead of this machine's, with other sonames), bwrap (a program of the AppImage's own, which AppArmor's profile of AHL covers), the D-Bus filter, an FFmpeg of only what the VA-API helper uses, pcsc-lite's client library, zsyncmake, AppImageUpdate's tool
-key=$(cd $R && { cat appimage/{sdk,sources,updatetool}.sh; find components/linux.sh appimage/*.diff native broker/jni aosp/vendor/ahl/hal -type f | LC_ALL=C sort | xargs sha256sum; } | sha256sum | cut -c1-16)
+key=$(cd $R && { cat appimage/{sdk,sources,updatetool}.sh; find components/linux.sh appimage/*.diff rust native broker/jni aosp/vendor/ahl/hal -type f | LC_ALL=C sort | xargs sha256sum; } | sha256sum | cut -c1-16)
 S=$WK/sdk-$key
 if [ ! -f $S/done ]; then
   [ ! -e $S ] || rm -rf --one-file-system $S; flatpak build-init --arch=$ARCH $S $ID.Build org.freedesktop.Sdk org.freedesktop.Platform $AI_SDK
-  cp $H/{sdk,updatetool}.sh $H/*.diff $S/files/; mkdir $S/files/ahl; (cd $R && cp -r --parents components/linux.sh appimage/*.diff native broker/jni aosp/vendor/ahl/hal $S/files/ahl/); for s in $AI_SOURCES; do cp $SRC/$s $S/files/; done
+  cp $H/{sdk,updatetool}.sh $H/*.diff $S/files/; mkdir $S/files/ahl; (cd $R && cp -r --parents components/linux.sh appimage/*.diff rust native broker/jni aosp/vendor/ahl/hal $S/files/ahl/); for s in $AI_SOURCES; do cp $SRC/$s $S/files/; done
   flatpak build --unshare=network $S bash /app/sdk.sh > $S/build.log 2>&1 || { tail -20 $S/build.log >&2; exit 1; }
   touch $S/done
 fi

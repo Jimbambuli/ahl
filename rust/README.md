@@ -1,0 +1,28 @@
+# AHL's own programs of the desktop's side
+
+`base` is what they share, `ahl` the start. A helper of a HAL is a crate and a program of its own (`ahl_NAME`): parts share code, not rights,
+and a library of the desktop is loaded where it is needed alone.
+
+## One way to run
+One thread waits in `base::wait::any` for every descriptor the program serves (the HAL's socket, a library's descriptor, a pidfd, an inbox) and owns all state. No async runtime:
+Wayland, PipeWire's loop, FUSE and AHL's own sockets are descriptors already, a runtime would be a second loop around them and far more code than AHL's. A library with a loop of its
+own (D-Bus, PulseAudio's callbacks) runs in a thread that hands values to an inbox (`base::inbox`) and no state.
+
+- A helper starts with `base::helper`, its messages go through `base::message`; `base/examples/echo.rs` has the whole shape.
+- The other side is not trusted: a message becomes a type of its own (`TryFrom<&[u8]>`) before anything is done with it, its descriptors are `OwnedFd` from the start.
+- States are enums. Errors are `base::Result`; nothing from outside panics. Integers have a width.
+- `unsafe` only at the border to a C library, in one module of the helper that needs it (`#![allow(unsafe_code)]` there); everywhere else `#![forbid(unsafe_code)]`.
+- What is another's to change is reached by `base::dir`, never by a path that was checked before.
+
+## Libraries
+| For | Crate | |
+|---|---|---|
+| system calls | `rustix` | no libc crate, no `unsafe` |
+| D-Bus | `zbus` 5 with `blocking-api`, `async-io` | in a thread; no GLib |
+| Wayland | `wayland-client`, `wayland-protocols` | its Rust backend, no libwayland |
+| PipeWire, PulseAudio, PC/SC | `pipewire`, `libpulse-binding`, `pcsc` | bindings: their protocols have no other implementation to rely on |
+
+Another one only where it saves more code of AHL's than it brings. All have to build with the `rust-version` of `Cargo.toml` (Debian 13's compiler) and come from Cargo.lock:
+`cargo update -p NAME --precise VERSION` where the newest needs a later one. `components/linux.sh` builds without the network; `data/licenses.txt` names the licence of each.
+
+`cargo test`; `cargo clippy --all-targets` and `cargo fmt --check` have nothing to say.

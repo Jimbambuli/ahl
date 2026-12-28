@@ -8,6 +8,38 @@ linux_build() {   # BUILD SOURCE ARGUMENTS...
 }
 # the helpers of the broker and of the HALs (native/, broker/jni): DESTDIR/bin
 linux_native() { local b=$1 o=$2; shift 2; linux_build $b $R/native "$@"; DESTDIR=$o meson install -C $b --no-rebuild --quiet; }
+# AHL's own programs in Rust (rust/), one of each crate that is one: DESTDIR/bin. Nothing is loaded from the network: the crates of Cargo.lock are taken from CRATES, a directory with
+# their archives (appimage/sources.sh: AI_CRATES), whose checksums Cargo.lock has. TARGET: another architecture's, with A_CC's compiler as the linker (build)
+linux_rust() {   # BUILD DESTDIR CRATES [TARGET]
+  local b=$1 o=$2 s=$3 t=${4:-} v=$1/vendor f n c x=()
+  c=$(linux_cargo) || return 1
+  [ ! -e $v ] || rm -rf --one-file-system $v; mkdir -p $v $o/bin $o/licenses
+  while read -r n f; do
+    echo "$f  $s/$n.crate" | sha256sum -c --quiet || return 1
+    tar -xzf $s/$n.crate -C $v --no-same-owner; echo "{\"files\":{},\"package\":\"$f\"}" > $v/$n/.cargo-checksum.json
+  done < <(awk -F'"' '/^name = /{n=$2} /^version = /{v=$2} /^checksum = /{print n "-" v, $2}' $R/rust/Cargo.lock)
+  if [ -n "$t" ]; then
+    printf '#!/bin/sh\nexec %s "$@"\n' "$A_CC" > $b/linker; chmod +x $b/linker
+    x=(--target $t --config "target.$t.linker=\"$b/linker\"")
+  fi
+  f=$b/${t:+$t/}release; [ ! -d $f ] || find $f -maxdepth 1 -type f -perm -u+x -delete   # (a program that is no more)
+  (cd $R/rust && RUSTC=${c/%cargo*/rustc${c##*cargo}} $c build --release --offline --locked --target-dir $b -j ${LINUX_JOBS:-4} "${x[@]}" \
+    --config 'source.crates-io.replace-with="ahl"' --config "source.ahl.directory=\"$v\"") || return 1
+  find $f -maxdepth 1 -type f -perm -u+x -exec install -t $o/bin {} +
+  # the licences of what is in the programs: Rust's own library and the crates, but those for other systems
+  f=$(${c/%cargo*/rustc${c##*cargo}} --print sysroot); mkdir -p $o/licenses/rust-std
+  for n in $f/share/doc/rust $f/share/licenses/rust /usr/share/licenses/rust /usr/share/doc/libstd-rust-dev; do [ ! -f $n/LICENSE-MIT ] || { cp $n/LICENSE-MIT $n/COPYRIGHT $o/licenses/rust-std/; break; }; done
+  for n in $v/*/; do n=${n%/} f=${n##*/}; f=$o/licenses/rust-${f%-[0-9]*}
+    case $f in */rust-windows-*) ;; *) mkdir -p $f; find $n -maxdepth 1 \( -name 'LICENSE*' -o -name 'COPYRIGHT*' \) -exec cp -t $f {} +;; esac; done
+}
+# the cargo that is new enough for rust/Cargo.toml's rust-version: AHL_CARGO, the system's, or one it has beside that (Ubuntu's cargo-1.89)
+linux_cargo() {
+  local c v m; m=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' $R/rust/Cargo.toml)
+  for c in ${AHL_CARGO:-cargo $(compgen -c cargo-1. | sort -ruV)}; do
+    v=$($c --version 2> /dev/null | cut -d' ' -f2); [ -n "$v" ] && [ "$(printf '%s\n' $m $v | sort -V | head -1)" = $m ] && { echo $c; return 0; }
+  done
+  echo "AHL's own programs need Rust $m or later (cargo and rustc; AHL_CARGO names another cargo)" >&2; return 1
+}
 # bubblewrap with --allow-new-privs (broker/box.sh): DESTDIR/bwrap; its archive: appimage/sources.sh
 linux_bwrap() {   # BUILD DESTDIR ARCHIVE
   local b=$1 o=$2 a=$3; shift 3

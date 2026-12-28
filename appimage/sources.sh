@@ -1,4 +1,4 @@
-# sources.sh: (sourced with ARCH set) what the AppImage has beside the build's tree and what the Linux half is built from, each FILE with its address and checksum (make-ahl fetches them)
+# sources.sh: (sourced with ARCH and R set) what the AppImage has beside the build's tree and what the Linux half is built from, each FILE with its address and checksum (make-ahl fetches them)
 LINUX_SOURCES="bubblewrap-0.13.1.tar.xz virglrenderer-1.3.0.tar.gz"   # make-ahl linux (components/linux.sh); virglrenderer: the commit of components/venus.sh
 AI_SDK=26.08   # the branch of org.freedesktop.Sdk (Flathub) its programs are built in
 AI_RUNTIME=runtime-$ARCH-20251108
@@ -49,3 +49,8 @@ declare -A AI_SHA=(
   [argagg-0.4.7.tar.gz]=5e740b904128eb2716750c72f19d33da49d904d34f1734f7e9113e9943cf3f7c
   [libappimage-d326d15.tar.gz]=0ce896192bd0de43f3125faae47159e6d6c8e0d7ff48e3db153f945f37397a13
 )
+# the crates of rust/, with crates.io's checksums as Cargo.lock has them (components/linux.sh: linux_rust)
+AI_CRATES=
+while read -r n v c; do n=$n-$v.crate; AI_CRATES+=" $n"; AI_URL[$n]=https://static.crates.io/crates/${n%-"$v.crate"}/$n AI_SHA[$n]=$c
+done < <(awk -F'"' '/^name = /{n=$2} /^version = /{v=$2} /^checksum = /{print n, v, $2}' $R/rust/Cargo.lock)
+LINUX_SOURCES+=$AI_CRATES AI_SOURCES+=$AI_CRATES

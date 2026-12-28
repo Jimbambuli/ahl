@@ -1,0 +1,44 @@
+//! What the parts of AHL's program share.
+
+#![forbid(unsafe_code)]
+
+pub mod dir;
+pub mod helper;
+pub mod inbox;
+pub mod layout;
+pub mod message;
+pub mod wait;
+
+use std::ffi::OsString;
+use std::fmt::Display;
+
+/// Why a part ends: the program's exit status and what it says.
+#[derive(Debug)]
+pub struct Failed {
+    pub status: u8,
+    pub text: String,
+}
+
+impl Failed {
+    pub fn new(text: impl Into<String>) -> Failed {
+        Failed { status: 1, text: text.into() }
+    }
+}
+
+pub type Result<T> = std::result::Result<T, Failed>;
+
+/// An error with what it is about: `open(p).about(p.display())?`
+pub trait About<T> {
+    fn about(self, what: impl Display) -> Result<T>;
+}
+
+impl<T, E: Display> About<T> for std::result::Result<T, E> {
+    fn about(self, what: impl Display) -> Result<T> {
+        self.map_err(|e| Failed::new(format!("{what}: {e}")))
+    }
+}
+
+/// A variable of the environment; an empty one counts as none.
+pub fn env(name: &str) -> Option<OsString> {
+    std::env::var_os(name).filter(|v| !v.is_empty())
+}

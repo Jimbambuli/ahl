@@ -39,6 +39,7 @@ file ahl/device/vendor/lib64/hw/vulkan.virtio.so                     external/me
 # beside the world
 file ahl/bin/bwrap                  bubblewrap
 file ahl/bin/xdg-dbus-proxy         xdg-dbus-proxy
+file ahl/own/bin/ahl                ahl rust-std rust-rustix rust-bitflags rust-linux-raw-sys
 file ahl/own/bin/ahl_vaapi_codec    ahl ffmpeg
 file ahl/own/lib/libjpeg.so.*       libjpeg
 file ahl/own/lib/libpcsclite*.so*   pcsc-lite
@@ -63,6 +64,10 @@ text ffmpeg          share/licenses/io.github.Jimbambuli.AHL/ffmpeg/COPYING.LGPL
 text pcsc-lite       share/licenses/io.github.Jimbambuli.AHL/pcsc-lite/COPYING
 text libjpeg         share/licenses/io.github.Jimbambuli.AHL/jpeg/LICENSE.md
 text appimageupdate  share/licenses/io.github.Jimbambuli.AHL/appimageupdate/AppImageUpdate share/licenses/io.github.Jimbambuli.AHL/appimageupdate/zsync2 share/licenses/io.github.Jimbambuli.AHL/appimageupdate/zlib share/licenses/io.github.Jimbambuli.AHL/appimageupdate/curl share/licenses/io.github.Jimbambuli.AHL/appimageupdate/openssl share/licenses/io.github.Jimbambuli.AHL/appimageupdate/cpr share/licenses/io.github.Jimbambuli.AHL/appimageupdate/json share/licenses/io.github.Jimbambuli.AHL/appimageupdate/argagg share/licenses/io.github.Jimbambuli.AHL/appimageupdate/libappimage share/licenses/io.github.Jimbambuli.AHL/appimageupdate/gpgme share/licenses/io.github.Jimbambuli.AHL/appimageupdate/libassuan share/licenses/io.github.Jimbambuli.AHL/appimageupdate/libgcrypt share/licenses/io.github.Jimbambuli.AHL/appimageupdate/libgpg-error
+text rust-std        share/licenses/io.github.Jimbambuli.AHL/rust-std/LICENSE-MIT
+text rust-rustix     share/licenses/io.github.Jimbambuli.AHL/rust-rustix/LICENSE-MIT
+text rust-bitflags   share/licenses/io.github.Jimbambuli.AHL/rust-bitflags/LICENSE-MIT
+text rust-linux-raw-sys share/licenses/io.github.Jimbambuli.AHL/rust-linux-raw-sys/LICENSE-MIT
 text libepoxy        share/licenses/io.github.Jimbambuli.AHL/libepoxy/COPYING
 text virglrenderer   ahl/venus/licenses/COPYING
 # AOSP's color library in the broker (components/broker.sh), both parts Apache 2.0

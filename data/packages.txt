@@ -7,6 +7,7 @@
 # USE   WHAT                 Debian/Ubuntu         Fedora                    Arch                                Alpine                openSUSE
 both    bash                 bash                  bash                      bash                                bash                  bash
 both    cc                   gcc,libc6-dev         gcc                       gcc                                 build-base,linux-headers gcc
+both    cargo                cargo                 cargo                     rust                                cargo                 cargo
 both    meson                meson                 meson                     meson                               meson                 meson
 both    ninja                ninja-build           ninja-build               ninja                               samurai               ninja
 both    pkg-config           pkgconf               pkgconf-pkg-config        pkgconf                             pkgconf               pkgconf-pkg-config
