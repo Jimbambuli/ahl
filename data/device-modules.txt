@@ -353,6 +353,14 @@ absent system/priv-app/DownloadProviderUi/* DocumentsUI shows the downloads
 absent system/priv-app/InputDevices/* Android's keyboard layouts: the keymap is the desktop's (ahl.DesktopInput)
 absent system/product/priv-app/SettingsIntelligence/*,system/system_ext/priv-app/StorageManager/* the search of Settings and its page that removes old files
 absent system/system_ext/apex/com.android.vndk.*,system/apex/com.android.uprobestats.* for vendor code of older releases; statistics
+# --- parts of APEXes: without NAME PATTERN,PATTERN reason (tools/apex.sh; the class path's jars stay)
+without com.android.tethering bin/ot-daemon,etc/ot-daemon.*rc Thread networks: no radio for them
+without com.android.devicelock priv-app/* a lender's lock of the device
+without com.android.ondevicepersonalization priv-app/*,app/*,lib64/* advertising that learns on the device
+without com.android.rkpd priv-app/* attestation keys from the maker's server: the software KeyMint has none
+without com.android.os.statsd bin/statsd,etc/*.rc statistics for the maker: the daemon does not run
+without com.android.uwb lib64/libuwb_uci_jni_rust.so no ultra wideband chip
+without com.android.hardware.audio etc/models/*,lib64/soundfx/liberaser.so,lib64/libtflite.so the audio eraser's models (40 MB), an example effect of the reference HAL
 # --- open: AOSP's part would serve apps, a round of its own decides
 absent system/system_ext/framework/androidx.window.* Jetpack WindowManager's part of the device: activities side by side in one window (activity embedding), which ahl.DesktopTasks does not know yet; apps without it show one activity
 absent system/bin/zygote_cli,system/bin/zygote_next,system/lib64/libandroid_native_denylist.so,system/lib64/libzygote_species_android_native.so the zygote of app processes with native code alone: not started here yet
