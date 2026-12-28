@@ -240,7 +240,7 @@ removal() {
 }
 # one that hangs: the processes holding its lock (fd 7) and all in its sandbox
 kill_broker() {
-  local p=$(find /proc/[0-9]*/fd/7 -lname "$(readlink -f $W)/broker.lock" 2> /dev/null | cut -d/ -f3)
+  local p= f; for f in /proc/[0-9]*/fd/7; do [ ! $f -ef $W/broker.lock ] || { f=${f#/proc/}; p+=" ${f%%/*}"; }; done
   [ -z "$p" ] || { echo "ahl: the broker does not answer, killed" >&2; kill -9 $p 2> /dev/null || true; }
 }
 
