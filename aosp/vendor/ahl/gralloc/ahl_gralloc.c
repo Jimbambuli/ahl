@@ -5,16 +5,15 @@
  */
 
 /*
- * AHL's buffers, without a DRM device: memory of the process's Vulkan device as a dma-buf, or,
- * without a GPU, a memfd exported through /dev/udmabuf (ahl_memory). A process with neither still
- * imports and maps buffers that another one allocated.
+ * AHL's buffers, without a DRM device: the GPU's memory as a dma-buf, or, where a driver on the CPU
+ * draws, a memfd (ahl_memory). A process without a Vulkan device still imports and maps buffers that
+ * another one allocated.
  */
 
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/dma-buf.h>
 #include <linux/magic.h>
-#include <linux/udmabuf.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -31,8 +30,6 @@
 #include "drv_priv.h"
 #include "ahl_vk.h"
 #include "util.h"
-
-#define UDMABUF_PATH "/dev/udmabuf"
 
 /* The layouts asked last: asking opens the Vulkan device, and window sizes come back. */
 struct ahl_layout {
@@ -68,8 +65,8 @@ enum ahl_memory {
 	AHL_MEMORY_GPU,
 	/* The GPU driver's memory in the CPU's cache, linear. */
 	AHL_MEMORY_CPU,
-	/* A memfd, linear. */
-	AHL_MEMORY_UDMABUF,
+	/* Without a GPU: a memfd, linear. */
+	AHL_MEMORY_SHM,
 };
 
 /* The uses with which something else than the GPU's 3D engine and the desktop reaches the memory. */
@@ -87,8 +84,8 @@ static bool ahl_is_blob(uint32_t format, uint32_t height)
 /* The one place that decides on a new buffer's memory. */
 static enum ahl_memory ahl_choose_memory(uint32_t format, uint32_t height, uint64_t use_flags)
 {
-	if (!ahl_vk_is_gpu())
-		return AHL_MEMORY_UDMABUF;
+	if (ahl_vk_kind() != AHL_VK_GPU)
+		return AHL_MEMORY_SHM;
 	/* Who gets a YCbCr buffer may look at its planes, whatever its uses say. */
 	if (ahl_is_blob(format, height) || format == DRM_FORMAT_BGR888 ||
 	    drv_num_planes_from_format(format) > 1)
@@ -103,7 +100,33 @@ static int32_t ahl_bo_fd(struct bo *bo)
 	return (int32_t)(intptr_t)bo->priv;
 }
 
-/* The dma-buf's inode identifies the buffer across imports, as a GEM handle does on a DRM fd. */
+/* The size of a dma-buf or of a memfd that keeps it, -EINVAL for anything else. */
+static off_t ahl_fd_size(int32_t fd)
+{
+	struct statfs fs;
+	struct stat st;
+	off_t size;
+	int seals;
+
+	if (fstatfs(fd, &fs))
+		return -errno;
+	if ((uint32_t)fs.f_type == DMA_BUF_MAGIC) {
+		size = lseek(fd, 0, SEEK_END);
+		return size < 0 ? -errno : size;
+	}
+	/*
+	 * One cut below its size later would end whoever has it mapped, one nobody may map for writing
+	 * would end the desktop's connection (wl_shm). No seal may come later.
+	 */
+	seals = (uint32_t)fs.f_type == TMPFS_MAGIC ? fcntl(fd, F_GET_SEALS) : -1;
+	if (seals < 0 || !(seals & F_SEAL_SHRINK) || !(seals & F_SEAL_SEAL) ||
+	    seals & (F_SEAL_WRITE | F_SEAL_FUTURE_WRITE) ||
+	    (fcntl(fd, F_GETFL) & O_ACCMODE) != O_RDWR)
+		return -EINVAL;
+	return fstat(fd, &st) ? -errno : st.st_size;
+}
+
+/* The fd's inode identifies the buffer across imports, as a GEM handle does on a DRM fd. */
 static int ahl_bo_set_fd(struct bo *bo, int32_t fd)
 {
 	struct stat st;
@@ -165,7 +188,8 @@ static void ahl_layout_by_format(struct bo *bo, uint32_t width, uint32_t height,
 
 /*
  * The planes are arranged as the format's, with the Vulkan driver's stride, raised until the
- * driver takes the layout as an explicit one, as it will get it on import.
+ * driver takes the layout as an explicit one, as it will get it on import. A driver on the CPU
+ * takes none but its own.
  */
 static int ahl_layout_by_driver(struct bo *bo, uint32_t width, uint32_t height, uint32_t format,
 				    struct ahl_vk_layout *planes)
@@ -179,6 +203,10 @@ static int ahl_layout_by_driver(struct bo *bo, uint32_t width, uint32_t height, 
 	ret = ahl_vk_layout(format, width, height, DRM_FORMAT_MOD_LINEAR, NULL, &driver);
 	if (ret)
 		return ret;
+	if (ahl_vk_kind() == AHL_VK_SOFTWARE) {
+		*planes = driver;
+		return 0;
+	}
 	chosen = driver.strides[0];
 	for (uint32_t align = drv_stride_from_format(format, 1, 0); align <= max_align; align *= 2) {
 		drv_bo_from_format(bo, DIV_ROUND_UP(chosen, align) * align, 1, height, format);
@@ -316,41 +344,32 @@ static int ahl_alloc_gpu(struct bo *bo, uint32_t width, uint32_t height, uint32_
 	return 0;
 }
 
-static int ahl_alloc_udmabuf(struct bo *bo, int32_t *fd)
+static int ahl_alloc_shm(struct bo *bo, int32_t *fd)
 {
-	struct udmabuf_create create = { 0 };
-	int32_t memfd, ret;
+	const int32_t memfd = memfd_create("minigbm", MFD_ALLOW_SEALING | MFD_CLOEXEC);
+	int32_t ret;
 
-	if (bo->drv->fd < 0)
-		return -ENODEV;
-
-	/* udmabuf needs the memfd sealed against shrinking; the dma-buf keeps the pages alive. */
-	memfd = memfd_create("minigbm", MFD_ALLOW_SEALING | MFD_CLOEXEC);
 	if (memfd < 0)
 		return -errno;
+	/* Every process with the buffer maps it: its size stays (ahl_fd_size). */
 	if (ftruncate(memfd, (off_t)bo->meta.total_size) ||
-	    fcntl(memfd, F_ADD_SEALS, F_SEAL_SHRINK)) {
+	    fcntl(memfd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL)) {
 		ret = -errno;
 		close(memfd);
 		return ret;
 	}
-
-	create.memfd = (uint32_t)memfd;
-	create.flags = UDMABUF_FLAGS_CLOEXEC;
-	create.size = bo->meta.total_size;
-	*fd = ioctl(bo->drv->fd, UDMABUF_CREATE, &create);
-	ret = *fd < 0 ? -errno : 0;
-	close(memfd);
-	if (ret)
-		drv_loge("UDMABUF_CREATE failed: %d\n", ret);
-	return ret;
+	*fd = memfd;
+	return 0;
 }
 
 static int ahl_bo_create(struct bo *bo, uint32_t width, uint32_t height, uint32_t format,
 			 uint64_t use_flags)
 {
-	enum ahl_memory memory = ahl_choose_memory(format, height, use_flags);
+	enum ahl_memory memory;
 	int32_t fd = -1, ret;
+
+	ahl_vk_allocates();
+	memory = ahl_choose_memory(format, height, use_flags);
 
 	if (memory == AHL_MEMORY_GPU) {
 		ret = ahl_alloc_gpu(bo, width, height, format, use_flags, &fd);
@@ -369,9 +388,7 @@ static int ahl_bo_create(struct bo *bo, uint32_t width, uint32_t height, uint32_
 		bo->meta.format_modifier = DRM_FORMAT_MOD_LINEAR;
 		bo->meta.total_size = ALIGN(bo->meta.total_size, (uint64_t)getpagesize());
 		ret = memory == AHL_MEMORY_CPU ? ahl_vk_alloc_cached(bo->meta.total_size, &fd)
-					       : -ENOTSUP;
-		if (ret == -ENOTSUP)
-			ret = ahl_alloc_udmabuf(bo, &fd);
+					       : ahl_alloc_shm(bo, &fd);
 	}
 	if (ret) {
 		drv_loge("%.4s %ux%u: no memory (%d)\n", (const char *)&format, width, height, ret);
@@ -385,21 +402,15 @@ static int ahl_bo_create(struct bo *bo, uint32_t width, uint32_t height, uint32_
 }
 
 /*
- * The handle may come from another process that made it up: only a dma-buf keeps its size, and each
+ * The handle may come from another process that made it up: only memory that keeps its size, and each
  * plane has to lie in it. How far an image with a modifier reaches only its driver knows (ahl_check_gpu).
  */
 static int ahl_check_planes(const struct bo *bo, const struct drv_import_fd_data *data)
 {
-	struct statfs fs;
-	off_t size;
+	const off_t size = ahl_fd_size(data->fds[0]);
 
-	if (fstatfs(data->fds[0], &fs))
-		return -errno;
-	if ((uint32_t)fs.f_type != DMA_BUF_MAGIC)
-		return -EINVAL;
-	size = lseek(data->fds[0], 0, SEEK_END);
 	if (size < 0)
-		return -errno;
+		return (int)size;
 
 	if (data->format_modifier != DRM_FORMAT_MOD_LINEAR)
 		return bo->meta.num_planes == 1 && !data->offsets[0] && data->strides[0] && size
@@ -438,18 +449,20 @@ static int ahl_check_gpu(const struct drv_import_fd_data *data)
 					 .height = data->height,
 					 .modifier = data->format_modifier };
 	const bool linear = data->format_modifier == DRM_FORMAT_MOD_LINEAR;
+	const off_t size = ahl_fd_size(data->fds[0]);
 	struct ahl_vk_layout driver;
 	uint64_t needed = 0;
-	off_t size;
+	enum ahl_vk_kind kind;
 	int ret;
 
 	if (!check || strcmp(check, "1"))
 		return 0;
 	if (linear && ahl_is_blob(data->format, data->height))
 		return 0;
-	size = lseek(data->fds[0], 0, SEEK_END);
-	if (size < 0)
-		return -errno;
+	/* Without a dma-buf's file system it is a memfd: a GPU takes the one, the CPU's driver the other. */
+	kind = ahl_vk_kind();
+	if (kind != AHL_VK_NONE && (fcntl(data->fds[0], F_GET_SEALS) < 0) != (kind == AHL_VK_GPU))
+		return -EINVAL;
 	for (size_t plane = 0; plane < drv_num_planes_from_format(data->format); plane++) {
 		wanted.planes.strides[plane] = data->strides[plane];
 		wanted.planes.offsets[plane] = data->offsets[plane];
@@ -505,7 +518,7 @@ static int ahl_bo_import(struct bo *bo, struct drv_import_fd_data *data)
 		return ret;
 	}
 
-	/* All planes are in one dma-buf. */
+	/* All planes are in the same memory. */
 	if (fstat(data->fds[0], &st))
 		return -errno;
 	for (size_t plane = 1; plane < bo->meta.num_planes; plane++) {
@@ -527,7 +540,7 @@ static int ahl_bo_import(struct bo *bo, struct drv_import_fd_data *data)
 	return 0;
 }
 
-/* Every bo owns its dup of the dma-buf fd; mappings outlive it. */
+/* Every bo owns its dup of the fd; mappings outlive it. */
 static int ahl_bo_release(struct bo *bo)
 {
 	close(ahl_bo_fd(bo));
@@ -563,7 +576,8 @@ static int ahl_bo_sync(struct bo *bo, struct mapping *mapping, uint64_t flags)
 		sync.flags |= DMA_BUF_SYNC_READ;
 	if (mapping->vma->map_flags & BO_MAP_WRITE)
 		sync.flags |= DMA_BUF_SYNC_WRITE;
-	return ioctl(ahl_bo_fd(bo), DMA_BUF_IOCTL_SYNC, &sync) ? -errno : 0;
+	/* A memfd is the CPU's alone and knows no such call. */
+	return ioctl(ahl_bo_fd(bo), DMA_BUF_IOCTL_SYNC, &sync) && errno != ENOTTY ? -errno : 0;
 }
 
 static int ahl_bo_invalidate(struct bo *bo, struct mapping *mapping)
@@ -603,10 +617,5 @@ const struct backend backend_ahl = {
 
 struct driver *drv_create_ahl(void)
 {
-	int32_t fd = open(UDMABUF_PATH, O_RDWR | O_CLOEXEC);
-	struct driver *drv = drv_create(fd, &backend_ahl);
-
-	if (!drv && fd >= 0)
-		close(fd);
-	return drv;
+	return drv_create(-1, &backend_ahl);
 }

@@ -1,0 +1,364 @@
+venus: shared memory of a software renderer
+
+A software renderer (lavapipe behind AHL's virglrenderer) shares its memory as
+a memfd and has neither dma-bufs nor DRM format modifiers. Venus took both as
+given for VK_ANDROID_native_buffer and hardware buffers. With such a renderer
+the handle type is an opaque fd, which is the memfd, and the image of a buffer
+has linear tiling. That takes no layout from outside: the buffer allocator uses
+the renderer's rows, and an image that has others is refused. The planes of a
+YCbCr buffer are bound one by one, so that they can begin where Android has them.
+Nothing changes with a renderer that has dma-bufs. The server's part is
+components/venus/virglrenderer-0005.
+
+diff --git a/src/virtio/vulkan/vn_android.c b/src/virtio/vulkan/vn_android.c
+--- a/src/virtio/vulkan/vn_android.c
++++ b/src/virtio/vulkan/vn_android.c
+@@ -15,11 +15,13 @@
+ 
+ #include "util/os_file.h"
+ #include "util/u_gralloc/u_gralloc.h"
++#include "vk_format.h"
+ 
+ #include "vn_buffer.h"
+ #include "vn_device.h"
+ #include "vn_device_memory.h"
+ #include "vn_image.h"
++#include "vn_physical_device.h"
+ 
+ #define VN_MAX_PLANES 4
+ 
+@@ -47,6 +49,73 @@ vn_android_gralloc_get_dma_buf_fd(const native_handle_t *handle)
+    return handle->data[0];
+ }
+ 
++/*
++ * The image of a buffer in shared memory. A software renderer has no explicit
++ * layouts: the rows of a linear image lie as it wants. The buffer allocator
++ * asked it for them, vn_android_check_shm_layout compares. Only where a
++ * plane begins is the buffer's (Android's YV12 has Cr before Cb): the planes
++ * are bound one by one.
++ */
++static bool
++vn_android_shm_image(const VkImageDrmFormatModifierExplicitCreateInfoEXT *mod_info,
++                     VkImageCreateInfo *create_info)
++{
++   if (mod_info->drmFormatModifier != DRM_FORMAT_MOD_LINEAR ||
++       mod_info->drmFormatModifierPlaneCount !=
++          vk_format_get_plane_count(create_info->format))
++      return false;
++
++   create_info->tiling = VK_IMAGE_TILING_LINEAR;
++   if (mod_info->drmFormatModifierPlaneCount > 1)
++      create_info->flags |= VK_IMAGE_CREATE_DISJOINT_BIT;
++   return true;
++}
++
++static VkResult
++vn_android_check_shm_layout(
++   struct vn_device *dev,
++   struct vn_image *img,
++   const VkImageDrmFormatModifierExplicitCreateInfoEXT *mod_info)
++{
++   const uint32_t plane_count = mod_info->drmFormatModifierPlaneCount;
++   VkDeviceSize end = 0;
++
++   for (uint32_t i = 0; i < plane_count; i++) {
++      const VkSubresourceLayout *want = &mod_info->pPlaneLayouts[i];
++      const VkMemoryRequirements *reqs =
++         &img->requirements[i].memory.memoryRequirements;
++      const VkImageSubresource subresource = {
++         .aspectMask = plane_count > 1 ? VK_IMAGE_ASPECT_PLANE_0_BIT << i
++                                       : VK_IMAGE_ASPECT_COLOR_BIT,
++      };
++      VkSubresourceLayout has;
++      vn_GetImageSubresourceLayout(vn_device_to_handle(dev),
++                                   vn_image_to_handle(img), &subresource,
++                                   &has);
++      if (has.offset || has.rowPitch != want->rowPitch ||
++          want->offset % reqs->alignment ||
++          (plane_count == 1 && want->offset)) {
++         vn_log(dev->instance,
++                "plane %u at %" PRIu64 " with rows of %" PRIu64
++                " bytes, the renderer has rows of %" PRIu64,
++                i, want->offset, want->rowPitch, has.rowPitch);
++         return VK_ERROR_INVALID_EXTERNAL_HANDLE;
++      }
++      img->bind_planes.offsets[i] = want->offset;
++      end = MAX2(end, want->offset + reqs->size);
++   }
++
++   if (plane_count > 1) {
++      /* to the app it is one memory for one image, as any buffer's */
++      img->bind_planes.count = plane_count;
++      img->requirements[0].memory.memoryRequirements.size = end;
++      img->requirements[0].dedicated.prefersDedicatedAllocation = VK_TRUE;
++      img->requirements[0].dedicated.requiresDedicatedAllocation = VK_TRUE;
++   }
++
++   return VK_SUCCESS;
++}
++
+ static VkResult
+ vn_android_image_from_anb_internal(struct vn_device *dev,
+                                    VkImageCreateInfo *create_info,
+@@ -62,11 +131,15 @@ vn_android_image_from_anb_internal(struct vn_device *dev,
+    if (result != VK_SUCCESS)
+       return result;
+ 
++   const bool shm = vn_physical_device_shares_shm(dev->physical_device);
++   if (shm && !vn_android_shm_image(&mod_info, create_info))
++      return VK_ERROR_INVALID_EXTERNAL_HANDLE;
++
+    mod_info.pNext = create_info->pNext;
+    const VkExternalMemoryImageCreateInfo external_info = {
+       .sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO,
+-      .pNext = &mod_info,
+-      .handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
++      .pNext = shm ? create_info->pNext : &mod_info,
++      .handleTypes = dev->physical_device->external_memory.renderer_handle_type,
+    };
+ 
+    /* create_info is a already local copy from the caller */
+@@ -75,10 +148,24 @@ vn_android_image_from_anb_internal(struct vn_device *dev,
+    /* encoder will strip the Android specific pNext structs */
+    if (*out_img) {
+       /* driver side img obj has been created for deferred init like ahb */
+-      return vn_image_init_deferred(dev, create_info, *out_img);
++      (*out_img)->base.vk.tiling = create_info->tiling;
++      result = vn_image_init_deferred(dev, create_info, *out_img);
++      if (result != VK_SUCCESS || !shm)
++         return result;
++      return vn_android_check_shm_layout(dev, *out_img, &mod_info);
+    }
+ 
+-   return vn_image_create(dev, create_info, alloc, out_img);
++   result = vn_image_create(dev, create_info, alloc, out_img);
++   if (result != VK_SUCCESS || !shm)
++      return result;
++
++   result = vn_android_check_shm_layout(dev, *out_img, &mod_info);
++   if (result != VK_SUCCESS) {
++      vn_DestroyImage(vn_device_to_handle(dev), vn_image_to_handle(*out_img),
++                      alloc);
++      *out_img = NULL;
++   }
++   return result;
+ }
+ 
+ VkResult
+@@ -155,15 +242,23 @@ vn_android_ahb_image_init(struct vn_device *dev,
+    result = vk_android_get_ahb_layout(ahb, &mod_info, layouts, VN_MAX_PLANES);
+    if (result != VK_SUCCESS)
+       return result;
+-   __vk_append_struct(create_info, &mod_info);
++   const bool shm = vn_physical_device_shares_shm(dev->physical_device);
++   if (!shm)
++      __vk_append_struct(create_info, &mod_info);
++   else if (!vn_android_shm_image(&mod_info, create_info))
++      return VK_ERROR_INVALID_EXTERNAL_HANDLE;
++   img->base.vk.tiling = create_info->tiling;
+ 
+    VkExternalMemoryImageCreateInfo external_info = {
+       .sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO,
+-      .handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
++      .handleTypes = dev->physical_device->external_memory.renderer_handle_type,
+    };
+    __vk_append_struct(create_info, &external_info);
+ 
+-   return vn_image_init_deferred(dev, create_info, img);
++   result = vn_image_init_deferred(dev, create_info, img);
++   if (result != VK_SUCCESS || !shm)
++      return result;
++   return vn_android_check_shm_layout(dev, img, &mod_info);
+ }
+ 
+ VkResult
+@@ -224,6 +319,10 @@ vn_android_device_import_ahb(struct vn_device *dev,
+     * and the dedicated_info.
+     */
+    VkMemoryDedicatedAllocateInfo local_dedicated_info;
++   /* An image with planes bound one by one has no dedicated memory. */
++   if (dedicated_info && dedicated_info->image != VK_NULL_HANDLE &&
++       vn_image_from_handle(dedicated_info->image)->bind_planes.count)
++      dedicated_info = NULL;
+    /* Override when dedicated_info exists and is not the tail struct. */
+    if (dedicated_info && dedicated_info->pNext) {
+       local_dedicated_info = *dedicated_info;
+diff --git a/src/virtio/vulkan/vn_image.c b/src/virtio/vulkan/vn_image.c
+--- a/src/virtio/vulkan/vn_image.c
++++ b/src/virtio/vulkan/vn_image.c
+@@ -714,6 +714,31 @@ vn_image_bind_wsi_memory(struct vn_device *dev,
+    return VK_SUCCESS;
+ }
+ 
++static void
++vn_image_bind_planes(struct vn_device *dev, const VkBindImageMemoryInfo *info)
++{
++   const struct vn_image *img = vn_image_from_handle(info->image);
++   VkBindImagePlaneMemoryInfo planes[3];
++   VkBindImageMemoryInfo infos[3];
++
++   for (uint32_t i = 0; i < img->bind_planes.count; i++) {
++      planes[i] = (VkBindImagePlaneMemoryInfo){
++         .sType = VK_STRUCTURE_TYPE_BIND_IMAGE_PLANE_MEMORY_INFO,
++         .planeAspect = VK_IMAGE_ASPECT_PLANE_0_BIT << i,
++      };
++      infos[i] = (VkBindImageMemoryInfo){
++         .sType = VK_STRUCTURE_TYPE_BIND_IMAGE_MEMORY_INFO,
++         .pNext = &planes[i],
++         .image = info->image,
++         .memory = info->memory,
++         .memoryOffset = info->memoryOffset + img->bind_planes.offsets[i],
++      };
++   }
++
++   vn_async_vkBindImageMemory2(dev->primary_ring, vn_device_to_handle(dev),
++                               img->bind_planes.count, infos);
++}
++
+ VKAPI_ATTR VkResult VKAPI_CALL
+ vn_BindImageMemory2(VkDevice device,
+                     uint32_t bindInfoCount,
+@@ -726,8 +751,22 @@ vn_BindImageMemory2(VkDevice device,
+          return vn_image_bind_wsi_memory(dev, bindInfoCount, pBindInfos);
+    }
+ 
+-   vn_async_vkBindImageMemory2(dev->primary_ring, device, bindInfoCount,
+-                               pBindInfos);
++   uint32_t whole = 0;
++   for (uint32_t i = 0; i < bindInfoCount; i++)
++      whole += !vn_image_from_handle(pBindInfos[i].image)->bind_planes.count;
++
++   if (whole == bindInfoCount) {
++      vn_async_vkBindImageMemory2(dev->primary_ring, device, bindInfoCount,
++                                  pBindInfos);
++   } else {
++      for (uint32_t i = 0; i < bindInfoCount; i++) {
++         if (vn_image_from_handle(pBindInfos[i].image)->bind_planes.count)
++            vn_image_bind_planes(dev, &pBindInfos[i]);
++         else
++            vn_async_vkBindImageMemory2(dev->primary_ring, device, 1,
++                                        &pBindInfos[i]);
++      }
++   }
+ 
+    for (uint32_t i = 0; i < bindInfoCount; i++) {
+       const VkBindMemoryStatus *bind_status =
+@@ -755,7 +794,7 @@ vn_GetImageDrmFormatModifierPropertiesEXT(
+ static VkImageAspectFlags
+ vn_image_get_aspect(struct vn_image *img, VkImageAspectFlags aspect)
+ {
+-   if (!img->deferred)
++   if (!img->deferred || img->base.vk.tiling == VK_IMAGE_TILING_LINEAR)
+       return aspect;
+ 
+    switch (aspect) {
+diff --git a/src/virtio/vulkan/vn_image.h b/src/virtio/vulkan/vn_image.h
+--- a/src/virtio/vulkan/vn_image.h
++++ b/src/virtio/vulkan/vn_image.h
+@@ -53,6 +53,14 @@ struct vn_image {
+    bool deferred;
+    bool deferred_initialized;
+ 
++   /* The planes of a buffer in shared memory, each bound at an offset of its
++    * own into the memory. None: the image is bound as a whole.
++    */
++   struct {
++      uint32_t count;
++      VkDeviceSize offsets[3];
++   } bind_planes;
++
+    struct {
+       bool is_prime_blit_src;
+ 
+diff --git a/src/virtio/vulkan/vn_physical_device.c b/src/virtio/vulkan/vn_physical_device.c
+--- a/src/virtio/vulkan/vn_physical_device.c
++++ b/src/virtio/vulkan/vn_physical_device.c
+@@ -1095,13 +1095,17 @@ vn_physical_device_init_external_memory(
+     * For vtest, the protocol does not support external memory import. So we
+     * only mask out the importable bit so that wsi over vtest can be supported.
+     */
+-   if (physical_dev->renderer_extensions.EXT_external_memory_dma_buf) {
++   if (physical_dev->renderer_extensions.EXT_external_memory_dma_buf ||
++       (physical_dev->instance->renderer->info.has_shm_import &&
++        physical_dev->renderer_extensions.KHR_external_memory_fd)) {
+       physical_dev->external_memory.renderer_handle_type =
+-         VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
++         physical_dev->renderer_extensions.EXT_external_memory_dma_buf
++            ? VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT
++            : VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
+ 
+       physical_dev->external_memory.supported_handle_types =
+          VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT |
+-         VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
++         physical_dev->external_memory.renderer_handle_type;
+ #ifdef VK_USE_PLATFORM_ANDROID_KHR
+       physical_dev->external_memory.supported_handle_types |=
+          VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID;
+@@ -1178,7 +1182,8 @@ vn_physical_device_get_native_extensions(
+ 
+ #ifdef VK_USE_PLATFORM_ANDROID_KHR
+    if (physical_dev->external_memory.renderer_handle_type &&
+-       renderer_exts->EXT_image_drm_format_modifier &&
++       (renderer_exts->EXT_image_drm_format_modifier ||
++        vn_physical_device_shares_shm(physical_dev)) &&
+        renderer_exts->EXT_queue_family_foreign) {
+       exts->ANDROID_external_memory_android_hardware_buffer = true;
+       exts->ANDROID_native_buffer = true;
+@@ -1187,7 +1192,8 @@ vn_physical_device_get_native_extensions(
+    if (physical_dev->external_memory.renderer_handle_type) {
+ #if !DETECT_OS_WINDOWS
+       exts->KHR_external_memory_fd = true;
+-      exts->EXT_external_memory_dma_buf = true;
++      exts->EXT_external_memory_dma_buf =
++         !vn_physical_device_shares_shm(physical_dev);
+ #endif /* !DETECT_OS_WINDOWS */
+    }
+ 
+diff --git a/src/virtio/vulkan/vn_physical_device.h b/src/virtio/vulkan/vn_physical_device.h
+--- a/src/virtio/vulkan/vn_physical_device.h
++++ b/src/virtio/vulkan/vn_physical_device.h
+@@ -116,6 +116,7 @@ struct vn_physical_device {
+    VkPhysicalDeviceMemoryProperties memory_properties;
+ 
+    struct {
++      /* opaque fd: a software renderer, its memory is a memfd */
+       VkExternalMemoryHandleTypeFlagBits renderer_handle_type;
+       VkExternalMemoryHandleTypeFlags supported_handle_types;
+    } external_memory;
+@@ -142,6 +143,13 @@ VK_DEFINE_HANDLE_CASTS(vn_physical_device,
+ void
+ vn_physical_device_fini(struct vn_physical_device *physical_dev);
+ 
++static inline bool
++vn_physical_device_shares_shm(const struct vn_physical_device *physical_dev)
++{
++   return physical_dev->external_memory.renderer_handle_type ==
++          VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
++}
++
+ static inline bool
+ vn_queue_family_can_feedback(struct vn_physical_device *physical_dev,
+                              uint32_t queue_family_index)
+diff --git a/src/virtio/vulkan/vn_renderer.h b/src/virtio/vulkan/vn_renderer.h
+--- a/src/virtio/vulkan/vn_renderer.h
++++ b/src/virtio/vulkan/vn_renderer.h
+@@ -65,6 +65,7 @@ struct vn_renderer_info {
+    } id;
+ 
+    bool has_dma_buf_import;
++   bool has_shm_import;
+    bool has_external_sync;
+    bool has_timeline_sync;
+    bool has_implicit_fencing;
+diff --git a/src/virtio/vulkan/vn_renderer_vtest.c b/src/virtio/vulkan/vn_renderer_vtest.c
+--- a/src/virtio/vulkan/vn_renderer_vtest.c
++++ b/src/virtio/vulkan/vn_renderer_vtest.c
+@@ -1038,6 +1038,7 @@ vtest_init_renderer_info(struct vtest *vtest)
+    info->pci.device_id = VTEST_PCI_DEVICE_ID;
+ 
+    info->has_dma_buf_import = vtest->protocol_version >= 5;
++   info->has_shm_import = vtest->protocol_version >= 5;
+    info->has_external_sync = vtest->protocol_version >= 5;
+    info->has_timeline_sync = !VN_PERF(NO_TIMELINE_SYNC);
+    info->has_implicit_fencing = false;

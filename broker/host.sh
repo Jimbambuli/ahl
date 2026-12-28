@@ -31,10 +31,8 @@ host_ready() {
   local need=
   running && return 0
   need_libc && need_programs && need_userns && need_fuse && need_vulkan || return
-  # Two one-time setups that ask for the password together in the one window (setup_sandbox): an AppArmor profile, and a udev rule where /dev/udmabuf, which Android's
-  # graphics buffers come from, is closed to the session. Each only where it is still needed; a window never shows otherwise.
+  # a one-time setup that asks for the password (setup_sandbox)
   ! sandbox_closed || need="AppArmor keeps AHL from its sandboxes"
-  ! udmabuf_closed || need="${need:+$need, and }/dev/udmabuf is closed to you"
   [ -z "$need" ] && return 0
   HOST_NEED=allow HOST_MISSING="AHL needs a one-time setup that asks for your password ($need). Press Allow in the window, or run in a terminal: $(printf %q "$CMD") --setup-sandbox"; return 1
 }
@@ -44,11 +42,6 @@ sandbox_closed() {
   [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2> /dev/null || echo 0)" != 0 ] || return 1
   p=$(command -v bwrap)
   ! "$p" --unshare-user --unshare-pid --ro-bind / / --proc /proc "$p" --unshare-user --unshare-pid --ro-bind / / true 2> /dev/null
-}
-# The graphics' buffers of Android come from /dev/udmabuf (minigbm): without it SurfaceFlinger ends again and again and no window ever shows
-graphics_ready() {
-  [ -e /dev/udmabuf ] || { GFX_MISSING="no window can show: /dev/udmabuf is missing (the kernel's udmabuf module: sudo modprobe udmabuf)"; return 1; }
-  ! udmabuf_closed || { GFX_MISSING="no window can show: /dev/udmabuf is not open to you; log in at the screen (the session's user gets it), or add a udev rule: $UDEV_TEXT"; return 1; }
 }
 # the sound the world gets, as AHL_PIPEWIRE and AHL_PULSE (sockets), where the caller has not named it (AHL_PIPEWIRE; empty: none)
 host_sound() {
@@ -76,33 +69,23 @@ vulkan_named() {
 # as_root CMD...: with sudo at a terminal, else with the desktop's password window
 as_root() { if [ -t 0 ] && [ -t 2 ]; then sudo "$@"; else pkexec "$@"; fi; }
 SANDBOX_PROFILE=/etc/apparmor.d/ahl
-UDEV_RULE=/etc/udev/rules.d/70-ahl.rules UDEV_TEXT='KERNEL=="udmabuf", TAG+="uaccess"'
 # apparmor_profile NAME PROGRAM: AppArmor's profile that lets PROGRAM make user namespaces (a package installs its own: make-ahl install); beside AHL's bwrap also storagemount,
 # which a command of the shell starts first (box.sh)
 apparmor_profile() { printf 'abi <abi/4.0>,\nprofile %s "%s" flags=(unconfined) {\n  userns,\n}\n' "$1" "${2/%\/bin\/bwrap//\{bin/bwrap,own/bin/storagemount\}}"; }
-# /dev/udmabuf (Android's graphics buffers come from it) is there but closed to us: a udev rule (uaccess) would open it to the session at the screen
 fuse_closed() { ! { : <> /dev/fuse; } 2> /dev/null; }
-udmabuf_closed() { [ -e /dev/udmabuf ] && ! { [ -r /dev/udmabuf ] && [ -w /dev/udmabuf ]; }; }
-# setup_sandbox: in one password prompt, what this system still needs so the sandboxes run and a window shows -- an AppArmor profile that lets
-# the AppImage's file, or the bwrap of an AHL that is none, make user namespaces (and nothing to anyone else; what it starts keeps the profile), and a udev rule that
-# opens /dev/udmabuf to the session. Each only where it is missing; both take effect at once, without a restart.
+# setup_sandbox: where the system needs it so the sandboxes run, an AppArmor profile that lets the AppImage's file, or the bwrap of an AHL that is
+# none, make user namespaces (and nothing to anyone else; what it starts keeps the profile). It takes effect at once, without a restart.
 setup_sandbox() {
-  local prof= t rule= f=${AHL_CLI:-$(readlink -f $T/bin/bwrap)}
+  local prof= f=${AHL_CLI:-$(readlink -f $T/bin/bwrap)}
   if sandbox_closed; then
     [[ $f != *[\"\\*?{}\[\]^@,]* ]] || failed 1 "$f: AppArmor reads characters of this path as a pattern, move or rename it"
-    t=$(mktemp); apparmor_profile ahl "$f" > $t; prof=$t
+    prof=$(mktemp); apparmor_profile ahl "$f" > $prof
   fi
-  udmabuf_closed && rule=1
-  [ -n "$prof$rule" ] || { echo "ahl: the sandbox setup is already in place"; return; }
-  # one call, one password: a copy of the profile (root may not read the AppImage's own FUSE mount), the rule by its fixed text
-  as_root sh -c '
-    [ -z "$1" ] || { install -m 644 "$1" "$2" && apparmor_parser -r "$2"; } || exit 1
-    [ -z "$3" ] || { printf "%s\n" "$4" > "$3" && chmod 644 "$3" && udevadm control --reload && udevadm trigger /dev/udmabuf; } || exit 1
-  ' sh "$prof" "$SANDBOX_PROFILE" "${rule:+$UDEV_RULE}" "$UDEV_TEXT" || { [ -z "$prof" ] || rm -f "$prof"; failed 1 "the sandbox setup did not finish: ${HOST_MISSING:-no root rights}"; }
-  [ -z "$prof" ] || rm -f "$prof"
-  echo "ahl: the sandbox setup is done"
-  [ -z "$prof" ] || echo "ahl: AppArmor's profile is at $SANDBOX_PROFILE for $f; run this again after moving the file"
-  [ -z "$rule" ] || echo "ahl: a udev rule at $UDEV_RULE opens /dev/udmabuf to you"
+  [ -n "$prof" ] || { echo "ahl: the sandbox setup is already in place"; return; }
+  # a copy of the profile: root may not read the AppImage's own FUSE mount
+  as_root sh -c 'install -m 644 "$1" "$2" && apparmor_parser -r "$2"' sh "$prof" "$SANDBOX_PROFILE" || { rm -f "$prof"; failed 1 "the sandbox setup did not finish: ${HOST_MISSING:-no root rights}"; }
+  rm -f "$prof"
+  echo "ahl: the sandbox setup is done: AppArmor's profile is at $SANDBOX_PROFILE for $f; run this again after moving the file"
 }
 
 # session_env NAME: does a variable of the desktop's session reach the world? What the session and graphics drivers need, nothing else (tokens, agents' sockets)
@@ -205,7 +188,7 @@ world_sandbox() {
   # /sys: the parts Flatpak shows, and those an app domain reads on a device (box.sh SY)
   for d in block bus class dev devices kernel/mm/transparent_hugepage kernel/mm/pgsize_migration fs/fuse/features fs/incremental-fs/features; do sb+=(--ro-bind-try /sys/$d /sys/$d); done
   # (/dev/fuse: box.sh's storagemount alone opens it; no sandbox of an app has it)
-  for d in $(gpu_devices) /dev/input /dev/udmabuf /dev/fuse; do sb+=(--dev-bind-try $d $d); done
+  for d in $(gpu_devices) /dev/input /dev/fuse; do sb+=(--dev-bind-try $d $d); done
   # the resolver's file where /etc/resolv.conf links to it (its directory: the file is replaced)
   r=$(readlink -f /etc/resolv.conf); case $r in /run/systemd/resolve/*) sb+=(--ro-bind-try ${r%/*} ${r%/*});; /etc/*|"") ;; *) sb+=(--ro-bind-try "$r" "$r");; esac
   # the desktop's sockets

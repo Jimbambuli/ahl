@@ -8,8 +8,6 @@ X=$(mktemp -d /tmp/ahl-slow.XXXXXX)   # (a socket's path is short)
 chk() { local r="ok    "; eval "$2" || { r="FAIL  " ok=1; }; echo "$r $1" | tee -a $O/summary.txt; }
 mkdir -p $X/tree/broker $X/tree/own/bin $X/bin $X/w $X/run $X/home
 cp $T/broker/{ahl,layout.sh,update.sh,ask} $X/tree/broker/
-# the graphics device is a file of the test's (the machine's /dev/udmabuf is not the matter, nor may its absence fail the other checks)
-sed -i "s#\[ -e /dev/udmabuf \]#[ -e $X/gfx ]#; s#-r /dev/udmabuf#-r $X/gfx#; s#-w /dev/udmabuf#-w $X/gfx#" $X/tree/broker/ahl; : > $X/gfx
 # the native world's sandbox is not the matter here
 cat > $X/tree/broker/host.sh <<E
 host_ready() { :; }; host_scope() { :; }; session_env() { :; }
@@ -105,11 +103,4 @@ rm $X/rs/vtest; echo gone > $X/rs/server.log; kill $RENDER_SERVER; wait $RENDER_
 render_server_ready $X/rs 2> $O/render2.txt; r1=$?
 chk "one that ended is said at once ($r1 after $((SECONDS - t)) s)" "[ $r1 = 1 ] && [ $((SECONDS - t)) -le 1 ] && grep -q 'no socket: gone' $O/render2.txt"
 
-# Android's graphics need /dev/udmabuf: one that is missing or not open to the user is said at once (terminal, splash screen), no world starts
-end_world; chmod 000 $X/gfx
-$A start a.first > $O/gfx1.txt 2>&1; r1=$?; s1=$(cat $X/d/run/splash.last 2> /dev/null)
-chk "a graphics device the user cannot open: said at once, no world ($r1)" "[ $r1 = 1 ] && [ \$(worlds) = 0 ] && grep -q 'udmabuf is not open to you.*TAG+=\"uaccess\"' $O/gfx1.txt && grep -q '^error .*udmabuf is not open to you' <<< \"\$s1\""
-rm -f $X/gfx
-$A start a.first > $O/gfx2.txt 2>&1; r2=$?
-chk "... one that is missing too ($r2)" "[ $r2 = 1 ] && [ \$(worlds) = 0 ] && grep -q 'udmabuf is missing.*modprobe udmabuf' $O/gfx2.txt"
 exit $ok

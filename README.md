@@ -29,6 +29,18 @@ is built in about a minute: `runtime/make-ahl linux`.
 | [aosp/vendor/ahl/hal/README.md](aosp/vendor/ahl/hal/README.md) | each HAL, and where AHL differs from a device |
 | [tests/cts/README.md](tests/cts/README.md) | Android's Compatibility Test Suite on AHL |
 
+## Without a desktop
+
+On a server, or for tests of apps, AHL runs without a desktop and without a GPU: a Vulkan driver on the CPU (Mesa's lavapipe, `mesa-vulkan-drivers` or `vulkan-swrast`)
+draws, and the buffers are plain shared memory.
+
+```
+ahl headless --size 1080x1920      # a display of that size no one sees; until: ahl stop
+ahl install app.apk && ahl start com.example.app
+ahl shell input tap 540 960
+ahl screenshot picture.png
+```
+
 ## What is where
 
 | Folder | What it has |

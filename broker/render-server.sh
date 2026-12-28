@@ -13,7 +13,6 @@ render_server_start() {
   for g in $(gpu_devices); do gpu+=(--dev-bind-try $g $g); done
   bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --ro-bind /usr /usr --ro-bind-try /etc /etc \
     $(system_dirs lib lib64 bin) --proc /proc --dev /dev "${gpu[@]}" \
-    --dev-bind-try /dev/udmabuf /dev/udmabuf \
     --ro-bind /sys /sys --ro-bind $vn $vn --bind $d $d --bind $vc $vc --chdir $d --clearenv $(printf -- '--setenv %s ' "${ve[@]/=/ }") "${vd[@]}" \
     $vn/bin/virgl_test_server --venus --no-virgl --socket-path=vtest > $d/server.log 2>&1 &
   RENDER_SERVER=$!

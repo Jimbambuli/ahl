@@ -1,0 +1,10 @@
+# smoke part shmmutter: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=1
+order=317
+limit=420
+files="shm.sh shmimport.py windowshot.py mutterseat.py world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-shmmutter   # the part shm on GNOME's compositor, which takes Android's buffers as they are
+  if guard $O env AHL_TEST_COMPOSITOR=mutter bash $TREE/broker/shm.sh $TREE $O > $O.txt 2>&1; then echo "shmmutter ok $(( $(date +%s)-T0 )) s ($O)"; else echo "shmmutter FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed shmmutter; fi
+}

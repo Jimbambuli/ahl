@@ -15,7 +15,7 @@ builddir="$srcdir/ahl/runtime"
 options="!check !strip !dbg"
 
 _android="ahl-android-@AHL_VERSION@-$CARCH.tar.zst"
-export @STATE@ PREFIX=/usr UDEV=1 AHL_BASE="$srcdir/build" AHL_LINUX_SOURCES="$srcdir"
+export @STATE@ PREFIX=/usr AHL_BASE="$srcdir/build" AHL_LINUX_SOURCES="$srcdir"
 
 # (abuild would unpack the Android half too)
 unpack() {
@@ -30,7 +30,7 @@ package() {
 	# no dependencies from our own render library and from bionic's
 	somask="libvirglrenderer.so.1 $(zstd -dc < "$srcdir/$_android" | tar -t | sed -n 's|.*/\([^/]*\.so\)$|\1|p' | sort -u | tr '\n' ' ')"
 	DESTDIR="$pkgdir" bash ./make-ahl install "$srcdir/$_android" linux
-	# (loaded by nothing else there; udmabuf has to be in the kernel)
+	# (loaded by nothing else there)
 	echo fuse | install -Dm644 /dev/stdin "$pkgdir"/usr/lib/modules-load.d/ahl.conf
 }
 

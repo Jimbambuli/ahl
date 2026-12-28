@@ -1,7 +1,7 @@
 # What building and running AHL takes of the system, and the package that has it (make-ahl check, make-ahl linux check). Several: with commas; -: not known
 # USE: linux (make-ahl linux), aosp (make-ahl setup, build, package), both, codecs (make-ahl linux builds the video codecs' helper with it),
 #      run (AHL runs with it: a package depends on it; the libraries its programs link are not here, the package tools find them),
-#      wants (a package recommends it: AHL starts without, or another one does it too). Beside these: the kernel's FUSE and udmabuf
+#      wants (a package recommends it: AHL starts without, or another one does it too). Beside these: the kernel's FUSE
 # WHAT: a command, pc:MODULE of pkg-config, py:MODULE of Python, lib:LIBRARY that is loaded by its name alone (Venus' render server); of wants only what it is for
 # a|b: either
 # USE   WHAT                 Debian/Ubuntu         Fedora                    Arch                                Alpine                openSUSE

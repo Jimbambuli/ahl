@@ -19,7 +19,7 @@
 #                      downloaded, or taken from AHL_LINUX_SOURCES=DIR (appimage/sources.sh: LINUX_SOURCES), then without the network
 #   make-ahl linux check   what this distribution lacks for it, and the command that installs it (data/packages.txt)
 #   make-ahl install ahl-android-VERSION-ARCH.tar.zst   both halves below DESTDIR/PREFIX (default /usr/local); APPARMOR=1: with a profile, for Ubuntu (docs/packaging.md)
-#                      a word after it, android or linux: only that half, for a package of its own; UDEV=1: with a rule that opens /dev/udmabuf to the session, where systemd's own does not
+#                      a word after it, android or linux: only that half, for a package of its own
 #   make-ahl packages ahl-android-VERSION-ARCH.tar.zst   the packages ahl and ahl-android of this distribution (Debian, Ubuntu, Fedora, Alpine, Arch) in out/packages (packaging/)
 #   make-ahl packages check   what this distribution lacks for them, beside its own packaging tools (docs/packaging.md)
 #   make-ahl pages     the update site for GitHub Pages: ahl-VERSION-pages.tar in out/, the project's page and the AppImages'
@@ -353,8 +353,7 @@ install_ahl() {
   install -Dm644 -t $d/share/applications $R/data/desktop/$ID.desktop
   install -Dm644 -t $d/share/icons/hicolor/scalable/apps $R/data/desktop/$ID.svg; install -Dm644 -t $d/share/icons/hicolor/symbolic/apps $R/data/desktop/$ID-symbolic.svg
   sed "s|@VERSION@|$v|" $R/data/desktop/$ID.metainfo.xml | install -Dm644 /dev/stdin $d/share/metainfo/$ID.metainfo.xml
-  . $R/broker/host.sh; [ "${UDEV:-}" != 1 ] || echo "$UDEV_TEXT" | install -Dm644 /dev/stdin $d/lib/udev/rules.d/${UDEV_RULE##*/}
-  [ "${APPARMOR:-}" != 1 ] || apparmor_profile ahl-package $P/lib/ahl/bin/bwrap | install -Dm644 /dev/stdin $DESTDIR/etc/apparmor.d/ahl-package
+  . $R/broker/host.sh; [ "${APPARMOR:-}" != 1 ] || apparmor_profile ahl-package $P/lib/ahl/bin/bwrap | install -Dm644 /dev/stdin $DESTDIR/etc/apparmor.d/ahl-package
 }
 
 # --- clean

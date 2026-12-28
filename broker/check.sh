@@ -1,13 +1,13 @@
 # check.sh: does this computer suit AHL? (sourced by ahl.) `ahl check` prints it, AHL Settings shows it (checks_serve). What the world cannot start without
-# is asked by the functions of the start itself (host.sh: need_*, sandbox_closed, graphics_ready). No name of the user, the machine, a network or a file is in it.
+# is asked by the functions of the start itself (host.sh: need_*, sandbox_closed). No name of the user, the machine, a network or a file is in it.
 #   checks: a line per point, tabs between: STATE (good|limited|missing) POINT CASE ARG SENTENCE. AHL Settings has the text of POINT and CASE in the user's language
 #   (check_POINT, check_POINT_CASE with ARG), SENTENCE is the English one
 CHECK_MEMORY_GB=4 CHECK_DISK_GB=5   # below: limited
 CHECK_LANDLOCK=10   # the version with all that isolated processes are confined with (SEAL_LANDLOCK_FULL, broker/jni/seal.h)
 CHECK_FIFO=$AHL_RUN/check.fifo
-declare -gA CHECK_NAME=([libc]="C library" [programs]="Programs" [userns]="User namespaces" [sandbox]="Sandboxes" [fuse]="FUSE" [buffers]="Graphics buffers" [vulkan]="Graphics"
+declare -gA CHECK_NAME=([libc]="C library" [programs]="Programs" [userns]="User namespaces" [sandbox]="Sandboxes" [fuse]="FUSE" [vulkan]="Graphics"
   [wayland]="Windows" [gc]="Memory management" [landlock]="Landlock" [sound]="Sound" [portals]="Desktop portals" [memory]="Memory" [disk]="Free space")
-CHECK_POINTS="libc programs userns sandbox fuse buffers vulkan wayland gc landlock sound portals memory disk"
+CHECK_POINTS="libc programs userns sandbox fuse vulkan wayland gc landlock sound portals memory disk"
 
 says() { printf '%s\t%s\t%s\t%s\t%s\n' "$1" $POINT "$2" "$3" "$4"; }   # STATE CASE ARG SENTENCE
 ask() { timeout 10 $AHL_N/bin/ahl_check $1 2> /dev/null; }
@@ -25,19 +25,18 @@ check_sandbox() {
   else says good good "${lsm:-–}" "The system's protection (${lsm:-neither AppArmor nor SELinux}) lets AHL work."; fi
 }
 check_fuse() { need fuse && says good good "" "The apps' shared storage works."; }
-check_buffers() { if graphics_ready; then says good good "" "/dev/udmabuf is open to you."; else says missing none "" "${GFX_MISSING^}."; fi; }
 check_vulkan() {
   local l v=$(vulkan_named); need vulkan || return
   l=$([ -z "$v" ] || export VK_DRIVER_FILES=$v; unset VK_ICD_FILENAMES; ask vulkan)
   if [[ $l == *"gpu "* ]]; then l=$(sed -n 's/^gpu //p' <<< "$l" | paste -sd ';' | sed 's/;/; /g'); says good good "$l" "$l."
-  elif [ -n "$l" ]; then says limited cpu "${l#cpu }" "Only the processor draws (${l#cpu }), games are slow. Install your graphics card's Vulkan driver."
+  elif [ -n "$l" ]; then CPU=1; says limited cpu "${l#cpu }" "Only the processor draws (${l#cpu }), games are slow. Install your graphics card's Vulkan driver."
   else says missing dead "" "A Vulkan driver is installed but finds no graphics card. Install the one for your graphics card."; fi
 }
-# (what the composer HAL needs, and what a window lacks without the others: WaylandFrameComposer.cpp)
+# (what the composer HAL needs, and what a window lacks without the others: WaylandFrameComposer.cpp; a processor's buffers go by wl_shm)
 check_wayland() {
   local g p no= less=
   g=$(ask wayland) || { says missing none "" "There is no Wayland session here. Log in to a Wayland session of your desktop; AHL has no windows under X11."; return; }
-  for p in wl_compositor wl_subcompositor wl_shm xdg_wm_base wp_viewporter zwp_linux_dmabuf_v1; do grep -qx "global $p" <<< "$g" || no+=" $p"; done
+  for p in wl_compositor wl_subcompositor wl_shm xdg_wm_base wp_viewporter $([ -n "$CPU" ] || echo zwp_linux_dmabuf_v1); do grep -qx "global $p" <<< "$g" || no+=" $p"; done
   for p in xdg_activation_v1 zwp_text_input_manager_v3 zwp_pointer_constraints_v1 zwp_relative_pointer_manager_v1 wl_data_device_manager; do grep -qx "global $p" <<< "$g" || less+=" $p"; done
   p=${XDG_CURRENT_DESKTOP:-Wayland}; p=${p//:/, }
   if [ -n "$no" ]; then says missing lacks "${no# }" "The desktop's compositor is too old for AHL, it lacks${no}. Update the desktop."
@@ -47,7 +46,7 @@ check_wayland() {
 # Android for x86-64 is compiled for ART's collector on userfaultfd (aosp/vendor/ahl/product/ahl_arm64.mk: arm64's is not)
 check_gc() {
   if [ "$(uname -m)" = aarch64 ] || grep -qx "userfaultfd yes" <<< "$KERNEL"; then says good good "" "The kernel has what Android's memory management uses."
-  else says limited none "" "The kernel does not offer userfaultfd: Android starts slowly and needs more memory. Use a kernel with CONFIG_USERFAULTFD."; fi
+  else says limited none "" "The kernel does not offer userfaultfd: Android compiles its own code once at the first start, and its memory management is an older one. A kernel with CONFIG_USERFAULTFD has neither."; fi
 }
 check_landlock() {
   local n; n=$(sed -n 's/^landlock //p' <<< "$KERNEL")
@@ -79,7 +78,7 @@ check_disk() {
 }
 # (in a subshell: the caller's variables stay)
 checks() (
-  POINT= KERNEL=$(ask kernel)
+  POINT= CPU= KERNEL=$(ask kernel)
   for POINT in $CHECK_POINTS; do check_$POINT; done
 )
 check_head() { echo "AHL $VERSION, Linux $(uname -r | sed 's/^\([0-9.]*\).*/\1/') $(uname -m), $(. /etc/os-release 2> /dev/null; echo "${PRETTY_NAME:-unknown system}")"; }
