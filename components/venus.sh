@@ -15,6 +15,7 @@ build() {
   . $R/components/linux.sh
   local B=$BUILD/venus-$ARCH; git -C $VR archive --prefix=virglrenderer/ -o $B.tar $VR_COMMIT
   take_slots 1
+  renice -n 19 -p $BASHPID > /dev/null; ionice -c3 -p $BASHPID   # (build runs this in a shell of its own)
   linux_venus $B $OUT $B.tar $VENUS_ARGS
   release_slots; rm $B.tar
 }

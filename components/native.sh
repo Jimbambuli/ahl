@@ -25,6 +25,7 @@ build() {
   sum $C/src/$f || { curl -sSfL --retry 3 -o $C/src/$f.part.$$ "${AI_URL[$f]}" && sum $C/src/$f.part.$$ && mv $C/src/$f.part.$$ $C/src/$f; } || { echo "native: no $f with its checksum"; return 1; }
   take_slots 1
   [ ! -d $B ] || ninja -C $B -t clean > /dev/null   # a new key: every object anew. Sources of git archive have the commit's time, ninja would keep an older state's objects
+  renice -n 19 -p $BASHPID > /dev/null; ionice -c3 -p $BASHPID   # (build runs this in a shell of its own)
   linux_native $B $OUT $MESON_ARGS -Dtools=true
   linux_bwrap $BUILD/bwrap-$ARCH $OUT/bwrap $C/src/$f $CROSS
   release_slots

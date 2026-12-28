@@ -366,7 +366,7 @@ remove() {
 clean() {
   local lvl=${1:-} p
   case $lvl in ""|--all|--sources) ;; *) die "clean [--all | --sources]";; esac
-  p="$C/store $C/tree-x86_64 $C/tree-aarch64 $C/build $C/log $C/appimage $C/appimage-aarch64 $O \
+  p="$C/store $C/tree-x86_64 $C/tree-aarch64 $C/build $C/log $C/appimage $C/appimage-aarch64 $C/linux-x86_64 $C/linux-aarch64 $C/android-x86_64 $C/android-aarch64 $O \
      $SET/app/build $SET/splitdemo/build $SET/.gradle $X/out/soong/.intermediates/vendor/ahl $X/out-arm64/soong/.intermediates/vendor/ahl"
   [ -z "$lvl" ] || p="$p $X/out $X/out-arm64 $C/ccache $C/ccache-aosp"
   [ "$lvl" = --sources ] && { p="$p $X $X-patched-projects $X-series-added $X-tree.lock $C/src $C/bin $TL $AHL_BASE/gradle-home $AHL_BASE/chromium"
