@@ -1,18 +1,23 @@
 /*
- * ahl_seat: what the desktop's seats and its first output have now, for what a world starts with (device-world.sh,
- * ahl.DesktopDensity): prints "touch" if a seat has touch and "scale N", the first output's pixels per logical pixel in 1/120
- * (as the composer HAL finds it). Without a Wayland display it prints nothing.
+ * ahl_seat: what the desktop's seats, its first output and its buffers have now, for what a world starts with (device-world.sh,
+ * ahl.DesktopDensity, ahl.DesktopBuffers): prints "touch" if a seat has touch, "scale N", the first output's pixels per logical
+ * pixel in 1/120 (as the composer HAL finds it), and "dmabuf FOURCC MODIFIER...", the DRM format modifiers (hexadecimal) it takes
+ * for each format of an Android window. Without a Wayland display it prints nothing.
  * Mutter gives a seat touch only after the first touch since the session started; KWin while a touch device is there.
  */
+#include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <wayland-client.h>
+#include "linux-dmabuf-v1-client-protocol.h"
 #include "xdg-output-unstable-v1-client-protocol.h"
 
 static uint32_t caps;
 static struct wl_output* output;
 static struct zxdg_output_manager_v1* outputs;
+static struct { const char* fourcc; uint32_t count; uint64_t modifiers[64]; } formats[] = {
+    {.fourcc = "AB24"}, {.fourcc = "XB24"}, {.fourcc = "AR24"}, {.fourcc = "XR24"}, {.fourcc = "RG16"}, {.fourcc = "AB30"}, {.fourcc = "AB4H"}};
 static int32_t width, height, factor = 1, logicalWidth, logicalHeight;
 
 static void seat_caps(void* data, struct wl_seat* s, uint32_t c) { (void)data; (void)s; caps |= c; }
@@ -36,6 +41,15 @@ static void xdg_done(void* data, struct zxdg_output_v1* o) { (void)data; (void)o
 static void xdg_text(void* data, struct zxdg_output_v1* o, const char* t) { (void)data; (void)o; (void)t; }
 static const struct zxdg_output_v1_listener xdg_listener = {position, logical, xdg_done, xdg_text, xdg_text};
 
+static void format(void* data, struct zwp_linux_dmabuf_v1* d, uint32_t f) { (void)data; (void)d; (void)f; }
+static void modifier(void* data, struct zwp_linux_dmabuf_v1* d, uint32_t f, uint32_t hi, uint32_t lo) {
+    (void)data; (void)d;
+    for (size_t i = 0; i < sizeof(formats) / sizeof(*formats); i++)
+        if (memcmp(formats[i].fourcc, &f, sizeof(f)) == 0 && formats[i].count < sizeof(formats[i].modifiers) / sizeof(*formats[i].modifiers))
+            formats[i].modifiers[formats[i].count++] = (uint64_t)hi << 32 | lo;
+}
+static const struct zwp_linux_dmabuf_v1_listener dmabuf_listener = {.format = format, .modifier = modifier};
+
 static void global(void* data, struct wl_registry* r, uint32_t name, const char* iface, uint32_t version) {
     (void)data;
     if (strcmp(iface, wl_seat_interface.name) == 0) {
@@ -46,6 +60,8 @@ static void global(void* data, struct wl_registry* r, uint32_t name, const char*
         wl_output_add_listener(output, &output_listener, NULL);
     } else if (strcmp(iface, zxdg_output_manager_v1_interface.name) == 0) {
         outputs = wl_registry_bind(r, name, &zxdg_output_manager_v1_interface, version < 2 ? version : 2);
+    } else if (strcmp(iface, zwp_linux_dmabuf_v1_interface.name) == 0 && version >= 3) {   // (from 4 on another way tells them)
+        zwp_linux_dmabuf_v1_add_listener(wl_registry_bind(r, name, &zwp_linux_dmabuf_v1_interface, 3), &dmabuf_listener, NULL);
     }
 }
 static void global_remove(void* data, struct wl_registry* r, uint32_t name) { (void)data; (void)r; (void)name; }
@@ -61,11 +77,17 @@ int main(void) {
     if (wl_display_roundtrip(d) < 0) { wl_display_disconnect(d); return 1; }   // the globals
     if (output != NULL && outputs != NULL)
         zxdg_output_v1_add_listener(zxdg_output_manager_v1_get_xdg_output(outputs, output), &xdg_listener, NULL);
-    // the seats' capabilities, the output's mode and size
+    // the seats' capabilities, the output's mode and size, the buffers' formats
     if (wl_display_roundtrip(d) < 0) { wl_display_disconnect(d); return 1; }
     if (caps & WL_SEAT_CAPABILITY_TOUCH) puts("touch");
     if (width > 0 && height > 0)
         printf("scale %d\n", logicalWidth > 0 ? (int)(120.0 * longer(width, height) / longer(logicalWidth, logicalHeight) + 0.5) : 120 * factor);
+    for (size_t i = 0; i < sizeof(formats) / sizeof(*formats); i++) {
+        if (formats[i].count == 0) continue;
+        printf("dmabuf %s", formats[i].fourcc);
+        for (uint32_t m = 0; m < formats[i].count; m++) printf(" %" PRIx64, formats[i].modifiers[m]);
+        putchar('\n');
+    }
     wl_display_disconnect(d);
     return 0;
 }

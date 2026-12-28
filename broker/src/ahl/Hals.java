@@ -382,6 +382,7 @@ final class Hals {
         if (s.kill) pb.environment().put("AHL_HAL_PIDS", "1");
         if (s.gpu) pb.environment().put("AHL_HAL_GPU", "1");
         if (s.name.equals("surfaceflinger")) pb.environment().put("AHL_HAL_COMPOSES", "1");
+        if (s.name.equals("vendor.graphics.allocator")) pb.environment().put("AHL_HAL_ALLOCATES", "1");
         if (s.net) pb.environment().put("AHL_HAL_NET", "1");
         if (!s.sockets.isEmpty()) pb.environment().put("AHL_HAL_SOCKETS", s.sockets.trim());
         if (s.display) pb.environment().put("AHL_HAL_DISPLAY", "1");

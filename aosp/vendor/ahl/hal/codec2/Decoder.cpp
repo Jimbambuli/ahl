@@ -269,7 +269,7 @@ bool yuvLayout(const C2GraphicBlock& block, bool p010, int32_t* fd, uint32_t off
          bits(planes[1], PlaneLayoutComponentType::CR) == bits(planes[1], PlaneLayoutComponentType::CB) + sample &&
          planes[1].sampleIncrementInBits == 2 * sample;
     if (ok) {
-        *fd = raw->data[0];   // minigbm: every plane in this one buffer (the udmabuf backend's single memfd)
+        *fd = raw->data[0];   // minigbm: every plane in this one buffer (AHL's backend)
         for (uint32_t i = 0; i < 2u; i++) {
             offset[i] = static_cast<uint32_t>(planes[i].offsetInBytes);
             pitch[i] = static_cast<uint32_t>(planes[i].strideInBytes);

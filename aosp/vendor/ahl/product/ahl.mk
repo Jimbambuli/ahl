@@ -46,8 +46,9 @@ DEVICE_MATRIX_FILE := vendor/ahl/product/common/compatibility_matrix.xml
 
 # A desktop device: the PC form factor and freeform window management, as AOSP's PC device
 # (device/google/cuttlefish/shared/pc) declares them in /vendor/etc/permissions; WindowManagerService then gives the display
-# freeform windowing (DisplayWindowSettings: freeform support and FEATURE_PC), tasks are resizable windows side by side
+# freeform windowing (DisplayWindowSettings: freeform support and display_settings.xml), tasks are resizable windows side by side
 PRODUCT_COPY_FILES += \
+    vendor/ahl/product/common/display_settings.xml:$(TARGET_COPY_OUT_VENDOR)/etc/display_settings.xml \
     frameworks/native/data/etc/android.software.freeform_window_management.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.freeform_window_management.xml \
     vendor/ahl/product/common/ahl_desktop.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/ahl_desktop.xml
 
@@ -123,7 +124,7 @@ PRODUCT_COPY_FILES += \
 
 # AHL's device: fixed values that init's property loading reads from build.prop (broker/device-world.sh), as a device's
 # product sets them. Vendor side: no kernel binder, no HIDL, ashmem over memfd, logd without kernel log and audit readers
-# (no CAP_SYSLOG/AUDIT_CONTROL, logd main.cpp:91-106); graphics: buffers from minigbm (memfd + udmabuf;
+# (no CAP_SYSLOG/AUDIT_CONTROL, logd main.cpp:91-106); graphics: buffers from minigbm (vendor/ahl/gralloc;
 # Mesa finds them through its gralloc0 module), GLES over ANGLE, Vulkan from Mesa's Venus over vtest to the process's own
 # render server at /dev/socket/venus (HWUI draws with Vulkan itself, TARGET_USES_VULKAN; Mesa reads VN_DEBUG and VTEST_SOCKET_NAME from debug.mesa.*, os_misc.c, in every process
 # that draws: an app's domain reads debug_prop, not vendor_default_prop's vendor.mesa.*; broker/box.sh hal), composer3 (ranchu)

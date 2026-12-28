@@ -40,14 +40,14 @@ if [ "$mode" = in ]; then
   for i in $(seq 300); do grep -qs 'MOD lazy done' $AHL_LOG/$PM.log && break; sleep 0.1; done
   grep -a 'MOD lazy ' $AHL_LOG/$PM.log | sed 's/.*MOD lazy /lazy /' > $O/app-lazy.txt
   mg() { grep -ac "minigbm:.*$1" $O/logcat.txt; }
-  closed() { local i; for i in $(seq 300); do [ $(mg 'closed: no layout asked') -ge $(mg 'linear layouts from') ] && break; sleep 0.1; done   # within 30 s
-    [ $(mg 'closed: no layout asked') = $(mg 'linear layouts from') ] && echo yes || echo no; }
+  closed() { local i; for i in $(seq 300); do [ $(mg 'closed: not used') -ge $(mg 'opened in') ] && break; sleep 0.1; done   # within 30 s
+    [ $(mg 'closed: not used') = $(mg 'opened in') ] && echo yes || echo no; }
   sh activity start-activity -W -n $P/.Main > $O/start-hello.txt 2>&1
   TK=$(timeout 60 bash $B/box.sh am cmd dumpsys activity activities | grep -oE "#[0-9]+ type=standard A=[0-9]+:$P" | head -1 | cut -d' ' -f1 | tr -d '#')
-  a="idle closed $(closed)"; o=$(mg 'linear layouts from')
+  a="idle closed $(closed)"; o=$(mg 'opened in')
   sh activity task resize $TK 0 0 517 389 > $O/resize.txt 2>&1
-  for i in $(seq 100); do [ $(mg ' 517x389 in .* strides ') -ge 1 ] && break; sleep 0.1; done
-  echo "alloc: $a, a new size: layouts $(mg ' 517x389 in .* strides ') opened $(( $(mg 'linear layouts from') - o )), closed again $(closed)" >> $O/lazy.txt
+  for i in $(seq 100); do [ $(mg ' 517x389 in .* strides\? ') -ge 1 ] && break; sleep 0.1; done
+  echo "alloc: $a, a new size: layouts $(mg ' 517x389 in .* strides\? ') opened $(( $(mg 'opened in') - o )), closed again $(closed)" >> $O/lazy.txt
   : > $O/in-done; exit 0
 fi
 
@@ -67,7 +67,7 @@ if [ "$mode" = check ]; then
   chk "an app may neither register a client callback nor unregister a service: SecurityException, for a service it finds and one it does not" "[ \"\$(cat $O/app-lazy.txt)\" = 'lazy activity found true register SecurityException unregister SecurityException
 lazy artd found false register SecurityException unregister SecurityException
 lazy done' ]"
-  chk "the allocator's Vulkan device is closed when no layout was asked for 10 s; a window of a new size opens it once for its layout, and it closes again" "line 'alloc: idle closed yes, a new size: layouts 1 opened 1, closed again yes' > /dev/null && grep -aq 'minigbm:.*linear layouts from' $O/logcat.txt"
+  chk "the allocator's Vulkan device is closed when it was not used for 10 s; a window of a new size opens it once for its buffers, and it closes again" "line 'alloc: idle closed yes, a new size: layouts [1-9][0-9]* opened 1, closed again yes' > /dev/null && grep -aq 'minigbm:.*opened in' $O/logcat.txt"
   sed 's/^/info /' $O/lazy.txt >> $O/summary.txt
   exit $ok
 fi

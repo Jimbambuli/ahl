@@ -66,6 +66,7 @@ final class SystemServices {
             if (w[0].equals("step")) want.add(w[1]);
         }
         int natives = (int) lines.stream().filter(w -> w[0].equals("native")).count(), all = natives + want.size(), done = 0;
+        DesktopBuffers.start();
         DesktopDensity.start();
         for (String[] w : lines) {
             if (w[0].equals("standin")) { Broker.own(w[1], StandIns.of(w[1], w[2], StandIns.zero(w[3]))); if (w[1].contains("/")) Hals.standIn(w[1]); }
@@ -258,7 +259,11 @@ final class SystemServices {
         steps.put("locksettings", () -> ssm.startService("com.android.server.locksettings.LockSettingsService$Lifecycle"));
         steps.put("devicepolicy", () -> ssm.startService("com.android.server.devicepolicy.DevicePolicyManagerService$Lifecycle"));
         steps.put("voiceinteraction", () -> ssm.startService("com.android.server.voiceinteraction.VoiceInteractionManagerService"));
-        steps.put("attention", () -> ssm.startService(com.android.server.attention.AttentionManagerService.class));
+        steps.put("attention", () -> {
+            if (com.android.server.attention.AttentionManagerService.isServiceConfigured(ctx)
+                    || com.android.server.attention.AttentionManagerService.isInteractionProviderServiceEnabled(ctx))
+                ssm.startService(com.android.server.attention.AttentionManagerService.class);
+        });
         steps.put("statusbar", () -> {
             com.android.server.statusbar.StatusBarManagerService statusBar = new com.android.server.statusbar.StatusBarManagerService(ctx);
             statusBar.publishGlobalActionsProvider();
