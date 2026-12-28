@@ -1,0 +1,233 @@
+A thermal listener lets go of its AThermalManager
+
+The binder objects AThermalManager registers with the thermal service keep a
+plain pointer to it. The service's calls are oneway: one that was sent before
+the listener was unregistered may run after AThermal_releaseManager() and locks
+the mutex of a deleted object ("FORTIFY: pthread_mutex_lock called on a
+destroyed mutex", ThermalServiceStatusListener::onStatusChange). In CTS
+NativeThermalTest registers, unregisters and releases without waiting for the
+first callback.
+
+The listener is detached under a mutex of its own once it is unregistered:
+detach() waits for a call in progress, later calls do nothing. It is called
+without the manager's mutex, which a callback takes after the listener's.
+
+Not specific to AHL: for upstream.
+
+diff --git a/native/android/thermal.cpp b/native/android/thermal.cpp
+--- a/native/android/thermal.cpp
++++ b/native/android/thermal.cpp
+@@ -27,6 +27,7 @@
+ 
+ #include <cerrno>
+ #include <limits>
++#include <mutex>
+ #include <thread>
+ 
+ using android::sp;
+@@ -40,9 +41,16 @@ public:
+     ThermalServiceStatusListener(AThermalManager *manager) {
+         mMgr = manager;
+     }
++    // Waits for a callback in progress; later ones do not reach the manager. Not to be called with
++    // the manager's listener mutex held, which a callback takes after mMutex.
++    void detach() {
++        std::scoped_lock<std::mutex> lock(mMutex);
++        mMgr = nullptr;
++    }
+ 
+ private:
+-    AThermalManager *mMgr;
++    std::mutex mMutex;
++    AThermalManager *mMgr GUARDED_BY(mMutex);
+ };
+ 
+ struct ThermalServiceHeadroomListener : public BnThermalHeadroomListener {
+@@ -53,9 +61,16 @@ public:
+     ThermalServiceHeadroomListener(AThermalManager *manager) {
+         mMgr = manager;
+     }
++    // Waits for a callback in progress; later ones do not reach the manager. Not to be called with
++    // the manager's listener mutex held, which a callback takes after mMutex.
++    void detach() {
++        std::scoped_lock<std::mutex> lock(mMutex);
++        mMgr = nullptr;
++    }
+ 
+ private:
+-    AThermalManager *mMgr;
++    std::mutex mMutex;
++    AThermalManager *mMgr GUARDED_BY(mMutex);
+ };
+ 
+ struct StatusListenerCallback {
+@@ -99,6 +114,7 @@ private:
+ };
+ 
+ binder::Status ThermalServiceStatusListener::onStatusChange(int32_t status) {
++    std::scoped_lock<std::mutex> lock(mMutex);
+     if (mMgr != nullptr) {
+         mMgr->notifyStateChange(status);
+     }
+@@ -108,6 +124,7 @@ binder::Status ThermalServiceStatusListener::onStatusChange(int32_t status) {
+ binder::Status ThermalServiceHeadroomListener::onHeadroomChange(
+         float headroom, float forecastHeadroom, int32_t forecastSeconds,
+         const ::std::vector<float> &thresholds) {
++    std::scoped_lock<std::mutex> lock(mMutex);
+     if (mMgr != nullptr) {
+         mMgr->notifyHeadroomChange(headroom, forecastHeadroom, forecastSeconds, thresholds);
+     }
+@@ -134,6 +151,7 @@ AThermalManager::AThermalManager(sp<IThermalService> service)
+         mServiceHeadroomListener(nullptr) {}
+ 
+ AThermalManager::~AThermalManager() {
++    sp<ThermalServiceStatusListener> statusListener;
+     {
+         std::scoped_lock<std::mutex> listenerLock(mStatusListenerMutex);
+         mStatusListeners.clear();
+@@ -145,9 +163,13 @@ AThermalManager::~AThermalManager() {
+                 ALOGE("Failed in unregisterThermalStatusListener when AThermalManager is being "
+                       "destroyed %d", success);
+             }
+-            mServiceStatusListener = nullptr;
++            statusListener = std::move(mServiceStatusListener);
+         }
+     }
++    if (statusListener != nullptr) {
++        statusListener->detach();
++    }
++    sp<ThermalServiceHeadroomListener> headroomListener;
+     {
+         std::scoped_lock<std::mutex> headroomListenerLock(mHeadroomListenerMutex);
+         mHeadroomListeners.clear();
+@@ -159,9 +181,12 @@ AThermalManager::~AThermalManager() {
+                 ALOGE("Failed in unregisterThermalHeadroomListener when AThermalManager is being "
+                       "destroyed %d", success);
+             }
+-            mServiceHeadroomListener = nullptr;
++            headroomListener = std::move(mServiceHeadroomListener);
+         }
+     }
++    if (headroomListener != nullptr) {
++        headroomListener->detach();
++    }
+ }
+ 
+ status_t AThermalManager::notifyStateChange(int32_t status) {
+@@ -229,32 +254,36 @@ status_t AThermalManager::addStatusListener(AThermal_StatusCallback callback, vo
+ }
+ 
+ status_t AThermalManager::removeStatusListener(AThermal_StatusCallback callback, void *data) {
+-    std::scoped_lock<std::mutex> lock(mStatusListenerMutex);
+-
+-    auto it = std::remove_if(mStatusListeners.begin(), mStatusListeners.end(),
+-                             [&](const StatusListenerCallback &cb) {
+-                                 return callback == cb.callback && data == cb.data;
+-                             });
+-    if (it == mStatusListeners.end()) {
+-        // If the listener and data pointer were not previously added.
+-        return EINVAL;
+-    }
+-    if (mServiceStatusListener == nullptr || mStatusListeners.size() > 1) {
+-        mStatusListeners.erase(it, mStatusListeners.end());
+-        return OK;
+-    }
++    sp<ThermalServiceStatusListener> listener;
++    {
++        std::scoped_lock<std::mutex> lock(mStatusListenerMutex);
++
++        auto it = std::remove_if(mStatusListeners.begin(), mStatusListeners.end(),
++                                 [&](const StatusListenerCallback &cb) {
++                                     return callback == cb.callback && data == cb.data;
++                                 });
++        if (it == mStatusListeners.end()) {
++            // If the listener and data pointer were not previously added.
++            return EINVAL;
++        }
++        if (mServiceStatusListener == nullptr || mStatusListeners.size() > 1) {
++            mStatusListeners.erase(it, mStatusListeners.end());
++            return OK;
++        }
+ 
+-    bool success = false;
+-    auto ret = mThermalSvc->unregisterThermalStatusListener(mServiceStatusListener, &success);
+-    if (!success || !ret.isOk()) {
+-        ALOGE("Failed in unregisterThermalStatusListener %d", success);
+-        if (ret.exceptionCode() == binder::Status::EX_SECURITY) {
+-            return EPERM;
++        bool success = false;
++        auto ret = mThermalSvc->unregisterThermalStatusListener(mServiceStatusListener, &success);
++        if (!success || !ret.isOk()) {
++            ALOGE("Failed in unregisterThermalStatusListener %d", success);
++            if (ret.exceptionCode() == binder::Status::EX_SECURITY) {
++                return EPERM;
++            }
++            return EPIPE;
+         }
+-        return EPIPE;
++        listener = std::move(mServiceStatusListener);
++        mStatusListeners.erase(it, mStatusListeners.end());
+     }
+-    mServiceStatusListener = nullptr;
+-    mStatusListeners.erase(it, mStatusListeners.end());
++    listener->detach();
+     return OK;
+ }
+ 
+@@ -292,30 +321,35 @@ status_t AThermalManager::addHeadroomListener(AThermal_HeadroomCallback callback
+ }
+ 
+ status_t AThermalManager::removeHeadroomListener(AThermal_HeadroomCallback callback, void *data) {
+-    std::scoped_lock<std::mutex> lock(mHeadroomListenerMutex);
++    sp<ThermalServiceHeadroomListener> listener;
++    {
++        std::scoped_lock<std::mutex> lock(mHeadroomListenerMutex);
+ 
+-    auto it = std::remove_if(mHeadroomListeners.begin(), mHeadroomListeners.end(),
+-                             [&](const HeadroomListenerCallback &cb) {
+-                                 return callback == cb.callback && data == cb.data;
+-                             });
+-    if (it == mHeadroomListeners.end()) {
+-        return EINVAL;
+-    }
+-    if (mServiceHeadroomListener == nullptr || mHeadroomListeners.size() > 1) {
+-        mHeadroomListeners.erase(it, mHeadroomListeners.end());
+-        return OK;
+-    }
+-    bool success = false;
+-    auto ret = mThermalSvc->unregisterThermalHeadroomListener(mServiceHeadroomListener, &success);
+-    if (!success || !ret.isOk()) {
+-        ALOGE("Failed in unregisterThermalHeadroomListener %d", success);
+-        if (ret.exceptionCode() == binder::Status::EX_SECURITY) {
+-            return EPERM;
++        auto it = std::remove_if(mHeadroomListeners.begin(), mHeadroomListeners.end(),
++                                 [&](const HeadroomListenerCallback &cb) {
++                                     return callback == cb.callback && data == cb.data;
++                                 });
++        if (it == mHeadroomListeners.end()) {
++            return EINVAL;
+         }
+-        return EPIPE;
++        if (mServiceHeadroomListener == nullptr || mHeadroomListeners.size() > 1) {
++            mHeadroomListeners.erase(it, mHeadroomListeners.end());
++            return OK;
++        }
++        bool success = false;
++        auto ret =
++                mThermalSvc->unregisterThermalHeadroomListener(mServiceHeadroomListener, &success);
++        if (!success || !ret.isOk()) {
++            ALOGE("Failed in unregisterThermalHeadroomListener %d", success);
++            if (ret.exceptionCode() == binder::Status::EX_SECURITY) {
++                return EPERM;
++            }
++            return EPIPE;
++        }
++        listener = std::move(mServiceHeadroomListener);
++        mHeadroomListeners.erase(it, mHeadroomListeners.end());
+     }
+-    mServiceHeadroomListener = nullptr;
+-    mHeadroomListeners.erase(it, mHeadroomListeners.end());
++    listener->detach();
+     return OK;
+ }
+ 

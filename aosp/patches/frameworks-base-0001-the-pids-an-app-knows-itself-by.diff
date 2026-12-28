@@ -1,0 +1,738 @@
+Services: the pids an app knows itself by
+
+In AHL each app runs in a pid namespace of its own. The pids and tids it
+passes to the system, and those it gets back, are numbers of that namespace;
+the system server has those of the parent. PidNamespaces translates between
+the two by /proc/PID/status (NSpid, Process.getNamespacePids()).
+- AttributionSource: the caller's own number is accepted for the calling pid,
+  any other one is refused as before.
+- ActivityManagerService: memory info, PSS, render thread, running processes
+  and the caller's own memory state. Only a transaction is translated: a
+  service that calls directly gets this process' numbers.
+- checkPermission, so that the <deny-permission> of a <process> holds for an
+  app that asks about itself or about another process of its own.
+- Exit records keep the inner pid of a process, also over a restart (a file
+  beside the records): an app's question finds them by it, other callers see
+  them as before.
+- SchedulingPolicyService and HintManagerService: the threads to schedule,
+  also those of the app's other processes in the same namespace.
+- Accessibility: the interrogating pid, which the window's process compares
+  with its own to answer at once instead of after a timeout.
+- MY_PID stands for the system server only together with the system's uid,
+  since an app's namespace can have that number too.
+A caller in the system server's own namespace is unchanged.
+
+diff --git a/core/java/android/content/AttributionSource.java b/core/java/android/content/AttributionSource.java
+--- a/core/java/android/content/AttributionSource.java
++++ b/core/java/android/content/AttributionSource.java
+@@ -200,11 +200,21 @@ public final class AttributionSource implements Parcelable {
+         final int callingPid = Binder.getCallingPid();
+         if (callingPid == 0) {
+             mAttributionSourceState.pid = Process.INVALID_PID;
++        } else if (mAttributionSourceState.pid != callingPid
++                && mAttributionSourceState.pid == pidInOwnNamespace(callingPid)) {
++            // The caller named itself by its pid in its own pid namespace.
++            mAttributionSourceState.pid = callingPid;
+         }
+ 
+         enforceCallingPid();
+     }
+ 
++    // The pid of process pid in its innermost pid namespace, INVALID_PID if unknown.
++    private static int pidInOwnNamespace(int pid) {
++        final int[] pids = Process.getNamespacePids(pid);
++        return pids != null ? pids[pids.length - 1] : Process.INVALID_PID;
++    }
++
+     @Hide
+     public AttributionSource(@NonNull AttributionSourceState attributionSourceState) {
+         mAttributionSourceState = attributionSourceState;
+diff --git a/core/java/android/os/Process.java b/core/java/android/os/Process.java
+--- a/core/java/android/os/Process.java
++++ b/core/java/android/os/Process.java
+@@ -75,7 +75,9 @@ import dalvik.system.VMRuntime;
+ 
+ import libcore.io.IoUtils;
+ 
++import java.io.BufferedReader;
+ import java.io.FileDescriptor;
++import java.io.FileReader;
+ import java.io.IOException;
+ import java.util.Map;
+ import java.util.NoSuchElementException;
+@@ -1275,6 +1277,31 @@ public class Process {
+         return (int) procStatusValues[0];
+     }
+ 
++    /**
++     * Returns the ids of a process or thread in its pid namespaces, from this process' one inwards.
++     * @param tid the process or thread id here
++     * @return the ids, or null if there is no such process or thread
++     * @hide
++     */
++    @Nullable
++    public static final int[] getNamespacePids(int tid) {
++        final StrictMode.ThreadPolicy policy = StrictMode.allowThreadDiskReads();
++        try (BufferedReader r = new BufferedReader(new FileReader("/proc/" + tid + "/status"))) {
++            for (String l = r.readLine(); l != null; l = r.readLine()) {
++                if (!l.startsWith("NSpid:")) continue;
++                final String[] ids = l.substring(6).trim().split("\\s+");
++                final int[] pids = new int[ids.length];
++                for (int i = 0; i < ids.length; i++) pids[i] = Integer.parseInt(ids[i]);
++                return pids;
++            }
++        } catch (IOException | NumberFormatException e) {
++            // Gone.
++        } finally {
++            StrictMode.setThreadPolicy(policy);
++        }
++        return null;
++    }
++
+     /**
+      * Returns the thread group leader id for a currently running thread.
+      * @param tid the thread id
+diff --git a/services/accessibility/java/com/android/server/accessibility/AbstractAccessibilityServiceConnection.java b/services/accessibility/java/com/android/server/accessibility/AbstractAccessibilityServiceConnection.java
+--- a/services/accessibility/java/com/android/server/accessibility/AbstractAccessibilityServiceConnection.java
++++ b/services/accessibility/java/com/android/server/accessibility/AbstractAccessibilityServiceConnection.java
+@@ -653,7 +653,8 @@ abstract class AbstractAccessibilityServiceConnection extends IAccessibilityServ
+         if (!mSecurityPolicy.checkAccessibilityAccess(this)) {
+             return null;
+         }
+-        final int interrogatingPid = Binder.getCallingPid();
++        final int interrogatingPid =
++                connection.interrogatingPid(Binder.getCallingPid(), Binder.getCallingUid());
+         callback = replaceCallbackIfNeeded(callback, resolvedWindowId, interactionId,
+                 interrogatingPid, interrogatingTid);
+         final long identityToken = Binder.clearCallingIdentity();
+@@ -729,7 +730,8 @@ abstract class AbstractAccessibilityServiceConnection extends IAccessibilityServ
+         if (!mSecurityPolicy.checkAccessibilityAccess(this)) {
+             return null;
+         }
+-        final int interrogatingPid = Binder.getCallingPid();
++        final int interrogatingPid =
++                connection.interrogatingPid(Binder.getCallingPid(), Binder.getCallingUid());
+         callback = replaceCallbackIfNeeded(callback, resolvedWindowId, interactionId,
+                 interrogatingPid, interrogatingTid);
+         final long identityToken = Binder.clearCallingIdentity();
+@@ -806,7 +808,8 @@ abstract class AbstractAccessibilityServiceConnection extends IAccessibilityServ
+         if (!mSecurityPolicy.checkAccessibilityAccess(this)) {
+             return null;
+         }
+-        final int interrogatingPid = Binder.getCallingPid();
++        final int interrogatingPid =
++                connection.interrogatingPid(Binder.getCallingPid(), Binder.getCallingUid());
+         callback = replaceCallbackIfNeeded(callback, resolvedWindowId, interactionId,
+                 interrogatingPid, interrogatingTid);
+         final long identityToken = Binder.clearCallingIdentity();
+@@ -885,7 +888,8 @@ abstract class AbstractAccessibilityServiceConnection extends IAccessibilityServ
+         if (!mSecurityPolicy.checkAccessibilityAccess(this)) {
+             return null;
+         }
+-        final int interrogatingPid = Binder.getCallingPid();
++        final int interrogatingPid =
++                connection.interrogatingPid(Binder.getCallingPid(), Binder.getCallingUid());
+         callback = replaceCallbackIfNeeded(callback, resolvedWindowId, interactionId,
+                 interrogatingPid, interrogatingTid);
+         final long identityToken = Binder.clearCallingIdentity();
+@@ -962,7 +966,8 @@ abstract class AbstractAccessibilityServiceConnection extends IAccessibilityServ
+         if (!mSecurityPolicy.checkAccessibilityAccess(this)) {
+             return null;
+         }
+-        final int interrogatingPid = Binder.getCallingPid();
++        final int interrogatingPid =
++                connection.interrogatingPid(Binder.getCallingPid(), Binder.getCallingUid());
+         callback = replaceCallbackIfNeeded(callback, resolvedWindowId, interactionId,
+                 interrogatingPid, interrogatingTid);
+         final long identityToken = Binder.clearCallingIdentity();
+@@ -2318,7 +2323,8 @@ abstract class AbstractAccessibilityServiceConnection extends IAccessibilityServ
+                         .getPictureInPictureActionReplacingConnection(userId);
+             }
+         }
+-        final int interrogatingPid = Binder.getCallingPid();
++        final int interrogatingPid =
++                connection.interrogatingPid(Binder.getCallingPid(), Binder.getCallingUid());
+         final long identityToken = Binder.clearCallingIdentity();
+         try {
+             // Regardless of whether or not the action succeeds, it was generated by an
+diff --git a/services/accessibility/java/com/android/server/accessibility/AccessibilityWindowManager.java b/services/accessibility/java/com/android/server/accessibility/AccessibilityWindowManager.java
+--- a/services/accessibility/java/com/android/server/accessibility/AccessibilityWindowManager.java
++++ b/services/accessibility/java/com/android/server/accessibility/AccessibilityWindowManager.java
+@@ -60,6 +60,7 @@ import android.view.accessibility.IAccessibilityInteractionConnection;
+ import com.android.internal.annotations.GuardedBy;
+ import com.android.internal.annotations.VisibleForTesting;
+ import com.android.server.accessibility.AccessibilitySecurityPolicy.AccessibilityUserManager;
++import com.android.server.am.PidNamespaces;
+ import com.android.server.utils.Slogf;
+ import com.android.server.wm.AccessibilityWindowsPopulator.AccessibilityWindow;
+ import com.android.server.wm.WindowManagerInternal;
+@@ -1261,6 +1262,7 @@ public class AccessibilityWindowManager {
+         @UserIdInt
+         private final int mUserId;
+         private final IAccessibilityInteractionConnection mConnection;
++        private final int mPid;
+ 
+         RemoteAccessibilityConnection(int windowId,
+                 IAccessibilityInteractionConnection connection,
+@@ -1271,6 +1273,7 @@ public class AccessibilityWindowManager {
+             mUserId = userId;
+             mConnection = connection;
+             mActualCallingUid = actualCallingUid;
++            mPid = Binder.getCallingPid();
+         }
+ 
+         /**
+@@ -1294,6 +1297,11 @@ public class AccessibilityWindowManager {
+             return mActualCallingUid;
+         }
+ 
++        /** The interrogating pid as the window's process names it; only its own app can be it. */
++        int interrogatingPid(int pid, int uid) {
++            return uid == mUid ? PidNamespaces.pidSeenBy(mPid, pid) : pid;
++        }
++
+         String getPackageName() {
+             return mPackageName;
+         }
+diff --git a/services/core/java/com/android/server/am/ActivityManagerService.java b/services/core/java/com/android/server/am/ActivityManagerService.java
+--- a/services/core/java/com/android/server/am/ActivityManagerService.java
++++ b/services/core/java/com/android/server/am/ActivityManagerService.java
+@@ -3551,6 +3551,8 @@ public class ActivityManagerService extends IActivityManager.Stub
+                 }
+             }
+         }
++        final int served = sServedTransaction.get();
++        sServedTransaction.set(code);
+         try {
+             return super.onTransact(code, data, reply, flags);
+         } catch (RuntimeException e) {
+@@ -3565,7 +3567,37 @@ public class ActivityManagerService extends IActivityManager.Stub
+                         + " TRANS:" + code, e);
+             }
+             throw e;
++        } finally {
++            sServedTransaction.set(served);
++        }
++    }
++
++    // The transaction of this service that this thread serves, 0: a direct call, which gets this process' pids.
++    private static final ThreadLocal<Integer> sServedTransaction = ThreadLocal.withInitial(() -> 0);
++
++    private static int replyCallerPid() {
++        return sServedTransaction.get() != 0 ? Binder.getCallingPid() : MY_PID;
++    }
++
++    // The process an app asks about in its transaction method, by the number it knows it by. Only a
++    // process that was denied the permission matters; a pid of no process there stays as it is.
++    private static int checkedPid(String method, String permission, int pid) {
++        if (UserHandle.isCore(Binder.getCallingUid())
++                || !method.equals(Stub.getDefaultTransactionName(sServedTransaction.get()))) {
++            return pid;
++        }
++        synchronized (sActiveProcessInfoSelfLocked) {
++            int i = sActiveProcessInfoSelfLocked.size() - 1;
++            for (; i >= 0; i--) {
++                final ProcessInfo info = sActiveProcessInfoSelfLocked.valueAt(i);
++                if (info.deniedPermissions != null && info.deniedPermissions.contains(permission)) {
++                    break;
++                }
++            }
++            if (i < 0) return pid;
+         }
++        final int p = PidNamespaces.pidOfCaller(Binder.getCallingPid(), pid);
++        return p > 0 ? p : pid;
+     }
+ 
+     void updateCpuStats() {
+@@ -4988,6 +5020,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+     @Override
+     public Debug.MemoryInfo[] getProcessMemoryInfo(int[] pids) {
+         enforceNotIsolatedCaller("getProcessMemoryInfo");
++        pids = pidsOfCaller(replyCallerPid(), pids);
+ 
+         final long now = SystemClock.uptimeMillis();
+         final long lastNow = now - mConstants.MEMORY_INFO_THROTTLE_TIME;
+@@ -5080,6 +5113,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+     @Override
+     public long[] getProcessPss(int[] pids) {
+         enforceNotIsolatedCaller("getProcessPss");
++        pids = pidsOfCaller(replyCallerPid(), pids);
+ 
+         final int callingPid = Binder.getCallingPid();
+         final int callingUid = Binder.getCallingUid();
+@@ -5617,6 +5651,8 @@ public class ActivityManagerService extends IActivityManager.Stub
+             app = null;
+         }
+ 
++        if (pid > 0 && pid != MY_PID) mProcessList.mAppExitInfoTracker.noteInnerPid(pid);
++
+         // It's possible that process called attachApplication before we got a chance to
+         // update the internal state.
+         if (app == null && startSeq > 0) {
+@@ -7321,7 +7357,8 @@ public class ActivityManagerService extends IActivityManager.Stub
+     @PermissionMethod
+     public static int checkComponentPermission(@PermissionName String permission, int pid, int uid,
+             int deviceId, int owningUid, boolean exported) {
+-        if (pid == MY_PID) {
++        // In an app's pid namespace, MY_PID can be another process.
++        if (pid == MY_PID && uid == SYSTEM_UID) {
+             return PackageManager.PERMISSION_GRANTED;
+         }
+         // If there is an explicit permission being checked, and this is coming from a process
+@@ -7368,6 +7405,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+     @PackageManager.PermissionResult
+     @PermissionMethod
+     public int checkPermission(@PermissionName String permission, int pid, int uid) {
++        pid = checkedPid("checkPermission", permission, pid);
+         return checkPermissionForDevice(permission, pid, uid, Context.DEVICE_ID_DEFAULT);
+     }
+ 
+@@ -7388,6 +7426,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+         if (permission == null) {
+             return PackageManager.PERMISSION_DENIED;
+         }
++        pid = checkedPid("checkPermissionForDevice", permission, pid);
+         return checkComponentPermission(permission, pid, uid, deviceId, -1, true);
+     }
+ 
+@@ -7903,7 +7942,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+         enforceNotIsolatedCaller(methodName);
+ 
+         // Our own process gets to do everything.
+-        if (pid == MY_PID) {
++        if (pid == MY_PID && uid == SYSTEM_UID) {
+             return PackageManager.PERMISSION_GRANTED;
+         }
+         if (uid != ROOT_UID) { // bypass the root
+@@ -9575,6 +9614,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+                 proc = mPidsSelfLocked.get(pid);
+             }
+             if (proc != null && proc.getRenderThreadTid() == 0 && tid > 0) {
++                tid = PidNamespaces.threadOfCaller(pid, tid);
+                 // ensure the tid belongs to the process
+                 if (!isThreadInProcess(pid, tid)) {
+                     throw new IllegalArgumentException(
+@@ -11338,11 +11378,17 @@ public class ActivityManagerService extends IActivityManager.Stub
+         final boolean allUids = mAtmInternal.isGetTasksAllowed(
+                 "getRunningAppProcesses", Binder.getCallingPid(), callingUid);
+ 
++        final List<ActivityManager.RunningAppProcessInfo> r;
+         synchronized (mProcLock) {
+             // Iterate across all processes
+-            return mProcessList.getRunningAppProcessesLOSP(allUsers, userId, allUids,
++            r = mProcessList.getRunningAppProcessesLOSP(allUsers, userId, allUids,
+                     callingUid, clientTargetSdk);
+         }
++        final int callingPid = replyCallerPid();
++        for (int i = 0; r != null && i < r.size(); i++) {
++            r.get(i).pid = PidNamespaces.pidSeenBy(callingPid, r.get(i).pid);
++        }
++        return r;
+     }
+ 
+     @Override
+@@ -11513,21 +11559,25 @@ public class ActivityManagerService extends IActivityManager.Stub
+         NativeTombstoneManager tombstoneService = LocalServices.getService(
+                 NativeTombstoneManager.class);
+ 
+-        final ArrayList<ApplicationExitInfo> results = new ArrayList<ApplicationExitInfo>();
++        // A caller in a pid namespace of its own is filtered and limited by its pids there.
++        final boolean inner = PidNamespaces.innerPid(callingPid) != callingPid;
++        final int filterPid = inner ? 0 : pid, limit = inner ? 0 : maxNum;
++        ArrayList<ApplicationExitInfo> results = new ArrayList<ApplicationExitInfo>();
+         if (!TextUtils.isEmpty(packageName)) {
+             final int uid = enforceDumpPermissionForPackage(packageName, userId, callingUid,
+                       "getHistoricalProcessExitReasons");
+             if (uid != INVALID_UID) {
+                 mProcessList.mAppExitInfoTracker.getExitInfo(
+-                        packageName, uid, pid, maxNum, results);
+-                tombstoneService.collectTombstones(results, uid, pid, maxNum);
++                        packageName, uid, filterPid, limit, results);
++                tombstoneService.collectTombstones(results, uid, filterPid, limit);
+             }
+         } else {
+             // If no package name is given, use the caller's uid as the filter uid.
+             mProcessList.mAppExitInfoTracker.getExitInfo(
+-                    packageName, callingUid, pid, maxNum, results);
+-            tombstoneService.collectTombstones(results, callingUid, pid, maxNum);
++                    packageName, callingUid, filterPid, limit, results);
++            tombstoneService.collectTombstones(results, callingUid, filterPid, limit);
+         }
++        if (inner) results = mProcessList.mAppExitInfoTracker.asSeenInside(results, pid, maxNum);
+ 
+         return new ParceledListSlice<ApplicationExitInfo>(results);
+     }
+@@ -11602,6 +11652,25 @@ public class ActivityManagerService extends IActivityManager.Stub
+                 mProcessList.fillInProcMemInfoLOSP(proc, outState, clientTargetSdk);
+             }
+         }
++        outState.pid = PidNamespaces.pidSeenBy(replyCallerPid(), outState.pid);
++    }
++
++    // Pids of the caller's pid namespace as this process sees them; one of no known process stays.
++    private int[] pidsOfCaller(int caller, int[] pids) {
++        if (pids == null || caller == MY_PID) return pids;
++        if (!PidNamespaces.isInside(caller)) return pids;
++        final int[] r = pids.clone();
++        final int[] known;
++        synchronized (mPidsSelfLocked) {
++            known = new int[mPidsSelfLocked.size()];
++            for (int i = 0; i < known.length; i++) known[i] = mPidsSelfLocked.keyAt(i);
++        }
++        final SparseIntArray seen = PidNamespaces.seenBy(caller, known);
++        for (int i = 0; i < r.length; i++) {
++            final int k = seen.get(pids[i], -1);
++            if (k > 0) r[i] = k;
++        }
++        return r;
+     }
+ 
+     @Override
+diff --git a/services/core/java/com/android/server/am/AppExitInfoTracker.java b/services/core/java/com/android/server/am/AppExitInfoTracker.java
+--- a/services/core/java/com/android/server/am/AppExitInfoTracker.java
++++ b/services/core/java/com/android/server/am/AppExitInfoTracker.java
+@@ -844,6 +844,7 @@ public final class AppExitInfoTracker {
+      */
+     @VisibleForTesting
+     void loadExistingProcessExitInfo() {
++        loadInnerPids();
+         if (!mProcExitInfoFile.canRead()) {
+             mAppExitInfoLoaded.set(true);
+             return;
+@@ -940,6 +941,7 @@ public final class AppExitInfoTracker {
+             Slog.w(TAG, "Unable to write historical app exit info into persistent storage: " + e);
+             af.failWrite(out);
+         }
++        persistInnerPids();
+         synchronized (mLock) {
+             mAppExitInfoPersistTask = null;
+         }
+@@ -1211,6 +1213,101 @@ public final class AppExitInfoTracker {
+         });
+     }
+ 
++    // The pid of an app process in its own pid namespace: while it lives, then with its exit record.
++    // Lines "PID/TIMESTAMP INNERPID" beside the records, oldest first.
++    private static final String INNER_PIDS_FILE = "ahl-inner-pids";
++    private final android.util.SparseIntArray mInnerPidOfLiving = new android.util.SparseIntArray();
++    private final java.util.LinkedHashMap<String, Integer> mInnerPidOfExit = new java.util.LinkedHashMap<>() {
++        @Override
++        protected boolean removeEldestEntry(java.util.Map.Entry<String, Integer> eldest) {
++            return size() > 2048;
++        }
++    };
++    private final Object mInnerPids = new Object();
++
++    void noteInnerPid(int pid) {
++        final int inner = PidNamespaces.innerPid(pid);
++        synchronized (mInnerPids) {
++            if (inner != pid) mInnerPidOfLiving.put(pid, inner);
++            else mInnerPidOfLiving.delete(pid);
++        }
++    }
++
++    private static String exitKey(ApplicationExitInfo info) {
++        return info.getPid() + "/" + info.getTimestamp();
++    }
++
++    private void loadInnerPids() {
++        if (mProcExitInfoFile == null) return;
++        final AtomicFile af = new AtomicFile(new File(mProcExitStoreDir, INNER_PIDS_FILE));
++        if (!af.exists()) return;
++        final java.util.LinkedHashMap<String, Integer> loaded = new java.util.LinkedHashMap<>();
++        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
++                af.openRead(), java.nio.charset.StandardCharsets.US_ASCII))) {
++            for (String l = r.readLine(); l != null; l = r.readLine()) {
++                final int sp = l.indexOf(' ');
++                if (sp > 0) loaded.put(l.substring(0, sp), Integer.parseInt(l.substring(sp + 1)));
++            }
++        } catch (IOException | RuntimeException e) {
++            Slog.w(TAG, "Error in loading the pids of historical app exit info: " + e);
++        }
++        synchronized (mInnerPids) {   // the loaded ones are older
++            loaded.putAll(mInnerPidOfExit);
++            mInnerPidOfExit.clear();
++            mInnerPidOfExit.putAll(loaded);
++        }
++    }
++
++    private void persistInnerPids() {
++        if (mProcExitInfoFile == null) return;
++        final StringBuilder b = new StringBuilder();
++        synchronized (mInnerPids) {
++            for (java.util.Map.Entry<String, Integer> e : mInnerPidOfExit.entrySet()) {
++                b.append(e.getKey()).append(' ').append(e.getValue()).append('\n');
++            }
++        }
++        final AtomicFile af = new AtomicFile(new File(mProcExitStoreDir, INNER_PIDS_FILE));
++        FileOutputStream out = null;
++        try {
++            out = af.startWrite();
++            out.write(b.toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII));
++            af.finishWrite(out);
++        } catch (IOException | RuntimeException e) {
++            Slog.w(TAG, "Unable to write the pids of historical app exit info: " + e);
++            af.failWrite(out);
++        }
++    }
++
++    /** Copies of the records with the pids of their own pid namespace, filtered and limited by them. */
++    ArrayList<ApplicationExitInfo> asSeenInside(List<ApplicationExitInfo> infos, int filterPid, int maxNum) {
++        final ArrayList<ApplicationExitInfo> r = new ArrayList<>();
++        for (ApplicationExitInfo info : infos) {
++            final Integer inner;
++            synchronized (mInnerPids) {
++                inner = mInnerPidOfExit.get(exitKey(info));
++            }
++            final ApplicationExitInfo copy = new ApplicationExitInfo(info);
++            if (inner != null) {
++                copy.setPid(inner);
++                // Its trace by the system's pid: several records can have the same pid inside.
++                if (info.getTraceFile() != null) copy.setAppTraceRetriever(retrieverOf(info.getPid()));
++            }
++            if (filterPid <= 0 || copy.getPid() == filterPid) r.add(copy);
++        }
++        Collections.sort(r, (a, b) -> Long.compare(b.getTimestamp(), a.getTimestamp()));
++        while (maxNum > 0 && r.size() > maxNum) r.removeLast();
++        return r;
++    }
++
++    private IAppTraceRetriever retrieverOf(int pid) {
++        return new AppTraceRetriever() {
++            @Override
++            public ParcelFileDescriptor getTraceFileDescriptor(String packageName, int uid, int innerPid) {
++                return super.getTraceFileDescriptor(packageName, uid, pid);
++            }
++        };
++    }
++
+     @VisibleForTesting
+     ApplicationExitInfo obtainRawRecord(ProcessRecord app, @CurrentTimeMillisLong long timestamp) {
+         ApplicationExitInfo info = mRawRecordsPool.acquire();
+@@ -1240,6 +1337,13 @@ public final class AppExitInfoTracker {
+             info.setHasForegroundServices(app.mServices.hasReportedForegroundServices());
+             info.setHasShownUi(app.getHasShownUi());
+         }
++        synchronized (mInnerPids) {
++            final int inner = mInnerPidOfLiving.get(info.getPid(), 0);
++            if (inner > 0) {
++                mInnerPidOfLiving.delete(info.getPid());
++                mInnerPidOfExit.put(exitKey(info), inner);
++            }
++        }
+ 
+         return info;
+     }
+diff --git a/services/core/java/com/android/server/am/PidNamespaces.java b/services/core/java/com/android/server/am/PidNamespaces.java
+new file mode 100644
+--- /dev/null
++++ b/services/core/java/com/android/server/am/PidNamespaces.java
+@@ -0,0 +1,130 @@
++/*
++ * Copyright (C) 2026 Jimbambuli
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.server.am;
++
++import android.os.Process;
++import android.util.SparseIntArray;
++
++import java.util.Arrays;
++
++/** Pids and tids between the system's pid namespace and an app's own one, from /proc. */
++public final class PidNamespaces {
++    private PidNamespaces() {}
++
++    // The ids of a process in a pid namespace of its own, null for one in this namespace or gone.
++    private static int[] pidsInside(int pid) {
++        final int[] n = Process.getNamespacePids(pid);
++        return n == null || n.length < 2 ? null : n;
++    }
++
++    /** Whether the process is in a pid namespace of its own. */
++    static boolean isInside(int pid) {
++        return pidsInside(pid) != null;
++    }
++
++    // Pid 1 of the namespace of pid, -1 for this namespace or no such process.
++    // /proc/PID/ns/pid of an app process is not readable here (not dumpable).
++    private static int namespaceInit(int pid) {
++        for (int p = pid, depth = 0; p > 0; p = Process.getParentPid(p)) {
++            final int[] n = pidsInside(p);
++            if (n == null || (depth != 0 && n.length != depth)) return -1;
++            depth = n.length;
++            if (n[depth - 1] == 1) return p;
++        }
++        return -1;
++    }
++
++    /** The number of pid in the caller's pid namespace, 0 if it is not in there. */
++    public static int pidSeenBy(int caller, int pid) {
++        if (pid <= 0 || caller == Process.myPid()) return pid;
++        final int[] c = pidsInside(caller);
++        if (c == null) return pid;
++        final int[] p = pidsInside(pid);
++        final int init = namespaceInit(caller);
++        if (p == null || p.length != c.length || init < 0 || init != namespaceInit(pid)) return 0;
++        return p[p.length - 1];
++    }
++
++    /** The process the caller names pid in its pid namespace, 0 if there is none. */
++    public static int pidOfCaller(int caller, int pid) {
++        if (pid <= 0 || caller == Process.myPid()) return pid;
++        final int[] c = pidsInside(caller);
++        if (c == null) return pid;
++        if (c[c.length - 1] == pid) return caller;   // the caller itself, the usual case
++        final int init = namespaceInit(caller);
++        if (init < 0) return 0;
++        for (int p : listPids("/proc")) {
++            final int[] n = pidsInside(p);
++            if (n != null && n.length == c.length && n[n.length - 1] == pid
++                    && namespaceInit(p) == init) {
++                return p;
++            }
++        }
++        return 0;
++    }
++
++    /** The thread that process pid names tid in its own namespace, else tid. */
++    public static int threadOfCaller(int pid, int tid) {
++        if (!isInside(pid)) return tid;
++        for (int t : listPids("/proc/" + pid + "/task")) {
++            final int[] n = pidsInside(t);
++            if (n != null && n[n.length - 1] == tid) return t;
++        }
++        return tid;
++    }
++
++    /** threadOfCaller for the caller and the other processes of its pid namespace. */
++    public static int threadOfCallerNamespace(int caller, int tid) {
++        final int own = threadOfCaller(caller, tid);
++        if (own != tid) return own;
++        final int init = namespaceInit(caller);
++        if (init < 0) return tid;
++        for (int p : listPids("/proc")) {
++            if (p == caller || namespaceInit(p) != init) continue;
++            final int t = threadOfCaller(p, tid);
++            if (t != tid) return t;
++        }
++        return tid;
++    }
++
++    static int innerPid(int pid) {
++        final int[] n = pidsInside(pid);
++        return n == null ? pid : n[n.length - 1];
++    }
++
++    /** pidSeenBy for many pids: number in the caller's namespace -> pid here. */
++    static SparseIntArray seenBy(int caller, int[] known) {
++        final SparseIntArray r = new SparseIntArray();
++        final int init = namespaceInit(caller);
++        if (init < 0) return r;
++        for (int k : known) {
++            if (k <= 0 || namespaceInit(k) != init) continue;
++            final int inner = innerPid(k);
++            if (r.indexOfKey(inner) < 0) r.put(inner, k);
++        }
++        return r;
++    }
++
++    // The numbers in a directory of /proc.
++    private static int[] listPids(String dir) {
++        final int[] pids = Process.getPids(dir, null);
++        if (pids == null) return new int[0];
++        int n = 0;
++        while (n < pids.length && pids[n] >= 0) n++;   // the rest is filled with -1
++        return Arrays.copyOf(pids, n);
++    }
++}
+diff --git a/services/core/java/com/android/server/os/SchedulingPolicyService.java b/services/core/java/com/android/server/os/SchedulingPolicyService.java
+--- a/services/core/java/com/android/server/os/SchedulingPolicyService.java
++++ b/services/core/java/com/android/server/os/SchedulingPolicyService.java
+@@ -25,6 +25,7 @@ import android.os.Process;
+ import android.util.Log;
+ 
+ import com.android.server.SystemServerInitThreadPool;
++import com.android.server.am.PidNamespaces;
+ 
+ /**
+  * The implementation of the scheduling policy service interface.
+@@ -88,6 +89,8 @@ public class SchedulingPolicyService extends ISchedulingPolicyService.Stub {
+         // Once we've verified that the caller uid is permitted, we can trust the pid but
+         // we can't trust the tid.  No need to explicitly check for pid == 0 || tid == 0,
+         // since if not the case then the getThreadGroupLeader() test will also fail.
++        pid = PidNamespaces.pidOfCaller(Binder.getCallingPid(), pid);
++        tid = PidNamespaces.threadOfCaller(pid, tid);
+         if (!isPermitted() || prio < PRIORITY_MIN ||
+                 prio > PRIORITY_MAX || Process.getThreadGroupLeader(tid) != pid) {
+            return PackageManager.PERMISSION_DENIED;
+diff --git a/services/core/java/com/android/server/power/hint/HintManagerService.java b/services/core/java/com/android/server/power/hint/HintManagerService.java
+--- a/services/core/java/com/android/server/power/hint/HintManagerService.java
++++ b/services/core/java/com/android/server/power/hint/HintManagerService.java
+@@ -93,6 +93,7 @@ import com.android.server.FgThread;
+ import com.android.server.LocalServices;
+ import com.android.server.ServiceThread;
+ import com.android.server.SystemService;
++import com.android.server.am.PidNamespaces;
+ import com.android.server.utils.Slogf;
+ 
+ import java.io.BufferedReader;
+@@ -1276,6 +1277,17 @@ public final class HintManagerService extends SystemService {
+         }
+     }
+ 
++    // The caller's tids of its own pid namespace as this process sees them.
++    private static int[] tidsOfCaller(int[] tids) {
++        if (tids == null) return null;
++        final int caller = Binder.getCallingPid();
++        final int[] r = tids.clone();
++        for (int i = 0; i < r.length; i++) {
++            r[i] = PidNamespaces.threadOfCallerNamespace(caller, r[i]);
++        }
++        return r;
++    }
++
+     // returns the first invalid tid or null if not found
+     private Integer checkTidValid(int uid, int tgid, int[] tids, IntArray nonIsolated) {
+         // Make sure all tids belongs to the same UID (including isolated UID),
+@@ -1291,6 +1303,10 @@ public final class HintManagerService extends SystemService {
+             Process.readProcLines("/proc/" + tid + "/status", procStatusKeys, output);
+             int uidOfThreadId = (int) output[0];
+             int pidOfThreadId = (int) output[1];
++            // The kernel's uid is the sandbox's.
++            if (pidOfThreadId > 0) {
++                uidOfThreadId = Process.getUidForPid(pidOfThreadId);
++            }
+ 
+             // use PID check for non-isolated processes
+             if (nonIsolated != null && pidOfThreadId == tgid) {
+@@ -1347,7 +1363,7 @@ public final class HintManagerService extends SystemService {
+             java.util.Objects.requireNonNull(token);
+             java.util.Objects.requireNonNull(creationConfig.tids);
+ 
+-            final int[] tids = creationConfig.tids;
++            final int[] tids = tidsOfCaller(creationConfig.tids);
+             Preconditions.checkArgument(tids.length != 0, "tids should"
+                     + " not be empty.");
+ 
+@@ -2395,7 +2411,7 @@ public final class HintManagerService extends SystemService {
+         }
+ 
+         public void setThreads(@NonNull int[] tids) {
+-            setThreadsInternal(tids, true);
++            setThreadsInternal(tidsOfCaller(tids), true);
+         }
+ 
+         private void setThreadsInternal(int[] tids, boolean checkTid) {

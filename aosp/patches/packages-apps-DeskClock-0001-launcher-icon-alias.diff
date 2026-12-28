@@ -1,0 +1,34 @@
+DeskClock: the launcher icon as an alias of its own
+
+The activity with the launcher icon also answers SHOW_ALARMS and SHOW_TIMERS.
+With the icon in an activity-alias, AHL can turn it off alone
+(component-override in vendor/ahl/clock) while the activity stays. The package
+still counts as one with an icon.
+
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -56,14 +56,21 @@
+             android:label="@string/app_label"
+             android:launchMode="singleTask"
+             android:exported="true"
+-            android:windowSoftInputMode="adjustPan">
++            android:windowSoftInputMode="adjustPan" />
++
++        <!-- the icon, apart from the activity that SHOW_ALARMS opens -->
++        <activity-alias
++            android:name=".DeskClockIcon"
++            android:exported="true"
++            android:label="@string/app_label"
++            android:targetActivity=".DeskClock">
+             <intent-filter>
+                 <action android:name="android.intent.action.MAIN" />
+ 
+                 <category android:name="android.intent.category.DEFAULT" />
+                 <category android:name="android.intent.category.LAUNCHER" />
+             </intent-filter>
+-        </activity>
++        </activity-alias>
+ 
+         <activity
+             android:name=".ringtone.RingtonePickerActivity"

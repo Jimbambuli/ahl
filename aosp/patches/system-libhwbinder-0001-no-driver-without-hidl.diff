@@ -1,0 +1,28 @@
+libhwbinder: no abort without the driver on a device without HIDL
+
+A process without /dev/hwbinder aborts, also where nothing uses HIDL (no
+hwservicemanager, or hwservicemanager.disabled). Let it go on there: its HIDL
+calls fail, as they do without access to the driver, and there is no thread
+pool to set up. Devices with HIDL are unchanged.
+
+diff --git a/ProcessState.cpp b/ProcessState.cpp
+--- a/ProcessState.cpp
++++ b/ProcessState.cpp
+@@ -324,6 +324,7 @@ status_t ProcessState::setThreadPoolConfiguration(size_t maxThreads, bool caller
+ 
+     if (!isHwbinderSupportedBlocking()) {
+         ALOGW("HwBinder is not supported on this device but this process is calling setThreadPoolConfiguration");
++        if (mDriverFD < 0) return NO_ERROR;
+     }
+ 
+     size_t threadsToAllocate = maxThreads;
+@@ -429,7 +430,8 @@ ProcessState::ProcessState(size_t mmapSize)
+     }
+ 
+ #ifdef __ANDROID__
+-    LOG_ALWAYS_FATAL_IF(mDriverFD < 0, "Binder driver could not be opened. Terminating.");
++    LOG_ALWAYS_FATAL_IF(mDriverFD < 0 && isHwbinderSupportedBlocking(),
++                        "Binder driver could not be opened. Terminating.");
+ #endif
+ }
+ 

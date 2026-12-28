@@ -1,0 +1,42 @@
+Zygote: the Java select loop drops a peer it refuses
+
+A connection with the wrong uid ends the zygote with a ZygoteSecurityException
+in the Java loop, while the native loop only drops it. On a device SELinux
+hides that; in AHL an app's own processes can reach the socket of its zygote.
+Drop the connection in the Java loop too.
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/core/java/com/android/internal/os/ZygoteServer.java b/core/java/com/android/internal/os/ZygoteServer.java
+--- a/core/java/com/android/internal/os/ZygoteServer.java
++++ b/core/java/com/android/internal/os/ZygoteServer.java
+@@ -214,8 +214,18 @@ class ZygoteServer {
+      * RuntimeException on failure.
+      */
+     private ZygoteConnection acceptCommandPeer(String abiList) {
++        LocalSocket socket = null;
+         try {
+-            return createNewConnection(mZygoteSocket.accept(), abiList);
++            socket = mZygoteSocket.accept();
++            return createNewConnection(socket, abiList);
++        } catch (ZygoteSecurityException ex) {
++            Slog.w(TAG, "Dropping new connection: " + ex.getMessage());
++            try {
++                socket.close();
++            } catch (IOException e) {
++                // gone already
++            }
++            return null;
+         } catch (IOException ex) {
+             throw new RuntimeException(
+                     "IOException during accept()", ex);
+@@ -525,6 +535,9 @@ class ZygoteServer {
+                     if (pollIndex == 0) {
+                         // Zygote server socket
+                         ZygoteConnection newPeer = acceptCommandPeer(abiList);
++                        if (newPeer == null) {
++                            continue;
++                        }
+                         peers.add(newPeer);
+                         socketFDs.add(newPeer.getFileDescriptor());
+                     } else if (pollIndex < usapPoolEventFDIndex) {

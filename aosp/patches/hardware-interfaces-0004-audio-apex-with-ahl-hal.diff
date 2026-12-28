@@ -1,0 +1,28 @@
+Audio APEX: AHL's audio HAL in the reference HAL's place
+
+AHL's HAL (vendor/ahl/hal/audio) is the reference implementation with a
+primary module on the desktop's PipeWire. It uses the libraries the APEX
+has. Give it the reference HAL's place and its label.
+
+diff --git a/audio/aidl/default/apex/com.android.hardware.audio/Android.bp b/audio/aidl/default/apex/com.android.hardware.audio/Android.bp
+--- a/audio/aidl/default/apex/com.android.hardware.audio/Android.bp
++++ b/audio/aidl/default/apex/com.android.hardware.audio/Android.bp
+@@ -18,7 +18,7 @@ apex {
+     vendor: true,
+ 
+     binaries: [
+-        "android.hardware.audio.service-aidl.example",
++        "ahl_audio_hal",
+         "android.hardware.audio.effect.service-aidl.example",
+     ],
+     native_shared_libs: [
+diff --git a/audio/aidl/default/apex/com.android.hardware.audio/file_contexts b/audio/aidl/default/apex/com.android.hardware.audio/file_contexts
+--- a/audio/aidl/default/apex/com.android.hardware.audio/file_contexts
++++ b/audio/aidl/default/apex/com.android.hardware.audio/file_contexts
+@@ -1,4 +1,4 @@
+ (/.*)?                                                              u:object_r:vendor_file:s0
+ /etc(/.*)?                                                          u:object_r:vendor_configs_file:s0
+-/bin/hw/android\.hardware\.audio\.service-aidl\.example             u:object_r:hal_audio_default_exec:s0
++/bin/hw/ahl_audio_hal                                               u:object_r:hal_audio_default_exec:s0
+ /bin/hw/android\.hardware\.audio\.effect\.service-aidl\.example     u:object_r:hal_audio_default_exec:s0
+\ No newline at end of file

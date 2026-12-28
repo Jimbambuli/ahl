@@ -1,0 +1,29 @@
+bionic: accept property areas of the process' own uid
+
+Property areas must belong to root. In AHL's user namespaces nobody is root,
+and the maker of the area has the same uid as its readers. Accept the process'
+own kernel uid and gid too, asked by the raw system call, since getuid() of an
+app gives its Android uid. The check for write permissions is unchanged.
+
+diff --git a/libc/system_properties/prop_area.cpp b/libc/system_properties/prop_area.cpp
+--- a/libc/system_properties/prop_area.cpp
++++ b/libc/system_properties/prop_area.cpp
+@@ -33,6 +33,7 @@
+ #include <stdlib.h>
+ #include <sys/cdefs.h>
+ #include <sys/stat.h>
++#include <sys/syscall.h>
+ #include <sys/types.h>
+ #include <sys/xattr.h>
+ #include <unistd.h>
+@@ -114,7 +115,9 @@ prop_area* prop_area::map_fd_ro(const int fd) {
+     return nullptr;
+   }
+ 
+-  if ((fd_stat.st_uid != 0) || (fd_stat.st_gid != 0) ||
++  // Root's, or in a user namespace of one uid the process' own (getuid() may be an Android uid).
++  if ((fd_stat.st_uid != 0 && fd_stat.st_uid != static_cast<uid_t>(syscall(__NR_getuid))) ||
++      (fd_stat.st_gid != 0 && fd_stat.st_gid != static_cast<gid_t>(syscall(__NR_getgid))) ||
+       ((fd_stat.st_mode & (S_IWGRP | S_IWOTH)) != 0) ||
+       (fd_stat.st_size < static_cast<off_t>(sizeof(prop_area)))) {
+     return nullptr;

@@ -1,0 +1,21 @@
+Parcel: marshall an RPC Parcel without objects
+
+Parcel.marshall() refuses every RPC Parcel. In AHL all Parcels of an app are
+RPC ones. Without objects their bytes are those of a kernel Parcel, so allow
+it; one with binders or descriptors still throws.
+
+diff --git a/core/jni/android_os_Parcel.cpp b/core/jni/android_os_Parcel.cpp
+--- a/core/jni/android_os_Parcel.cpp
++++ b/core/jni/android_os_Parcel.cpp
+@@ -562,10 +562,7 @@ static Parcel* parcel_for_marshall(JNIEnv* env, jlong nativePtr) {
+        return NULL;
+     }
+ 
+-    if (parcel->isForRpc()) {
+-        jniThrowException(env, "java/lang/RuntimeException", "Tried to marshall an RPC Parcel.");
+-        return NULL;
+-    }
++    // Without objects, an RPC Parcel's bytes are those of a kernel Parcel.
+ 
+     if (parcel->objectsCount())
+     {
