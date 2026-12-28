@@ -231,7 +231,7 @@ DPI=$(sed -n 's/^Override density: //p; s/^Physical density: //p' $O/density.txt
 chk "Display: the density as the world has it ($DPI)" "[ -n '$DPI' ] && fv 'Text and display size' display | grep -q '^$DPI dpi, from the desktop'"
 chk "Display: the language and region (C.UTF-8: English, United States)" "grep -q '^language_region TextView From the desktop (English, United States)' $O/texts-display.txt"
 chk "Display: the window bar of all apps (the starter's bar)" "st 'bar all back' && st 'bar all system'"
-chk "Devices: Wi-Fi, the connection and Bluetooth as the world has them" "grep -q 'Wifi is enabled' $O/wifi.txt && [ \"\$(fv Wi‑Fi devices)\" = On ] && grep -q 'ni{ETHERNET CONNECTED' $O/connectivity.txt && [ \"\$(fv Connection devices)\" = \"Ethernet (the desktop's connection)\" ] && grep -q 'enabled: false' $O/bluetooth.txt && grep -qx 'shown_devices TextView Off (no adapter, or switched off)' $O/texts-devices.txt"
+chk "Devices: Wi-Fi, the connection and Bluetooth as the world has them" "grep -q 'Wifi is enabled' $O/wifi.txt && [ \"\$(fv Wi‑Fi devices)\" = On ] && grep -q 'ni{ETHERNET CONNECTED' $O/connectivity.txt && [ \"\$(fv Connection devices)\" = \"Ethernet (the desktop's connection)\" ] && grep -qE '^ +State: +OFF$' $O/bluetooth.txt && grep -qx 'shown_devices TextView Off (no adapter, or switched off)' $O/texts-devices.txt"
 NC=$(sed -n 's/^Number of camera devices: //p' $O/camera.txt)
 chk "Devices: the cameras as the camera service has them ($NC)" "[ \$(fv Cameras devices | grep -o 'Camera [0-9]*: ' | wc -l) = '$NC' ]"
 chk "Devices: the audio inputs are the desktop's, none of Android's own (remote submix: the model's name)" "fv 'Audio inputs' devices | grep -qx 'Audio input of the desktop'"
