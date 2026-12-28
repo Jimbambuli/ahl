@@ -9,3 +9,5 @@ Terminal=false
 Type=Application
 Categories=Utility;
 MimeType=application/vnd.android.package-archive;
+StartupNotify=true
+StartupWMClass=io.github.jimbambuli.ahl.settings

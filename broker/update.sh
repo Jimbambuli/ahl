@@ -1,7 +1,7 @@
 # update.sh: AHL's own updates (sourced by ahl). AppImageUpdate's appimageupdatetool (update/ in the AppImage) does them: it looks for one, loads only what differs and
 # compares the signatures. Here is that no older AHL is taken, when it looks, that AHL's file stays as it is until the tool has accepted the new one, and what AHL Settings shows.
 # Only a signed AppImage has update/key (appimage/build.sh) and updates: the tool takes any file as the update of an unsigned one.
-#   $W/updates: for AHL Settings (ahl.AppConfig: updates), KEY VALUE a line: state idle|checking|current|found|loading|ready|failed, why net|signature|older|write|space|gnupg,
+#   $W/updates: for AHL Settings (ahl.AppConfig: updates), KEY VALUE a line: state idle|checking|current|found|loading|ready|failed|system (a package: the system updates it), why net|signature|older|write|space|gnupg,
 #               checked (the last look that got an answer, in seconds), loaded and size (bytes of the differences), file (AHL's), old (the previous one), self (the file this is about)
 #   $AHL_RUN/update.fifo: a line per request: check, load, cancel, due (look if the time has come). It is there while updates are possible
 UPDATES=$W/updates UPDATE_FIFO=$AHL_RUN/update.fifo UPDATE_TOOL=$T/update/appimageupdatetool
@@ -99,6 +99,7 @@ update_run() {   # one at a time; one that is ready waits for AHL's next start
 updates_serve() {
   local r=due s
   set +e; rm -f $UPDATE_FIFO
+  [ -z "$AHL_COMMAND" ] || { up_read; up_state system; return 0; }
   [ -n "$CLI" ] && [ -s $T/update/key ] || return 0
   UPDATE_JOB=; trap 'update_stop; rm -f $UPDATE_FIFO; exit 0' TERM
   # what was found is about the file it was found with; what was going on has ended

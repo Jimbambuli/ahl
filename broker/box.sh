@@ -9,7 +9,7 @@
 #   AHL_RUN or AHL_HOME (the data directory, layout.sh), AHL_PIPEWIRE (the desktop's PipeWire for the audio and the camera helper), AHL_PULSE (its PulseAudio, where that has the sound)
 set -e; [ -n "$AHL_BOX_TRACE" ] && set -x   # AHL_BOX_TRACE=1: every role traced into its log (debugging)
 role=$1; shift
-export AHL_B=${AHL_B:-$(cd "$(dirname "$0")" && pwd)}
+export AHL_B=${AHL_B:-$(cd "$(dirname "$0")" && pwd)}; export AHL_N=${AHL_N:-$(readlink -f ${AHL_TREE:-$AHL_B/..}/own)}
 . $AHL_B/layout.sh; [ -n "$AHL_RUN$AHL_HOME" ] || export AHL_HOME=$(ahl_home)
 ahl_layout ${AHL_RUN:+${AHL_RUN%/*}} $AHL_RUN; [ -n "$AHL_RUN" ] || ahl_layout $AHL_HOME   # the data directory (layout.sh)
 B=$AHL_B R=$AHL_RUN
@@ -236,7 +236,7 @@ if [ "$role" = appzygote ]; then
   # As on a device its processes have no no_new_privs, by which apps tell an altered system: nosuid on every mount, no capability and an empty bounding set
   # keep an exec from gaining anything. The zygote alone has the two capabilities AOSP's needs for its seccomp filter and to empty the bounding set, valid in
   # the innermost user namespace, which owns no mount, network or pid namespace; $SC refuses it mounts and namespaces too
-  exec $B/storagemount $AHL_STORAGE $mu $M $([ $mu = processes ] || echo $EP "${UP[@]}") -- bwrap --die-with-parent --new-session --unshare-all --hostname localhost --allow-new-privs --cap-drop ALL --cap-add CAP_SYS_ADMIN --cap-add CAP_SETPCAP \
+  exec $AHL_N/bin/storagemount $AHL_STORAGE $mu $M $([ $mu = processes ] || echo $EP "${UP[@]}") -- bwrap --die-with-parent --new-session --unshare-all --hostname localhost --allow-new-privs --cap-drop ALL --cap-add CAP_SYS_ADMIN --cap-add CAP_SETPCAP \
     --unshare-user --disable-userns --uid $muid --gid $muid "${net[@]}" --seccomp $SC \
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor "${pd[@]}" --ro-bind $DV/apex /apex --symlink /system/bin /bin --ro-bind $WP/linkerconfig /linkerconfig \
     --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem "${pr[@]}" "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
@@ -255,8 +255,8 @@ if [ "$role" = reader ]; then
   AL=(/storage/emulated=${RO[0]} /data/data=${RO[1]}=ce /data/user_de/0=${RO[1]}=de)
   rb=(); for d in "${RO[@]}" "${FD[@]}" $DV; do rb+=(--ro-bind "$d" "$d"); done
   exec bwrap --die-with-parent --new-session --unshare-all --unshare-user --disable-userns --cap-drop ALL --ro-bind /usr /usr --symlink usr/lib /lib \
-    --symlink usr/lib64 /lib64 --symlink usr/bin /bin --proc /proc --dev /dev --ro-bind $B $B "${rb[@]}" --bind ${sock%/*} ${sock%/*} \
-    $B/reader $sock "${RO[@]}" "${FD[@]}" $DV "${AL[@]}"
+    --symlink usr/lib64 /lib64 --symlink usr/bin /bin --proc /proc --dev /dev --ro-bind $AHL_N/bin/reader $AHL_N/bin/reader "${rb[@]}" --bind ${sock%/*} ${sock%/*} \
+    $AHL_N/bin/reader $sock "${RO[@]}" "${FD[@]}" $DV "${AL[@]}"
 fi
 # box.sh am [cmd] COMMAND...: the shell client (ahl.Shell): app_process64 with broker.dex in a sandbox of its own with a native service's
 # layout, uid 2000, no network, nothing of the user. Its /data is AHL_SHELL, where the broker
@@ -282,7 +282,7 @@ if [ "$role" = am ] || [ "$role" = adbd ]; then
   ne=(); for v in "${ie[@]}" "${se[@]}"; do ne+=(--setenv "${v%%=*}" "${v#*=}"); done
   M=${AHL_VIEW}mnt-2000; mkdir -p $M
   names
-  exec $B/storagemount $AHL_STORAGE 2000 $M -- bwrap --die-with-parent "${un[@]}" --cap-drop ALL --unshare-user --uid 2000 --gid 2000 \
+  exec $AHL_N/bin/storagemount $AHL_STORAGE 2000 $M -- bwrap --die-with-parent "${un[@]}" --cap-drop ALL --unshare-user --uid 2000 --gid 2000 \
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $WP/linkerconfig /linkerconfig \
     "${pr[@]}" "${hn[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --ro-bind $P /dev/__properties__ "${acb[@]}" \
     --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/property_service_shell /dev/socket/property_service --ro-bind $B $B --bind $SH /data --bind $AHL_SYS/misc/profman /data/misc/profman --ro-bind $AHL_REG /data/app --bind $SH/broker.sock /dev/socket/rpc_servicemanager \

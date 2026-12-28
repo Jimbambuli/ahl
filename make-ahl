@@ -14,6 +14,11 @@
 #   make-ahl build [--only a,b,c]   (--only: these components and what they need alone: aosp, device, venus, native, broker) the components with build --no-smoke (AOSP's parts with Soong, the host's with Meson; a
 #                      component already in the store is reused), then AHL Settings with Gradle
 #   make-ahl package   ahl-ARCH.AppImage with its .zsync in out/ (appimage/build.sh)
+#   make-ahl android   ahl-android-VERSION-ARCH.tar.zst with its .sha256 in out/: the half of AHL that no distribution's library touches (components/android.sh), for packages
+#   make-ahl linux [-jN]   without AOSP, in a minute: the other half, against this system's libraries (components/linux.sh); CC, CFLAGS, LDFLAGS as usual. Its two sources are
+#                      downloaded, or taken from AHL_LINUX_SOURCES=DIR (appimage/sources.sh: LINUX_SOURCES), then without the network
+#   make-ahl linux check   what this distribution lacks for it, and the command that installs it (data/packages.txt)
+#   make-ahl install ahl-android-VERSION-ARCH.tar.zst   both halves below DESTDIR/PREFIX (default /usr/local); APPARMOR=1: with a profile, for Ubuntu (README.md, "Packages")
 #   make-ahl pages     the update site for GitHub Pages: ahl-VERSION-pages.tar in out/, the project's page and the AppImages'
 #                      .zsync, always of both architectures; it hangs at the release, tools/github-pages.yml publishes it (README.md, "A release")
 #   make-ahl sources   the source archives beside a release: of every delivered part whose licence asks for its source (tools/sources.py),
@@ -71,6 +76,7 @@ die() { echo "make-ahl: $*" >&2; exit 1; }
 # fetch URL FILE SHA256: downloaded once, checked
 fetch() {
   [ -f "$2" ] && echo "$3  $2" | sha256sum -c --status && return 0
+  command -v curl > /dev/null || die "curl is missing to download $1; or put the file at $2"
   say "download $1"; curl -sSfL --retry 3 -o "$2.part" "$1" || die "download failed: $1"
   [[ $1 == *format=TEXT ]] && { base64 -d < "$2.part" > "$2.dec" && mv "$2.dec" "$2.part"; }
   echo "$3  $2.part" | sha256sum -c --status || die "checksum of $1 is not $3"
@@ -91,35 +97,27 @@ appimage() {
 }
 
 # --- check
-# command, then the packages that have it: Fedora | Debian/Ubuntu
-NEED="git:git|git curl:curl|curl python3:python3|python3 rsync:rsync|rsync unzip:unzip|unzip zip:zip|zip xz:xz|xz-utils
-cc:gcc|gcc clang:clang|clang readelf:binutils|binutils meson:meson|meson ninja:ninja-build|ninja-build
-pkg-config:pkgconf-pkg-config|pkgconf wayland-scanner:wayland-devel|libwayland-dev flock:util-linux|util-linux
-findmnt:util-linux|util-linux flatpak:flatpak|flatpak mksquashfs:squashfs-tools|squashfs-tools"
-# pkg-config module, then its packages
-NEED_PC="wayland-client:wayland-devel|libwayland-dev wayland-protocols:wayland-protocols-devel|wayland-protocols
-vulkan:vulkan-loader-devel|libvulkan-dev libdrm:libdrm-devel|libdrm-dev epoxy:libepoxy-devel|libepoxy-dev
-gbm:mesa-libgbm-devel|libgbm-dev gio-unix-2.0:glib2-devel|libglib2.0-dev"
-# not required: without them a native helper is not built for the tree (the package builds its own)
-OPT_PC="libva:libva-devel|libva-dev libavcodec:libavcodec-free-devel|libavcodec-dev libavutil:libavcodec-free-devel|libavutil-dev
-libjpeg:libjpeg-turbo-devel|libjpeg-dev libpipewire-0.3:pipewire-devel|libpipewire-0.3-dev
-libpulse:pulseaudio-libs-devel|libpulse-dev"
+# lacking USE...: what of data/packages.txt this machine lacks (LACKS), and the command that installs it here (GET)
+lacking() {
+  local use what col=0 cmd= p names have; LACKS= GET=
+  case " $(. /etc/os-release 2> /dev/null; echo $ID $ID_LIKE) " in
+    *" debian "*|*" ubuntu "*) col=0 cmd="sudo apt install";; *" fedora "*|*" rhel "*) col=1 cmd="sudo dnf install";; *" arch "*) col=2 cmd="sudo pacman -S --needed";;
+    *" alpine "*) col=3 cmd="sudo apk add";; *suse*) col=4 cmd="sudo zypper install";; esac
+  while read -r use what names; do
+    [[ " $* " = *" $use "* ]] || continue
+    case $what in pc:*) pkg-config --exists ${what#pc:} 2> /dev/null;; py:*) python3 -c "import ${what#py:}" 2> /dev/null;; *) command -v $what > /dev/null;; esac && continue
+    p=($names); p=${p[$col]}; LACKS+=" ${what#p[cy]:}"; [ "$p" = - ] || [[ " $GET " = *" $p "* ]] || GET+=" $p"
+  done < <(grep -v '^#' $R/data/packages.txt)
+  GET=${GET//,/ }; [ -z "$cmd" ] || [ -z "$GET" ] || GET="$cmd$GET"
+}
+# all_there USE...: else what is missing, and 1
+all_there() { lacking "$@"; [ -z "$LACKS" ] || { echo "make-ahl: missing:$LACKS" >&2; echo "  $GET" >&2; return 1; }; }
 check() {
-  local e m n p miss= pmiss= fed= deb= opt= g
-  for e in $NEED; do n=${e%%:*}; p=${e#*:}; command -v $n > /dev/null || { miss="$miss $n"; fed="$fed ${p%|*}"; deb="$deb ${p#*|}"; }; done
-  if command -v pkg-config > /dev/null; then
-    for e in $NEED_PC; do m=${e%%:*}; p=${e#*:}; pkg-config --exists $m || { pmiss="$pmiss $m"; fed="$fed ${p%|*}"; deb="$deb ${p#*|}"; }; done
-    for e in $OPT_PC; do m=${e%%:*}; pkg-config --exists $m || opt="$opt $m"; done
-  fi
-  python3 -c 'import mako' 2> /dev/null || { pmiss="$pmiss python3-mako"; fed="$fed python3-mako"; deb="$deb python3-mako"; }
+  local n g m
   command -v ccache > /dev/null || say "no ccache: builds again after a change take longer (Fedora/Debian: ccache)"
-  [ -z "$opt" ] || say "optional, missing:$opt (the helpers that need them are built for the package only; PipeWire's and PulseAudio's headers then come from org.freedesktop.Sdk)"
-  if [ -n "$miss$pmiss" ]; then
-    echo "make-ahl: missing:$miss$pmiss" >&2
-    echo "  Fedora:  sudo dnf install$(echo $fed | tr ' ' '\n' | sort -u | sed 's/^/ /' | tr -d '\n')" >&2
-    echo "  Debian:  sudo apt install$(echo $deb | tr ' ' '\n' | sort -u | sed 's/^/ /' | tr -d '\n')" >&2
-    return 1
-  fi
+  lacking linux codecs
+  [ -z "$LACKS" ] || say "optional, missing:$LACKS (the helpers that need them are built for the package only; PipeWire's and PulseAudio's headers then come from org.freedesktop.Sdk)"
+  all_there both aosp || return 1
   if [ $ARCH != $(uname -m) ]; then
     for n in lld llvm-strip; do command -v $n > /dev/null || die "missing for $ARCH: $n (Fedora: lld llvm, Debian: lld llvm)"; done
     grep -qs '^enabled' /proc/sys/fs/binfmt_misc/qemu-$ARCH || say "no qemu-user for $ARCH in binfmt_misc, which make-ahl package needs (Fedora: qemu-user-static, Debian: qemu-user-binfmt)"
@@ -278,6 +276,74 @@ pages() {
   (cd $O && sha256sum ahl-$V-pages.tar > ahl-$V-pages.tar.sha256)
 }
 
+# --- the two halves
+# a release is signed with its own keys, of one state, and has the newest fixes: nothing with a test key into it
+release_ready() {
+  [ "${AHL_RELEASE:-}" = 1 ] || return 0
+  [ -n "${AHL_SIGN_KEYS:-}" ] || die "a release needs its signing keys: AHL_SIGN_KEYS=DIR (docs/signing.md)"
+  [ -n "${AHL_UPDATE_KEY:-}" ] || die "a release is signed: AHL_UPDATE_KEY=FILE (docs/signing.md)"
+  [ -n "${AHL_UPDATE_URL:-}" ] || die "a release finds its updates: AHL_UPDATE_URL (docs/signing.md)"
+  release_state
+  if [ "${AHL_RELEASE_PINNED:-}" = 1 ]; then say "AHL_RELEASE_PINNED=1: not asked whether the security fixes and the WebView are the newest"
+  else python3 -I $R/tools/security.py current >&2 || die "not a release: raise the versions named above, commit, test and build again (an old release once more: AHL_RELEASE_PINNED=1)"; fi
+  # the tree may be of a build without AHL_RELEASE: its device world's key says which WebView is in it
+  ( source $R/components/webview.sh; n=WV_SHA256_$A_ISA; grep -qxF "webview ${!n}" ${AHL_STORE:-$C/store}/device-$ARCH/$(sed -n 's/^device //p' $T/components.txt)/.keytext ) \
+    || die "not a release: the WebView in $T is not the finished APK: make-ahl webview --finished, then make-ahl build"
+  AHL_AOSP=$X python3 -I $R/tools/signatures.py --certs $AHL_SIGN_KEYS --known $KNOWN_KEYS $T $O/ahl-settings.apk > $O/signatures.txt \
+    || { grep '^RED' $O/signatures.txt >&2 || true; die "signatures: not a release ($O/signatures.txt)"; }
+}
+# the Android half as one file, laid out below a PREFIX
+android() {
+  local A=$C/android-$ARCH V f
+  V=$(cat $T/data/version); f=ahl-android-$V-$ARCH.tar.zst
+  . $R/components/android.sh
+  [ ! -e $A ] || rm -rf --one-file-system $A; mkdir -p $A/ahl; android_part $T $A/ahl $O/ahl-settings.apk
+  python3 -I $R/tools/licenses.py app $A --map $R/data/licenses.txt --license $R/aosp/vendor/ahl/LICENSE --readme $R/appimage/licenses-README
+  { echo "android $V $ARCH"; cat $T/components.txt; } > $A/ahl/components.txt
+  rm -f $O/ahl-android-*-$ARCH.tar.zst*
+  tar -C $A --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 --transform='flags=r;s,^ahl,lib/ahl,' -c ahl share | zstd -q -T0 -${AHL_LEVEL:-19} -o $O/$f
+  (cd $O && sha256sum $f > $f.sha256)
+  [ -z "${AHL_UPDATE_KEY:-}" ] || gpg --homedir $GH --batch --yes --armor --detach-sign -u $KEY -o $O/$f.asc $O/$f || die "$f is not signed"
+  rm -rf --one-file-system $A
+}
+# the Linux half, with this system's compiler and libraries: LX/out
+LX=$C/linux-$ARCH
+linux() {
+  local f D=${AHL_LINUX_SOURCES:-$TL/linux}
+  [ $ARCH = $(uname -m) ] || die "linux: for this machine's architecture only"
+  all_there both linux || exit 1
+  lacking codecs; [ -z "$LACKS" ] || say "without$LACKS: no video decoding by the graphics card (${GET:-})"
+  mkdir -p $D; for f in $LINUX_SOURCES; do fetch "${AI_URL[$f]}" $D/$f ${AI_SHA[$f]}; done
+  . $R/components/linux.sh; . $R/components/version.sh
+  [ ! -e $LX ] || rm -rf --one-file-system $LX; mkdir -p $LX
+  set +e   # (in a condition the subshell would go on after an error)
+  ( set -e; linux_native $LX/native $LX/out/own --buildtype=release; linux_bwrap $LX/bwrap $LX/out/bin $D/bubblewrap-*.tar.*; linux_venus $LX/venus $LX/out/venus $D/virglrenderer-*.tar.* ) > $LX/log 2>&1
+  f=$?; set -e
+  [ $f = 0 ] || { grep -E "error|ERROR|FAILED" $LX/log >&2 || tail -20 $LX/log >&2; die "linux: the build failed ($LX/log)"; }
+  echo "linux $(ahl_version) $(cd $LX/out && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-16)" > $LX/out/components.txt
+}
+# both halves below DESTDIR/PREFIX. Where AHL is and who updates it is said in one place, PREFIX/bin/ahl
+install_ahl() {
+  local f=$1 P=${PREFIX:-/usr/local} ID=io.github.Jimbambuli.AHL d t a v
+  [ -f "$f" ] || die "install: the Android half: make-ahl install ahl-android-VERSION-$ARCH.tar.zst"
+  [ -f $LX/out/components.txt ] || die "install: make-ahl linux first"
+  [[ $P = /* ]] && [[ $DESTDIR$P != *[[:space:]]* ]] || die "install: PREFIX is a path from / on, without spaces: $P"
+  d=$DESTDIR$P t=$DESTDIR$P/lib/ahl
+  [ ! -e $t ] || die "install: $t is there, remove it first"
+  (cd "$(dirname "$f")" && sha256sum -c --status "$(basename "$f").sha256") || die "install: $f is not what $f.sha256 says"
+  mkdir -p $d; zstd -dc "$f" | tar -x -C $d --no-same-owner || die "install: $f is not readable"
+  read -r _ v a < $t/components.txt; read -r _ LV _ < $LX/out/components.txt
+  if [ "$v $a" != "$LV $ARCH" ]; then chmod -R u+w $t; rm -rf --one-file-system $t; die "install: the Android half is $v for $a, the Linux half $LV for $ARCH: both have to be the same"; fi
+  cat $LX/out/components.txt $t/components.txt > $t/components.new; mv $t/components.new $t/components.txt
+  cp -r $LX/out/{own,bin,venus} $t/
+  mkdir -p $d/bin; printf '#!/bin/sh\n# AHL of a package: where it is, and that the system updates it\nexport AHL_TREE=%s AHL_COMMAND=%s\nexec bash %s/broker/ahl "$@"\n' $P/lib/ahl $P/bin/ahl $P/lib/ahl > $d/bin/ahl; chmod 755 $d/bin/ahl
+  install -Dm644 -t $d/share/applications $R/data/desktop/$ID.desktop
+  install -Dm644 -t $d/share/icons/hicolor/scalable/apps $R/data/desktop/$ID.svg; install -Dm644 -t $d/share/icons/hicolor/symbolic/apps $R/data/desktop/$ID-symbolic.svg
+  sed "s|@VERSION@|$v|" $R/data/desktop/$ID.metainfo.xml | install -Dm644 /dev/stdin $d/share/metainfo/$ID.metainfo.xml
+  . $R/broker/host.sh; echo "$UDEV_TEXT" | install -Dm644 /dev/stdin $d/lib/udev/rules.d/${UDEV_RULE##*/}
+  [ "${APPARMOR:-}" != 1 ] || apparmor_profile ahl-package $P/lib/ahl/bin/bwrap | install -Dm644 /dev/stdin $DESTDIR/etc/apparmor.d/ahl-package
+}
+
 # --- clean
 # remove PATH...: only below AHL_BASE (or AHL Settings' Gradle outputs); paths and sizes first, with AHL_CLEAN_ASK=1 only after a "yes"; mounts below are unmounted first and rm stays on its file system (tools/rmtree)
 remove() {
@@ -300,7 +366,7 @@ remove() {
 clean() {
   local lvl=${1:-} p
   case $lvl in ""|--all|--sources) ;; *) die "clean [--all | --sources]";; esac
-  p="$C/store $C/tree-x86_64 $C/tree-aarch64 $C/build $C/log $C/appimage $C/appimage-aarch64 $O \
+  p="$C/store $C/tree-x86_64 $C/tree-aarch64 $C/build $C/log $C/appimage $C/appimage-aarch64 $C/linux-x86_64 $C/linux-aarch64 $C/android-x86_64 $C/android-aarch64 $O \
      $SET/app/build $SET/splitdemo/build $SET/.gradle $X/out/soong/.intermediates/vendor/ahl $X/out-arm64/soong/.intermediates/vendor/ahl"
   [ -z "$lvl" ] || p="$p $X/out $X/out-arm64 $C/ccache $C/ccache-aosp"
   [ "$lvl" = --sources ] && { p="$p $X $X-patched-projects $X-series-added $X-tree.lock $C/src $C/bin $TL $AHL_BASE/gradle-home $AHL_BASE/chromium"
@@ -340,22 +406,26 @@ case $1 in
   package)
     t=$(date +%s)
     [ -f $O/ahl-settings.apk ] && [ -d $T/broker ] || die "make-ahl build first"
-    if [ "${AHL_RELEASE:-}" = 1 ]; then   # nothing with a test key into a release, nor of another state
-      [ -n "${AHL_SIGN_KEYS:-}" ] || die "a release needs its signing keys: AHL_SIGN_KEYS=DIR (docs/signing.md)"
-      [ -n "${AHL_UPDATE_KEY:-}" ] || die "a release is signed: AHL_UPDATE_KEY=FILE (docs/signing.md)"
-      [ -n "${AHL_UPDATE_URL:-}" ] || die "a release finds its updates: AHL_UPDATE_URL (docs/signing.md)"
-      release_state
-      if [ "${AHL_RELEASE_PINNED:-}" = 1 ]; then say "AHL_RELEASE_PINNED=1: not asked whether the security fixes and the WebView are the newest"
-      else python3 -I $R/tools/security.py current >&2 || die "not a release: raise the versions named above, commit, test and build again (an old release once more: AHL_RELEASE_PINNED=1)"; fi
-      # the tree may be of a build without AHL_RELEASE: its device world's key says which WebView is in it
-      ( source $R/components/webview.sh; n=WV_SHA256_$A_ISA; grep -qxF "webview ${!n}" ${AHL_STORE:-$C/store}/device-$ARCH/$(sed -n 's/^device //p' $T/components.txt)/.keytext ) \
-        || die "not a release: the WebView in $T is not the finished APK: make-ahl webview --finished, then make-ahl build"
-      AHL_AOSP=$X python3 -I $R/tools/signatures.py --certs $AHL_SIGN_KEYS --known $KNOWN_KEYS $T $O/ahl-settings.apk > $O/signatures.txt \
-        || { grep '^RED' $O/signatures.txt >&2 || true; die "signatures: not a release ($O/signatures.txt)"; }
-    fi
+    release_ready
     [ -z "${AHL_UPDATE_KEY:-}" ] || update_key
     appimage
     say "package done in $(( $(date +%s) - t )) s: $O/ahl-$ARCH.AppImage";;
+  android)
+    t=$(date +%s)
+    [ -f $O/ahl-settings.apk ] && [ -d $T/broker ] || die "make-ahl build first"
+    release_ready; [ -z "${AHL_UPDATE_KEY:-}" ] || update_key
+    android
+    say "android done in $(( $(date +%s) - t )) s: $(ls $O/ahl-android-*-$ARCH.tar.zst)";;
+  linux)
+    t=$(date +%s); LINUX_JOBS=$(nproc)
+    case ${2:-} in
+      check) all_there both linux || exit 1; say "linux: everything to build it is here"
+        lacking codecs; [ -z "$LACKS" ] || say "optional, missing:$LACKS (video decoding by the graphics card): $GET"
+        lacking run; [ -z "$LACKS" ] || say "to run AHL, missing:$LACKS: $GET"; exit;;
+      -j[0-9]*) LINUX_JOBS=${2#-j};; "") ;; *) die "linux [check | -jN]";;
+    esac
+    linux; say "linux done in $(( $(date +%s) - t )) s: $LX/out";;
+  install) install_ahl "${2:-}"; say "installed: ${DESTDIR:-}${PREFIX:-/usr/local}/lib/ahl";;
   pages)
     t=$(date +%s); pages
     say "pages done in $(( $(date +%s) - t )) s: $O/ahl-$(cat $T/data/version)-pages.tar (the site: $O/pages)";;
