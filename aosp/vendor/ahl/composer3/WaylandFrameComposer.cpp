@@ -4497,7 +4497,11 @@ void State::layout(Display* display, int64_t now) {
         }
         // SurfaceFlinger turns the display a few frames before WindowManager sizes the tasks: cut to the turned display the old
         // bounds would answer the desktop's configure with a size nobody asked for
-        t->stale = !fresh && beyond.count(id) != 0 && now - turnedAt < kTurnNs;
+        // or its bounds are the new size already, cut to the display before the turn (two turns within a few frames)
+        const int32_t w = b[2] - b[0], h = b[3] - b[1];
+        const int32_t aw = static_cast<int32_t>(std::lround(t->askedW * scale)), ah = static_cast<int32_t>(std::lround(t->askedH * scale));
+        const bool cut = (w != aw || h != ah) && w == std::min(aw, displayHeight) && h == std::min(ah, displayWidth);
+        t->stale = !fresh && (beyond.count(id) != 0 || cut) && now - turnedAt < kTurnNs;
         if (t->stale) {
             t->missingSince = 0;
             continue;
