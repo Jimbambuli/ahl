@@ -23,7 +23,7 @@ final class BackgroundTime {
     }
 
     /** now: seconds or ALWAYS; changed gets each new choice. */
-    static void add(LinearLayout card, String now, Consumer<String> changed) {
+    static Slider add(LinearLayout card, String now, Consumer<String> changed) {
         Context c = card.getContext();
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -74,9 +74,14 @@ final class BackgroundTime {
             hint.setText(i == SECONDS.length ? R.string.background_hint_always : i == 0 ? R.string.background_hint_none : R.string.background_hint);
             if (user) changed.accept(i == SECONDS.length ? ALWAYS : String.valueOf(SECONDS[i]));
         });
-        int at = step(now);
-        slider.setValue(at == 0 ? 1 : 0);   // (the listener hears only a change)
-        slider.setValue(at);
+        slider.setValue(step(now) == 0 ? 1 : 0);   // (the listener hears only a change)
+        show(slider, now);
+        return slider;
+    }
+
+    /** Set elsewhere: changed gets nothing. */
+    static void show(Slider slider, String now) {
+        slider.setValue(step(now));
     }
 
     private static int step(String v) {

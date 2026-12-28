@@ -15,7 +15,9 @@
     <string name="background_always">Siempre</string>
     <string name="background_hint">AHL se cierra este tiempo después de la última app. A partir de entonces ya no llegan mensajes de las apps.</string>
     <string name="background_hint_none">AHL se cierra con la última app. A partir de entonces ya no llegan mensajes de las apps.</string>
-    <string name="background_hint_always">AHL sigue en marcha y se inicia con la sesión del escritorio. Usa siempre algo de memoria.</string>
+    <string name="background_hint_always">AHL sigue en marcha. Usa siempre algo de memoria.</string>
+    <string name="start_boot">Iniciar AHL al iniciar sesión</string>
+    <string name="start_boot_hint">AHL se inicia en segundo plano y sigue en marcha, también sin aplicaciones abiertas (arriba: «Siempre»). Ocupa memoria de forma permanente.</string>
     <string name="about">Acerca de AHL</string>
     <string name="self_test">Autoprueba</string>
     <string name="self_test_none">no se ha informado ningún valor</string>
@@ -107,6 +109,7 @@
     <string name="menu_failed">No se puede cambiar la entrada del menú de %1$s</string>
     <string name="drag_no_entry">%1$s no tiene entrada del menú</string>
     <string name="preparing">Preparando…</string>
+    <string name="installing_app">Instalando %1$s y preparándola para que se abra rápido. Las aplicaciones grandes tardan un poco.</string>
     <string name="install_q">¿Instalar %1$s?</string>
     <string name="update_q">¿Actualizar %1$s?</string>
     <string name="install">Instalar</string>
@@ -267,7 +270,7 @@
     <string name="privacy_autostart">Iniciar con la sesión del escritorio</string>
     <string name="privacy_autostart_entry">Sí</string>
     <string name="privacy_autostart_refused">Denegado por el escritorio</string>
-    <string name="privacy_autostart_none">No, no hace falta</string>
+    <string name="privacy_autostart_none">No</string>
     <string name="privacy_desktop_text">El escritorio guarda estas decisiones. Se cambian en los ajustes del escritorio para las aplicaciones y sus permisos.</string>
     <string name="privacy_android">Privacidad</string>
     <string name="privacy_android_hint">La página de privacidad de Android: el panel de privacidad con los accesos recientes de las apps y el administrador de permisos</string>
@@ -310,7 +313,6 @@
     <string name="splash_screen">Pantalla de bienvenida</string>
     <string name="splash_screen_hint">Muestra AHL y el progreso del inicio desde el clic hasta que se abre la ventana de la aplicación.</string>
     <string name="desktop_start">Segundo plano e inicio automático</string>
-    <string name="desktop_autostart_text">Solo con una alarma puesta o con el ajuste «Siempre».</string>
     <!-- About AHL -->
     <string name="about_what">Aplicaciones de Android en el escritorio de Linux</string>
     <string name="about_versions_title">Versiones</string>
@@ -477,6 +479,7 @@
     <string name="update_fail_space">No hay espacio libre suficiente para la actualización</string>
     <string name="update_fail_gnupg">Falta el programa gpg (GnuPG) en este sistema</string>
     <string name="update_none">Este AHL se compiló sin actualizaciones</string>
+    <string name="update_system">Las actualizaciones llegan con las del sistema</string>
     <string name="first_updates">¿Buscar actualizaciones de AHL?</string>
     <string name="first_updates_text">Una vez por semana. Se puede cambiar en Actualizaciones.</string>
     <string name="updates_apps">Apps</string>
@@ -508,6 +511,7 @@
     <string name="life_open">Abierto: %1$s</string>
     <string name="life_service">Trabajando en segundo plano: %1$s</string>
     <string name="life_transfer">Transfiriendo archivos: %1$s</string>
+    <string name="life_install">Instalando: %1$s</string>
     <string name="life_alarm">Alarma o temporizador: %1$s (%2$s)</string>
     <string name="life_always">Configurado para seguir siempre en ejecución</string>
     <string name="life_none">Solo está abierto AHL Settings</string>

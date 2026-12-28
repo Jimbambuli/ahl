@@ -15,7 +15,9 @@
     <string name="background_always">Toujours</string>
     <string name="background_hint">AHL s\'arrête après ce délai une fois la dernière appli fermée. Ensuite, les messages des applis n\'arrivent plus.</string>
     <string name="background_hint_none">AHL s\'arrête avec la dernière appli. Ensuite, les messages des applis n\'arrivent plus.</string>
-    <string name="background_hint_always">AHL reste actif et démarre avec la session du bureau. Cela utilise en permanence un peu de mémoire.</string>
+    <string name="background_hint_always">AHL reste actif. Cela utilise en permanence un peu de mémoire.</string>
+    <string name="start_boot">Démarrer AHL à l\'ouverture de session</string>
+    <string name="start_boot_hint">AHL démarre en arrière-plan et reste actif, même sans app ouverte (ci-dessus : « Toujours »). Cela occupe de la mémoire en permanence.</string>
     <string name="about">À propos d’AHL</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">aucune valeur signalée</string>
@@ -107,6 +109,7 @@
     <string name="menu_failed">Impossible de modifier l’entrée de menu de %1$s</string>
     <string name="drag_no_entry">%1$s n’a pas d’entrée de menu</string>
     <string name="preparing">Préparation…</string>
+    <string name="installing_app">Installation de %1$s et préparation pour des démarrages rapides. Les grandes apps prennent un moment.</string>
     <string name="install_q">Installer %1$s ?</string>
     <string name="update_q">Mettre à jour %1$s ?</string>
     <string name="install">Installer</string>
@@ -267,7 +270,7 @@
     <string name="privacy_autostart">Démarrer avec la session du bureau</string>
     <string name="privacy_autostart_entry">Oui</string>
     <string name="privacy_autostart_refused">Refusé par le bureau</string>
-    <string name="privacy_autostart_none">Non, inutile</string>
+    <string name="privacy_autostart_none">Non</string>
     <string name="privacy_desktop_text">Le bureau conserve ces décisions. Elles se modifient dans les paramètres du bureau pour les applications et leurs autorisations.</string>
     <string name="privacy_android">Confidentialité</string>
     <string name="privacy_android_hint">La page de confidentialité d\'Android : le tableau de bord de la confidentialité avec les accès récents des applis, le gestionnaire d\'autorisations</string>
@@ -310,7 +313,6 @@
     <string name="splash_screen">Écran de démarrage</string>
     <string name="splash_screen_hint">Affiche AHL et la progression du démarrage, du clic jusqu\'à l\'ouverture de la fenêtre de l\'application.</string>
     <string name="desktop_start">Arrière-plan et démarrage automatique</string>
-    <string name="desktop_autostart_text">Seulement si un réveil est réglé ou avec le réglage « Toujours ».</string>
     <!-- About AHL -->
     <string name="about_what">Applications Android sur le bureau Linux</string>
     <string name="about_versions_title">Versions</string>
@@ -477,6 +479,7 @@
     <string name="update_fail_space">Espace libre insuffisant pour la mise à jour</string>
     <string name="update_fail_gnupg">Le programme gpg (GnuPG) manque sur ce système</string>
     <string name="update_none">Cet AHL a été compilé sans mises à jour</string>
+    <string name="update_system">Les mises à jour arrivent avec celles du système</string>
     <string name="first_updates">Rechercher les mises à jour d’AHL ?</string>
     <string name="first_updates_text">Une fois par semaine. Modifiable sous Mises à jour.</string>
     <string name="updates_apps">Applis</string>
@@ -508,6 +511,7 @@
     <string name="life_open">Ouvert : %1$s</string>
     <string name="life_service">Actif en arrière-plan : %1$s</string>
     <string name="life_transfer">Transfert de fichiers : %1$s</string>
+    <string name="life_install">Installation : %1$s</string>
     <string name="life_alarm">Réveil ou minuteur : %1$s (%2$s)</string>
     <string name="life_always">Réglé pour rester toujours actif</string>
     <string name="life_none">Seul AHL Settings est ouvert</string>

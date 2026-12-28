@@ -129,6 +129,16 @@ final class AppSettingsStore {
         put(starter, "background", time);
     }
 
+    /** The desktop session starts AHL (then it always goes on, too); null: not known (an older runtime). */
+    Boolean boot(String starter) {
+        Bundle b = call("get", starter, null);
+        return b == null || !b.containsKey("boot") ? null : (Boolean) "1".equals(b.getString("boot"));
+    }
+
+    void boot(String starter, boolean on) {
+        put(starter, "boot", on ? "1" : "0");
+    }
+
     /** A shared folder of Android that can be the desktop's (Download, Documents, Pictures, Music, Movies). */
     static final class Folder {
         final String key;        // the starter's setting: downloads, documents, pictures, music, videos
