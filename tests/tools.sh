@@ -52,6 +52,7 @@ chk "a glibc too old, another C library" '! need "AHL_CLI=x; getconf() { echo gl
 chk "no Vulkan driver" '! need "vulkan_driver() { return 1; }" && grep -q "^vulkan|" $W/out'
 chk "no /dev/fuse: what to do, status 71" 'need "fuse_closed() { :; }"; [ $? = 71 ] && grep -q "^fuse sudo modprobe fuse|" $W/out'
 chk "a missing program" '! need "command() { [ \$2 != unzip ]; }" && grep -q "^programs unzip|" $W/out'
+chk "... setpriv" '! need "command() { [ \$2 != setpriv ]; }" && grep -q "^programs setpriv|" $W/out'
 chk "/dev/udmabuf closed to the user: the window's allow, the terminal says why" '! need "vulkan_driver() { :; }; udmabuf_closed() { :; }" && grep -q "^allow|.*udmabuf is closed to you" $W/out'
 
 # setup_sandbox: in one root call, where it is needed, an AppArmor profile (a copy, not the AppImage's own mount) and a udev rule that opens /dev/udmabuf

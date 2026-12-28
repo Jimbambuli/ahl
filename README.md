@@ -208,7 +208,7 @@ Connections AHL makes by itself, without an app of yours:
 ## The AppImage
 
 `make-ahl package` makes `ahl-x86_64.AppImage`, with its `.zsync` if `AHL_UPDATE_URL` is set. It needs a desktop with glibc 2.39 or
-newer (Ubuntu 24.04, Debian 13, Fedora 40 on), a GPU with a hardware Vulkan driver, PipeWire (or PulseAudio with its client library: sound, but no cameras and MIDI devices), D-Bus, `unzip`, `gdbus` and FUSE 3 (`fusermount3`; without it `--appimage-extract`
+newer (Ubuntu 24.04, Debian 13, Fedora 40 on), a GPU with a hardware Vulkan driver, PipeWire (or PulseAudio with its client library: sound, but no cameras and MIDI devices), D-Bus, `unzip`, `gdbus`, `setpriv` (util-linux) and FUSE 3 (`fusermount3`; without it `--appimage-extract`
 unpacks it, `squashfs-root/AppRun` starts it).
 
 - Starting the file is the installation. Every start sets the link `~/.local/share/ahl.AppImage` to the file and writes AHL's menu entry (also for opening APK

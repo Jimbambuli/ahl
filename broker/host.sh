@@ -9,7 +9,7 @@ host_ready() {
   v=$(getconf GNU_LIBC_VERSION 2> /dev/null); v=${v#glibc }   # (musl's getconf has none)
   if [ -n "$AHL_CLI" ] && [ "$(printf '%s\n' "${v:-0}" $AHL_GLIBC | sort -V | head -1)" != $AHL_GLIBC ]; then
     HOST_NEED="glibc $AHL_GLIBC" HOST_MISSING="AHL needs glibc $AHL_GLIBC or newer, this system has ${v:-another C library}"; return 1; fi
-  for p in bwrap xdg-dbus-proxy unzip gdbus; do command -v $p > /dev/null || m="$m $p"; done
+  for p in bwrap xdg-dbus-proxy unzip gdbus setpriv; do command -v $p > /dev/null || m="$m $p"; done
   [ -z "$m" ] || { HOST_NEED="programs$m" HOST_MISSING="programs of the desktop that AHL needs are not installed:$m"; return 1; }
   [[ $(bwrap --help 2>&1) = *--allow-new-privs* ]] || { HOST_MISSING="AHL needs its own bubblewrap, bin/bwrap beside broker/"; return 1; }   # (box.sh; our bwrap also has --disable-userns)
   for p in user.max_user_namespaces kernel.unprivileged_userns_clone; do   # (the second: Debian's and Arch's kernels)
