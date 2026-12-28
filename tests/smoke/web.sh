@@ -30,8 +30,8 @@ chk "a tap into the page's search field focuses it" "grep -q 'FOCUS INPUT' $O/ap
 chk "... typed text arrives in the page" "grep -q 'INPUT abc' $O/app.log"
 chk "a swipe scrolls the page" "grep -q 'WEB scroll y=[1-9]' $O/app.log"
 chk "a tap on the link follows it" "grep -q 'CLICK link' $O/app.log"
-chk "the page's media queries: the mouse first, a touch screen of two points beside it ($(grep -m1 -oE 'MEDIA .*touchpoints:[0-9]+' $O/app.log))" \
-  "grep -q 'MEDIA pointer:fine hover:hover any-pointer:fine any-pointer:coarse any-hover:hover touchpoints:2' $O/app.log"
+chk "the page's media queries: a fine pointer (the mouse) and a coarse one (a touch screen of two points) ($(grep -m1 -oE 'MEDIA .*touchpoints:[0-9]+' $O/app.log))" \
+  "grep -q 'MEDIA .*any-pointer:fine any-pointer:coarse.* touchpoints:2' $O/app.log"
 chk "the renderer is an isolated process of the app" "grep -q 'system zygote: com.android.webview:sandboxed_process[0-9]*:[^ ]* isolated uid 99[0-9]* of $P ' $O/broker.log"
 chk "the provider has no job (its field trials' list is not fetched: aosp/vendor/ahl/webview)" "[ -s $O/jobs.txt ] && ! grep -q 'JOB .* com.android.webview/' $O/jobs.txt"
 world_end

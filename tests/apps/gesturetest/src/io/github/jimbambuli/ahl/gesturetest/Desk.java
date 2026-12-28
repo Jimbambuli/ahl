@@ -43,6 +43,7 @@ public final class Desk extends Activity {
         super.onCreate(b);
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
+        l.setFitsSystemWindows(true);   // below the action bar (edge to edge from target SDK 35 on)
         Button first = button(l, "first"), second = button(l, "second");
         first.setOnHoverListener((v, e) -> {
             if (e.getActionMasked() != MotionEvent.ACTION_HOVER_MOVE) Main.log("hover first " + MotionEvent.actionToString(e.getActionMasked()));
