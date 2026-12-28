@@ -5,14 +5,15 @@
 # In two parts for a caller with other work meanwhile: render_server_start DIR, render_server_ready DIR (waits for the socket while the server lives, 60 s at most)
 render_server() { render_server_start $1; render_server_ready $1; }
 render_server_start() {
-  local d=$1 vn=$(readlink -f $AHL_TREE/venus) vc=$AHL_HOME/venus-cache ve
+  local d=$1 vn=$(readlink -f $AHL_TREE/venus) vc=$AHL_HOME/venus-cache ve vd=()
   rm -rf $d; mkdir -p $d $vc
   ve=(LD_LIBRARY_PATH=$vn/lib RENDER_SERVER_EXEC_PATH=$vn/libexec/virgl_render_server XDG_CACHE_HOME=$vc
       vk_require_etc2=${vk_require_etc2:-true} vk_require_astc=${vk_require_astc:-true})
+  [ -z "$VK_DRIVER_FILES" ] || vd=(--setenv VK_DRIVER_FILES "$VK_DRIVER_FILES")   # the driver the session names (host.sh)
   bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --ro-bind /usr /usr --ro-bind-try /etc /etc \
     --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --proc /proc --dev /dev --dev-bind-try /dev/dri /dev/dri \
     --dev-bind-try /dev/udmabuf /dev/udmabuf \
-    --ro-bind /sys /sys --ro-bind $vn $vn --bind $d $d --bind $vc $vc --chdir $d --clearenv $(printf -- '--setenv %s ' "${ve[@]/=/ }") \
+    --ro-bind /sys /sys --ro-bind $vn $vn --bind $d $d --bind $vc $vc --chdir $d --clearenv $(printf -- '--setenv %s ' "${ve[@]/=/ }") "${vd[@]}" \
     $vn/bin/virgl_test_server --venus --no-virgl --socket-path=vtest > $d/server.log 2>&1 &
   RENDER_SERVER=$!
 }

@@ -53,6 +53,8 @@ chk "no Vulkan driver" '! need "vulkan_driver() { return 1; }" && grep -q "^vulk
 chk "no /dev/fuse: what to do, status 71" 'need "fuse_closed() { :; }"; [ $? = 71 ] && grep -q "^fuse sudo modprobe fuse|" $W/out'
 chk "a missing program" '! need "command() { [ \$2 != unzip ]; }" && grep -q "^programs unzip|" $W/out'
 chk "... setpriv" '! need "command() { [ \$2 != setpriv ]; }" && grep -q "^programs setpriv|" $W/out'
+named() { ( . $R/broker/host.sh; unset VK_DRIVER_FILES VK_ICD_FILENAMES; export "$@"; vulkan_named ); }
+chk "Vulkan drivers the environment names: those the world sees, the newer name first" '[ "$(named VK_ICD_FILENAMES=/usr/bin/env)" = /usr/bin/env ] && [ "$(named VK_DRIVER_FILES=$W/new.AppImage:/usr/bin/env:/usr/none:/usr/bin/sh VK_ICD_FILENAMES=/usr/bin/true)" = /usr/bin/env:/usr/bin/sh ] && [ -z "$(named VK_DRIVER_FILES=$W/new.AppImage)" ]'
 chk "/dev/udmabuf closed to the user: the window's allow, the terminal says why" '! need "vulkan_driver() { :; }; udmabuf_closed() { :; }" && grep -q "^allow|.*udmabuf is closed to you" $W/out'
 
 # setup_sandbox: in one root call, where it is needed, an AppArmor profile (a copy, not the AppImage's own mount) and a udev rule that opens /dev/udmabuf

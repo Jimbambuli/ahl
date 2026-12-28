@@ -33,8 +33,14 @@ host_ready() {
   HOST_NEED=allow HOST_MISSING="AHL needs a one-time setup that asks for your password ($need). Press Allow in the window, or run in a terminal: $(printf %q "${AHL_CLI:-$T/broker/ahl}") --setup-sandbox"; return 1
 }
 AHL_GLIBC=2.39   # the oldest the package runs with (appimage/build.sh)
-# a Vulkan driver where the world sees it (/usr and /etc), or named by the environment
-vulkan_driver() { [ -n "$VK_DRIVER_FILES$VK_ICD_FILENAMES" ] || compgen -G '/usr/share/vulkan/icd.d/*.json' > /dev/null || compgen -G '/usr/local/share/vulkan/icd.d/*.json' > /dev/null || compgen -G '/etc/vulkan/icd.d/*.json' > /dev/null; }
+# a Vulkan driver where the world sees it (/usr and /etc/vulkan): one the environment names, or in the loader's own directories
+vulkan_driver() { [ -n "$(vulkan_named)" ] || compgen -G '/usr/share/vulkan/icd.d/*.json' > /dev/null || compgen -G '/usr/local/share/vulkan/icd.d/*.json' > /dev/null || compgen -G '/etc/vulkan/icd.d/*.json' > /dev/null; }
+# vulkan_named: those of the drivers the environment names that the world sees, as VK_DRIVER_FILES has them (VK_ICD_FILENAMES: its older name)
+vulkan_named() {
+  local f l= IFS=:
+  for f in ${VK_DRIVER_FILES:-$VK_ICD_FILENAMES}; do [[ $f = /usr/* || $f = /etc/vulkan/* ]] && [ -e "$f" ] && l=${l:+$l:}$f; done
+  printf %s "$l"
+}
 # as_root CMD...: with sudo at a terminal, else with the desktop's password window
 as_root() { if [ -t 0 ] && [ -t 2 ]; then sudo "$@"; else pkexec "$@"; fi; }
 SANDBOX_PROFILE=/etc/apparmor.d/ahl
@@ -191,6 +197,7 @@ world_sandbox() {
   [ ! -d $T/bin ] || sb+=(--setenv PATH /app/ahl/bin:/usr/bin)   # the AppImage's own programs first
   [ ! -f "$AHL_STARTER_APK" ] || sb+=(--ro-bind "$AHL_STARTER_APK" "$AHL_STARTER_APK")   # (tests)
   for v in $(compgen -e); do session_env $v || [ $v = HOSTNAME ] || sb+=(--unsetenv $v); done
+  v=$(vulkan_named); sb+=(--unsetenv VK_ICD_FILENAMES --unsetenv VK_DRIVER_FILES); [ -z "$v" ] || sb+=(--setenv VK_DRIVER_FILES "$v")   # (for render-server.sh)
   # the instance's directory, as Flatpak has it for its own: the portals read the world's pid namespace there; the lock keeps Flatpak from collecting it
   ins=$run/.flatpak/$AHL_INSTANCE; mkdir -p $ins; : > $ins/.ref
   sb+=(--ro-bind $ins/.ref /run/ahl/ref --lock-file /run/ahl/ref --info-fd 8)
