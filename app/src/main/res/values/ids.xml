@@ -28,6 +28,7 @@
     <item name="shown_google" type="id" />
     <item name="shown_desktop" type="id" />
     <item name="shown_performance" type="id" />
+    <item name="shown_recording" type="id" />
     <item name="shown_troubleshooting" type="id" />
     <item name="shown_storage" type="id" />
     <item name="shown_updates" type="id" />
@@ -114,6 +115,26 @@
     <item name="perf_graph" type="id" />
     <item name="perf_app_info" type="id" />
     <item name="perf_to_troubleshooting" type="id" />
+    <item name="perf_span" type="id" />
+    <item name="perf_now" type="id" />
+    <item name="perf_average" type="id" />
+    <item name="perf_low" type="id" />
+    <item name="perf_latency" type="id" />
+    <item name="perf_record" type="id" />
+    <item name="perf_modes" type="id" />
+    <item name="perf_rate" type="id" />
+    <item name="perf_scale" type="id" />
+    <item name="perf_all" type="id" />
+    <item name="perf_details" type="id" />
+    <item name="ring_gpu" type="id" />
+    <item name="ring_cpu" type="id" />
+    <item name="ring_vram" type="id" />
+    <item name="ring_ram" type="id" />
+    <item name="ring_temp" type="id" />
+    <item name="ring_power" type="id" />
+    <item name="recording_save" type="id" />
+    <item name="recording_share" type="id" />
+    <item name="recording_delete" type="id" />
     <item name="value_fps" type="id" />
     <item name="value_frame_times" type="id" />
     <item name="value_discarded" type="id" />

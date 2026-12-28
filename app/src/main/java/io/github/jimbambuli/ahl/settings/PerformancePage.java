@@ -1,15 +1,17 @@
 package io.github.jimbambuli.ahl.settings;
 
 import android.app.ActivityManager;
-import android.app.ApplicationExitInfo;
-import android.app.ApplicationStartInfo;
-import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
-import android.net.Uri;
-import android.os.BatteryManager;
-import android.os.Bundle;
-import android.provider.Settings;
+import android.graphics.Bitmap;
+import android.graphics.Typeface;
+import android.icu.text.MeasureFormat;
+import android.icu.util.Measure;
+import android.icu.util.MeasureUnit;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
@@ -17,33 +19,34 @@ import android.widget.TextView;
 
 import androidx.core.widget.NestedScrollView;
 
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
-/** The page Performance: one running app, live; what Android keeps is read as AOSP Settings does, the rest comes from the broker (AppConfig perf). */
+/** The page Performance: an app and the machine, live, while the page is shown (Monitor); recordings, the app's game mode, and its single values. */
 final class PerformancePage extends Page {
-    static final long POLL_MS = 1000;
-    static final int DUMP_EVERY = 5;   // the system's dumps every 5th poll
-    // one measurement at a time; a slow dump does not hold up other pages' work
+    // one dump at a time; a slow one does not hold up other pages' work
     static final ExecutorService measure = Executors.newSingleThreadExecutor();
+    private static final int NARROW_DP = 720;
+    private static boolean details;   // opened, while AHL Settings runs
+    private static String chip;       // the graphics card's name, once known
 
     private String pkg;
-    private int uid = -1, polls;
-    private boolean polling, busy;
-    private long lastCpuTicks = -1, lastCpuAt;
-    private long[] lastStat;
-    private final List<TextView> values = new ArrayList<>();
-    private TextView fps, frameTimes, discarded, inputLatency, androidFrames, pss, cpu, translated, sound, startCold,
-            startWarm, graphics, window, storage, crashes, background, energy;
-    private FrameGraph graph;
+    private Monitor monitor;
+    private PerformanceDetails single;
+    private Hero hero;
+    private TextView about, fps, average, low, latency, load, latencyText;
+    private MaterialButton record;
+    private Ring gpu, cpu, vram, ram, temp, power;
+    private Curve fpsCurve, timeCurve, loadCurve, latencyCurve;
+    private String facts = "";   // what the head says of the app
+    private int asked, seconds;
 
     PerformancePage(MainActivity activity) {
         super(activity);
@@ -98,7 +101,7 @@ final class PerformancePage extends Page {
         return l;
     }
 
-    static String label(MainActivity a, String p) {
+    static String label(android.content.Context a, String p) {
         if (p == null) return a.getString(R.string.perf_no_app);
         try {
             return a.getPackageManager().getApplicationLabel(a.getPackageManager().getApplicationInfo(p, 0)).toString();
@@ -107,445 +110,473 @@ final class PerformancePage extends Page {
         }
     }
 
-    /** The row «App» of both pages: a click chooses among the apps installed, those running first. */
+    /** The row «App» of the page Troubleshooting: a click chooses. */
     static TextView chooser(MainActivity a, LinearLayout column, String pkg, Runnable changed) {
-        LinearLayout card = Ui.card(column);
-        LinearLayout r = Ui.next(card, R.id.perf_app, a.getString(R.string.perf_app), label(a, pkg), v -> {
-            List<String> run = running(a);
-            List<String> all = new ArrayList<>(run);
-            for (Apps.App x : Apps.load(a)) if (!all.contains(x.pkg())) all.add(x.pkg());
-            String[] names = new String[all.size()];
-            for (int i = 0; i < names.length; i++)
-                names[i] = label(a, all.get(i)) + (run.contains(all.get(i)) ? " · " + a.getString(R.string.perf_running) : "");
-            new MaterialAlertDialogBuilder(a).setTitle(R.string.perf_app)
-                    .setItems(names, (d, w) -> {
-                        a.remembered().edit().putString("diagnosed", all.get(w)).apply();
-                        changed.run();
-                    }).setNegativeButton(android.R.string.cancel, null).show();
-        });
+        LinearLayout r = Ui.next(Ui.card(column), R.id.perf_app, a.getString(R.string.perf_app), label(a, pkg), v -> choose(a, changed));
         return (TextView) ((LinearLayout) r.getChildAt(0)).getChildAt(1);
+    }
+
+    /** Chooses among the apps installed, those running first. */
+    static void choose(MainActivity a, Runnable changed) {
+        List<String> run = running(a);
+        List<String> all = new ArrayList<>(run);
+        for (Apps.App x : Apps.load(a)) if (!all.contains(x.pkg())) all.add(x.pkg());
+        String[] names = new String[all.size()];
+        for (int i = 0; i < names.length; i++)
+            names[i] = label(a, all.get(i)) + (run.contains(all.get(i)) ? " · " + a.getString(R.string.perf_running) : "");
+        new MaterialAlertDialogBuilder(a).setTitle(R.string.perf_app)
+                .setItems(names, (d, w) -> {
+                    a.remembered().edit().putString("diagnosed", all.get(w)).apply();
+                    changed.run();
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private static final float BLUE = 215, GREEN = 150;
+
+    /** A strong colour of that hue, for a line on the light or the dark theme's cards. */
+    private static int strong(MainActivity a, float hue) {
+        boolean light = MaterialColors.isColorLight(Ui.color(a, com.google.android.material.R.attr.colorSurface));
+        return android.graphics.Color.HSVToColor(light ? new float[]{hue, 0.9f, 0.68f} : new float[]{hue, 0.66f, 0.96f});
+    }
+
+    private static float hue(MainActivity a) {
+        float[] hsv = new float[3];
+        android.graphics.Color.colorToHSV(Ui.color(a, androidx.appcompat.R.attr.colorPrimary), hsv);
+        return hsv[1] < 0.04f ? GREEN : hsv[0];   // (a grey accent)
+    }
+
+    /** The graphics' and the frames' colour: the theme's own. */
+    static int first(MainActivity a) {
+        return strong(a, hue(a));
+    }
+
+    /** The processor's: blue, or green beside a blue theme. */
+    private static int second(MainActivity a) {
+        float away = Math.abs(hue(a) - BLUE);
+        return strong(a, Math.min(away, 360 - away) < 50 ? GREEN : BLUE);
     }
 
     @Override
     View create(ViewGroup parent) {
+        stopWatching();
         pkg = chosen(a);
-        uid = -1;
-        try {
-            if (pkg != null) uid = a.getPackageManager().getApplicationInfo(pkg, 0).uid;
-        } catch (PackageManager.NameNotFoundException e) {
-            pkg = null;
-        }
-        lastCpuTicks = -1;
-        lastStat = null;
-        polls = 0;
-        values.clear();
+        monitor = Monitor.of(a, pkg != null ? pkg : a.getPackageName());
+        facts = "";
+        asked = seconds = 0;
+        int first = first(a), second = second(a), amber = strong(a, 40), red = strong(a, 12);
         NestedScrollView page = Ui.page(a);
         LinearLayout column = Ui.column(page);
-        chooser(a, column, pkg, a::reshow);
-        if (pkg == null) {
-            Ui.note(Ui.card(column), a.getString(R.string.perf_none_running));
-            return page;
+
+        head(column);
+
+        Tiles rings = new Tiles(a, 0, w -> w >= 840 ? 6 : w >= 420 ? 3 : 2);
+        rings.add(gpu = new Ring(a, R.string.perf_gpu, first, R.id.ring_gpu), 1);
+        rings.add(cpu = new Ring(a, R.string.perf_cpu, second, R.id.ring_cpu), 1);
+        rings.add(vram = new Ring(a, R.string.perf_vram, first, R.id.ring_vram), 1);
+        rings.add(ram = new Ring(a, R.string.perf_ram, second, R.id.ring_ram), 1);
+        rings.add(temp = new Ring(a, R.string.perf_temperature, amber, R.id.ring_temp), 1);
+        rings.add(power = new Ring(a, R.string.perf_power, red, R.id.ring_power), 1);
+        LinearLayout card = Ui.card(column);
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
+        rl.setMargins(Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 8));
+        card.addView(rings, rl);
+        gap(card);
+
+        Tiles tiles = new Tiles(a, 12, w -> w >= NARROW_DP ? 6 : 1);
+        if (pkg != null) {
+            tiles.add(tile(a.getString(R.string.perf_curve_fps), text(R.string.perf_last_minute), fpsCurve = new Curve(a, "FPS", 170, first)), 4);
+            tiles.add(tile(a.getString(R.string.perf_curve_time), text(R.string.perf_time_text), timeCurve = new Curve(a, "ms", 170, amber)), 2);
         }
+        load = text(R.string.perf_last_minute);
+        tiles.add(tile(a.getString(R.string.perf_load), load, loadCurve = new Curve(a, "%", 150, first, second)), pkg != null ? 4 : 6);
+        if (pkg != null) {
+            tiles.add(tile(a.getString(R.string.perf_latency), latencyText = text(R.string.perf_no_input), latencyCurve = new Curve(a, "ms", 150, second)), 2);
+            LinearLayout modes = new LinearLayout(a);
+            modes.setOrientation(LinearLayout.VERTICAL);
+            new GameProfile(a, pkg, modes);
+            tiles.add(tile(a.getString(R.string.perf_profile, label(a, pkg)), null, modes), 3);
+        }
+        tiles.add(history(), pkg != null ? 3 : 6);
+        column.addView(tiles, new LinearLayout.LayoutParams(-1, -2));
 
-        Ui.heading(column, R.string.perf_frames);
-        LinearLayout f = Ui.card(column);
-        fps = value(f, R.string.perf_fps);
-        frameTimes = value(f, R.string.perf_frame_times);
-        graph = new FrameGraph(a);
-        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, Ui.dp(a, 140));
-        gl.setMargins(Ui.dp(a, 16), Ui.dp(a, 4), Ui.dp(a, 16), Ui.dp(a, 8));
-        graph.setId(R.id.perf_graph);
-        f.addView(graph, gl);
-        discarded = value(f, R.string.perf_discarded);
-        inputLatency = value(f, R.string.perf_input_latency);
-        androidFrames = value(f, R.string.perf_android_frames);
-        Ui.note(f, a.getString(R.string.perf_frames_text));
-
-        Ui.heading(column, R.string.perf_resources);
-        LinearLayout m = Ui.card(column);
-        pss = value(m, R.string.perf_pss);
-        cpu = value(m, R.string.perf_cpu);
-        translated = value(m, R.string.perf_architecture);
-        sound = value(m, R.string.perf_sound);
-
-        Ui.heading(column, R.string.perf_start_display);
-        LinearLayout s = Ui.card(column);
-        startCold = value(s, R.string.perf_start_cold);
-        startWarm = value(s, R.string.perf_start_warm);
-        graphics = value(s, R.string.perf_graphics);
-        window = value(s, R.string.perf_window);
-
-        Ui.heading(column, R.string.perf_more);
-        LinearLayout o = Ui.card(column);
-        Ui.fact(o, a.getString(R.string.perf_network), a.getString(R.string.perf_network_none));
-        storage = value(o, R.string.perf_storage);
-        Ui.android(a, o, R.id.perf_app_info, a.getString(R.string.app_info), null,
-                new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null)));
-        crashes = value(o, R.string.perf_crashes);
-        Ui.next(o, R.id.perf_to_troubleshooting, a.getString(R.string.page_troubleshooting), a.getString(R.string.perf_crashes_text),
-                v -> a.open(MainActivity.Section.TROUBLESHOOTING, true));
-        background = value(o, R.string.perf_background);
-        energy = value(o, R.string.perf_energy);
-        startPolling();
+        single = null;
+        if (pkg != null) {
+            LinearLayout below = new LinearLayout(a);
+            below.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout more = Ui.card(column);
+            gapAbove(more, 12);
+            android.widget.ImageView sign = new android.widget.ImageView(a);
+            sign.setImageResource(R.drawable.ic_expand);
+            sign.setImageTintList(android.content.res.ColorStateList.valueOf(Ui.color(a, com.google.android.material.R.attr.colorOnSurfaceVariant)));
+            sign.setRotation(details ? 180 : 0);
+            Ui.row(more, a.getString(R.string.perf_details), a.getString(R.string.perf_details_text), sign, v -> {
+                details = !details;
+                sign.setRotation(details ? 180 : 0);
+                showDetails(below);
+            }).setId(R.id.perf_details);
+            column.addView(below, new LinearLayout.LayoutParams(-1, -2));
+            showDetails(below);
+        }
+        show();
+        monitor.watch(each);
         return page;
     }
 
-    /** A fact whose value is measured: «…» until then. Its value view is named (R.id.value_N) once it holds a value. */
-    private TextView value(LinearLayout card, int name) {
-        TextView v = Ui.fact(card, a.getString(name), "…");
-        values.add(v);
+    private void showDetails(LinearLayout below) {
+        below.removeAllViews();
+        single = details ? new PerformanceDetails(a, pkg) : null;
+        if (single != null) single.create(below);
+    }
+
+    private static void gapAbove(LinearLayout rows, int dp) {
+        ((LinearLayout.LayoutParams) ((View) rows.getParent()).getLayoutParams()).topMargin = Ui.dp(rows.getContext(), dp);
+    }
+
+    private static void gap(LinearLayout rows) {
+        ((LinearLayout.LayoutParams) ((View) rows.getParent()).getLayoutParams()).bottomMargin = Ui.dp(rows.getContext(), 12);
+    }
+
+    private TextView text(int s) {
+        TextView t = Ui.secondary(a, a.getString(s));
+        t.setTextSize(13);
+        return t;
+    }
+
+    /** A card with its title, a line at the title's end (or none), and below them the content. */
+    private View tile(CharSequence title, View end, View content) {
+        LinearLayout holder = new LinearLayout(a);
+        holder.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout rows = Ui.card(holder);
+        View card = holder.getChildAt(0);
+        holder.removeView(card);
+        LinearLayout head = new LinearLayout(a);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(Ui.dp(a, 16), Ui.dp(a, 12), Ui.dp(a, 16), Ui.dp(a, 10));
+        TextView t = Ui.text(a, title, com.google.android.material.R.attr.textAppearanceTitleMedium);
+        t.setTypeface(Typeface.create(t.getTypeface(), 700, false));
+        head.addView(t, new LinearLayout.LayoutParams(end == null ? -1 : -2, -2));
+        if (end instanceof TextView e) {
+            e.setGravity(Gravity.END);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            lp.setMarginStart(Ui.dp(a, 12));
+            head.addView(end, lp);
+        }
+        rows.addView(head, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, content instanceof Curve ? content.getMinimumHeight() : -2);
+        if (content instanceof Curve) lp.setMargins(Ui.dp(a, 16), 0, Ui.dp(a, 16), Ui.dp(a, 14));
+        else lp.bottomMargin = Ui.dp(a, 6);
+        rows.addView(content, lp);
+        return card;
+    }
+
+    /** The app, its frame rate large, average, 1 % low and latency, the button to record. */
+    private void head(LinearLayout column) {
+        hero = new Hero(a);
+        hero.setGravity(Gravity.BOTTOM);
+        hero.setPadding(Ui.dp(a, 20), Ui.dp(a, 20), Ui.dp(a, 20), Ui.dp(a, 18));
+        LinearLayout app = new LinearLayout(a);
+        app.setOrientation(LinearLayout.VERTICAL);
+        app.setId(R.id.perf_app);
+        app.setFocusable(true);
+        app.setClickable(true);
+        app.setOnClickListener(v -> choose(a, a::reshow));
+        TextView name = Ui.text(a, label(a, pkg), com.google.android.material.R.attr.textAppearanceHeadlineMedium);
+        name.setTypeface(Typeface.create(name.getTypeface(), 700, false));
+        name.setMaxLines(2);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        android.graphics.drawable.Drawable open = a.getDrawable(R.drawable.ic_expand);
+        open.setTint(Ui.color(a, com.google.android.material.R.attr.colorOnSurfaceVariant));
+        name.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, open, null);
+        app.addView(name, new LinearLayout.LayoutParams(-2, -2));
+        about = Ui.secondary(a, "");
+        app.addView(about, new LinearLayout.LayoutParams(-2, -2));
+        about.setText(pkg == null ? a.getString(R.string.perf_none_running) : "");
+        hero.addView(app);
+
+        fps = average = low = latency = null;
+        record = null;
+        if (pkg != null) {
+            LinearLayout now = new LinearLayout(a);
+            fps = Ui.text(a, "–", com.google.android.material.R.attr.textAppearanceDisplayLarge);
+            fps.setTextSize(76);
+            fps.setIncludeFontPadding(false);
+            fps.setTypeface(Typeface.create(fps.getTypeface(), 800, false));
+            fps.setTextColor(first(a));
+            fps.setId(R.id.perf_now);
+            TextView unit = Ui.text(a, "FPS", com.google.android.material.R.attr.textAppearanceTitleLarge);
+            unit.setTypeface(Typeface.create(unit.getTypeface(), 700, false));
+            unit.setPadding(Ui.dp(a, 8), 0, 0, 0);
+            now.addView(fps);
+            now.addView(unit);
+            hero.addView(now);
+            LinearLayout three = new LinearLayout(a);
+            average = figure(three, a.getString(R.string.perf_average), R.id.perf_average);
+            low = figure(three, a.getString(R.string.perf_low), R.id.perf_low);
+            latency = figure(three, a.getString(R.string.perf_latency), R.id.perf_latency);
+            hero.addView(three);
+            record = new MaterialButton(a);
+            record.setId(R.id.perf_record);
+            record.setBackgroundTintList(android.content.res.ColorStateList.valueOf(first(a)));
+            record.setTextColor(MaterialColors.isColorLight(first(a)) ? 0xff101010 : 0xffffffff);
+            record.setOnClickListener(v -> record());
+            hero.addView(record);
+            try {
+                hero.icon(a.getPackageManager().getApplicationIcon(pkg));
+            } catch (PackageManager.NameNotFoundException e) {
+                // uninstalled meanwhile
+            }
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = Ui.dp(a, 12);
+        column.addView(hero, lp);
+        arrange(false);
+        column.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol) v.post(() -> arrange((r - l) / a.getResources().getDisplayMetrics().density >= NARROW_DP));
+        });
+    }
+
+    /** The head's parts beside each other, or one below the other. */
+    private void arrange(boolean wide) {
+        hero.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        hero.setMinimumHeight(Ui.dp(a, pkg == null ? 120 : wide ? 188 : 0));
+        for (int i = 0; i < hero.getChildCount(); i++) {
+            boolean last = i > 0 && i == hero.getChildCount() - 1;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            if (wide && i == 2) lp = new LinearLayout.LayoutParams(0, -2, 1);   // the figures take the rest, the button stands at the end
+            if (i > 0) lp.setMargins(wide ? Ui.dp(a, 32) : 0, wide ? 0 : Ui.dp(a, last ? 16 : 10), 0, 0);
+            hero.getChildAt(i).setLayoutParams(lp);
+        }
+        if (wide) ((TextView) ((ViewGroup) hero.getChildAt(0)).getChildAt(0)).setMaxWidth(Ui.dp(a, 280));
+        about.setMaxWidth(Ui.dp(a, 280));
+        hero.requestLayout();
+    }
+
+    private TextView figure(LinearLayout row, String name, int id) {
+        LinearLayout f = new LinearLayout(a);
+        f.setOrientation(LinearLayout.VERTICAL);
+        TextView v = Ui.text(a, "–", com.google.android.material.R.attr.textAppearanceHeadlineSmall);
+        v.setTextSize(25);
+        v.setTypeface(Typeface.create(v.getTypeface(), 700, false));
+        v.setId(id);
+        f.addView(v);
+        TextView n = Ui.secondary(a, name);
+        n.setTextSize(13);
+        f.addView(n);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.setMarginEnd(Ui.dp(a, 28));
+        row.addView(f, lp);
         return v;
     }
 
-    private void set(TextView v, String text) {
-        if (v == null) return;
-        v.setText(text == null ? "–" : text);
-        int i = values.indexOf(v);
-        v.setId(text != null && i >= 0 && i < VALUE_IDS.length ? VALUE_IDS[i] : View.NO_ID);
+    private void record() {
+        if (Monitor.recorded() != null) {
+            Recording r = RecordService.stop(a);
+            if (r == null) a.message(a.getString(R.string.perf_no_frames));
+            else a.push(new RecordingPage(a, r));
+        } else {
+            RecordService.start(a, pkg);
+        }
+        show();
     }
 
-    private void some(TextView v, String text, int why) {
-        if (text != null) set(v, text); else none(v, why);
+    /** The newest recordings of the app (without one: of all), and the way to all of them. */
+    private View history() {
+        LinearLayout rows = new LinearLayout(a);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        List<Recording> l = Recording.all(a);
+        int n = 0;
+        for (Recording r : l) {
+            if (pkg != null && !r.pkg.equals(pkg)) continue;
+            if (n++ == 3) break;
+            RecordingPage.row(a, rows, r, pkg == null);
+        }
+        if (n == 0) Ui.note(rows, a.getString(R.string.perf_no_history));
+        TextView all = null;
+        if (!l.isEmpty()) {
+            all = text(R.string.perf_all);
+            all.setId(R.id.perf_all);
+            all.setTextColor(Ui.color(a, androidx.appcompat.R.attr.colorPrimary));
+            all.setFocusable(true);
+            all.setOnClickListener(v -> a.push(new RecordingPage(a, null)));
+        }
+        return tile(a.getString(R.string.perf_history), all, rows);
     }
-
-    /** No value to show, and why. */
-    private void none(TextView v, int why) {
-        if (v == null) return;
-        v.setText(why);
-        v.setId(View.NO_ID);
-    }
-
-    // in the order made; the tests find them in the view dump
-    private static final int[] VALUE_IDS = {R.id.value_fps, R.id.value_frame_times, R.id.value_discarded, R.id.value_input_latency,
-            R.id.value_android_frames, R.id.value_pss, R.id.value_cpu, R.id.value_architecture, R.id.value_sound,
-            R.id.value_start_cold, R.id.value_start_warm, R.id.value_graphics, R.id.value_window, R.id.value_storage,
-            R.id.value_crashes, R.id.value_background, R.id.value_energy};
 
     @Override
     void resumed() {
-        startPolling();
+        if (monitor != null) monitor.watch(each);
     }
 
     @Override
     void gone() {
-        polling = false;
+        stopWatching();
     }
 
-    private void startPolling() {
-        if (polling || pkg == null) return;
-        polling = true;
-        a.ui.post(poll);
+    private void stopWatching() {
+        if (monitor != null) monitor.unwatch(each);
     }
 
-    private final Runnable poll = new Runnable() {
-        @Override
-        public void run() {
-            if (!polling || a.page() != PerformancePage.this || a.isDestroyed()) {
-                polling = false;
-                return;
-            }
-            if (!a.getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
-                polling = false;
-                return;
-            }
-            if (!busy) {
-                busy = true;
-                boolean dumps = polls++ % DUMP_EVERY == 0;
-                String p = pkg;
-                measure.execute(() -> {
-                    Measured m = measure(p, dumps);
-                    a.ui.post(() -> {
-                        busy = false;
-                        if (p.equals(pkg) && a.page() == PerformancePage.this) show(m);
-                    });
-                });
-            }
-            a.ui.postDelayed(this, POLL_MS);
+    private final Runnable each = this::second;
+
+    private void second() {
+        if (a.page() != this || a.isDestroyed() || !a.getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+            stopWatching();
+            return;
         }
-    };
-
-    /** What one poll found (null fields: not measured this time). */
-    private static final class Measured {
-        Bundle perf;
-        String gfx, audio, gpu, jobs, power;
-        List<ApplicationStartInfo> starts;
-        List<ApplicationExitInfo> exits;
-        int dropboxCrashes = -1, dropboxHangs = -1;
-        android.app.usage.StorageStats storage;
-        long[] stat;   // /proc/stat: busy, total ticks
+        show();
+        Monitor.Sample s = monitor.last();
+        if (s == null) return;
+        if (single != null) single.second(monitor.answer, s);
+        // what does not change while the app runs: once per page, again for an app that has not drawn yet
+        if (pkg != null && s.pss < 0 || asked > 0 && (pkg == null || hero.pictured()) || asked > 4 || seconds++ % 5 != 0) return;
+        asked++;
+        String p = pkg;
+        measure.execute(() -> {
+            if (chip == null) chip = chip(PerformanceDetails.renderer());
+            String f = "";
+            Bitmap b = null;
+            if (p != null) {
+                b = a.settings.picture(p);
+                try {
+                    String code = Apps.architecture(a, a.getPackageManager().getApplicationInfo(p, 0));
+                    if (!code.equals(a.getString(R.string.java_only))) f = code;
+                } catch (PackageManager.NameNotFoundException e) {
+                    // gone meanwhile
+                }
+            }
+            String said = f;
+            Bitmap picture = b;
+            a.ui.post(() -> {
+                if (!p(p)) return;
+                facts = said;
+                if (picture != null) hero.picture(picture);
+                show();
+            });
+        });
     }
 
-    private Measured measure(String p, boolean dumps) {
-        Measured m = new Measured();
-        m.perf = a.settings.perf(p);
-        m.stat = procStat();
-        if (!dumps) return m;
-        m.gfx = Diagnostics.dump("gfxinfo", p);
-        m.audio = Diagnostics.dump("media.audio_flinger");
-        m.gpu = Diagnostics.dump("gpu");
-        m.jobs = Diagnostics.dump("jobscheduler");   // (with a package it asks for INTERACT_ACROSS_USERS)
-        m.power = Diagnostics.dump("power");
-        m.starts = Diagnostics.starts(a, p);
-        m.exits = Diagnostics.exits(a, p);
-        int c = 0, h = 0;
-        for (Diagnostics.Crash x : Diagnostics.crashes(a, p)) if (x.hang()) h++; else c++;
-        m.dropboxCrashes = c;
-        m.dropboxHangs = h;
-        m.storage = Apps.storage(a, p);
+    private boolean p(String was) {
+        return a.page() == this && java.util.Objects.equals(was, pkg);
+    }
+
+    /** «RX 7900 XT» of «ANGLE (AMD, Vulkan 1.4 (Virtio-GPU Venus (AMD Radeon RX 7900 XT (RADV NAVI31))), venus)»; null: another form. */
+    static String chip(String renderer) {
+        if (renderer == null) return null;
+        int at = renderer.indexOf("Venus (");
+        if (at < 0) return null;
+        String s = renderer.substring(at + 7);
+        int end = s.indexOf(" (") >= 0 ? s.indexOf(" (") : s.indexOf(')');
+        if (end > 0) s = s.substring(0, end);
+        return s.replace("(R)", "").replace("(TM)", "").replaceFirst("^(AMD )?Radeon ", "").replaceFirst("^(AMD|Intel|NVIDIA) (?=.{4})", "").trim();
+    }
+
+    static String number(float v, int digits) {
+        return String.format(Locale.getDefault(), "%." + digits + "f", v);
+    }
+
+    private String percent(float v) {
+        return Float.isNaN(v) ? "–" : number(v, v < 9.95f && v != Math.rint(v) ? 1 : 0);
+    }
+
+    /** A value and its unit: «870», «MB», «1.4», «GB». */
+    private static String[] size(long bytes) {
+        return bytes < 1 << 30 ? new String[]{String.valueOf(bytes >> 20), "MB"} : new String[]{gb(bytes), "GB"};
+    }
+
+    private static String gb(long bytes) {
+        float v = bytes / (float) (1 << 30);
+        return number(v, v < 99.95f ? 1 : 0);
+    }
+
+    private void show() {
+        Monitor.Sample s = monitor.last();
+        boolean fresh = s != null && s.at > 0;
+        if (pkg != null) showApp(fresh ? s : new Monitor.Sample());
+        if (!fresh) return;
+        String none = a.getString(R.string.perf_not_told);
+        String card = chip != null ? chip : "";
+        if (s.asleep) gpu.none(a.getString(R.string.perf_asleep));
+        else if (Float.isNaN(s.gpu)) gpu.none(none);
+        else gpu.set(percent(s.gpu), "%", (s.gpuOfApps ? a.getString(R.string.perf_apps_only) : card)
+                + (Float.isNaN(s.appGpu) || pkg == null ? "" : "\n" + a.getString(R.string.perf_app_share, percent(s.appGpu) + " %")), s.gpu / 100);
+        String threads = a.getString(R.string.perf_threads, s.cpus);
+        if (Float.isNaN(s.cpu)) cpu.none(threads);
+        else cpu.set(percent(s.cpu), "%", threads + (Float.isNaN(s.appCpu) || pkg == null ? "" : "\n" + a.getString(R.string.perf_app_share, percent(s.appCpu) + " %")), s.cpu / 100);
+
+        if (s.vramTotal > 0 && s.vram >= 0) vram.set(gb(s.vram), a.getString(R.string.perf_of, gb(s.vramTotal) + " GB"),
+                s.vramApp >= 0 && pkg != null ? a.getString(R.string.perf_app_share, String.join(" ", size(s.vramApp))) : card, s.vram / (float) s.vramTotal);
+        else if (s.vramApp > 0 || s.lentApp > 0) vram.set(size(s.vramApp + s.lentApp)[0], size(s.vramApp + s.lentApp)[1], a.getString(s.vramApp > 0 ? R.string.perf_this_app : R.string.perf_lent), Float.NaN);
+        else vram.none(s.asleep ? a.getString(R.string.perf_asleep) : none);
+
+        ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
+        a.getSystemService(ActivityManager.class).getMemoryInfo(m);
+        if (pkg == null) ram.set(gb(m.totalMem - m.availMem), a.getString(R.string.perf_of, gb(m.totalMem) + " GB"), a.getString(R.string.perf_whole), 1 - m.availMem / (float) m.totalMem);
+        else if (s.pss < 0) ram.none(a.getString(R.string.perf_not_running));
+        else ram.set(size(s.pss)[0], size(s.pss)[1], a.getString(R.string.perf_this_app) + "\n" + a.getString(R.string.perf_of, gb(m.totalMem) + " GB"), s.pss / (float) m.totalMem);
+
+        String fan = s.fan < 0 ? "" : s.fan == 0 ? a.getString(R.string.perf_fan_off) : a.getString(R.string.perf_fan, s.fan);
+        String ofCpu = Float.isNaN(s.cpuTemp) ? "" : a.getString(R.string.perf_cpu_temp, number(s.cpuTemp, 0));
+        if (!Float.isNaN(s.temp)) temp.set(number(s.temp, 0), "°C", fan.isEmpty() || ofCpu.isEmpty() ? fan + ofCpu : fan + "\n" + ofCpu, s.temp / (s.tempMax > 0 ? s.tempMax : 100));
+        else if (!Float.isNaN(s.cpuTemp)) temp.set(number(s.cpuTemp, 0), "°C", a.getString(R.string.perf_cpu), s.cpuTemp / 100);
+        else temp.none(none);
+        if (!Float.isNaN(s.power)) power.set(number(s.power, 0), s.powerMax > 0 ? a.getString(R.string.perf_of, number(s.powerMax, 0) + " W") : "W", a.getString(R.string.perf_gpu), s.powerMax > 0 ? s.power / s.powerMax : Float.NaN);
+        else power.none(s.asleep ? a.getString(R.string.perf_asleep) : none);
+
+        int first = first(a), second = second(a);
+        SpannableStringBuilder b = new SpannableStringBuilder();
+        legend(b, first, a.getString(R.string.perf_gpu) + " " + percent(s.gpu) + " %");
+        b.append("   ");
+        legend(b, second, a.getString(R.string.perf_cpu) + " " + percent(s.cpu) + " %");
+        load.setText(b);
+        loadCurve.set(100, new float[]{25, 50, 75, 100}, monitor.curve(x -> x.gpu), monitor.curve(x -> x.cpu));
+    }
+
+    private static void legend(SpannableStringBuilder b, int color, String text) {
+        int from = b.length();
+        b.append("● ");
+        b.setSpan(new ForegroundColorSpan(color), from, from + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        b.append(text);
+    }
+
+    private void showApp(Monitor.Sample s) {
+        FrameStats minute = monitor.minute();
+        boolean on = s.pss >= 0;
+        about.setText(!on ? a.getString(R.string.perf_not_running) : (s.startedMs < 0 ? "" : a.getString(R.string.perf_since, time(s.startedMs / 1000)))
+                + (facts.isEmpty() ? "" : " · " + facts));
+        fps.setText(Float.isNaN(s.fps) || !on ? "–" : number(s.fps, 0));
+        average.setText(minute.count() == 0 ? "–" : number(minute.average(), 0));
+        low.setText(minute.count() == 0 ? "–" : number(minute.low(), 0));
+        float l = monitor.latency();
+        latency.setText(Float.isNaN(l) ? "–" : number(l, 0) + " ms");
+        Monitor r = Monitor.recorded();
+        record.setText(r == null ? "●  " + a.getString(R.string.perf_record) : "■  " + a.getString(R.string.perf_stop) + "  " + android.text.format.DateUtils.formatElapsedTime(r.recording.runningS()));
+        record.setEnabled(on || r != null);
+
+        float hz = a.getDisplay() == null ? 60 : a.getDisplay().getMode().getRefreshRate();
+        float[] rate = monitor.curve(500_000, false), times = monitor.curve(250_000, true);
+        float top = Curve.round(Math.max(hz, most(rate)) * 0.98f);
+        fpsCurve.set(top, new float[]{top / 4, top / 2, top * 3 / 4, top}, rate);
+        float period = 1000 / hz, typical = minute.count() == 0 ? period : 1000 / minute.average();
+        float high = Curve.round(Math.min(most(times), 4 * typical));
+        high = Math.max(high, Curve.round(2.2f * typical));
+        timeCurve.set(high, new float[]{high / 2, high}, times);
+        latencyText.setText(Float.isNaN(l) ? a.getString(R.string.perf_no_input) : a.getString(R.string.perf_latency_text, Curve.number(l)));
+        float[] late = monitor.latencyCurve();
+        float wait = Curve.round(Math.max(20, most(late)));
+        latencyCurve.set(wait, new float[]{wait / 2, wait}, late);
+    }
+
+    private static float most(float[] v) {
+        float m = 0;
+        for (int i = 1; i < v.length; i += 2) if (v[i] > m) m = v[i];
         return m;
     }
 
-    /** The whole processor's busy and total time (/proc/stat, its first line), or null. */
-    private static long[] procStat() {
-        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader("/proc/stat"))) {
-            String[] f = r.readLine().trim().split("\\s+");
-            long total = 0, idle = Long.parseLong(f[4]) + Long.parseLong(f[5]);
-            for (int i = 1; i < f.length && i <= 8; i++) total += Long.parseLong(f[i]);
-            return new long[]{total - idle, total};
-        } catch (java.io.IOException | RuntimeException e) {
-            return null;
-        }
-    }
-
-    private void show(Measured m) {
-        if (m.perf != null) showPerf(m.perf, m.stat);
-        if (m.gfx != null) some(androidFrames, gfxinfo(m.gfx), R.string.perf_no_frames);
-        if (m.audio != null) some(sound, audio(m.audio), R.string.perf_no_sound);
-        if (m.gfx != null) set(graphics, graphics(m.gfx, m.gpu));
-        if (m.starts != null) {
-            some(startCold, start(m.starts, ApplicationStartInfo.START_TYPE_COLD), R.string.perf_no_start);
-            some(startWarm, start(m.starts, ApplicationStartInfo.START_TYPE_WARM), R.string.perf_no_start);
-        }
-        if (m.storage != null) set(storage, a.getString(R.string.perf_storage_value, size(m.storage.getAppBytes()),
-                size(m.storage.getDataBytes() - m.storage.getCacheBytes()), size(m.storage.getCacheBytes())));
-        if (m.exits != null) set(crashes, crashes(m));
-        if (m.jobs != null) set(background, background(m.jobs, m.power));
-        set(window, window());
-        try {
-            set(translated, Apps.architecture(a, a.getPackageManager().getApplicationInfo(pkg, 0)));
-        } catch (PackageManager.NameNotFoundException e) {
-            set(translated, null);
-        }
-    }
-
-    private void showPerf(Bundle p, long[] stat) {
-        int[] tasks = p.getIntArray("tasks");
-        long now = p.getLong("now");
-        long[] shown = new long[0], input = new long[0];
-        long dropped = 0;
-        if (tasks != null) for (int t : tasks) {
-            long[] s = p.getLongArray("shown_" + t);
-            if (s != null && s.length > 0 && (shown.length == 0 || s[s.length - 1] > shown[shown.length - 1])) {
-                shown = s;
-                input = p.getLongArray("input_" + t);
-                dropped = p.getLong("discarded_" + t);
-            }
-        }
-        float period = a.getDisplay() != null ? 1000f / a.getDisplay().getRefreshRate() : 16.67f;
-        if (shown.length >= 2) {
-            long[] d = new long[shown.length - 1];
-            for (int i = 1; i < shown.length; i++) d[i - 1] = shown[i] - shown[i - 1];
-            int recent = 0;
-            long last = shown[shown.length - 1];  // the second before the last frame (the bridge tells every 250 ms)
-            if (now - last < 500_000) for (long s : shown) if (s > last - 1_000_000) recent++;
-            double avg = (shown.length - 1) * 1e6 / (shown[shown.length - 1] - shown[0]);
-            long[] sorted = d.clone();
-            Arrays.sort(sorted);
-            int k = Math.max(1, sorted.length / 100);
-            double worst = 0;
-            for (int i = sorted.length - k; i < sorted.length; i++) worst += sorted[i];
-            double low = 1e6 / (worst / k);
-            set(fps, a.getString(R.string.perf_fps_value, recent, fmt(avg), fmt(low)));
-            set(frameTimes, a.getString(R.string.perf_frame_times_value, fmt(sorted[sorted.length / 2] / 1000.0),
-                    fmt(sorted[sorted.length - 1] / 1000.0), d.length));
-            graph.set(d, period);
-        } else {
-            none(fps, R.string.perf_no_frames);
-            set(frameTimes, null);
-        }
-        set(discarded, String.valueOf(dropped));
-        if (input != null && input.length > 0) {
-            long[] s = input.clone();
-            Arrays.sort(s);
-            set(inputLatency, a.getString(R.string.perf_latency_value, fmt(s[s.length / 2] / 1000.0), fmt(input[input.length - 1] / 1000.0), s.length));
-        } else {
-            none(inputLatency, R.string.perf_no_input);
-        }
-        long[] pssKb = p.getLongArray("pss"), ticks = p.getLongArray("cpu_ticks");
-        if (pssKb != null && pssKb.length > 0) {
-            long sum = 0, cpuSum = 0;
-            for (long v : pssKb) sum += v;
-            for (long v : ticks) cpuSum += Math.max(0, v);
-            set(pss, a.getString(R.string.perf_pss_value, size(sum * 1024), pssKb.length));
-            long at = android.os.SystemClock.elapsedRealtime();
-            long hz = p.getLong("ticks_per_s", 100);
-            int cpus = p.getInt("cpus", 1);
-            if (lastCpuTicks >= 0 && at > lastCpuAt && cpuSum >= lastCpuTicks) {
-                double share = (cpuSum - lastCpuTicks) * 100.0 / hz / ((at - lastCpuAt) / 1000.0);
-                set(cpu, a.getString(R.string.perf_cpu_value, fmt(share), fmt(share / cpus)));
-                some(energy, energy(share / cpus, stat), R.string.perf_energy_none);
-            }
-            lastCpuTicks = cpuSum;
-            lastCpuAt = at;
-        } else {
-            none(pss, R.string.perf_not_running);
-            none(cpu, R.string.perf_not_running);
-        }
-        if (stat != null) lastStat = stat;
-    }
-
-    private static final Pattern GFX_TOTAL = Pattern.compile("(?m)^Total frames rendered: (\\d+)"),
-            GFX_JANKY = Pattern.compile("(?m)^Janky frames: (\\d+) \\(([\\d.]+)%\\)"),
-            GFX_P50 = Pattern.compile("(?m)^50th percentile: (\\d+)ms"), GFX_P99 = Pattern.compile("(?m)^99th percentile: (\\d+)ms"),
-            GFX_PIPELINE = Pattern.compile("(?m)^Pipeline=(.+)$");
-
-    /** gfxinfo: the frames the app drew (all its processes' summed), janky ones, its percentiles (the first process'). */
-    private String gfxinfo(String d) {
-        Matcher t = GFX_TOTAL.matcher(d), j = GFX_JANKY.matcher(d), p50 = GFX_P50.matcher(d), p99 = GFX_P99.matcher(d);
-        long total = 0, janky = 0;
-        while (t.find()) total += Long.parseLong(t.group(1));
-        while (j.find()) janky += Long.parseLong(j.group(1));
-        if (total == 0) return null;
-        return a.getString(R.string.perf_android_frames_value, total, janky, fmt(janky * 100.0 / total),
-                p50.find() ? p50.group(1) : "–", p99.find() ? p99.group(1) : "–");
-    }
-
-    private static final Pattern TRACK = Pattern.compile("^\\s+(?:\\S+\\s+)?\\d+\\s+(?:yes|no)\\s+\\d+/\\s*(\\d+)\\s.*$");
-
-    /** AudioFlinger's tracks of the app's uid: its underruns and the latency AudioFlinger reports for each (ms). */
-    private String audio(String d) {
-        long underruns = 0;
-        double latency = -1;
-        int n = 0;
-        for (String l : d.split("\n")) {
-            Matcher m = TRACK.matcher(l);
-            if (!m.matches() || Integer.parseInt(m.group(1)) != uid) continue;
-            String[] f = l.trim().split("\\s+");
-            // from the end: Underruns Flushed BitPerfect InternalMute Latency (number and its kind: t, k)
-            if (f.length < 7) continue;
-            try {
-                underruns += Long.parseLong(f[f.length - 6]);
-                latency = Math.max(latency, Double.parseDouble(f[f.length - 2]));
-                n++;
-            } catch (NumberFormatException e) {
-                // a row of another layout
-            }
-        }
-        if (n == 0) return null;
-        return a.getString(R.string.perf_sound_value, n, underruns, latency < 0 ? "–" : fmt(latency));
-    }
-
-    private static final Pattern SF_GLES = Pattern.compile("(?m)^GLES: (.+)$");
-
-    /** The app's renderer, ANGLE and Vulkan use, and the GPU and driver (from SurfaceFlinger's GLES line). */
-    private String graphics(String gfx, String gpu) {
-        StringBuilder b = new StringBuilder();
-        Matcher p = GFX_PIPELINE.matcher(gfx);
-        if (p.find()) b.append(p.group(1));
-        int at = gpu == null ? -1 : gpu.indexOf("appPackageName = " + pkg + "\n");
-        if (at >= 0) {
-            String s = gpu.substring(at);
-            int next = s.indexOf("appPackageName = ", 1);
-            if (next > 0) s = s.substring(0, next);
-            if (s.contains("angleInUse = 1")) b.append(b.length() > 0 ? " · " : "").append("GLES (ANGLE)");
-            if (s.contains("createdVulkanDevice = 1")) b.append(b.length() > 0 ? " · " : "").append("Vulkan");
-        }
-        String sf = renderer();
-        if (sf != null) b.append(b.length() > 0 ? "\n" : "").append(sf);
-        return b.length() == 0 ? null : b.toString();
-    }
-
-    private static String rendererLine;
-
-    /** SurfaceFlinger's GLES line (it does not change while the world runs). */
-    private static String renderer() {
-        if (rendererLine == null) {
-            Matcher m = SF_GLES.matcher(Diagnostics.dump("SurfaceFlinger"));
-            if (m.find()) rendererLine = m.group(1);
-        }
-        return rendererLine;
-    }
-
-    /** The newest start of that kind: launch to the first frame (ApplicationStartInfo). */
-    private String start(List<ApplicationStartInfo> l, int type) {
-        for (ApplicationStartInfo s : l) {
-            if (s.getStartType() != type) continue;
-            java.util.Map<Integer, Long> t = s.getStartupTimestamps();
-            Long launch = t.get(ApplicationStartInfo.START_TIMESTAMP_LAUNCH), first = t.get(ApplicationStartInfo.START_TIMESTAMP_FIRST_FRAME);
-            if (launch == null || first == null || first < launch) continue;
-            return a.getString(R.string.perf_ms, fmt((first - launch) / 1e6));
-        }
-        return null;
-    }
-
-    /** The app's window on the display: its size (task bounds, px), the display's scale and refresh rate. */
-    private String window() {
-        android.view.Display d = a.getDisplay();
-        if (d == null) return null;
-        String size = "–";
-        for (ActivityManager.RunningTaskInfo t : a.getSystemService(ActivityManager.class).getRunningTasks(50)) {
-            android.content.ComponentName c = t.baseActivity != null ? t.baseActivity : t.topActivity;
-            if (c == null || !c.getPackageName().equals(pkg)) continue;
-            try {   // TaskInfo.configuration (hidden): the task's bounds as WindowManager has them
-                Object conf = t.getClass().getField("configuration").get(t);
-                Object wc = conf.getClass().getField("windowConfiguration").get(conf);
-                android.graphics.Rect r = (android.graphics.Rect) wc.getClass().getMethod("getBounds").invoke(wc);
-                size = r.width() + " × " + r.height();
-            } catch (ReflectiveOperationException | RuntimeException e) {
-                // another Android
-            }
-            break;
-        }
-        float scale = a.getResources().getDisplayMetrics().densityDpi / 160f;
-        return a.getString(R.string.perf_window_value, size, fmt(scale), fmt(d.getRefreshRate()));
-    }
-
-    private String crashes(Measured m) {
-        int c = 0, n = 0, h = 0;
-        for (ApplicationExitInfo e : m.exits) {
-            if (e.getReason() == ApplicationExitInfo.REASON_CRASH) c++;
-            else if (e.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE) n++;
-            else if (e.getReason() == ApplicationExitInfo.REASON_ANR) h++;
-        }
-        return a.getString(R.string.perf_crashes_value, c, n, h);
-    }
-
-    /** The app's jobs and the wake locks held for its uid (its own and those of the system it is in the work source of). */
-    private String background(String jobs, String power) {
-        int j = 0, w = 0;
-        for (String l : jobs.split("\n")) if (l.trim().startsWith("JOB #") && l.contains(" " + pkg + "/")) j++;
-        boolean in = false;
-        for (String l : power.split("\n")) {
-            if (l.startsWith("Wake Locks:")) {
-                in = true;
-                continue;
-            }
-            if (in && !l.startsWith("  ")) break;
-            if (in && (l.contains("(uid=" + uid + " ") || l.contains("(" + uid + ")"))) w++;
-        }
-        return a.getString(R.string.perf_background_value, j, w);
-    }
-
-    /** On a laptop on battery: the app's share of the processor's busy time times the battery's power now. An estimate. */
-    private String energy(double appShare, long[] stat) {
-        Intent b = a.registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        if (b == null || !b.getBooleanExtra(BatteryManager.EXTRA_PRESENT, false) || b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)
-            return null;
-        long current = a.getSystemService(BatteryManager.class).getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
-        int mv = b.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0);
-        if (current == Long.MIN_VALUE || current == 0 || mv <= 0 || stat == null || lastStat == null || stat[1] <= lastStat[1])
-            return null;
-        double busy = (stat[0] - lastStat[0]) * 100.0 / (stat[1] - lastStat[1]);
-        double watts = Math.abs(current) / 1e6 * mv / 1e3;
-        double share = busy > 0 ? Math.min(1, appShare / busy) : 0;
-        return a.getString(R.string.perf_energy_value, fmt(watts * share), fmt(watts));
-    }
-
-    static String fmt(double v) {
-        return v >= 100 ? String.format(Locale.getDefault(), "%.0f", v) : String.format(Locale.getDefault(), "%.1f", v);
-    }
-
-    private String size(long bytes) {
-        return android.text.format.Formatter.formatShortFileSize(a, Math.max(0, bytes));
+    /** «24 min», «1 hr 5 min», «40 sec» in the user's language. */
+    static String time(long s) {
+        MeasureFormat f = MeasureFormat.getInstance(Locale.getDefault(), MeasureFormat.FormatWidth.SHORT);
+        if (s < 60) return f.format(new Measure(s, MeasureUnit.SECOND));
+        if (s < 3600) return f.format(new Measure(s / 60, MeasureUnit.MINUTE));
+        return f.formatMeasures(new Measure(s / 3600, MeasureUnit.HOUR), new Measure(s / 60 % 60, MeasureUnit.MINUTE));
     }
 }
