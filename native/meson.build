@@ -139,8 +139,8 @@ if gtk3.found()
   executable('ahl_splash', 'splash.c', dependencies: [gtk3, meson.get_compiler('c').find_library('m')], install: true)
 endif
 
-# the broker's small programs (broker/jni): a command of the running broker (ask), the sandboxes' symbolic links (links), read-only views for descriptors handed
+# the broker's small programs (broker/jni): a command of the running broker (ask), a socket whose messages are dropped (discard), the sandboxes' symbolic links (links), read-only views for descriptors handed
 # to apps (reader), the shared storage's FUSE mounts in front of MediaProvider's session (storage) and one of them for the sandbox it then starts (storagemount)
-foreach p : ['ask', 'links', 'reader', 'storage', 'storagemount']
+foreach p : ['ask', 'discard', 'links', 'reader', 'storage', 'storagemount']
   executable(p, '../broker/jni' / p + '.c', dependencies: dependency('threads'), install: true)
 endforeach

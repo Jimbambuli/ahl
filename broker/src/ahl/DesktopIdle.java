@@ -22,6 +22,8 @@ final class DesktopIdle {
     private boolean booted, presentAtBoot;
     private boolean idle, locked, saver, sleeping;
     private boolean asleep;
+    /** WindowManager has enabled the display: put to sleep before, its boot waits for a home that is never drawn, 30 s */
+    private boolean displayOn;
     private ParcelFileDescriptor sleepDelay;
     private java.io.Closeable held;   // the apps, stopped while the machine sleeps: the system bus' thread only
     private Dbus sessionBus;
@@ -48,6 +50,24 @@ final class DesktopIdle {
         boolean b;
         synchronized (DesktopIdle.class) { instance = d; b = bootCompleted; }
         if (b) d.booted();
+        Thread t = new Thread(() -> {
+            try { SystemServices.awaitDisplay(); }
+            catch (ReflectiveOperationException | InterruptedException e) { D.warn("broker: desktop idle: " + e); displayOn(); }
+        }, "desktop idle display");
+        t.setDaemon(true); t.start();
+    }
+
+    /** As on a device, which boots with its display on: only now may it follow a desktop that is idle or locked already. */
+    static void displayOn() {
+        DesktopIdle d;
+        synchronized (DesktopIdle.class) { d = instance; }
+        if (d == null) return;
+        synchronized (d) {
+            if (d.displayOn) return;
+            d.displayOn = true;
+            d.update(null, null, null, null, "the display is on");
+            d.presentAtBoot();
+        }
     }
 
     private static DesktopIdle instance;
@@ -215,9 +235,9 @@ final class DesktopIdle {
         if (lockedHint instanceof Boolean) locked = (Boolean) lockedHint;
         if (saverActive instanceof Boolean) saver = (Boolean) saverActive;
         if (machineSleep instanceof Boolean) sleeping = (Boolean) machineSleep;
-        boolean away = idle || locked || saver || sleeping;
+        boolean away = displayOn && awayDesktop();
         String state = "idle=" + idle + " locked=" + locked + " screensaver=" + saver + " sleep=" + sleeping;
-        if (away == asleep) { D.log("broker: desktop idle: " + from + ": " + state); DesktopKey.desktop(locked || saver || sleeping, false); return; }
+        if (away == asleep) { D.log("broker: desktop idle: " + from + ": " + state); DesktopKey.desktop(locked || saver || sleeping, !displayOn && !awayDesktop()); return; }
         asleep = away;
         D.log("broker: desktop idle: " + from + ": " + state + ": display " + (away ? "to sleep" : "awake"));
         if (away) power.goToSleep(SystemClock.uptimeMillis(), PowerManager.GO_TO_SLEEP_REASON_APPLICATION, PowerManager.GO_TO_SLEEP_FLAG_NO_DOZE);
@@ -227,10 +247,18 @@ final class DesktopIdle {
         else presentAtBoot = false;
     }
 
+    private boolean awayDesktop() { return idle || locked || saver || sleeping; }
+
     private synchronized void booted() {
         if (booted) return;
         booted = true;
-        if (presentAtBoot && !asleep) userPresent("boot completed");
+        presentAtBoot();
+    }
+
+    private void presentAtBoot() {
+        if (!booted || !presentAtBoot || awayDesktop()) return;
+        presentAtBoot = false;
+        userPresent("boot completed");
     }
 
     /** The user is present (display woke, the desktop's lock screen is the only one): ACTION_USER_PRESENT as SystemUI's KeyguardViewMediator sends it, off the callers' threads */
