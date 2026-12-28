@@ -14,9 +14,9 @@ build() {
     $(find $R/broker/stubs -name '*.java') $(find $R/broker/src -name '*.java') $X/frameworks/base/packages/SystemUI/src/com/android/systemui/media/NotificationPlayer.java   # (ahl.DesktopSounds)
   # the stubs (broker/stubs/README) only shadow framework classes for javac: not in the dex
   local STUBS="$(cd $R/broker/stubs && find . -name '*.java' | sed 's#^\./##; s#\.java$##')"
-  # AOSP's color library (ahl.DesktopTheme): the shipped services.jar keeps only an emptied Shades of it, which nothing here uses
+  # AOSP's color space (ahl.DesktopTheme's gray): the shipped services.jar is shrunk and need not have it
   mkdir -p $OUT/licenses; cp $X/external/libmonet/LICENSE $OUT/licenses/libmonet
-  mkdir -p $W/monet; unzip -qo $S/services-classes.jar 'com/android/systemui/monet/*' 'com/google/ux/material/libmonet/*' -x '*/Shades.class' '*/libmonet/quantize/*' '*/libmonet/score/*' '*/libmonet/blend/*' -d $W/monet
+  mkdir -p $W/monet; unzip -qo $S/services-classes.jar 'com/google/ux/material/libmonet/hct/*' 'com/google/ux/material/libmonet/utils/*' -d $W/monet
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --release --min-api 26 --lib $S/android.jar --output $W \
     $(find $W/cls -name '*.class' | grep -vE "^$W/cls/($(echo $STUBS | tr ' ' '|'))(\\$.*)?\.class$") $(find $W/monet -name '*.class')
   mv $W/classes.dex $OUT/broker.dex
