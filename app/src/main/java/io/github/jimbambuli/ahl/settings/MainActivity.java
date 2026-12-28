@@ -77,7 +77,7 @@ public class MainActivity extends AppCompatActivity {
     private static MainActivity shown;
     final Handler ui = new Handler(Looper.getMainLooper());
     AppSettingsStore settings;
-    private SlidingPaneLayout panes;
+    private Panes panes;
     private FrameLayout pageView;
     private TextView pageTitle;
     private Section section;
