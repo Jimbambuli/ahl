@@ -95,7 +95,8 @@ if [ -n "$Hh" ]; then
   # a page with an action bar, buttons and text, by keyboard and mouse
   mark; input key 32 1 sleep 40 key 32 0; waitfor 'GEST *: desk ready' 20; sleep 1
   place() { grep -a "GEST *: place $1 " $L | tail -1 | sed 's/.*: place [a-z]* //'; }
-  read -r SX SY _ < <(place surface); at() { read -r a b c d < <(place $1); echo $((X + a - SX + c * $2 / 100)) $((Y + b - SY + d / 2)); }   # NAME PERCENT of its width
+  # (Mutter: Android's caption is part of the app's window, above the coloured area: the window's bottom counts)
+  read -r SX SY SW SH < <(place surface); at() { read -r a b c d < <(place $1); echo $((X + (W - SW) / 2 + a - SX + c * $2 / 100)) $((Y + Hh - SH + b - SY + d / 2)); }   # NAME PERCENT of its width
   if [ -n "$SX" ] && [ -n "$(place words)" ]; then
     a=(); for i in 1 2 3 4 5 6; do a+=(key 15 1 sleep 40 key 15 0 sleep 200); done; input "${a[@]}"; keep dtab; shot desk
     mark; input key 29 1 sleep 40 key 15 1 sleep 40 key 15 0 sleep 40 key 29 0 sleep 300; keep dcluster
