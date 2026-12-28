@@ -579,14 +579,19 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void saveReport(byte[] zip, String name) {
+        saveFile(zip, name, R.string.report, R.string.report_saved, R.string.report_not_saved);
+    }
+
+    /** Lets the user save it where the desktop's file dialog says. */
+    void saveFile(byte[] data, String name, int title, int saved, int notSaved) {
         android.os.Messenger answer = new android.os.Messenger(new Handler(Looper.getMainLooper(), m -> {
-            if (m.what == 0) message(getString(R.string.report_saved));
-            else if (m.what == 2) message(getString(R.string.report_not_saved, name));
+            if (m.what == 0) message(getString(saved));
+            else if (m.what == 2) message(getString(notSaved, name));
             return true;
         }));
         work.execute(() -> {
-            if (!settings.save(getPackageName(), zip, name, getString(R.string.report), answer))
-                ui.post(() -> message(getString(R.string.report_not_saved, name)));
+            if (!settings.save(getPackageName(), data, name, getString(title), answer))
+                ui.post(() -> message(getString(notSaved, name)));
         });
     }
 

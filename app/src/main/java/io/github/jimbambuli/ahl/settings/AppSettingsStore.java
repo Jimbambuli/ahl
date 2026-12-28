@@ -235,6 +235,19 @@ final class AppSettingsStore {
         return call("perf", pkg, null);
     }
 
+    /** The game's mode, changed first by the values of change unless that is null; empty: no game; null: not here. */
+    Bundle game(String pkg, Bundle change) {
+        return call("game", pkg, change);
+    }
+
+    /** The app's window as it looks now; null: it has none. */
+    android.graphics.Bitmap picture(String pkg) {
+        Bundle b = new Bundle();
+        b.putBoolean("picture", true);
+        b = call("perf", pkg, b);
+        return b == null ? null : b.getParcelable("picture", android.graphics.Bitmap.class);
+    }
+
     /** The app's log from the byte from on (from < 0: its end): "text" and the next one, "next"; null: not here. */
     Bundle log(String pkg, long from) {
         Bundle b = new Bundle();
