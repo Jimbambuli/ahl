@@ -1,6 +1,6 @@
 /*
- * ahl_vaapi_codec FD PARENT: the codec process of the VA-API helper of AHL's Codec2 HAL (protocol ahl_vaapi.h). The helper
- * (vaapi_helper.c) starts it with the control socket at FD; it ends with the helper, or when idle for AHL_VAAPI_IDLE_MS, so
+ * ahl_vaapi_codec FD: the codec process of the VA-API helper of AHL's Codec2 HAL (protocol ahl_vaapi.h). The helper
+ * (vaapi_helper.c) starts it in a sandbox of its own (box.sh) with the control socket at FD; it ends with that, or when idle for AHL_VAAPI_IDLE_MS, so
  * FFmpeg, libva and the GPU driver load only while a codec is in use. Decodes with FFmpeg's VA-API decoders (hardware only,
  * no software path) into the dma-buf of the HAL's graphic block via the video processor; encodes H.264 and HEVC from the
  * HAL's input block, the bitstream going back in a memfd per packet.
@@ -786,10 +786,8 @@ int main(int argc, char** argv) {
         syscall(SYS_close_range, AHL_VAAPI_SESSION_FD + 1, ~0u, 0);   /* what the libraries of the process before left open (musl has no closefrom for posix_spawn) */
         return encoder_main((uint32_t)atoi(argv[2]), (pid_t)atoi(argv[3]));
     }
-    if (argc != 3) { fprintf(stderr, "usage: ahl_vaapi_codec FD PARENT\n"); return 2; }
+    if (argc != 2) { fprintf(stderr, "usage: ahl_vaapi_codec FD\n"); return 2; }
     const int32_t control = atoi(argv[1]);
-    prctl(PR_SET_PDEATHSIG, SIGKILL);   /* ends with the helper */
-    if (getppid() != (pid_t)atoi(argv[2])) return 0;
     fcntl(control, F_SETFD, FD_CLOEXEC);   /* not for the encoder instances */
     serve(control);
     return 0;

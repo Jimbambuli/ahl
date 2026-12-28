@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""The Codec2 HAL's side of its VA-API helper's socket (ahl_vaapi.h), run as `ahl_vaapi 9 python3 -I vaapihelper.py SMALL LARGE`
+"""The Codec2 HAL's side of its VA-API helper's socket (ahl_vaapi.h), run as `ahl_vaapi 9 CODEC... 9 -- python3 -I vaapihelper.py SMALL LARGE`
 (tests/smoke/helpers.sh): kills the codec process, decodes two HEVC streams, encodes pictures of sizes that do and do not fit.
 Prints "NAME: RESULT" per step."""
 import fcntl, mmap, os, signal, socket, struct, sys, time
@@ -58,7 +58,7 @@ def step(name, run):
 
 
 def codec():
-    """the codec process: the child of the helper, which is this process' child"""
+    """the codec process: below its sandbox's bwrap, which the helper starts, this process' child"""
     def children(parent):
         for p in filter(str.isdigit, os.listdir('/proc')):
             try:
@@ -67,7 +67,19 @@ def codec():
                         yield int(p)
             except OSError:
                 pass
-    return next(c for h in children(os.getpid()) for c in children(h))
+    def below(parent):
+        for p in children(parent):
+            yield p
+            yield from below(p)
+    return next(p for p in below(os.getpid()) if open(f'/proc/{p}/comm').read().startswith('ahl_vaapi_codec'))
+
+
+def sees():
+    ask(PROBE)
+    p = codec()
+    has = lambda path: 'yes' if os.path.exists(f'/proc/{p}/root{path}') else 'no'
+    net = ' '.join(l.split(':')[0].strip() for l in open(f'/proc/{p}/net/dev') if ':' in l)
+    return f"home {has(os.environ['HOME'])}, data {has(os.environ['AHL_RUN'])}, net {net}, gpu {has('/dev/dri')}"
 
 
 def killed():
@@ -138,6 +150,7 @@ def encode(s, buffer, pitch, width, height):
 mask = ask(PROBE)[0]
 print('mask:', mask, flush=True)
 if mask:
+    step('sees', sees)
     step('killed', killed)
     step('taken', taken)
 if mask >> HEVC & 1:

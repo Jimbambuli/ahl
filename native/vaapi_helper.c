@@ -1,11 +1,10 @@
 /*
- * ahl_vaapi FD PROGRAM ARG...: the VA-API helper of AHL's Codec2 HAL (aosp/vendor/ahl/hal/codec2, protocol ahl_vaapi.h). Makes the control socket pair, runs PROGRAM (box.sh hal) with one end at FD and keeps the other in a child that ends with it.
- * The child links nothing of the GPU's side: it starts the codec process (ahl_vaapi_codec, vaapi.c) when a message waits, which ends when idle; no message is lost between two codec processes since only one reads the socket and it ends only between messages. A codec process that crashes (a bitstream, the GPU's driver) ends its sessions; the HAL is told (LOST), the next message starts another one.
+ * ahl_vaapi FD CODEC... -- PROGRAM ARG...: the VA-API helper of AHL's Codec2 HAL (aosp/vendor/ahl/hal/codec2, protocol ahl_vaapi.h). Makes the control socket pair, runs PROGRAM (box.sh hal) with one end at FD and keeps the other in a child that ends with it.
+ * The child links nothing of the GPU's side: it starts the codec process with the command CODEC (ahl_vaapi_codec, vaapi.c, in a sandbox of its own: box.sh), its socket at FD, when a message waits, which ends when idle; no message is lost between two codec processes since only one reads the socket and it ends only between messages. A codec process that crashes (a bitstream, the GPU's driver) ends its sessions; the HAL is told (LOST), the next message starts another one.
  */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
-#include <limits.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdint.h>
@@ -21,10 +20,7 @@
 #define LOG(...) fprintf(stderr, "ahl_vaapi: " __VA_ARGS__)
 
 /* waits for a message on control and runs codec for it, again and again; returns when the HAL closed its end (0) or no codec process can be started (1) */
-static int32_t hold(int32_t control, const char* codec) {
-    char fd[12], self[12];
-    snprintf(fd, sizeof fd, "%d", (int)control);
-    snprintf(self, sizeof self, "%d", (int)getpid());
+static int32_t hold(int32_t control, int32_t fd, char** codec) {
     for (;;) {
         struct pollfd p = {.fd = control, .events = POLLIN};
         if (poll(&p, 1, -1) < 0) { if (errno == EINTR) continue; return 1; }
@@ -32,9 +28,10 @@ static int32_t hold(int32_t control, const char* codec) {
         const pid_t pid = fork();
         if (pid < 0) { LOG("fork: %s\n", strerror(errno)); return 1; }
         if (pid == 0) {
-            fcntl(control, F_SETFD, 0);   /* the codec process inherits it */
-            execl(codec, "ahl_vaapi_codec", fd, self, (char*)NULL);
-            LOG("%s: %s\n", codec, strerror(errno));
+            prctl(PR_SET_PDEATHSIG, SIGKILL);
+            if (control == fd) fcntl(fd, F_SETFD, 0); else dup2(control, fd);   /* the codec process inherits it */
+            execvp(codec[0], codec);
+            LOG("%s: %s\n", codec[0], strerror(errno));
             _exit(127);
         }
         int status = 0;
@@ -48,13 +45,11 @@ static int32_t hold(int32_t control, const char* codec) {
 }
 
 int main(int argc, char** argv) {
-    if (argc < 3) { fprintf(stderr, "usage: ahl_vaapi FD PROGRAM ARG...\n"); return 2; }
+    int32_t program = 3;
+    while (program < argc && strcmp(argv[program], "--") != 0) program++;
+    if (program + 1 >= argc) { fprintf(stderr, "usage: ahl_vaapi FD CODEC... -- PROGRAM ARG...\n"); return 2; }
+    argv[program++] = NULL;
     const int32_t fd = atoi(argv[1]);
-    /* the codec process' program: beside this one */
-    char codec[PATH_MAX];
-    const ssize_t n = readlink("/proc/self/exe", codec, sizeof codec - sizeof "_codec");
-    if (n <= 0) { perror("ahl_vaapi: /proc/self/exe"); return 1; }
-    memcpy(codec + n, "_codec", sizeof "_codec");
     int32_t sv[2];
     if (fd < 3 || socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) { perror("ahl_vaapi"); return 1; }
     const pid_t hal = getpid(), child = fork();
@@ -63,13 +58,13 @@ int main(int argc, char** argv) {
         close(sv[0]);
         prctl(PR_SET_PDEATHSIG, SIGKILL);
         if (getppid() != hal) _exit(0);
-        _exit(hold(sv[1], codec));
+        _exit(hold(sv[1], fd, argv + 2));
     }
     close(sv[1]);
     if (dup2(sv[0], fd) < 0) { perror("ahl_vaapi: dup2"); return 1; }   /* the copy at FD is not close-on-exec */
     if (sv[0] != fd) close(sv[0]);
     else fcntl(fd, F_SETFD, 0);
-    execvp(argv[2], argv + 2);
+    execvp(argv[program], argv + program);
     perror("ahl_vaapi: exec");
     return 127;
 }
