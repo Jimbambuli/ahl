@@ -420,7 +420,7 @@ public class NsProbe extends Activity {
     }
 
     void shell() throws Exception {
-        String c = "which su; echo \"which $?\"; echo \"path $PATH\"; echo \"shell $(readlink /proc/$$/exe) $KSH_VERSION\"; echo \"bin $(readlink /bin)\"; cd /usr/bin 2>&1; /usr/bin/true 2> /dev/null; echo \"usr run $?\"; echo \"name $(uname -n)\"; cat /proc/sys/kernel/hostname 2>&1; echo end";
+        String c = "which su; echo \"which $?\"; echo \"path $PATH\"; echo \"shell $(readlink /proc/$$/exe) $KSH_VERSION\"; echo \"bin $(readlink /bin)\"; cd /usr/bin 2>&1; ls /usr/bin 2>&1; /usr/bin/true 2> /dev/null; echo \"usr run $?\"; echo \"name $(uname -n)\"; cat /proc/sys/kernel/hostname 2>&1; echo end";
         System.loadLibrary("isosh");
         for (String l : popen(c).split("\n")) log("shell popen " + l);
         java.lang.Process p = new ProcessBuilder("sh", "-c", c).redirectErrorStream(true).start();

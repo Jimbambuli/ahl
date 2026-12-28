@@ -353,6 +353,7 @@ if [ "$mode" = check ]; then
   chk "the app itself: Os.uname, InetAddress.getLocalHost: localhost; /proc/sys/kernel/hostname refused" "grep -qx 'NSP name uname localhost' $O/app-a.txt && grep -q '^NSP name localhost localhost/127.0.0.1' $O/app-a.txt && grep -qx 'NSP name path refused' $O/app-a.txt"
   chk "... and by the system call itself" "grep -qx 'NSP name syscall localhost' $O/app-a.txt"
   chk "an app's /usr/bin: none" "grep -qx 'NSP shell popen .*cd: /usr/bin: No such file or directory' $O/app-a.txt && grep -qx 'NSP shell exec .*cd: /usr/bin: No such file or directory' $O/app-a.txt && [ \$(grep -cx 'NSP shell \(popen\|exec\) usr run 127' $O/app-a.txt) = 2 ]"
+  chk "malloc() leaves errno alone, with a kernel without names of anonymous mappings too (toybox' ls names the reason)" "[ \$(grep -cx 'NSP shell \(popen\|exec\) ls: /usr/bin: No such file or directory' $O/app-a.txt) = 2 ]"
   # the hand-overs of the app's own code (ahl.ProcessMemory): refused, the descriptor of its start kept; the system's measure of
   # the app (dumpsys meminfo's PSS of each process) is its own memory, not the huge one of the file it handed over; each
   # process' descriptor closed when it ended (killed, force-stopped: the zygote's report)
