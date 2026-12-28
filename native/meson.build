@@ -1,25 +1,10 @@
 project('ahl-native', 'c', default_options: ['buildtype=release', 'warning_level=1', 'c_std=gnu2x'])
 # Own C code of the runtime outside the AOSP tree: the audio HAL's audio helpers, the broker's desktop helper, the Codec2 HAL's VA-API helper, the camera HAL's
-# camera helper, the sensors HAL's sensors helper, the MIDI helper, the broker's small programs and the test tools (option tools).
+# camera helper, the sensors HAL's sensors helper, the MIDI helper and its test device (option tools).
 
 cc = meson.get_compiler('c')
 # libraries the AppImage brings along, for those a desktop may lack (option bundled)
 bundled = get_option('bundled') ? '$ORIGIN/../lib' : ''
-wl = dependency('wayland-client')
-scanner = find_program('wayland-scanner', native: true)
-wlp = dependency('wayland-protocols', native: true).get_variable('pkgdatadir')
-
-proto = {}
-foreach p : [['xdg-shell', wlp / 'stable/xdg-shell/xdg-shell.xml'],
-             ['input-method-unstable-v1', wlp / 'unstable/input-method/input-method-unstable-v1.xml'],
-             ['xdg-activation-v1', wlp / 'staging/xdg-activation/xdg-activation-v1.xml'],
-             ['xdg-output-unstable-v1', wlp / 'unstable/xdg-output/xdg-output-unstable-v1.xml'],
-             ['linux-dmabuf-v1', wlp / 'stable/linux-dmabuf/linux-dmabuf-v1.xml'],
-             ['fake-input', files('fake-input.xml')]]
-  proto += {p[0]: [
-    custom_target(p[0] + '-h', input: p[1], output: p[0] + '-client-protocol.h', command: [scanner, 'client-header', '@INPUT@', '@OUTPUT@']),
-    custom_target(p[0] + '-c', input: p[1], output: p[0] + '-protocol.c', command: [scanner, 'private-code', '@INPUT@', '@OUTPUT@'])]}
-endforeach
 
 # PipeWire's headers from pkg-config, else those of option pw_include (org.freedesktop.Sdk's) with the machine's libpipewire-0.3.so.0
 pipewire = dependency('libpipewire-0.3', required: false)
@@ -46,24 +31,7 @@ if pulse.found()
              dependencies: pulse, install: true)
 endif
 
-# test tools: input driver (org_kde_kwin_fake_input) and test input method (KWin --inputmethod)
 gio = dependency('gio-unix-2.0', required: false)
-if get_option('tools')
-  executable('fakein', 'fakein.c', proto['fake-input'], dependencies: wl, install: true)
-  executable('testim', 'testim.c', proto['input-method-unstable-v1'], dependencies: wl, install: true)
-  executable('testdnd', 'testdnd.c', proto['xdg-shell'], dependencies: gio.found() ? [wl, gio] : wl,   # --ft: the FileTransfer portal
-             c_args: gio.found() ? ['-DWITH_GIO'] : [], install: true)   # W10: a drag source (and target) of the test
-  # W4: a launcher of the desktop that hands out an activation token (xdg-activation-v1), as a menu or dock does
-  executable('testlaunch', 'testlaunch.c', proto['xdg-shell'], proto['xdg-activation-v1'], dependencies: wl, install: true)
-endif
-
-# the seat helper: whether the desktop's seat has touch (the world's feature android.hardware.touchscreen, ahl world), the first
-# output's scale (the display's density, ahl.DesktopDensity) and the layouts of buffers the desktop takes (ahl.DesktopBuffers)
-executable('ahl_seat', 'seat.c', proto['xdg-output-unstable-v1'], proto['linux-dmabuf-v1'], dependencies: wl, install: true)
-
-# what broker/check.sh asks of the kernel, the Vulkan loader (loaded by the helper itself) and the compositor
-executable('ahl_check', 'check.c', dependencies: [wl, dependency('vulkan').partial_dependency(compile_args: true, includes: true), cc.find_library('dl', required: false)], install: true)
-
 # the desktop helper of the broker (ahl.DesktopBridge): the desktop's D-Bus (GIO); not built without it
 if gio.found()
   executable('ahl_desktop', 'desktop.c', dependencies: gio, install: true)
@@ -123,10 +91,4 @@ endif
 if gio.found()
   executable('ahl_fprint', 'fprint.c', include_directories: include_directories('../aosp/vendor/ahl/hal/fingerprint'),
              dependencies: gio, install: true)
-endif
-
-# the splash screen while the world starts (broker/ahl): GTK 3; not built without it
-gtk3 = dependency('gtk+-3.0', required: false)
-if gtk3.found()
-  executable('ahl_splash', 'splash.c', dependencies: [gtk3, meson.get_compiler('c').find_library('m')], install: true)
 endif

@@ -48,7 +48,7 @@ ahl screenshot picture.png
 | `make-ahl`, `build`, `components/` | the command for people, the build system below it, and a recipe for each component |
 | `aosp/` | the pinned AOSP (`manifest.xml`, `local_manifests/`), the security fixes (`security/`), our patches (`patches/`), our modules (`vendor/ahl/`) |
 | `broker/` | the start of the world, the sandboxes (`*.sh`), the broker (`src/ahl/`), its native parts and small programs (`jni/`), classes for the compiler alone (`stubs/`) |
-| `native/` | the helpers on the Linux side, and the programs `test*.c` and `fakein.c` for the tests |
+| `native/` | helpers on the Linux side in C, and the MIDI device of the tests |
 | `data/` | lists and settings: which Android services and modules are in the world and why, D-Bus names, licences, packages, CTS lists, desktop files |
 | `appimage/`, `packaging/` | how the AppImage and the packages of the distributions are made |
 | `cross/` | Meson's settings for building the Linux side for arm64 |

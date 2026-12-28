@@ -23,7 +23,7 @@ own (D-Bus, PulseAudio's callbacks) runs in a thread that hands values to an inb
 | system calls | `rustix` | no libc crate, no `unsafe` |
 | D-Bus | `zbus` 5 with `blocking-api`, `async-io` | in a thread; no GLib |
 | Wayland | `wayland-client`, `wayland-protocols` | its Rust backend, no libwayland |
-| GTK 3, Vulkan's loader | none; `ash` | loaded, not linked: AHL is built and starts without them. GTK for `splash` alone: the desktop's fonts, theme, X11, keyboard and screen reader in Rust are 88 crates and 0.7 s for a first look at the fonts |
+| GTK 3, Vulkan's loader | none; `ash` | loaded, not linked: AHL is built and starts without them. GTK for `splash` alone: the desktop's fonts, theme, X11, keyboard and screen reader in Rust are almost 90 crates and up to 0.7 s for the first look at the fonts |
 | FUSE | none | `storage` is the kernel to MediaProvider and the file system to the kernel, and passes most messages on as they are; `fuser` mounts for itself and has the second half alone |
 | PipeWire, PulseAudio, PC/SC | `pipewire`, `libpulse-binding`, `pcsc` | bindings: their protocols have no other implementation to rely on |
 

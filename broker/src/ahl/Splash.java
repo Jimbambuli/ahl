@@ -1,6 +1,6 @@
 package ahl;
 
-/** The start's progress for ahl's splash screen (native/splash.c): lines into AHL_RUN/splash while ahl shows one; the world's steps (SystemServices), then those of the app ahl starts. */
+/** The start's progress for ahl's splash screen (rust/splash): lines into AHL_RUN/splash while ahl shows one; the world's steps (SystemServices), then those of the app ahl starts. */
 final class Splash {
     private static final java.io.File FILE = new java.io.File(System.getenv("AHL_RUN"), "splash");
     private static final String APP = System.getenv("AHL_START");

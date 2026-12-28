@@ -17,7 +17,7 @@ make -j$(nproc) install; install -Dm644 -t $L/ffmpeg COPYING.LGPLv2.1 LICENSE.md
 (export PKG_CONFIG_PATH=/app/ff/lib/pkgconfig R=/app/ahl LINUX_JOBS=$(nproc); . $R/components/linux.sh
  linux_native /app/src/b-native /app/own -Dbundled=true -Dffmpeg_static=true; PATH=$PATH:/usr/lib/sdk/rust-stable/bin linux_rust /app/src/b-rust /app/own /app; linux_bwrap /app/src/b-bwrap /app/own $(ls /app/bubblewrap-*.tar.*))
 cp -r /app/own/licenses/. $L/
-for p in vaapi_codec camera splash desktop audio_pulse; do [ -x /app/own/bin/ahl_$p ]; done   # (Meson leaves out what lacks a library)
+for p in vaapi_codec camera desktop audio_pulse; do [ -x /app/own/bin/ahl_$p ]; done   # (Meson leaves out what lacks a library)
 # pcsc-lite's client library, which not every desktop has (the NFC helper loads it): newer than the desktop's pcscd or older, both agree on the protocol
 cd /app/src/pcsc-lite-*; meson setup b --prefix=/app --libdir=lib -Dlibsystemd=false -Dlibudev=false -Dusb=false -Dserial=false -Dpolkit=false
 ninja -C b libpcsclite.so.1 libpcsclite_real.so.1; install -Dm755 -t /app/lib b/libpcsclite.so.1 b/libpcsclite_real.so.1; install -Dm644 -t $L/pcsc-lite COPYING
