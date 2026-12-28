@@ -87,6 +87,9 @@ final class Hals {
         return declared(name) || frameworkDeclared.contains(name);
     }
 
+    /** an instance the broker answers itself: declared, as in the manifest of the service AHL does not have */
+    static synchronized void standIn(String name) { declaredAnywhere(name); frameworkDeclared.add(name); }
+
     static synchronized List<String> declaredInstances(String iface) {
         declaredAnywhere("");
         Set<String> all = new TreeSet<>(declared);

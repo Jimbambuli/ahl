@@ -394,7 +394,7 @@ refused vold monitor,shutdown no process of vold to watch or to end; the caller 
 standin storaged android.os.IStoraged zero:onUserStarted,onUserStopped,getRecentPerf   no storaged (statistics of the flash's wear, dumpsys only): without the name
 #                       StorageManagerService asks for it every second, and its reset at the boot's end throws before it takes the user's unlock
 #                       again that it dropped (restoreSystemUnlockedUsers): the shared storage then stays "unmounted" for every app
-standin android.system.suspend.ISystemSuspend/default android.system.suspend.ISystemSuspend zero:*   Android never suspends the computer
+standin android.system.suspend.ISystemSuspend/default android.system.suspend.ISystemSuspend zero:*   Android never suspends the computer: its wake locks are given and keep nothing awake (StandIns.Suspend)
 standin suspend_control android.system.suspend.ISuspendControlService zero:*   as above
 standin suspend_control_internal android.system.suspend.internal.ISuspendControlServiceInternal zero:*   as above (PowerManagerService's
 #                       enableAutoSuspend waits for it without a time limit, holding its lock)
