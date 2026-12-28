@@ -13,7 +13,7 @@
 #   A_APP_ABIS the test apps' native code: "ABI:clang's name:uapi" of each ABI the world runs
 arch_names() {
   case $ARCH in
-    x86_64) A_ISA=x86_64 A_ABI=x86_64 A_OUT=out A_VARIANT=x86_64 A_UAPI=x86 A_BRIDGE=1 A_CLANG= A_APP_ABIS="x86_64:x86_64:x86 arm64-v8a:aarch64:arm64";;
+    x86_64) A_ISA=x86_64 A_ABI=x86_64 A_OUT=out A_VARIANT=x86_64 A_UAPI=x86 A_BRIDGE= A_CLANG= A_APP_ABIS="x86_64:x86_64:x86 arm64-v8a:aarch64:arm64";;
     aarch64) A_ISA=arm64 A_ABI=arm64-v8a A_OUT=out-arm64 A_VARIANT=arm64_armv8-a A_UAPI=arm64 A_BRIDGE= A_CLANG=-mno-outline-atomics A_APP_ABIS="arm64-v8a:aarch64:arm64";;
     *) echo "architecture $ARCH? x86_64 or aarch64" >&2; return 2;;
   esac

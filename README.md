@@ -67,8 +67,7 @@ already there and current is kept (a build after a change rebuilds only what the
 
 AOSP's security fixes since the pinned state are patches too, by month (`aosp/security`, its README.md says where they come from
 and what the security patch level states). Our changes to AOSP are the patches of `aosp/patches/series`, applied after them
-(by `make-ahl setup` and again by every build, so that the tree always is "pinned commit + both series"), and our modules in `aosp/vendor/ahl`. The arm64 translation is built from
-its pinned source with the rest of the Android world (no prebuilt part).
+(by `make-ahl setup` and again by every build, so that the tree always is "pinned commit + both series"), and our modules in `aosp/vendor/ahl`.
 
 Each patch has one purpose and says in its head what AOSP does, why that does not fit here and what stays as it was; the ones
 marked as a fault of AOSP's own do not depend on AHL. Comments name a patch by its project and its name without the number
