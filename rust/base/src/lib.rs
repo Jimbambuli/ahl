@@ -2,12 +2,15 @@
 
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "bus")]
+pub mod bus;
 pub mod dir;
 pub mod helper;
 pub mod inbox;
 pub mod layout;
 pub mod message;
 pub mod wait;
+pub mod wire;
 
 use std::ffi::OsString;
 use std::fmt::Display;
