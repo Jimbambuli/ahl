@@ -1,5 +1,5 @@
 /*
- * Sessions of RPC binder as AHL's processes set them up (RpcSession::kConnections in each direction), server and client
+ * Sessions of RPC binder as AHL's processes set them up (ahl::kConnections in each direction), server and client
  * in this process.
  *
  * oneway: the client sends a oneway call whose handler waits (HOLD), then in turn a numbered oneway call (NOTE) and a
@@ -15,27 +15,27 @@
  * (Parcel::markForBinder). Such a call (ECHO: interface token, a number, and with objects their length as a parcelable
  * writes it before its fields, a binder of this process, the target's own proxy, a file descriptor and the number
  * again) has to arrive as it was written
- *   - with objects, when the Parcel was made for the process's session (Parcel::setDefaultRpcSession, as the world's
+ *   - with objects, when the Parcel was made for the process's session (ahl::setDefaultRpcSession, as the world's
  *     processes have it once they reached their service manager);
  *   - with objects, when it was made for another session: written again for the target's
- *     (patch frameworks/native rpc-parcels-as-kernel-parcels). A proxy of that other session in it does not get into the target's
+ *     (patch frameworks/native rpc-hooks). A proxy of that other session in it does not get into the target's
  *     session: the call is refused, as from a proxy that marks its Parcel;
  *   - without objects, when it has the kernel's format (made before the process knew that it has no kernel binder).
  * A Parcel of the kernel's format with objects is refused, as it was. And what the writing again costs: the time of a
  * call whose Parcel is marked for the target against one that is written again (CPU time of the calling thread).
  *
  * without session: a process without the kernel's binder that has no default session (the broker: one session per
- * process of the world) makes its Parcels in the RPC format for no session (patch frameworks/native rpc-parcels-as-kernel-parcels). Such
+ * process of the world) makes its Parcels in the RPC format for no session (patch frameworks/native rpc-hooks). Such
  * a Parcel with the same objects
  *   - is read back and appended in the process with the binders that were written;
  *   - arrives as written at two sessions and at the first again (each is sent a copy with its own addresses);
  *   - arrives after it was appended to another Parcel;
  *   - carries the target's own proxy back to it, and no proxy of another session into the target's session, unless the
- *     process forwards (RpcSession::setForwardForeignBinders): then the target reaches the other session's service
+ *     process forwards (ahl::setForwardForeignBinders): then the target reaches the other session's service
  *     through what it got.
  * And the time of a call whose Parcel is marked for the target against one of no session.
  *
- * on demand (patch frameworks/native rpc-connections-on-demand): a session starts with two steps of RpcSession::kConnectionStep
+ * on demand (patch frameworks/native rpc-hooks): a session starts with two steps of ahl::kConnectionStep
  * connections for the client's calls and one for the server's, and adds a step when those of a kind are all in use, up to
  * its limit and never beyond it.
  *   - More calls with a reply at once than it has connections for (BLOCK, whose handler waits): 16 of 20 are in their
@@ -60,14 +60,14 @@
  * busy meanwhile (in a callback the server called), so the caller's thread is the one that finds the session's end. The
  * caller holds a lock throughout its call, which the death recipient on the server's root object takes. The call returns
  * an error, and the recipient is told on another thread than the caller's, as with the kernel's binder (BR_DEAD_BINDER on
- * a thread of the pool, patch frameworks/native rpc-death-notices); on the caller's thread a recipient that takes another lock
+ * a thread of the pool, patch frameworks/native rpc-hooks); on the caller's thread a recipient that takes another lock
  * deadlocks with whoever holds that one and waits for the caller's (system_server: WindowManagerService's lock over a call
  * to a dead app's window, ActivityManagerService's AppDeathRecipient).
  *
  * large: a reply as large as the kernel's binder delivers arrives (keystore2 lists as many aliases at once as it takes,
- * patch frameworks/native rpc-transaction-size), a larger one is refused and the session goes on.
+ * patch frameworks/native rpc-hooks), a larger one is refused and the session goes on.
  *
- * sent again: a Parcel is sent as often as with the kernel's binder (patch frameworks/native rpc-parcels-as-kernel-parcels). One made for a
+ * sent again: a Parcel is sent as often as with the kernel's binder (patch frameworks/native rpc-hooks). One made for a
  * session, with a binder only the Parcel holds and a file descriptor,
  *   - arrives twice at its session, at another session and at the first again; oneway likewise;
  *   - arrives after it was emptied and filled again;
@@ -77,7 +77,7 @@
  *     arrives at its session again.
  * Afterwards nothing is left of it: the binder is gone and the process has as many descriptors as before.
  *
- * callers (patches frameworks/native rpc-caller-identity, rpc-forwarded-binders): the uid and the SELinux context the service
+ * callers (patch frameworks/native rpc-hooks): the uid and the SELinux context the service
  * gets of its caller. Those its server gave the session; over a forwarding process in the middle those the middle gave its
  * own caller, also for a oneway call, and no context (not the middle's) for a caller without one; from a peer the service
  * does not trust with that, the peer's own.
@@ -104,6 +104,7 @@
 #include <binder/ProcessState.h>
 #include <binder/RpcServer.h>
 #include <binder/RpcSession.h>
+#include <ahl/RpcBinder.h>
 
 #include <android-base/unique_fd.h>
 #include <android/log.h>
@@ -386,7 +387,7 @@ struct Pair {
     bool connect(const std::string& dir, const char* name, size_t incomingThreads) {
         path = dir + "/" + name;
         server->setRootObject(service);
-        server->setMaxThreads(RpcSession::kConnections);
+        server->setMaxThreads(ahl::kConnections);
         server->setSupportedFileDescriptorTransportModes({RpcSession::FileDescriptorTransportMode::UNIX});
         if (server->setupUnixDomainServer(path.c_str()) != OK) return false;
         // a thread has the name of the one that started it: the server's threads kServerThreads (the one that accepts,
@@ -394,11 +395,11 @@ struct Pair {
         prctl(PR_SET_NAME, kServerThreads);
         server->start();
         session->setMaxIncomingThreads(incomingThreads);
-        session->setMaxOutgoingConnections(RpcSession::kConnections);
+        session->setMaxOutgoingConnections(ahl::kConnections);
         session->setFileDescriptorTransportMode(RpcSession::FileDescriptorTransportMode::UNIX);
         prctl(PR_SET_NAME, kClientThreads);
         // as the world's processes: the calls into the client have the server's identity (aosp/vendor/ahl/rpc: Rpc.connect)
-        session->setCallerIdentity(0, getuid());
+        ahl::setCallerIdentity(session, 0, getuid());
         const status_t status = session->setupUnixDomainClient(path.c_str());
         prctl(PR_SET_NAME, "ahl_rpcbinder");
         if (status != OK) return false;
@@ -420,7 +421,7 @@ constexpr int32_t kGrowingCallers = 9;
 bool oneway(const std::string& dir, bool growing) {
     Pair p;
     p.service->other = sp<Service>::make();
-    bool ok = p.connect(dir, "oneway", RpcSession::kConnections) && send(p.remote, HOLD, 0, IBinder::FLAG_ONEWAY);
+    bool ok = p.connect(dir, "oneway", ahl::kConnections) && send(p.remote, HOLD, 0, IBinder::FLAG_ONEWAY);
     sp<IBinder> other;
     {
         Parcel data, reply;
@@ -577,18 +578,18 @@ int64_t callNs(const sp<IBinder>& service, bool marked, bool withBinder) {
 // early, earlyObjects: ECHO's Parcels in the kernel's format, without and with objects
 bool handWritten(const std::string& dir, const Parcel& early, const Parcel& earlyObjects) {
     Pair p, q;
-    if (!p.connect(dir, "hand", RpcSession::kConnections) || !q.connect(dir, "other", RpcSession::kConnections)) return false;
+    if (!p.connect(dir, "hand", ahl::kConnections) || !q.connect(dir, "other", ahl::kConnections)) return false;
     const bool kernelPlain = arrived(p.remote, early, false, false);
     const bool kernelObjectsRefused = !arrived(p.remote, earlyObjects, true, false);
-    Parcel::setDefaultRpcSession(p.session);
+    ahl::setDefaultRpcSession(p.session);
     const bool own = echo(p.remote, p.remote);
-    Parcel::setDefaultRpcSession(q.session);
+    ahl::setDefaultRpcSession(q.session);
     const bool other = echo(p.remote, nullptr);
     Parcel foreign, reply;   // made for q's session, with q's proxy: not to p's service
     const bool refused = foreign.writeStrongBinder(q.remote) == OK && p.remote->transact(SET_CALLBACK, foreign, &reply) != OK &&
             p.service->callback() == nullptr;
     const int64_t binderMarked = callNs(p.remote, true, true), binderOther = callNs(p.remote, false, true);
-    Parcel::setDefaultRpcSession(nullptr);
+    ahl::setDefaultRpcSession(nullptr);
     printf("rpcbinder hand-written: unmarked Parcels: made for the process's session, with objects: %s; made for another "
            "session, with objects: %s; a proxy of that session in it: %s; the kernel's format without objects: %s; with "
            "objects: %s\n",
@@ -603,7 +604,7 @@ bool handWritten(const std::string& dir, const Parcel& early, const Parcel& earl
 bool large(const std::string& dir) {
     constexpr int32_t kList = 2 * 358400 + 16 * 1024, kBeyond = 1024 * 1024;
     Pair p;
-    if (!p.connect(dir, "large", RpcSession::kConnections)) return false;
+    if (!p.connect(dir, "large", ahl::kConnections)) return false;
     auto fill = [&](int32_t size) {
         Parcel data, reply;
         data.markForBinder(p.remote);
@@ -619,7 +620,7 @@ bool large(const std::string& dir) {
 
 bool withoutSession(const std::string& dir) {
     Pair q, p;   // p ends first: what it was sent (the forwarder to q's service) goes before q does
-    if (!p.connect(dir, "first", RpcSession::kConnections) || !q.connect(dir, "second", RpcSession::kConnections)) return false;
+    if (!p.connect(dir, "first", ahl::kConnections) || !q.connect(dir, "second", ahl::kConnections)) return false;
     const sp<IBinder> callback = sp<Callback>::make(nullptr);
     Pipe pipe;
     if (!pipe.make(4)) return false;
@@ -647,12 +648,12 @@ bool withoutSession(const std::string& dir) {
     Parcel foreign, forwarded, reply;   // q's proxy to p's service
     const bool refused = foreign.writeStrongBinder(q.remote) == OK && p.remote->transact(SET_CALLBACK, foreign, &reply) != OK &&
             p.service->callback() == nullptr;
-    RpcSession::setForwardForeignBinders(true);
+    ahl::setForwardForeignBinders(true);
     Counts c;
     const bool reaches = send(q.remote, NOTE, 0, 0) && forwarded.writeStrongBinder(q.remote) == OK &&
             p.remote->transact(SET_CALLBACK, forwarded, &reply) == OK && p.service->callback() != nullptr &&
             count(p.service->callback(), &c) && c.notes == 1;   // q's service has a note, p's has none
-    RpcSession::setForwardForeignBinders(false);
+    ahl::setForwardForeignBinders(false);
 
     const int64_t plainMarked = callNs(q.remote, true, false), plainNone = callNs(q.remote, false, false);
     const int64_t binderMarked = callNs(q.remote, true, true), binderNone = callNs(q.remote, false, true);
@@ -741,7 +742,7 @@ int32_t openDescriptors() {
 
 bool sentAgain(const std::string& dir) {
     Pair p, q;
-    if (!p.connect(dir, "again", RpcSession::kConnections) || !q.connect(dir, "elsewhere", RpcSession::kConnections)) return false;
+    if (!p.connect(dir, "again", ahl::kConnections) || !q.connect(dir, "elsewhere", ahl::kConnections)) return false;
     const sp<Service> own = sp<Service>::make();   // RELAY's callback
     Parcel set, none;
     set.markForBinder(p.remote);
@@ -825,10 +826,10 @@ struct Callers {
     }
 };
 
-constexpr size_t kStep = RpcSession::kConnectionStep, kAll = RpcSession::kConnections;
-constexpr size_t kFirstOut = RpcSession::kFirstOutgoingSteps * kStep;   // the client's connections for its calls at the start
-constexpr int32_t kFirstOutReplies = static_cast<int32_t>(kFirstOut - RpcSession::kFirstOutgoingSteps);   // those for calls with a reply
-constexpr int32_t kReplies = static_cast<int32_t>(RpcSession::kReplyConnections);
+constexpr size_t kStep = ahl::kConnectionStep, kAll = ahl::kConnections;
+constexpr size_t kFirstOut = ahl::kFirstOutgoingSteps * kStep;   // the client's connections for its calls at the start
+constexpr int32_t kFirstOutReplies = static_cast<int32_t>(kFirstOut - ahl::kFirstOutgoingSteps);   // those for calls with a reply
+constexpr int32_t kReplies = static_cast<int32_t>(ahl::kReplyConnections);
 
 // more calls with a reply at once than the session has connections for, in both directions; and the nesting
 bool onDemandGrows(const std::string& dir) {
@@ -911,7 +912,7 @@ bool onDemandChain(const std::string& dir) {
     constexpr int32_t kChains = 10;   // more than a session has connections for calls with a reply at its start, either way
     Pair ab, bc;
     if (!ab.connect(dir, "chain1", kAll) || !bc.connect(dir, "chain2", kAll)) return false;
-    RpcSession::setForwardForeignBinders(true);
+    ahl::setForwardForeignBinders(true);
     ab.service->next = bc.remote;
     const sp<Callback> local = sp<Callback>::make(nullptr);
     std::vector<std::thread> chains;
@@ -928,7 +929,7 @@ bool onDemandChain(const std::string& dir) {
     const int32_t atOnce = local->gate.blocked();
     local->gate.open();
     for (std::thread& t : chains) t.join();
-    RpcSession::setForwardForeignBinders(false);
+    ahl::setForwardForeignBinders(false);
     ab.service->next = nullptr;
     printf("rpcbinder on demand: %d chains at once over a forwarding process and back, from sessions at their start: %d arrived "
            "at once, %d answered\n",
@@ -996,7 +997,7 @@ bool onDemandEnds(const std::string& dir) {
     Callers c;
     c.start(kFirstOutReplies + 3, p.remote, BLOCK);
     const pid_t child = fork();
-    if (child == 0) {   // the inherited session takes no call (patch frameworks/native rpc-session-after-fork)
+    if (child == 0) {   // the inherited session takes no call (patch frameworks/native rpc-hooks)
         Parcel data, reply;
         data.markForBinder(p.remote);
         _exit(p.remote->transact(COUNT, data, &reply) == OK ? 1 : 0);
@@ -1026,16 +1027,16 @@ bool rootWithoutLock(const std::string& dir) {
         if (++made == 1) gate.block();   // the first session's
         return service;
     });
-    server->setMaxThreads(RpcSession::kConnections);
+    server->setMaxThreads(ahl::kConnections);
     server->setSupportedFileDescriptorTransportModes({RpcSession::FileDescriptorTransportMode::UNIX});
     if (server->setupUnixDomainServer(path.c_str()) != OK) return false;
     server->start();
     auto connect = [&path](sp<RpcSession>* session) {
         *session = RpcSession::make();
         (*session)->setMaxIncomingThreads(0);
-        (*session)->setMaxOutgoingConnections(RpcSession::kConnections);
+        (*session)->setMaxOutgoingConnections(ahl::kConnections);
         (*session)->setFileDescriptorTransportMode(RpcSession::FileDescriptorTransportMode::UNIX);
-        (*session)->setCallerIdentity(0, getuid());
+        ahl::setCallerIdentity(*session, 0, getuid());
         return (*session)->setupUnixDomainClient(path.c_str()) == OK && (*session)->getRootObject() != nullptr;
     };
     sp<RpcSession> first, second;
@@ -1119,7 +1120,7 @@ class Renewed : public BBinder {
 
 bool renewed(const std::string& dir, bool withReply) {
     Pair p;
-    if (!p.connect(dir, "renewed", RpcSession::kConnections)) return false;
+    if (!p.connect(dir, "renewed", ahl::kConnections)) return false;
     {   // all connections for the server's calls first: with one for oneway calls, none is read before the handler returns
         const sp<Callback> local = sp<Callback>::make(p.remote);
         Parcel data, reply;
@@ -1158,7 +1159,7 @@ class Tally : public BBinder {
 bool renewedAtOnce(const std::string& dir) {
     constexpr int32_t kTimes = 20000;
     Pair p;
-    if (!p.connect(dir, "atonce", RpcSession::kConnections)) return false;
+    if (!p.connect(dir, "atonce", ahl::kConnections)) return false;
     const sp<Tally> mine = sp<Tally>::make();
     std::atomic<int32_t> made = 0;
     std::vector<std::thread> threads;
@@ -1221,18 +1222,18 @@ struct Hop {
         const sp<IBinder> root = sp<Who>::make(next);
         server->setPerSessionRootObject([=](wp<RpcSession> weak, const void*, size_t) -> sp<IBinder> {
             const sp<RpcSession> s = weak.promote();
-            s->setCallerIdentity(0, uid, sid);
-            s->setTrustForwardedCaller(trust);
+            ahl::setCallerIdentity(s, 0, uid, sid);
+            ahl::setTrustForwardedCaller(s, trust);
             return root;
         });
-        server->setMaxThreads(RpcSession::kConnections);
+        server->setMaxThreads(ahl::kConnections);
         server->setSupportedFileDescriptorTransportModes({RpcSession::FileDescriptorTransportMode::UNIX});
         if (server->setupUnixDomainServer(path.c_str()) != OK) return;
         server->start();
-        session->setMaxIncomingThreads(RpcSession::kConnections);
-        session->setMaxOutgoingConnections(RpcSession::kConnections);
+        session->setMaxIncomingThreads(ahl::kConnections);
+        session->setMaxOutgoingConnections(ahl::kConnections);
         session->setFileDescriptorTransportMode(RpcSession::FileDescriptorTransportMode::UNIX);
-        session->setCallerIdentity(0, getuid());
+        ahl::setCallerIdentity(session, 0, getuid());
         if (session->setupUnixDomainClient(path.c_str()) == OK) remote = session->getRootObject();
         if (remote == nullptr || next == nullptr) return;
         Parcel data, reply;
@@ -1259,7 +1260,7 @@ std::string ask(const sp<IBinder>& who, uint32_t code) {
 
 bool callers(const std::string& dir) {
     constexpr char kMiddle[] = "u:r:middle:s0", kFar[] = "u:r:far:s0:c1,c2";
-    RpcSession::setForwardForeignBinders(true);
+    ahl::setForwardForeignBinders(true);
     std::string direct, far, oneway, none, untrusted;
     {
         const Hop service(dir, "who", nullptr, 1000, kMiddle, true), wary(dir, "wary", nullptr, 1000, kMiddle, false);
@@ -1271,7 +1272,7 @@ bool callers(const std::string& dir) {
         none = ask(without.remote, Who::ASK);
         untrusted = ask(overWary.remote, Who::ASK);
     }
-    RpcSession::setForwardForeignBinders(false);
+    ahl::setForwardForeignBinders(false);
     printf("rpcbinder callers: direct '%s'; over a forwarding process '%s', oneway '%s', without a context '%s', not trusted '%s'\n",
            direct.c_str(), far.c_str(), oneway.c_str(), none.c_str(), untrusted.c_str());
     const std::string middle = std::string("1000 ") + kMiddle, original = std::string("1001 ") + kFar;
@@ -1344,7 +1345,7 @@ int serve(const char* path) {
     stage->other = sp<Stage>::make();
     const sp<RpcServer> server = RpcServer::make();
     server->setRootObject(stage);
-    server->setMaxThreads(RpcSession::kConnections);
+    server->setMaxThreads(ahl::kConnections);
     server->setSupportedFileDescriptorTransportModes({RpcSession::FileDescriptorTransportMode::UNIX});
     if (server->setupUnixDomainServer(path) != OK) return 1;
     server->start();
@@ -1399,9 +1400,9 @@ bool death(const std::string& dir) {
     const bool serving = server > 0 && read(fromServer.get(), line, sizeof(line) - 1) > 0 && strncmp(line, "serving", 7) == 0;
     sp<RpcSession> session = RpcSession::make();
     session->setMaxIncomingThreads(1);   // its one thread for the server's calls is in the callback when the server ends
-    session->setMaxOutgoingConnections(RpcSession::kConnections);
+    session->setMaxOutgoingConnections(ahl::kConnections);
     session->setFileDescriptorTransportMode(RpcSession::FileDescriptorTransportMode::UNIX);
-    session->setCallerIdentity(0, getuid());
+    ahl::setCallerIdentity(session, 0, getuid());
     sp<IBinder> root;
     std::mutex callersLock;
     const sp<Recipient> recipient = sp<Recipient>::make(&callersLock);
@@ -1477,7 +1478,7 @@ int main(int argc, char** argv) {
     if (mkdtemp(dir) == nullptr) { perror("mkdtemp"); return 1; }
     const bool onewayOk = oneway(dir, false) && oneway(dir, true);
     const bool onDemandOk = onDemandGrows(dir) && onDemandChain(dir) && onDemandFails(dir) && onDemandEnds(dir);
-    const bool nestedOk = nested(dir, "nested", RpcSession::kConnections);
+    const bool nestedOk = nested(dir, "nested", ahl::kConnections);
     const bool single = nested(dir, "single", 1);   // tells the difference: one incoming thread does not take them
     const bool handWrittenOk = handWritten(dir, early, earlyObjects);
     const bool withoutSessionOk = withoutSession(dir);

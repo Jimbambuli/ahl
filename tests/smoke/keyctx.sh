@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "keyctx": keystore2 decides by its caller's SELinux context, which the broker gives with every call (ahl.Broker.context,
-# frameworks/native rpc-caller-identity). A process with a system uid is not the system server: apps with the uids of the phone,
+# frameworks/native rpc-hooks). A process with a system uid is not the system server: apps with the uids of the phone,
 # Bluetooth, NFC and the system's apps (isophone, isobluetooth, isonfc, isosystem), an ordinary app (isoapp) and the shell ask for
 # what AOSP's policy leaves to the system server (its calls, the keys of vold, Wi-Fi, the screen lock and resume on reboot): refused.
 # What they may do goes on: keys of their own, also after the world's next start; the system user's synthetic password.

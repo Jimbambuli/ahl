@@ -1,0 +1,1183 @@
+libbinder: hooks for what AHL adds to RPC binder
+
+In AHL RPC binder takes the place of the kernel's binder. What it needs for
+that is in vendor/ahl/rpc/binder, which libbinder compiles into itself; here
+are the calls to it (RpcExtension.h) and the few lines that cannot be outside:
+
+- Identity: a session knows its peer, which is the caller of its calls and the
+  only process that may write on its connections or add some.
+- Connections: made on demand, apart for oneway calls and calls with a reply;
+  a command without a reply does not wait for a peer that does not read; not
+  used after fork; threads end joined; descriptors at high numbers.
+- Parcels: of no session, sent again or appended across sessions, with the
+  kernel Parcel's header, as large as the kernel's binder takes.
+- Forwarding: a binder of one session handed on in another, with its caller,
+  descriptors, extension and death (command OBITUARY).
+- Process: the service manager's session in the place of the driver; death
+  notices on a thread of their own, attached to the Java VM.
+
+A process with the kernel's binder and no default session makes kernel Parcels
+as before.
+
+diff --git a/libs/binder/Android.bp b/libs/binder/Android.bp
+--- a/libs/binder/Android.bp
++++ b/libs/binder/Android.bp
+@@ -287,6 +287,11 @@ cc_defaults {
+         "TextOutput.cpp",
+         "Utils.cpp",
+         "file.cpp",
++        ":libahl_binder_sources",
++    ],
++    include_dirs: [
++        "vendor/ahl/rpc/binder",
++        "vendor/ahl/rpc/binder/include",
+     ],
+ 
+     header_libs: [
+diff --git a/libs/binder/BackendUnifiedServiceManager.cpp b/libs/binder/BackendUnifiedServiceManager.cpp
+--- a/libs/binder/BackendUnifiedServiceManager.cpp
++++ b/libs/binder/BackendUnifiedServiceManager.cpp
+@@ -16,6 +16,7 @@
+ #define LOG_TAG "libbinder.BackendUnifiedServiceManager"
+ 
+ #include "BackendUnifiedServiceManager.h"
++#include "RpcExtension.h"
+ 
+ #include <android-base/strings.h>
+ #include <android/os/IAccessor.h>
+@@ -485,7 +486,7 @@ Status BackendUnifiedServiceManager::checkServiceAccess(
+ [[clang::no_destroy]] static std::once_flag gUSmOnce;
+ [[clang::no_destroy]] static sp<BackendUnifiedServiceManager> gUnifiedServiceManager;
+ 
+-static bool hasOutOfProcessServiceManager() {
++bool hasOutOfProcessServiceManager() {
+ // We don't currently support kernel binder service management or UDS
+ // service management on host or when libbinder is compiled without any
+ // kernel binder suport. Please use setDefaultServiceManager for host
+@@ -504,9 +505,11 @@ static bool hasOutOfProcessServiceManager() {
+ static sp<AidlServiceManager> getUdsServiceManager() {
+     auto session = RpcSession::make();
+     session->setFileDescriptorTransportMode(RpcSession::FileDescriptorTransportMode::UNIX);
++    RpcExtension::prepareServiceManagerSession(*session);
+     auto status = session->setupUnixDomainClient(kUdsServiceManagerName);
+     if (status == OK) {
+-        return interface_cast<AidlServiceManager>(session->getRootObject());
++        return interface_cast<AidlServiceManager>(
++                RpcExtension::useServiceManagerSession(session));
+     }
+     return nullptr;
+ }
+diff --git a/libs/binder/BackendUnifiedServiceManager.h b/libs/binder/BackendUnifiedServiceManager.h
+--- a/libs/binder/BackendUnifiedServiceManager.h
++++ b/libs/binder/BackendUnifiedServiceManager.h
+@@ -176,6 +176,7 @@ private:
+ };
+ 
+ sp<BackendUnifiedServiceManager> getBackendUnifiedServiceManager();
++bool hasOutOfProcessServiceManager();
+ 
+ android::binder::Status getInjectedAccessor(const std::string& name, android::os::Service* service);
+ void appendInjectedAccessorServices(std::vector<std::string>* list);
+diff --git a/libs/binder/Constants.h b/libs/binder/Constants.h
+--- a/libs/binder/Constants.h
++++ b/libs/binder/Constants.h
+@@ -34,6 +34,6 @@ constexpr size_t kLogTransactionsOverBytes = 300 * 1024;
+  * expensive to make multiple copies over binder or sockets, and they should be avoided if at all
+  * possible and transition to shared memory.
+  */
+-constexpr size_t kRpcTransactionLimitBytes = 600 * 1024;
++constexpr size_t kRpcTransactionLimitBytes = 1024 * 1024 - 2 * 4096; // BINDER_VM_SIZE
+ 
+ } // namespace android::binder
+diff --git a/libs/binder/FdTrigger.cpp b/libs/binder/FdTrigger.cpp
+--- a/libs/binder/FdTrigger.cpp
++++ b/libs/binder/FdTrigger.cpp
+@@ -25,6 +25,7 @@
+ 
+ #ifndef BINDER_RPC_SINGLE_THREADED
+ #include "FdUtils.h"
++#include "RpcExtension.h"
+ #endif // BINDER_RPC_SINGLE_THREADED
+ #include "RpcState.h"
+ #include "Utils.h"
+@@ -40,6 +41,8 @@ std::unique_ptr<FdTrigger> FdTrigger::make() {
+         ALOGE("Could not create pipe %s", strerror(errno));
+         return nullptr;
+     }
++    ret->mRead = RpcExtension::apartFromProgram(std::move(ret->mRead));
++    ret->mWrite = RpcExtension::apartFromProgram(std::move(ret->mWrite));
+ #endif
+     return ret;
+ }
+diff --git a/libs/binder/IPCThreadState.cpp b/libs/binder/IPCThreadState.cpp
+--- a/libs/binder/IPCThreadState.cpp
++++ b/libs/binder/IPCThreadState.cpp
+@@ -50,6 +50,7 @@
+ #include <unistd.h>
+ 
+ #include "Debug.h"
++#include "RpcExtension.h"
+ #include "Utils.h"
+ #include "binder_module.h"
+ #include "observer/BinderObserver.h"
+@@ -820,6 +821,7 @@ void IPCThreadState::processPostWriteDerefs()
+ 
+ void IPCThreadState::joinThreadPool(bool isMain)
+ {
++    if (mProcess->mDriverFD < 0) RpcExtension::waitForCalls();
+     LOG_THREADPOOL("**** THREAD %p (PID %d) IS JOINING THE THREAD POOL\n", (void*)pthread_self(),
+         getpid());
+     mProcess->checkExpectingThreadPoolStart();
+@@ -892,6 +894,8 @@ void IPCThreadState::stopProcess(bool /*immediate*/)
+ {
+     //ALOGI("**** STOPPING PROCESS");
+     (void)flushCommands();
++    // Its incoming threads are the Java VM's: the VM's end waits for them.
++    if (mProcess->mDriverFD < 0) RpcExtension::shutdownServiceManagerSession();
+     int fd = mProcess->mDriverFD;
+     mProcess->mDriverFD = -1;
+     close(fd);
+diff --git a/libs/binder/JvmUtils.h b/libs/binder/JvmUtils.h
+--- a/libs/binder/JvmUtils.h
++++ b/libs/binder/JvmUtils.h
+@@ -13,13 +13,13 @@
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
+  */
+-#if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
++#if (defined(__ANDROID__) || defined(__linux__)) && !defined(__ANDROID_RECOVERY__)
+ #include <dlfcn.h>
+ #include <jni.h>
+ extern "C" JavaVM* AndroidRuntimeGetJavaVM();
+ #endif
+ namespace {
+-#if !defined(__ANDROID__) || defined(__ANDROID_RECOVERY__)
++#if !(defined(__ANDROID__) || defined(__linux__)) || defined(__ANDROID_RECOVERY__)
+ static void* getJavaVM() {
+     return nullptr;
+ }
+@@ -28,10 +28,20 @@ bool isThreadAttachedToJVM() {
+ }
+ #else
+ static JavaVM* getJavaVM() {
++#if defined(__ANDROID__)
+     static auto fn = reinterpret_cast<decltype(&AndroidRuntimeGetJavaVM)>(
+             dlsym(RTLD_DEFAULT, "AndroidRuntimeGetJavaVM"));
+     if (fn == nullptr) return nullptr;
+     return fn();
++#else
++    // No AndroidRuntimeGetJavaVM outside Android: the VM the process created, if any.
++    static auto fn = reinterpret_cast<decltype(&JNI_GetCreatedJavaVMs)>(
++            dlsym(RTLD_DEFAULT, "JNI_GetCreatedJavaVMs"));
++    JavaVM* vm = nullptr;
++    jsize n = 0;
++    if (fn == nullptr || fn(&vm, 1, &n) != JNI_OK || n < 1) return nullptr;
++    return vm;
++#endif
+ }
+ 
+ bool isThreadAttachedToJVM() {
+diff --git a/libs/binder/Parcel.cpp b/libs/binder/Parcel.cpp
+--- a/libs/binder/Parcel.cpp
++++ b/libs/binder/Parcel.cpp
+@@ -50,6 +50,7 @@
+ #include <utils/String8.h>
+ 
+ #include "OS.h"
++#include "RpcExtension.h"
+ #include "RpcState.h"
+ #include "Static.h"
+ #include "Utils.h"
+@@ -216,9 +217,7 @@ static int toRawFd(const std::variant<unique_fd, borrowed_fd>& v) {
+     return std::visit([](const auto& fd) { return fd.get(); }, v);
+ }
+ 
+-Parcel::RpcFields::RpcFields(sp<RpcSession>&& session) : mSession(std::move(session)) {
+-    LOG_ALWAYS_FATAL_IF(mSession == nullptr);
+-}
++Parcel::RpcFields::RpcFields(sp<RpcSession>&& session) : mSession(std::move(session)) {}
+ 
+ status_t Parcel::finishFlattenBinder(const sp<IBinder>& binder)
+ {
+@@ -253,6 +252,8 @@ status_t Parcel::flattenBinder(const sp<IBinder>& binder) {
+     if (binder) local = binder->localBinder();
+     if (local) local->setParceled();
+ 
++    if (auto status = RpcExtension::flattenBinder(*this, binder); status.has_value()) return *status;
++
+     if (auto* rpcFields = maybeRpcFields()) {
+         if (binder) {
+             size_t dataPos = mDataPos;
+@@ -261,6 +262,7 @@ status_t Parcel::flattenBinder(const sp<IBinder>& binder) {
+             uint64_t address;
+             status = rpcFields->mSession->state()->onBinderLeaving(*rpcFields->mSession, binder,
+                                                                    &address);
++            if (status == DEAD_OBJECT) return RpcExtension::flattenNull(*this, dataPos);
+             if (status != OK) return status;
+             status = writeUint64(address);
+             if (status != OK) return status;
+@@ -436,7 +438,7 @@ status_t Parcel::unflattenBinder(sp<IBinder>* out) const
+             return BAD_TYPE;
+         }
+ 
+-        return finishUnflattenBinder(binder, out);
++        return finishUnflattenBinder(RpcExtension::binderFromSession(binder), out);
+     }
+ 
+ #ifdef BINDER_WITH_KERNEL_IPC
+@@ -586,15 +588,16 @@ status_t Parcel::appendFrom(const Parcel* parcel, size_t offset, size_t len) {
+     // writeStrongBinder. Consider re-implementing this in terms of copying data, except
+     // at object offsets, where we write the object again.
+ 
+-    if (isForRpc() != parcel->isForRpc()) {
++    const bool dataOnly = RpcExtension::isDataOnly(*parcel, offset, len);
++    if (isForRpc() != parcel->isForRpc() && !dataOnly) {
+         ALOGE("Cannot append Parcel from one context to another. They may be different formats, "
+               "and objects are specific to a context.");
+         return BAD_TYPE;
+     }
+     if (isForRpc()) {
+-        if (maybeRpcFields()->mSession != parcel->maybeRpcFields()->mSession) {
+-            ALOGE("Cannot append Parcels from different sessions");
+-            return BAD_TYPE;
++        if (!dataOnly && (maybeRpcFields()->mSession != parcel->maybeRpcFields()->mSession ||
++                          maybeRpcFields()->mSession == nullptr)) {
++            return RpcExtension::appendFrom(*this, *parcel, offset, len);
+         }
+         if (maybeRpcFields()->mSendState != RpcFields::RpcSendState::NOT_SENT) {
+             ALOGE("Can only build a Parcel when preparing to send it.");
+@@ -642,6 +645,7 @@ status_t Parcel::appendFrom(const Parcel* parcel, size_t offset, size_t len) {
+     if (mDataPos > mDataSize) mDataSize = mDataPos;
+ 
+     err = NO_ERROR;
++    if (dataOnly) return err;
+ 
+     if (auto* kernelFields = maybeKernelFields()) {
+ #ifdef BINDER_WITH_KERNEL_IPC
+@@ -995,7 +999,7 @@ status_t Parcel::hasBindersInRange(size_t offset, size_t len, bool* result) cons
+         return INVALID_OPERATION;
+ #endif // BINDER_WITH_KERNEL_IPC
+     } else if (maybeRpcFields()) {
+-        return INVALID_OPERATION;
++        return RpcExtension::hasBinders(*this, offset, limit, result);
+     }
+     return NO_ERROR;
+ }
+@@ -1037,7 +1041,7 @@ status_t Parcel::hasFileDescriptorsInRange(size_t offset, size_t len, bool* resu
+ #endif // BINDER_WITH_KERNEL_IPC
+     } else if (const auto* rpcFields = maybeRpcFields()) {
+         for (uint32_t pos : rpcFields->mObjectPositions) {
+-            if (offset <= pos && pos < limit) {
++            if (offset <= pos && pos + 2 * sizeof(int32_t) <= limit) {
+                 const auto* type = reinterpret_cast<const RpcFields::ObjectType*>(mData + pos);
+                 if (*type == RpcFields::TYPE_NATIVE_FILE_DESCRIPTOR) {
+                     *result = true;
+@@ -1103,9 +1107,13 @@ constexpr int32_t kHeader = B_PACK_CHARS('S', 'Y', 'S', 'T');
+ 
+ // If kernel binder is used in new environments, we need to make sure it's separated
+ // out and has a separate header.
+-constexpr int32_t kHeader = B_PACK_CHARS('U', 'N', 'K', 'N');
++constexpr int32_t kHeader = B_PACK_CHARS('S', 'Y', 'S', 'T'); // AHL: the system's libbinder
+ #endif
+ 
++// RPC parcels carry the same header as kernel ones.
++constexpr bool kRpcHeader = true;
++#else
++constexpr bool kRpcHeader = false;
+ #endif // BINDER_WITH_KERNEL_IPC
+ 
+ // Write RPC headers.  (previously just the interface token)
+@@ -1115,7 +1123,7 @@ status_t Parcel::writeInterfaceToken(const String16& interface)
+ }
+ 
+ status_t Parcel::writeInterfaceToken(const char16_t* str, size_t len) {
+-    if (auto* kernelFields = maybeKernelFields()) {
++    if (auto* kernelFields = maybeKernelFields(); kernelFields != nullptr || kRpcHeader) {
+ #ifdef BINDER_WITH_KERNEL_IPC
+         const IPCThreadState* threadState = IPCThreadState::self();
+         writeInt32(threadState->getStrictModePolicy() | IPCThreadState::STRICT_MODE_PENALTY_GATHER);
+@@ -1183,7 +1191,7 @@ bool Parcel::enforceInterface(const char16_t* interface,
+                               size_t len,
+                               IPCThreadState* threadState) const
+ {
+-    if (auto* kernelFields = maybeKernelFields()) {
++    if (auto* kernelFields = maybeKernelFields(); kernelFields != nullptr || kRpcHeader) {
+ #ifdef BINDER_WITH_KERNEL_IPC
+         // StrictModePolicy.
+         int32_t strictPolicy = readInt32();
+@@ -1728,7 +1736,9 @@ status_t Parcel::writeFileDescriptor(int fd, bool takeOwnership) {
+                   "the FileDescriptorTransportMode and agree on the support.");
+             return FDS_NOT_ALLOWED;
+         }
+-        switch (rpcFields->mSession->getFileDescriptorTransportMode()) {
++        // Without session: whether fds can go is known when a session sends the Parcel.
++        switch (rpcFields->mSession != nullptr ? rpcFields->mSession->getFileDescriptorTransportMode()
++                                               : RpcSession::FileDescriptorTransportMode::UNIX) {
+             case RpcSession::FileDescriptorTransportMode::NONE: {
+                 ALOGE("FDs are not allowed in this RpcSession. Both the service and the client "
+                       "must set "
+@@ -3088,13 +3098,11 @@ void Parcel::ipcSetDataReference(const uint8_t* data, size_t dataSize, const bin
+ 
+ void Parcel::rpcSend() const {
+     auto* rpcFields = maybeRpcFields();
+-    // To support this, onBinderEntering needs to be re-run each time the Parcel is sent.
+-    // Without this, objects would be freed too early, and it would cause the transaction to
+-    // terminate. We are confident this is not needed though because hand-written interfaces
+-    // won't typically work with RPC binder, and AIDL will never do this.
+     LOG_ALWAYS_FATAL_IF(rpcFields->mSendState != RpcFields::RpcSendState::NOT_SENT,
+-                        "RPC Binder transactions can't be sent twice.");
+-    rpcFields->mSendState = RpcFields::RpcSendState::SENT;
++                        "An RPC Parcel sent before must be written again (craftParcel).");
++    // The references written for the session are the receiver's now. The Parcel goes on as one of no
++    // session, with the binders and fds it holds: sent again, it is written again.
++    rpcFields->mSession = nullptr;
+ }
+ 
+ status_t Parcel::rpcSetDataReference(
+@@ -3662,6 +3670,7 @@ status_t Parcel::truncateRpcObjects(size_t newObjectsSize) {
+     switch (rpcFields->mSendState) {
+         case RpcFields::RpcSendState::NOT_SENT: {
+             for (size_t i = newObjectsSize; i < rpcFields->mObjectPositions.size(); i++) {
++                if (rpcFields->mSession == nullptr) continue; // only this Parcel held the binder
+                 // this is only called during shutdown, position will be cleared
+                 mDataPos = rpcFields->mObjectPositions[i];
+ 
+@@ -3736,7 +3745,7 @@ void Parcel::initState()
+     mDataPos = 0;
+     ALOGV("initState Setting data size of %p to %zu", this, mDataSize);
+     ALOGV("initState Setting data pos of %p to %zu", this, mDataPos);
+-    mVariantFields.emplace<KernelFields>();
++    if (!RpcExtension::initParcel(*this)) mVariantFields.emplace<KernelFields>();
+     mAllowFds = true;
+     mDeallocZero = false;
+     mOwner = nullptr;
+diff --git a/libs/binder/ProcessState.cpp b/libs/binder/ProcessState.cpp
+--- a/libs/binder/ProcessState.cpp
++++ b/libs/binder/ProcessState.cpp
+@@ -28,6 +28,7 @@
+ #include <utils/String8.h>
+ #include <utils/Thread.h>
+ 
++#include "RpcExtension.h"
+ #include "Static.h"
+ #include "Utils.h"
+ #include "binder_module.h"
+@@ -182,6 +183,10 @@ sp<ProcessState> ProcessState::init(const char* driver, bool requireDefault) {
+ 
+ sp<IBinder> ProcessState::getContextObject(const sp<IBinder>& /*caller*/)
+ {
++    if (mDriverFD < 0) {
++        if (sp<IBinder> context = RpcExtension::contextObject()) return context;
++    }
++
+     sp<IBinder> context = getStrongProxyForHandle(0);
+ 
+     if (context) {
+@@ -633,7 +638,7 @@ ProcessState::ProcessState(const char* driver)
+     }
+ 
+ #if defined(EXPECT_BINDER_OPEN_SUCCESS)
+-    LOG_ALWAYS_FATAL_IF(!opened.ok(),
++    LOG_ALWAYS_FATAL_IF(!opened.ok() && !RpcExtension::hasServiceManagerSocket(),
+                         "Binder driver '%s' could not be opened. Error: %s. Terminating.",
+                         driver, error.c_str());
+ #else
+@@ -645,6 +650,8 @@ ProcessState::ProcessState(const char* driver)
+ 
+     if (opened.ok()) {
+         mDriverFD = opened.release();
++    } else {
++        RpcExtension::kernelBinderAbsent();
+     }
+ #ifdef BINDER_WITH_OBSERVERS
+     mBinderObserver = std::make_unique<BinderObserver>();
+diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
+--- a/libs/binder/RpcServer.cpp
++++ b/libs/binder/RpcServer.cpp
+@@ -34,6 +34,7 @@
+ #include "BuildFlags.h"
+ #include "FdTrigger.h"
+ #include "OS.h"
++#include "RpcExtension.h"
+ #include "RpcSocketAddress.h"
+ #include "RpcState.h"
+ #include "RpcTransportUtils.h"
+@@ -548,6 +549,8 @@ void RpcServer::establishConnection(
+         }
+     }
+     if (status == OK && session != nullptr) {
++        RpcExtension::identifyPeer(*session, clientFdForLog, *client,
++                                   reinterpret_cast<const sockaddr*>(addr.data()));
+         std::function<sp<IBinder>(wp<RpcSession>, const void*, size_t)> factory;
+         {
+             RpcMutexLockGuard _l(server->mLock);
+@@ -567,7 +570,7 @@ void RpcServer::establishConnection(
+                             "Must establish connection on owned thread");
+         thisThread = std::move(threadId->second);
+         auto detachGuardLambda = [&]() {
+-            thisThread.detach();
++            RpcExtension::joinWhenEnded(std::move(thisThread));
+             _l.unlock();
+             server->mShutdownCv.notify_all();
+         };
+@@ -627,6 +630,11 @@ void RpcServer::establishConnection(
+                 return;
+             }
+             session = it->second;
++            if (!RpcExtension::mayAddConnection(*session, clientFdForLog,
++                                                reinterpret_cast<const sockaddr*>(addr.data()),
++                                                incoming)) {
++                return;
++            }
+         }
+ 
+         if (incoming) {
+@@ -707,6 +715,7 @@ status_t RpcServer::setupRawSocketServer(unique_fd socket_fd) {
+     // the backlog is increased to a large number.
+     // TODO(b/189955605): Once we create threads dynamically & lazily, the backlog can be reduced
+     //  to 1.
++    RpcExtension::beforeListen(socket_fd);
+     if (0 != TEMP_FAILURE_RETRY(listen(socket_fd.get(), 50 /*backlog*/))) {
+         int savedErrno = errno;
+         ALOGE("Could not listen initialized Unix socket: %s", strerror(savedErrno));
+diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
+--- a/libs/binder/RpcSession.cpp
++++ b/libs/binder/RpcSession.cpp
+@@ -35,10 +35,11 @@
+ 
+ #include "BuildFlags.h"
+ #include "FdTrigger.h"
+-#if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
++#if (defined(__ANDROID__) || defined(__linux__)) && !defined(__ANDROID_RECOVERY__)
+ #include "JvmUtils.h"
+ #endif
+ #include "OS.h"
++#include "RpcExtension.h"
+ #include "RpcSocketAddress.h"
+ #include "RpcState.h"
+ #include "RpcTransportUtils.h"
+@@ -52,7 +53,7 @@ using android::binder::borrowed_fd;
+ using android::binder::unique_fd;
+ 
+ RpcSession::RpcSession(std::unique_ptr<RpcTransportCtx> ctx, std::optional<uid_t> uid)
+-      : mCtx(std::move(ctx)), mClientUid(uid) {
++      : mCtx(std::move(ctx)), mClientUid(uid), mExtension(RpcExtension::make()) {
+     LOG_RPC_DETAIL("RpcSession created %p", this);
+ 
+     mRpcBinderState = std::make_unique<RpcState>();
+@@ -148,7 +149,7 @@ RpcSession::FileDescriptorTransportMode RpcSession::getFileDescriptorTransportMo
+ }
+ 
+ status_t RpcSession::setupUnixDomainClient(const char* path) {
+-    return setupSocketClient(UnixSocketAddress(path));
++    return RpcExtension::setupUnixDomainClient(*this, path);
+ }
+ 
+ status_t RpcSession::setupUnixDomainSocketBootstrapClient(unique_fd bootstrapFd) {
+@@ -255,6 +256,7 @@ bool RpcSession::shutdownAndWait(bool wait) {
+     mShutdownTrigger->trigger();
+     // Now, not with the last proxy: the peer sees the end at once.
+     mConnections.mOutgoing.clear();
++    RpcExtension::shutDown(*this);
+     mAvailableConnectionCv.notify_all();
+ 
+     if (wait) {
+@@ -278,6 +280,12 @@ bool RpcSession::shutdownAndWait(bool wait) {
+ 
+ status_t RpcSession::transact(const sp<IBinder>& binder, uint32_t code, const Parcel& data,
+                               Parcel* reply, uint32_t flags) {
++    // Before a connection is taken.
++    Parcel crafted;
++    const Parcel* sent;
++    if (status_t status = RpcExtension::craftParcel(*this, data, &crafted, &sent); status != OK) {
++        return status;
++    }
+     ExclusiveConnection connection;
+     status_t status =
+             ExclusiveConnection::find(this,
+@@ -285,7 +293,8 @@ status_t RpcSession::transact(const sp<IBinder>& binder, uint32_t code, const Pa
+                                                                      : ConnectionUse::CLIENT,
+                                       &connection);
+     if (status != OK) return status;
+-    return state()->transact(*connection.get(), binder, code, data, *this, reply, flags);
++    return state()->transact(*connection.get(), binder, code, *sent, *this, reply, flags,
++                             connection.nested());
+ }
+ 
+ status_t RpcSession::sendDecStrong(const BpBinder* binder) {
+@@ -322,7 +331,9 @@ void RpcSession::WaitForShutdownListener::onSessionIncomingThreadEnded() {
+ 
+ void RpcSession::WaitForShutdownListener::waitForShutdown(RpcMutexUniqueLock& lock,
+                                                           const sp<RpcSession>& session) {
+-    while (mShutdownCount < session->mConnections.mMaxIncoming) {
++    // A thread of a connection added on demand may still be on its way in.
++    while (mShutdownCount < session->mConnections.mMaxIncoming ||
++           !session->mConnections.mThreads.empty()) {
+         if (mCv.wait_for(lock, std::chrono::seconds(1)) == RpcCvStatus::timeout) {
+             ALOGE("Waiting for RpcSession to shut down (1s w/o progress): %zu incoming connections "
+                   "still %zu/%zu fully shutdown.",
+@@ -362,7 +373,7 @@ RpcSession::PreJoinSetupResult RpcSession::preJoinSetup(
+ }
+ 
+ namespace {
+-#if !defined(__ANDROID__) || defined(__ANDROID_RECOVERY__)
++#if !(defined(__ANDROID__) || defined(__linux__)) || defined(__ANDROID_RECOVERY__)
+ class JavaThreadAttacher {};
+ #else
+ // RAII object for attaching / detaching current thread to JVM if Android Runtime exists. If
+@@ -442,7 +453,7 @@ void RpcSession::join(sp<RpcSession>&& session, PreJoinSetupResult&& setupResult
+         RpcMutexLockGuard _l(session->mMutex);
+         auto it = session->mConnections.mThreads.find(rpc_this_thread::get_id());
+         LOG_ALWAYS_FATAL_IF(it == session->mConnections.mThreads.end());
+-        it->second.detach();
++        RpcExtension::joinWhenEnded(std::move(it->second));
+         session->mConnections.mThreads.erase(it);
+ 
+         listener = session->mEventListener.promote();
+@@ -566,16 +577,18 @@ status_t RpcSession::setupClient(Fn&& connectAndInit) {
+     LOG_RPC_DETAIL("RpcSession::setupClient() instantiating %zu outgoing connections (server max: "
+                    "%zu) and %zu incoming threads",
+                    outgoingConnections, numThreadsAvailable, mMaxIncomingThreads);
+-    for (size_t i = 0; i + 1 < outgoingConnections; i++) {
++    for (size_t i = 0; i + 1 < RpcExtension::outgoingAtOnce(*this, outgoingConnections); i++) {
+         if (status_t status = connectAndInit(mId, false /*incoming*/); status != OK) return status;
+     }
+ 
+-    for (size_t i = 0; i < mMaxIncomingThreads; i++) {
++    for (size_t i = 0; i < RpcExtension::incomingAtOnce(*this); i++) {
+         if (status_t status = connectAndInit(mId, true /*incoming*/); status != OK) return status;
+     }
+ 
+     cleanup.release();
+ 
++    RpcExtension::setUp(*this, outgoingConnections);
++
+     return OK;
+ }
+ 
+@@ -615,6 +628,7 @@ status_t singleSocketConnection(const RpcSocketAddress& addr,
+                   strerror(savedErrno));
+             return -savedErrno;
+         }
++        serverFd = RpcExtension::apartFromProgram(std::move(serverFd));
+ 
+         if (addr.addr()->sa_family == AF_INET || addr.addr()->sa_family == AF_INET6) {
+             int noDelay = 1;
+@@ -869,6 +883,8 @@ sp<RpcSession::RpcConnection> RpcSession::assignIncomingConnectionToThisThread(
+     sp<RpcConnection> connection = sp<RpcConnection>::make();
+     connection->rpcTransport = std::move(rpcTransport);
+     connection->exclusiveTid = binder::os::GetThreadId();
++    // a client's: the server has them in the order the client connects them
++    if (mForServer == nullptr) connection->incomingIndex = mConnections.mIncoming.size();
+ 
+     mConnections.mIncoming.push_back(connection);
+     mConnections.mMaxIncoming = mConnections.mIncoming.size();
+@@ -896,10 +912,12 @@ bool RpcSession::removeIncomingConnection(const sp<RpcConnection>& connection) {
+ 
+ void RpcSession::clearConnectionTid(const sp<RpcConnection>& connection) {
+     RpcMutexUniqueLock _l(mMutex);
++    if (connection->exclusiveTid != binder::os::GetThreadId()) return; // a writer has it, or had
+     connection->exclusiveTid = std::nullopt;
++    RpcExtension::writeWaiting(*this);
+     if (mConnections.mWaitingThreads > 0) {
+         _l.unlock();
+-        mAvailableConnectionCv.notify_one();
++        mAvailableConnectionCv.notify_all();
+     }
+ }
+ 
+@@ -913,6 +931,9 @@ status_t RpcSession::ExclusiveConnection::find(RpcSession* session, ConnectionUs
+     connection->mConnection = nullptr;
+     connection->mReentrant = false;
+ 
++    // Before any lock: another thread of the parent may have held it at the fork.
++    if (RpcExtension::forkedSince(*session)) return -EBADF;
++
+     uint64_t tid = binder::os::GetThreadId();
+     RpcMutexUniqueLock _l(session->mMutex);
+ 
+@@ -930,7 +951,7 @@ status_t RpcSession::ExclusiveConnection::find(RpcSession* session, ConnectionUs
+         //
+         // A server/looper should always use a dedicated connection if available
+         findConnection(tid, &exclusive, &available, session->mConnections.mOutgoing,
+-                       session->mConnections.mOutgoingOffset);
++                       session->mConnections.mOutgoingOffset, use);
+ 
+         // WARNING: this assumes a server cannot request its client to send
+         // a transaction, as mIncoming is excluded below.
+@@ -942,9 +963,8 @@ status_t RpcSession::ExclusiveConnection::find(RpcSession* session, ConnectionUs
+         // thread on the far side might be busy processing the asynchronous
+         // command. So, we move to considering the second available thread
+         // for subsequent calls.
+-        if (use == ConnectionUse::CLIENT_ASYNC && (exclusive != nullptr || available != nullptr)) {
+-            session->mConnections.mOutgoingOffset = (session->mConnections.mOutgoingOffset + 1) %
+-                    session->mConnections.mOutgoing.size();
++        if (use == ConnectionUse::CLIENT_ASYNC && exclusive == nullptr && available != nullptr) {
++            session->mConnections.mOutgoingOffset = RpcExtension::behind(*session, available);
+         }
+ 
+         // USE SERVING SOCKET (e.g. nested transaction)
+@@ -999,6 +1019,7 @@ status_t RpcSession::ExclusiveConnection::find(RpcSession* session, ConnectionUs
+         LOG_RPC_DETAIL("No available connections (have %zu clients and %zu servers). Waiting...",
+                        session->mConnections.mOutgoing.size(),
+                        session->mConnections.mIncoming.size());
++        if (RpcExtension::goesWithout(*session, use, &connection->mConnection)) break;
+         session->mAvailableConnectionCv.wait(_l);
+     }
+     session->mConnections.mWaitingThreads--;
+@@ -1009,14 +1030,17 @@ status_t RpcSession::ExclusiveConnection::find(RpcSession* session, ConnectionUs
+ void RpcSession::ExclusiveConnection::findConnection(uint64_t tid, RpcConnection** exclusive,
+                                                      RpcConnection** available,
+                                                      std::vector<sp<RpcConnection>>& sockets,
+-                                                     size_t socketsIndexHint) {
++                                                     size_t socketsIndexHint,
++                                                     std::optional<ConnectionUse> use) {
+     LOG_ALWAYS_FATAL_IF(sockets.size() > 0 && socketsIndexHint >= sockets.size(),
+                         "Bad index %zu >= %zu", socketsIndexHint, sockets.size());
+ 
+     if (*exclusive != nullptr) return; // consistent with break below
+ 
+     for (size_t i = 0; i < sockets.size(); i++) {
+-        sp<RpcConnection>& socket = sockets[(i + socketsIndexHint) % sockets.size()];
++        const size_t index = (i + socketsIndexHint) % sockets.size();
++        if (use.has_value() && !RpcExtension::carries(*use, index, sockets.size())) continue;
++        sp<RpcConnection>& socket = sockets[index];
+ 
+         // take first available connection (intuition = caching)
+         if (available && *available == nullptr && socket->exclusiveTid == std::nullopt) {
+@@ -1059,7 +1083,7 @@ bool RpcSession::hasActiveRequests() {
+     if (hasActiveConnection(mConnections.mOutgoing)) {
+         return true;
+     }
+-    return mConnections.mWaitingThreads != 0;
++    return mConnections.mWaitingThreads != 0 || RpcExtension::hasWaiting(*this);
+ }
+ 
+ } // namespace android
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -27,6 +27,7 @@
+ #include "Constants.h"
+ #include "Debug.h"
+ #include "FdTrigger.h"
++#include "RpcExtension.h"
+ #include "RpcWireFormat.h"
+ #include "Utils.h"
+ 
+@@ -224,6 +225,7 @@ status_t RpcState::onBinderEntering(RpcSession& session, uint64_t address, sp<IB
+             BpBinder::PrivateAccessor::create(sp<RpcSession>::fromExisting(&session), it->first);
+     it->second.timesRecd = 1;
+     it->second.asyncNumber = mNextAsyncSeries++ << kAsyncSeriesShift;
++    RpcExtension::onProxyMade(*this, address, *out);
+     return OK;
+ }
+ 
+@@ -242,12 +244,7 @@ status_t RpcState::sendObituaries(RpcSession& session) {
+     }
+     _l.unlock();
+ 
+-    for (const auto& binder : remoteBinders) {
+-        if (binder->remoteBinder() &&
+-            binder->remoteBinder()->getPrivateAccessor().rpcSession() == &session) {
+-            binder->remoteBinder()->sendObituary();
+-        }
+-    }
++    RpcExtension::postObituaries(session, std::move(remoteBinders));
+     return OK;
+ }
+ 
+@@ -296,7 +293,9 @@ void RpcState::clear(RpcMutexUniqueLock nodeLock) {
+ 
+     nodeLock.unlock();
+     mNodeCond.notify_all();
+-    temp.clear(); // explicit
++    if (!RpcExtension::releaseOnJavaThread([&] { temp.clear(); })) {
++        (void)new auto(std::move(temp)); // the VM of their objects ended, and the process does
++    }
+ }
+ 
+ void RpcState::dumpLocked() {
+@@ -560,11 +559,12 @@ static std::string functionNameLog(const sp<IBinder>& binder, size_t code) {
+ 
+ status_t RpcState::transact(RpcSession::RpcConnection& connection, const sp<IBinder>& binder,
+                             uint32_t code, const Parcel& data, RpcSession& session, Parcel* reply,
+-                            uint32_t flags) {
++                            uint32_t flags, bool nested) {
+     // only internal callers of transactInternal can use special transactions
+     LOG_ALWAYS_FATAL_IF(binder == nullptr, "Binder should not be null");
+ 
+-    if (status_t status = transactInternal(connection, binder, code, data, session, reply, flags);
++    if (status_t status =
++                transactInternal(connection, binder, code, data, session, reply, flags, nested);
+         status != OK) {
+         // TODO(b/414720799): this log is added to debug this bug, but it could be a bit noisy, and
+         // we may only want to log it from some cases moving forward.
+@@ -579,7 +579,7 @@ status_t RpcState::transact(RpcSession::RpcConnection& connection, const sp<IBin
+ status_t RpcState::transactInternal(RpcSession::RpcConnection& connection,
+                                     const sp<IBinder>& maybeBinder, uint32_t code,
+                                     const Parcel& data, RpcSession& session, Parcel* reply,
+-                                    uint32_t flags) {
++                                    uint32_t flags, bool nested) {
+     std::string errorMsg;
+     if (status_t status = validateParcel(session, data, &errorMsg); status != OK) {
+         ALOGE("Refusing to send RPC on binder %p, function: %s: Parcel %p failed validation: %s",
+@@ -608,10 +608,9 @@ status_t RpcState::transactInternal(RpcSession::RpcConnection& connection,
+         }
+     });
+ 
+-    if (!(flags & IBinder::FLAG_ONEWAY)) {
+-        LOG_ALWAYS_FATAL_IF(reply == nullptr,
+-                            "Reply parcel must be used for synchronous transaction.");
+-    }
++    const bool oneway = flags & IBinder::FLAG_ONEWAY;
++    Parcel unwanted; // as the kernel's binder: a reply nobody wants
++    if (!oneway && reply == nullptr) reply = &unwanted;
+ 
+     auto* rpcFields = data.maybeRpcFields();
+     LOG_ALWAYS_FATAL_IF(rpcFields == nullptr);
+@@ -619,11 +618,13 @@ status_t RpcState::transactInternal(RpcSession::RpcConnection& connection,
+     Span<const uint32_t> objectTableSpan = Span<const uint32_t>{rpcFields->mObjectPositions.data(),
+                                                                 rpcFields->mObjectPositions.size()};
+ 
++    RpcExtension::Outgoing outgoing;
+     uint32_t bodySize;
+     LOG_ALWAYS_FATAL_IF(__builtin_add_overflow(sizeof(RpcWireTransaction), data.dataSize(),
+                                                &bodySize) ||
+                                 __builtin_add_overflow(objectTableSpan.byteSize(), bodySize,
+-                                                       &bodySize),
++                                                       &bodySize) ||
++                                __builtin_add_overflow(outgoing.callerSize(), bodySize, &bodySize),
+                         "Too much data %zu", data.dataSize());
+ 
+     if (bodySize >= binder::kRpcTransactionLimitBytes - sizeof(RpcWireHeader)) {
+@@ -633,6 +634,11 @@ status_t RpcState::transactInternal(RpcSession::RpcConnection& connection,
+         return FAILED_TRANSACTION;
+     }
+ 
++    const auto* fds = rpcFields->mImpl ? &rpcFields->mImpl->mFds : nullptr;
++    if (status_t status = outgoing.check(session, code, flags, bodySize, &fds); status != OK) {
++        return status;
++    }
++
+     // Behind the checks: a number without its call holds back all later ones.
+     uint64_t asyncNumber = 0;
+     if (address != RPC_SPECIAL_TRANSACTION_ADDRESS) {
+@@ -671,12 +677,14 @@ status_t RpcState::transactInternal(RpcSession::RpcConnection& connection,
+             // bodySize didn't overflow => this cast is safe
+             .parcelDataSize = static_cast<uint32_t>(data.dataSize()),
+     };
++    outgoing.writeCaller(&transaction);
+ 
+     iovec iovs[]{
+             {&command, sizeof(RpcWireHeader)},
+             {&transaction, sizeof(RpcWireTransaction)},
+             {const_cast<uint8_t*>(data.data()), data.dataSize()},
+             objectTableSpan.toIovec(),
++            outgoing.callerIov(),
+     };
+     std::optional<SmallFunction<status_t()>> altPoll = std::nullopt;
+     struct {
+@@ -726,8 +734,8 @@ status_t RpcState::transactInternal(RpcSession::RpcConnection& connection,
+             return drainCommands(*tmpHeap.connection, *tmpHeap.session, CommandType::CONTROL_ONLY);
+         };
+     }
+-    if (status_t status = rpcSend(connection, session, "transaction", iovs, countof(iovs), altPoll,
+-                                  rpcFields->mImpl ? &rpcFields->mImpl->mFds : nullptr);
++    if (status_t status = RpcExtension::send(connection, session, "transaction", iovs,
++                                             countof(iovs), altPoll, fds, !oneway, nested);
+         status != OK) {
+         // rpcSend calls shutdownAndWait, so all refcounts should be reset. If we ever tolerate
+         // errors here, then we may need to undo the binder-sent counts for the transaction as
+@@ -735,7 +743,7 @@ status_t RpcState::transactInternal(RpcSession::RpcConnection& connection,
+         return status;
+     }
+ 
+-    if (flags & IBinder::FLAG_ONEWAY) {
++    if (oneway) {
+         LOG_RPC_DETAIL("Oneway command, so no longer waiting on RpcTransport %p",
+                        connection.rpcTransport.get());
+ 
+@@ -883,7 +891,8 @@ status_t RpcState::maybeSendDecStrong(RpcSession& session, uint64_t addr, size_t
+             .bodySize = sizeof(RpcDecStrong),
+     };
+     iovec iovs[]{{&cmd, sizeof(cmd)}, {&body, sizeof(body)}};
+-    return rpcSend(*connection.get(), session, "dec ref", iovs, countof(iovs), std::nullopt);
++    return RpcExtension::send(*connection.get(), session, "dec ref", iovs, countof(iovs),
++                              std::nullopt, nullptr, false /*hasReply*/, connection.nested());
+ }
+ 
+ status_t RpcState::getAndExecuteCommand(RpcSession::RpcConnection& connection, RpcSession& session,
+@@ -904,6 +913,7 @@ status_t RpcState::getAndExecuteCommand(RpcSession::RpcConnection& connection, R
+     // b/416734088
+     // NOW THAT WE'VE READ HEADER WE MUST READ THE REST AND WRITE FULL RESPONSE, OR OTHERWISE
+     // SHUTDOWN THE SERVICE
++    RpcExtension::Busy busy(session, connection);
+     return processCommand(connection, session, command, type, std::move(ancillaryFds));
+ }
+ 
+@@ -947,6 +957,7 @@ status_t RpcState::processCommand(
+             kernelBinderState->restoreGetCallingSpGuard(origGuard);
+         }
+     });
++    RpcExtension::CallerScope caller(session, command.command, __builtin_frame_address(0));
+ #endif // BINDER_WITH_KERNEL_IPC
+ 
+     status_t result = NO_INIT;
+@@ -964,6 +975,9 @@ status_t RpcState::processCommand(
+         case RPC_COMMAND_DEC_STRONG:
+             result = processDecStrong(connection, session, command);
+             break;
++        case RPC_COMMAND_OBITUARY:
++            result = RpcExtension::processObituary(connection, session, command);
++            break;
+         default:
+             // We should always know the version of the opposing side, and since the
+             // RPC-binder-level wire protocol is not self synchronizing, we have no way
+@@ -1088,6 +1102,11 @@ processTransactInternalTailCall:
+             } else if (transaction->asyncNumber != it->second.asyncNumber) {
+                 // we need to process some other asynchronous transaction
+                 // first
++                if (!RpcExtension::hold(*this, transactionData.size(), ancillaryFds.size())) {
++                    _l.unlock();
++                    (void)session.shutdownAndWait(false);
++                    return FAILED_TRANSACTION;
++                }
+                 it->second.asyncTodo.push(BinderNode::AsyncTodo{
+                         // checked above
+                         .ref = sp<BBinder>::fromExisting(target->localBinder()),
+@@ -1126,11 +1145,16 @@ processTransactInternalTailCall:
+ 
+     Parcel reply;
+     reply.markForRpc(sp<RpcSession>::fromExisting(&session));
++    RpcExtension::Incoming incoming;
+ 
+     if (replyStatus == OK) {
+         Span<const uint8_t> parcelSpan = {transaction->data,
+                                           transactionData.size() -
+                                                   offsetof(RpcWireTransaction, data)};
++        if (!incoming.takeCaller(*transaction, &parcelSpan)) {
++            (void)session.shutdownAndWait(false);
++            return BAD_VALUE;
++        }
+         std::optional<Span<const uint8_t>> objectTableBytes =
+                 parcelSpan.splitOff(transaction->parcelDataSize);
+         if (!objectTableBytes.has_value()) {
+@@ -1167,7 +1191,7 @@ processTransactInternalTailCall:
+                 bool origAllowNested = connection.allowNested;
+                 connection.allowNested = !oneway;
+ 
+-                replyStatus = target->transact(transaction->code, data, &reply, transaction->flags);
++                replyStatus = incoming.transact(session, *transaction, target, data, &reply);
+ 
+                 connection.allowNested = origAllowNested;
+             } else {
+@@ -1265,6 +1289,7 @@ processTransactInternalTailCall:
+                 // - AsyncTodo operator< doesn't depend on 'data' or 'ref' objects
+                 // - gotta go fast
+                 auto& todo = const_cast<BinderNode::AsyncTodo&>(it->second.asyncTodo.top());
++                RpcExtension::unhold(*this, todo.data.size(), todo.ancillaryFds.size());
+ 
+                 // reset up arguments
+                 transactionData = std::move(todo.data);
+@@ -1279,6 +1304,11 @@ processTransactInternalTailCall:
+         }
+     }
+ 
++    if (status_t status = RpcExtension::craftReply(session, &reply);
++        status != OK && replyStatus == OK) {
++        replyStatus = status;
++    }
++
+     std::string errorMsg;
+     if (status_t status = validateParcel(session, reply, &errorMsg); status != OK) {
+         ALOGE("Reply Parcel failed validation: %s", errorMsg.c_str());
+@@ -1311,6 +1341,13 @@ processTransactInternalTailCall:
+     Span<const uint32_t> objectTableSpan = Span<const uint32_t>{rpcFields->mObjectPositions.data(),
+                                                                 rpcFields->mObjectPositions.size()};
+ 
++    if (rpcFields->mImpl && !incoming.filterReply(session, &rpcFields->mImpl->mFds)) {
++        // as the kernel's binder: a reply that cannot be delivered fails, none of it arrives
++        reply.setDataSize(0);
++        objectTableSpan.clear();
++        replyStatus = FAILED_TRANSACTION;
++    }
++
+     uint32_t bodySize;
+     while (true) {
+         LOG_ALWAYS_FATAL_IF(__builtin_add_overflow(rpcReplyWireSize, reply.dataSize(), &bodySize) ||
+diff --git a/libs/binder/RpcState.h b/libs/binder/RpcState.h
+--- a/libs/binder/RpcState.h
++++ b/libs/binder/RpcState.h
+@@ -25,6 +25,7 @@
+ #include <map>
+ #include <optional>
+ #include <queue>
++#include <set>
+ 
+ #include <sys/uio.h>
+ 
+@@ -85,7 +86,8 @@ public:
+ 
+     [[nodiscard]] status_t transact(RpcSession::RpcConnection& connection,
+                                     const sp<IBinder>& address, uint32_t code, const Parcel& data,
+-                                    RpcSession& session, Parcel* reply, uint32_t flags);
++                                    RpcSession& session, Parcel* reply, uint32_t flags,
++                                    bool nested);
+ 
+     /**
+      * Decrement BinderNode.timesRecd by `count`. If it reaches zero, call
+@@ -155,6 +157,8 @@ public:
+     void clear();
+ 
+ private:
++    friend struct RpcExtension;
++
+     void clear(RpcMutexUniqueLock nodeLock);
+     void dumpLocked();
+ 
+@@ -210,7 +214,7 @@ private:
+     [[nodiscard]] status_t transactInternal(RpcSession::RpcConnection& connection,
+                                             const sp<IBinder>& maybeBinder, uint32_t code,
+                                             const Parcel& data, RpcSession& session, Parcel* reply,
+-                                            uint32_t flags);
++                                            uint32_t flags, bool nested = false);
+ 
+     struct BinderNode {
+         // Two cases:
+@@ -309,6 +313,10 @@ private:
+     uint64_t mNextAsyncSeries = 0;
+     // binders known by both sides of a session
+     std::map<uint64_t, BinderNode> mNodeForAddress;
++    // of all asyncTodo
++    size_t mHeldBytes = 0;
++    // addresses whose obituary came before the binder itself
++    std::set<uint64_t> mDeadAddresses;
+ };
+ 
+ } // namespace android
+diff --git a/libs/binder/RpcTransportRaw.cpp b/libs/binder/RpcTransportRaw.cpp
+--- a/libs/binder/RpcTransportRaw.cpp
++++ b/libs/binder/RpcTransportRaw.cpp
+@@ -25,6 +25,7 @@
+ 
+ #include "FdTrigger.h"
+ #include "OS.h"
++#include "RpcExtension.h"
+ #include "RpcState.h"
+ #include "RpcTransportUtils.h"
+ 
+@@ -37,7 +38,9 @@ using android::binder::unique_fd;
+ // RpcTransport with TLS disabled.
+ class RpcTransportRaw : public RpcTransport {
+ public:
+-    explicit RpcTransportRaw(android::RpcTransportFd socket) : mSocket(std::move(socket)) {}
++    RpcTransportRaw(android::RpcTransportFd socket, bool server)
++          : mSocket(std::move(socket)),
++            mWriter(server ? RpcExtension::onlyWriter(mSocket) : RpcExtension::kAnyWriter) {}
+     status_t pollRead(void) override {
+         uint8_t buf;
+         ssize_t ret = TEMP_FAILURE_RETRY(
+@@ -77,6 +80,9 @@ public:
+             const std::optional<SmallFunction<status_t()>>& altPoll,
+             std::vector<std::variant<unique_fd, borrowed_fd>>* ancillaryFds) override {
+         auto recv = [&](iovec* iovs, int niovs) -> ssize_t {
++            if (mWriter != RpcExtension::kAnyWriter) {
++                return RpcExtension::receiveFrom(mWriter, mSocket, iovs, niovs, ancillaryFds);
++            }
+             return binder::os::receiveMessageFromSocket(mSocket, iovs, niovs, ancillaryFds);
+         };
+         return interruptableReadOrWrite(mSocket, fdTrigger, iovs, niovs, recv, "recvmsg", POLLIN,
+@@ -85,26 +91,33 @@ public:
+ 
+     bool isWaiting() override { return mSocket.isInPollingState(); }
+ 
++    bool writeCanStop() const override { return true; }
++
+ private:
+     android::RpcTransportFd mSocket;
++    const pid_t mWriter; // the only process whose data is read
+ };
+ 
+ // RpcTransportCtx with TLS disabled.
+ class RpcTransportCtxRaw : public RpcTransportCtx {
+ public:
++    explicit RpcTransportCtxRaw(bool server) : mServer(server) {}
+     std::unique_ptr<RpcTransport> newTransport(android::RpcTransportFd socket,
+                                                FdTrigger*) const override {
+-        return std::make_unique<RpcTransportRaw>(std::move(socket));
++        return std::make_unique<RpcTransportRaw>(std::move(socket), mServer);
+     }
+     std::vector<uint8_t> getCertificate(RpcCertificateFormat) const override { return {}; }
++
++private:
++    const bool mServer;
+ };
+ 
+ std::unique_ptr<RpcTransportCtx> RpcTransportCtxFactoryRaw::newServerCtx() const {
+-    return std::make_unique<RpcTransportCtxRaw>();
++    return std::make_unique<RpcTransportCtxRaw>(true);
+ }
+ 
+ std::unique_ptr<RpcTransportCtx> RpcTransportCtxFactoryRaw::newClientCtx() const {
+-    return std::make_unique<RpcTransportCtxRaw>();
++    return std::make_unique<RpcTransportCtxRaw>(false);
+ }
+ 
+ const char *RpcTransportCtxFactoryRaw::toCString() const {
+diff --git a/libs/binder/RpcTransportUtils.h b/libs/binder/RpcTransportUtils.h
+--- a/libs/binder/RpcTransportUtils.h
++++ b/libs/binder/RpcTransportUtils.h
+@@ -194,6 +194,7 @@ status_t interruptableReadOrWrite(
+ 
+                 // The current iovec was fully written
+                 processSize -= iov.iov_len;
++                iov.iov_len = 0; // nothing of it is left, for a caller whose altPoll stops here
+                 iovs++;
+                 niovs--;
+             }
+diff --git a/libs/binder/RpcWireFormat.h b/libs/binder/RpcWireFormat.h
+--- a/libs/binder/RpcWireFormat.h
++++ b/libs/binder/RpcWireFormat.h
+@@ -95,6 +95,10 @@ enum : uint32_t {
+      * want to create a 'Parcel' object for every decref)
+      */
+     RPC_COMMAND_DEC_STRONG,
++    /**
++     * follows is RpcDecStrong (address only): a forwarded binder is dead
++     */
++    RPC_COMMAND_OBITUARY,
+ };
+ 
+ enum : uint64_t {
+diff --git a/libs/binder/include/binder/BpBinder.h b/libs/binder/include/binder/BpBinder.h
+--- a/libs/binder/include/binder/BpBinder.h
++++ b/libs/binder/include/binder/BpBinder.h
+@@ -141,6 +141,7 @@ public:
+         friend class ::android::RpcSession;
+         friend class ::android::RpcState;
+         friend class ::android::IPCThreadState;
++        friend struct RpcExtension;
+         explicit PrivateAccessor(const BpBinder* binder)
+               : mBinder(binder), mMutableBinder(nullptr) {}
+         explicit PrivateAccessor(BpBinder* binder) : mBinder(binder), mMutableBinder(binder) {}
+diff --git a/libs/binder/include/binder/IPCThreadState.h b/libs/binder/include/binder/IPCThreadState.h
+--- a/libs/binder/include/binder/IPCThreadState.h
++++ b/libs/binder/include/binder/IPCThreadState.h
+@@ -152,6 +152,9 @@ public:
+     // Restores PID/UID (not SID)
+     LIBBINDER_EXPORTED void restoreCallingIdentity(int64_t token);
+     LIBBINDER_EXPORTED bool hasExplicitIdentity();
++    // Whether the innermost command this thread serves has a caller getCallingUid() names: false
++    // outside of a transaction and in one of an RPC session without an identity.
++    LIBBINDER_EXPORTED bool isServingKnownCaller() const;
+ 
+     // For main functions - dangerous for libraries to use
+     LIBBINDER_EXPORTED status_t setupPolling(int* fd);
+@@ -257,6 +260,7 @@ public:
+     inline int32_t getClientStrictModePolicy() const { return mClientStrictModePolicy; }
+ 
+ private:
++    friend struct RpcExtension;
+     IPCThreadState();
+     ~IPCThreadState();
+ 
+diff --git a/libs/binder/include/binder/Parcel.h b/libs/binder/include/binder/Parcel.h
+--- a/libs/binder/include/binder/Parcel.h
++++ b/libs/binder/include/binder/Parcel.h
+@@ -66,6 +66,7 @@ class RecordedTransaction;
+ class Parcel {
+     friend class IPCThreadState;
+     friend class RpcState;
++    friend struct RpcExtension;
+ 
+ public:
+     class ReadableBlob;
+@@ -1393,8 +1394,8 @@ private:
+     struct RpcFields {
+         RpcFields(sp<RpcSession>&& session);
+ 
+-        // Should always be non-null.
+-        sp<RpcSession> mSession;
++        // Null: the Parcel belongs to no session (any more, once it was sent) and is never sent itself.
++        mutable sp<RpcSession> mSession;
+ 
+         enum ObjectType : int32_t {
+             TYPE_BINDER_NULL = 0,
+diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binder/RpcSession.h
+--- a/libs/binder/include/binder/RpcSession.h
++++ b/libs/binder/include/binder/RpcSession.h
+@@ -36,6 +36,8 @@ class RpcServerTrusty;
+ class RpcSocketAddress;
+ class RpcState;
+ class RpcTransport;
++struct RpcExtension;
++struct RpcSessionExtension;
+ class FdTrigger;
+ 
+ constexpr uint32_t RPC_WIRE_PROTOCOL_VERSION_NEXT = 3;
+@@ -238,6 +240,7 @@ private:
+     friend RpcServer;
+     friend RpcServerTrusty;
+     friend RpcState;
++    friend struct RpcExtension;
+     explicit RpcSession(std::unique_ptr<RpcTransportCtx> ctx, std::optional<uid_t> uid);
+ 
+     static constexpr size_t kDefaultMaxOutgoingConnections = 10;
+@@ -272,6 +275,9 @@ private:
+         std::optional<uint64_t> exclusiveTid;
+ 
+         bool allowNested = false;
++
++        // a client's incoming connection: its place among them, the same at the server
++        std::optional<size_t> incomingIndex;
+     };
+ 
+     [[nodiscard]] status_t readId();
+@@ -345,12 +351,14 @@ private:
+ 
+         ~ExclusiveConnection();
+         const sp<RpcConnection>& get() { return mConnection; }
++        bool nested() const { return mReentrant; }
+ 
+     private:
+         static void findConnection(uint64_t tid, RpcConnection** exclusive,
+                                    RpcConnection** available,
+                                    std::vector<sp<RpcConnection>>& sockets,
+-                                   size_t socketsIndexHint);
++                                   size_t socketsIndexHint,
++                                   std::optional<ConnectionUse> use = std::nullopt);
+ 
+         RpcSession* mSession = nullptr;
+         sp<RpcConnection> mConnection;
+@@ -393,6 +401,8 @@ private:
+ 
+     std::optional<uid_t> mClientUid;
+ 
++    const std::unique_ptr<RpcSessionExtension> mExtension;
++
+     RpcMutex mMutex; // for all below
+ 
+     bool mStartedSetup = false;
+@@ -408,7 +418,7 @@ private:
+ 
+     struct ThreadState {
+         size_t mWaitingThreads = 0;
+-        // hint index into clients, ++ when sending an async transaction
++        // hint index into clients, moves on when sending an async transaction
+         size_t mOutgoingOffset = 0;
+         std::vector<sp<RpcConnection>> mOutgoing;
+         // max size of mIncoming. Once any thread starts down, no more can be started.
+diff --git a/libs/binder/include/binder/RpcTransport.h b/libs/binder/include/binder/RpcTransport.h
+--- a/libs/binder/include/binder/RpcTransport.h
++++ b/libs/binder/include/binder/RpcTransport.h
+@@ -104,6 +104,9 @@ public:
+      */
+     [[nodiscard]] virtual bool isWaiting() = 0;
+ 
++    // Whether altPoll can stop a write, which leaves what is not written yet in iovs.
++    [[nodiscard]] virtual bool writeCanStop() const { return false; }
++
+ private:
+     // limit the classes which can implement RpcTransport. Being able to change this
+     // interface is important to allow development of RPC binder. In the past, we
