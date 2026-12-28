@@ -143,7 +143,6 @@ packages/apps/DeskClock packages-apps-DeskClock-0001-launcher-icon-alias.diff
 packages/apps/DeskClock packages-apps-DeskClock-0002-missed-alarm-of-another-app.diff
 packages/apps/DeskClock packages-apps-DeskClock-0003-channels-in-use.diff
 packages/apps/Gallery2 packages-apps-Gallery2-0001-only-a-picker.diff
-packages/apps/Gallery2 packages-apps-Gallery2-0002-action-bar-without-touchscreen.diff
 packages/apps/HTMLViewer packages-apps-HTMLViewer-0001-behind-the-desktops-programs.diff
 packages/modules/Bluetooth packages-modules-Bluetooth-0001-stack-of-the-product.diff
 packages/modules/Connectivity packages-modules-Connectivity-0001-without-the-bpf-filesystem.diff

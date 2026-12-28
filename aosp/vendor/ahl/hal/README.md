@@ -546,8 +546,8 @@ CtsMediaProviderTestCases. Their known failures (`data/cts-exceptions.txt`) are 
 | without fuse-bpf an app can probe another app's `Android/data/PKG` and `Android/obb/PKG` (`ro.fuse.bpf.is_running` unset) | each sandbox has its own alone, as with fuse-bpf; the property stays unset, since the daemon would then take its BPF path | ScopedStorageDeviceTest#testCantProbeOtherAppsExternalDirs |
 | the descriptor of a transcoded file leads MediaProvider back to the original (`getOriginalMediaFormatFileDescriptor`) | it does not | CtsMediaProviderTranscodeTests' TranscodeTest#testGetOriginalMediaFormatFileDescriptor_onSuccess_returnsOriginalFileDescriptor |
 
-Picking media (ACTION_PICK): pictures and videos in Gallery2, which has no other part here (no icon, no VIEW), with its action
-bar also without a touchscreen; audio with AhlDesktopFiles' `AudioPicker`, since AOSP's MusicPicker is an empty placeholder:
+Picking media (ACTION_PICK): pictures and videos in Gallery2, which has no other part here (no icon, no VIEW);
+audio with AhlDesktopFiles' `AudioPicker`, since AOSP's MusicPicker is an empty placeholder:
 the file picker (DocumentsUI), its answer handed to the app as MediaStore's audio item with a read grant.
 
 ## Windows as on a desktop of Android, sound per app
