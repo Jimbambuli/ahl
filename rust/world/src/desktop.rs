@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// The most a question may take: less than the time limits of the helpers and of gdbus, whose end is no answer.
+/// The most a question may take: less than the time limits of the helpers, whose end is no answer.
 const LIMIT: Duration = Duration::from_secs(9);
 /// How long the world's start waits for the answers from the time they were asked, and where one was never answered before.
 const WAIT: Duration = Duration::from_millis(700);
@@ -55,13 +55,10 @@ impl Desktop {
             }
             d.start(p, name, c)?;
         }
-        let portal = ["call", "--session", "--dest", "org.freedesktop.portal.Desktop", "--object-path", "/org/freedesktop/portal/desktop", "--method"];
-        for (name, question) in [
-            ("usb", ["org.freedesktop.portal.Usb.EnumerateDevices", "@a{sv} {}"].as_slice()),
-            ("print", ["org.freedesktop.DBus.Properties.Get", "org.freedesktop.portal.Print", "version"].as_slice()),
-        ] {
-            let mut c = Command::new("gdbus");
-            c.args(portal).args(question);
+        // of the portals, one question of the desktop's helper each
+        for (name, question) in [("usb-devices", ["usb"].as_slice()), ("print-portal", ["portal", "Print"].as_slice())] {
+            let mut c = p.w.command(&p.w.helper("ahl_desktop"));
+            c.args(["ask", &LIMIT.as_secs().to_string()]).args(question);
             d.start(p, name, c)?;
         }
         if d.questions.iter().any(|q| !d.known.join(q.name).exists()) {
@@ -93,7 +90,8 @@ impl Desktop {
         for q in &mut self.questions {
             let Some(end) = q.asked.as_mut().and_then(Child::ended) else { continue };
             q.asked = None;
-            if end.in_time {
+            // (ahl_desktop ask says itself that there was none in the time)
+            if end.in_time && end.status != 124 {
                 answered.push(q.name);
             }
         }
@@ -188,12 +186,12 @@ pub fn features(p: &Paths) -> Result<()> {
     }
     // USB host: with a device of the desktop's USB portal now (a root hub counts) the world has the feature and UsbService, else neither; each device is opened only
     // with the user's yes
-    if said("usb").starts_with("([(") {
+    if !said("usb-devices").trim().is_empty() {
         p.feature("android.hardware.usb.host", &["android.hardware.usb.host"])?;
     }
     // Printing: with the desktop's Print portal the world has the feature and PrintManagerService (its dialog and printers are the desktop's), else neither:
     // PrintManager.print() gives no job, as on a device without printing
-    if said("print").contains("uint32") {
+    if !said("print-portal").trim().is_empty() {
         p.feature("android.software.print", &["android.software.print"])?;
     }
     Ok(())

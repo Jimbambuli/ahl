@@ -10,7 +10,7 @@ need_libc() {
 }
 need_programs() {
   local p m=
-  for p in bwrap xdg-dbus-proxy unzip gdbus; do command -v $p > /dev/null || m="$m $p"; done
+  for p in bwrap xdg-dbus-proxy unzip; do command -v $p > /dev/null || m="$m $p"; done
   env --default-signal=TERM true 2> /dev/null || m="$m coreutils"   # (BusyBox's have not the options these scripts use, rm's --one-file-system among them)
   [ -z "$m" ] || { HOST_NEED="programs$m" HOST_MISSING="programs of the desktop that AHL needs are not installed:$m"; return 1; }
   [[ $(bwrap --help 2>&1) = *--allow-new-privs* ]] || { HOST_NEED= HOST_MISSING="AHL needs its own bubblewrap, bin/bwrap beside broker/"; return 1; }   # (the apps' sandboxes; our bwrap also has --disable-userns)
@@ -143,14 +143,9 @@ host_mount() {
 # end the world (OOMPolicy). Delegate: ahl sandbox puts each app's sandbox in a cgroup of its own below it (AHL_CGROUP), which systemd-oomd then takes alone.
 # Without systemd's user manager: as it was started.
 host_scope() {
-  local u=app-$AHL_ID-$$.scope o i g p; unset AHL_CGROUP
+  local u=app-$AHL_ID-$$.scope i g p; unset AHL_CGROUP
   local m=($(host_mount) $$)
-  command -v busctl > /dev/null || return 0
-  for o in "6 OOMPolicy s continue" 5; do   # (a scope has OOMPolicy since systemd 253)
-    busctl --user --timeout=5 call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager StartTransientUnit 'ssa(sv)a(sa(sv))' \
-      $u fail $o PIDs au ${#m[@]} ${m[*]} Description s "AHL (Android)" Slice s app.slice CollectMode s inactive-or-failed Delegate b true 0 > /dev/null 2>&1 && break
-    [ "$o" != 5 ] || return 0
-  done
+  $AHL_N/bin/ahl_desktop ask 5 scope $u "AHL (Android)" ${m[*]} > /dev/null 2>&1 || return 0
   for i in $(seq 100); do g=$(sed -n 's/^0:://p' /proc/self/cgroup); [ "${g##*/}" != $u ] || break; sleep 0.02; done
   [ "${g##*/}" = $u ] || return 0
   # no process beside a cgroup's children: these, and with them the world, in one of its own
@@ -214,7 +209,7 @@ world_sandbox() {
   local r d v k n x on docfd off=() w=$(readlink -f $W) run=$XDG_RUNTIME_DIR doc ins
   export AHL_INSTANCE=ahl-$$
   # (asked beside the start, which waits 1 s at most for its answer: no files through the portal then, until the next start)
-  exec {docfd}< <(timeout 1 gdbus call --session --dest org.freedesktop.portal.Documents --object-path /org/freedesktop/portal/documents --method org.freedesktop.portal.Documents.GetMountPoint 2> /dev/null)
+  exec {docfd}< <($AHL_N/bin/ahl_desktop ask 1 documents 2> /dev/null)
   host_buses $AHL_RUN/bus || return 1
   world_view
   # (--allow-new-privs: what bwrap marks here every app would inherit; the world's sandboxes but the apps' mark themselves)
@@ -228,7 +223,7 @@ world_sandbox() {
   sb+=(--perms 0700 --dir "$run"); v=$WAYLAND_DISPLAY; [ -z "$v" ] || [ "${v#/}" != "$v" ] || v=$run/$v
   for d in "$v" "$AHL_PIPEWIRE" "$AHL_PULSE" /run/pcscd/pcscd.comm /run/sensord.sock; do [ -S "$d" ] && sb+=(--bind "$d" "$d"); done
   # the document portal's files of AHL, at the host's path and at Flatpak's
-  doc=$(sed -n "s/^(b\?'\(.*[^\\]\)\(\\\\x00\)\?',)$/\1/p" <&$docfd); exec {docfd}<&-
+  read -r doc <&$docfd || doc=; exec {docfd}<&-
   if [ -n "$doc" ] && [ -d "$doc/by-app" ]; then d=$doc/by-app/$AHL_ID; sb+=(--bind-try "$d" "$run/doc" --bind-try "$d" /run/flatpak/doc); fi
   # AHL's data
   sb+=(--bind $w $w); [ $w = $W ] || sb+=(--bind $w $W)

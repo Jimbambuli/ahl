@@ -15,12 +15,12 @@ program() {
   # (another source is built anew: cargo goes by the files' times, and would take this tree's objects for its older files)
   local t=${AHL_RUST_TARGET:-$R/rust/target}; [ "$1" = "$R" ] || t=$2/target
   mkdir -p "$2"; [ -d "$1/rust/sandbox" ] || return 0
-  (cd "$1/rust" && ${AHL_CARGO:-cargo} build -q --release --locked --target-dir $t) && cp $t/release/ahl "$2/"
+  (cd "$1/rust" && ${AHL_CARGO:-cargo} build -q -p ahl --release --locked --target-dir $t) && cp $t/release/ahl "$2/"
   # for the case aarch64 the program of that architecture under qemu, where Rust's library for it and qemu are
   local a=aarch64-unknown-linux-musl
   if [[ " $CASES " = *" aarch64 "* ]] && [ -d "$1/rust/world" ]; then
     command -v qemu-aarch64 > /dev/null && [ -d "$(${AHL_RUSTC:-rustc} --print sysroot)/lib/rustlib/$a" ] || { echo "sandbox-args: the case aarch64 needs qemu-aarch64 and Rust's $a (AHL_CASES: the others)" >&2; return 1; }
-    (cd "$1/rust" && ${AHL_CARGO:-cargo} build -q --release --locked --target $a --config "target.$a.linker=\"rust-lld\"" --target-dir $t) && cp $t/$a/release/ahl "$2/ahl-aarch64"
+    (cd "$1/rust" && ${AHL_CARGO:-cargo} build -q -p ahl --release --locked --target $a --config "target.$a.linker=\"rust-lld\"" --target-dir $t) && cp $t/$a/release/ahl "$2/ahl-aarch64"
   fi
 }
 # run_case SOURCE PROGRAM CASE OUT [quiet]: SOURCE has broker/ and data/, PROGRAM is a directory with ahl

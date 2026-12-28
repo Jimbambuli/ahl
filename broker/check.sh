@@ -95,12 +95,10 @@ check_sound() {
   if [ -n "$s" ]; then says good good "$s" "$s."; else says limited none "" "No PipeWire and no PulseAudio runs: apps are silent. Install and start PipeWire."; fi
 }
 check_portals() {
-  local p no= n=0
-  for p in FileChooser OpenURI ScreenCast Camera Location Print Settings Usb; do n=$((n + 1))
-    timeout 5 gdbus call --session --timeout 4 --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
-      --method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.$p version > /dev/null 2>&1 || no+=" $p"
-    [ $n != 2 ] || [ "$no" != " FileChooser OpenURI" ] || { says limited none "" "The desktop's portal does not answer: no file dialog, no links to the browser, no screen sharing. Install xdg-desktop-portal and the part for your desktop."; return; }
-  done
+  local p no= has all="FileChooser OpenURI ScreenCast Camera Location Print Settings Usb"
+  has=$($AHL_N/bin/ahl_desktop ask 5 portal $all 2> /dev/null) || has=
+  for p in $all; do [[ $'\n'$has = *$'\n'"$p "* ]] || no+=" $p"; done
+  [[ $no != " FileChooser OpenURI"* ]] || { says limited none "" "The desktop's portal does not answer: no file dialog, no links to the browser, no screen sharing. Install xdg-desktop-portal and the part for your desktop."; return; }
   if [ -n "$no" ]; then no=${no# }; says limited less "${no// /, }" "The desktop's portal has no ${no// /, }: apps do without. The part of xdg-desktop-portal for your desktop may add it."
   else says good good "" "Files, links, screen sharing, camera, location and printing go through the desktop."; fi
 }

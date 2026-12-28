@@ -40,8 +40,7 @@ set -e; ARGV=("$@")
 T=${AHL_TREE:-$(cd "$(dirname "$0")/.." && pwd)}; export AHL_TREE=$T   # for the broker command, which runs the resolved $AHL_B/ahl
 D=${XDG_DATA_HOME:-$HOME/.local/share}
 # a double click has no terminal: the desktop shows it
-tell_desktop() { gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
-  --method org.freedesktop.Notifications.Notify -- "'AHL'" 0 "'io.github.Jimbambuli.AHL'" "'AHL'" "'${1//\'/}'" '@as []' '@a{sv} {}' -1 > /dev/null 2>&1 || true; }
+tell_desktop() { "$T/own/bin/ahl_desktop" ask 5 notify "$1" > /dev/null 2>&1 || true; }
 # the scripts and the sandboxes take paths without spaces only: said before anything is made there
 case $T in *[[:space:]]*) NO="AHL cannot run from $T: a path with a space. $([ -z "$AHL_CLI" ] || echo "Give the AppImage a name without one: ${AHL_CLI##*/}")";; esac
 # an AHL put together of two packages (make-ahl install): both of the same version
@@ -66,7 +65,7 @@ menu_changed() {
   ! command -v update-desktop-database > /dev/null || update-desktop-database -q "$MENU/applications" 2> /dev/null || true
   [ -d "$i" ] || return 0
   touch "$i"; [ ! -f "$i/icon-theme.cache" ] || ! command -v gtk-update-icon-cache > /dev/null || gtk-update-icon-cache -q -t -f "$i" 2> /dev/null || true
-  gdbus emit --session --object-path /KIconLoader --signal org.kde.KIconLoader.iconChanged 0 > /dev/null 2>&1 || true
+  $AHL_N/bin/ahl_desktop ask 5 icons > /dev/null 2>&1 || true
 }
 # AHL's own menu entry, which also opens APK files, and its icons, also the tray's (Plasma finds it there alone); not for a data directory named by AHL_HOME, which the entry would not name
 own_entry() {

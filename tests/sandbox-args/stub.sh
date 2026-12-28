@@ -62,6 +62,13 @@ case $N in
     exec python3 -I -c 'import ctypes, mmap, sys; m = mmap.mmap(-1, 4096); a = ctypes.addressof(ctypes.c_char.from_buffer(m)); sys.exit(ctypes.CDLL(None).prctl(0x53564d41, 0, ctypes.c_ulong(a), ctypes.c_ulong(4096), b"x") != 0)';;
   setprop) echo "$1=$2" >> /out/set; exit;;
   discard) mkdir -p /dev/socket; ln -f /sock $1; shift; exec "$@";;   # (the world's program has the socket itself)
+  ahl_desktop) [ "$1" = ask ] || exit
+    case $3 in
+      scope) [ "$(< /case)" != bare ] || exit 1; mkdir -p /sys/fs/cgroup/app.slice/$4; echo /app.slice/$4 > /scope;;
+      documents) [ "$(< /case)" = bare ] && exit 1; echo /run/user/1000/doc;;
+      usb) echo a;;
+      portal) [ "$(< /case)" = bare ] && exit 1; for a in "${@:4}"; do echo "$a 3"; done;;
+    esac; exit;;
   gdbus) case $* in
       *GetMountPoint*) [ "$(< /case)" = bare ] || echo "(b'/run/user/1000/doc\\x00',)";;
       *EnumerateDevices*) echo "([('a', {})],)";;

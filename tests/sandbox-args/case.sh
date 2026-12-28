@@ -49,6 +49,7 @@ for p in bwrap xdg-dbus-proxy setpriv sleep od uname gdbus busctl sed; do ln -s 
 for p in links discard storagemount reader ahl_vaapi_codec; do ln -s $STUB $S/own/bin/$p; done
 [ ! -e /src/program/ahl ] || cp /src/program/ahl $S/own/bin/
 [ $CASE != aarch64 ] || [ ! -e /src/program/ahl-aarch64 ] || { printf '#!/bin/bash\nexec qemu-aarch64 -0 "$0" /src/program/ahl-aarch64 "$@"\n' > $S/own/bin/ahl; chmod +x $S/own/bin/ahl; }
+ln -s $STUB $S/own/bin/ahl_desktop
 [ $CASE = bare ] || for p in audio_pipewire audio_pulse bluetooth camera fprint location modem nfc sensors vaapi; do ln -s $STUB $S/own/bin/ahl_$p; done
 
 # --- the desktop
