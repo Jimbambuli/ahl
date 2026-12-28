@@ -98,8 +98,8 @@ for s in watch in-service signal-first loaded state signal-weak out-of-service r
 chk "world 1: SIM ready" "grep -q 'DEV tel sim = 5' $A"
 chk "world 1: the SIM's operator from IMSI and SIM files, its name" "grep -q 'DEV tel simop = 23410/Testnet SIM/gb' $A"
 chk "world 1: the network's operator and name" "grep -q 'DEV tel netop = 23410/Testnet, Anywhere/gb' $A"
-chk "world 1: in service on LTE (the voice network's type is the feature calling's: unsupported without it, P4)" \
-  "grep -q 'DEV tel service = 0 23410' $A && grep -q 'DEV tel cells = CellInfoLte true ' $A && grep -q 'DEV tel voicetype = UnsupportedOperationException .*telephony.calling' $A"
+chk "world 1: in service on LTE, also as the voice network's type (without the feature calling too: TelephonyUtils refuses from a vendor API level of Android 18 on)" \
+  "grep -q 'DEV tel service = 0 23410' $A && grep -q 'DEV tel cells = CellInfoLte true ' $A && grep -q 'DEV tel voicetype = 13$' $A"
 chk "world 1: the own number" "grep -q 'DEV tel line1 = +447700900001' $A"
 chk "world 1: the signal from ModemManager's LTE values" "grep -qE 'DEV tel signal = [1-4] \\[CellSignalStrengthLte: rssi=-7[01] rsrp=-95 rsrq=-10 rssnr=12 ' $A"
 chk "world 1: one active subscription in slot 0" "grep -qE 'DEV tel subs = [0-9]+ 0 ' $A"

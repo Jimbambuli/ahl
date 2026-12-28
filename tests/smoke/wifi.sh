@@ -93,8 +93,8 @@ WKEEP=1 world_stop
 cp $O/broker.log $O/broker1.log; cp $L $O/logcat1.txt
 A=$O/app.log
 chk "NetworkManager's saved Wi-Fi connection is WifiService's saved network (cmd netpolicy list wifi-networks: its SSID)" "grep -qx 'ahl-test;none' $O/netpolicy.txt && grep -q 'broker: wifi: saved networks 1\$' $O/broker1.log"
-chk "an app of target 28 with the location permission sees the saved network (getConfiguredNetworks before Q: SSID, NetworkManager's number)" \
-  "grep -q 'SYS wifiold target 28 .* saved \"ahl-test\"/2\$' $A"
+chk "an app of target 28 with the location permission: no saved networks to it either (getConfiguredNetworks: since Android 17 for the system, the device owner and the carrier's app alone)" \
+  "grep -q 'SYS wifiold target 28 .* saved\$' $A && grep -aq 'WifiService: getConfiguredNetworks not allowed for uid=' $L"
 chk "WifiManager's bands are the device's (NetworkManager's WirelessCapabilities: 2.4 and 5 GHz); none beyond Android's default without a device" \
   "grep -q 'SYS wifiold bands 2.4 true 5 true 6 false 60 false' $A && grep -q 'SYS wifiold bands 2.4 [a-z]* 5 false 6 false 60 false' $O/off-app.log"
 chk "an app of target 28 cannot switch Wi-Fi off (setWifiEnabled false: the user restriction), the state stays enabled (3)" "grep -q 'SYS wifiold target 28 setWifiEnabled false state 3 ' $A"
