@@ -160,7 +160,7 @@ taprow location_query && text Copenhagen && taprow location_search; sleep 6; tex
 shot location-after
 
 # --- Performance and Troubleshooting with perftest running
-start perf $PF/.Main; sleep 2; window perf 1200x1300; page performance pf-
+start perf $PF/.Main; sleep 2; window perf 1200x1300; open_page performance && sleep 1 && taprow perf_details; sleep 7; page performance pf-
 sleep 4; page troubleshooting tr-
 taprow log_filter && text perftest && sleep 3 && texts && note "log filtered $(awk '$1 == "log_text"' $O/texts.txt | sed 's/^[^ ]* [^ ]* //' | tr '\\' '\n' | grep -c . ) lines, $(awk '$1 == "log_text"' $O/texts.txt | sed 's/^[^ ]* [^ ]* //; s/\\n/\n/g' | grep -vic perftest) without"
 mkdir -p $O/saved; python3 -I $B/saveportal.py $O/saved > $O/saveportal.txt 2>&1 & SP=$!
@@ -255,7 +255,7 @@ chk "Location: accuracy and altitude typed in (the place's)" "st 'accuracy 500' 
 chk "Location: «Remove place»: none, the mode the desktop's" "st 'place removed' && st 'removed mode desktop'"
 chk "Location: a click on the map sets the place there" "grep -qE '^map click -?[0-9]+\.[0-9]+ -?[0-9]+\.[0-9]+\$' $O/steps.txt && ! grep -q '^map click 55.67599' $O/steps.txt"
 chk "Location: the search without a network says so" "st 'search Search failed: no connection to the server.|'"
-chk "Performance: perftest's values in their form (frames, memory, processor, start, window)" "fv 'Frames per second (now, average, 1 % low)' pf-performance | grep -qE '^[0-9]+ · [0-9.]+ · [0-9.]+\$' && fv 'Memory (PSS)' pf-performance | grep -qF ' (processes: ' && fv Processor pf-performance | grep -qF '% of a core' && fv 'Cold start (to the first frame)' pf-performance | grep -qE '^[0-9.]+ ms\$' && fv 'Window, scale, refresh rate' pf-performance | grep -qE '^[0-9]+ × [0-9]+ px · [0-9.]+× · [0-9.]+ Hz\$'"
+chk "Performance: perftest's values in their form (frames, memory, processor, start, window)" "fv 'Frames per second (now, average, 1 % low)' pf-performance | grep -qE '^[0-9]+ · [0-9.]+ · [0-9.]+\$' && fv 'Memory (PSS)' pf-performance | grep -qF ' (processes: ' && grep -qE '^value_cpu .*% of a core' $O/texts-pf-performance.txt && fv 'Cold start (to the first frame)' pf-performance | grep -qE '^[0-9.]+ ms\$' && fv 'Window, scale, refresh rate' pf-performance | grep -qE '^[0-9]+ × [0-9]+ px · [0-9.]+× · [0-9.]+ Hz\$'"
 chk "Performance: the app's storage as the page Storage has it ($(fv 'Storage (app, data, cache)' pf-performance); $(stperf))" "[ \"\$(fv 'Storage (app, data, cache)' pf-performance)\" = \"\$(stperf)\" ]"
 chk "Troubleshooting: AHL's runtime ($RT) and Android's version as the tree's build has them" "[ \"\$(fv AHL tr-troubleshooting)\" = '$RT' ] && fv AOSP tr-troubleshooting | grep -q \"^Android $(prop ro.build.version.release) (API $(prop ro.build.version.sdk)), \""
 chk "Troubleshooting: the HALs as the system lists them (audio, camera), the sound's modules (default)" "fv 'Active HALs' tr-troubleshooting | grep -q 'android.hardware.audio.core.IModule.*android.hardware.camera.provider.ICameraProvider' && fv 'Graphics and sound' tr-troubleshooting | grep -q 'Sound: default'"

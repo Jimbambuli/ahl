@@ -73,6 +73,7 @@ world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin);
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlworld ] && break; sleep 0.2; done
     export WAYLAND_DISPLAY=ahlworld
     [ "$AHL_TEST_COMPOSITOR" != mutter ] || world_seat
+    [ -z "$WORLD_AFTER_KWIN" ] || $WORLD_AFTER_KWIN   # a part's own setting of the desktop before the world starts
     [ -z "$WORLD_SCALE" ] || kscreen-doctor output.1.scale.$WORLD_SCALE > $O/scale.txt 2>&1   # the output's scale (the desktop's display settings), before the world
   fi
   local SB=($T/bin/bwrap --allow-new-privs --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
