@@ -66,6 +66,7 @@ final class SystemServices {
             if (w[0].equals("step")) want.add(w[1]);
         }
         int natives = (int) lines.stream().filter(w -> w[0].equals("native")).count(), all = natives + want.size(), done = 0;
+        DesktopBuffers.start();
         DesktopDensity.start();
         for (String[] w : lines) {
             if (w[0].equals("standin")) { Broker.own(w[1], StandIns.of(w[1], w[2], StandIns.zero(w[3]))); if (w[1].contains("/")) Hals.standIn(w[1]); }
