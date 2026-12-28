@@ -161,8 +161,10 @@ host_user() { getent $1 $(id -$2); echo "${3}:x:65534:${4}"; }
 # checks namespaces by realpath), a pid namespace of its own, ends with the broker. Of the desktop: AHL's data, its folders (XDG) switched on in AHL
 # Settings, the directories of the menu entries and of the autostart, and the sockets of Wayland, PipeWire or PulseAudio, pcscd, sensord and the filtered buses.
 world_sandbox() {
-  local e r d v k n x on off=() w=$(readlink -f $W) run=$XDG_RUNTIME_DIR doc ins
+  local e r d v k n x on docfd off=() w=$(readlink -f $W) run=$XDG_RUNTIME_DIR doc ins
   export AHL_INSTANCE=ahl-$$
+  # (asked beside the start, which waits 1 s at most for its answer: no files through the portal then, until the next start)
+  exec {docfd}< <(timeout 1 gdbus call --session --dest org.freedesktop.portal.Documents --object-path /org/freedesktop/portal/documents --method org.freedesktop.portal.Documents.GetMountPoint 2> /dev/null)
   host_buses $AHL_RUN/bus || return 1
   host_etc
   # (--allow-new-privs: what bwrap marks here every app would inherit; box.sh's sandboxes but the apps' mark themselves)
@@ -179,8 +181,7 @@ world_sandbox() {
   sb+=(--perms 0700 --dir "$run"); v=$WAYLAND_DISPLAY; [ -z "$v" ] || [ "${v#/}" != "$v" ] || v=$run/$v
   for d in "$v" "$AHL_PIPEWIRE" "$AHL_PULSE" /run/pcscd/pcscd.comm /run/sensord.sock; do [ -S "$d" ] && sb+=(--bind "$d" "$d"); done
   # the document portal's files of AHL, at the host's path and at Flatpak's
-  doc=$(gdbus call --session --timeout 5 --dest org.freedesktop.portal.Documents --object-path /org/freedesktop/portal/documents --method org.freedesktop.portal.Documents.GetMountPoint 2> /dev/null |
-    sed -n "s/^(b\?'\(.*[^\\]\)\(\\\\x00\)\?',)$/\1/p")
+  doc=$(sed -n "s/^(b\?'\(.*[^\\]\)\(\\\\x00\)\?',)$/\1/p" <&$docfd); exec {docfd}<&-
   if [ -n "$doc" ] && [ -d "$doc/by-app" ]; then d=$doc/by-app/$AHL_ID; sb+=(--bind-try "$d" "$run/doc" --bind-try "$d" /run/flatpak/doc); fi
   # AHL's data
   sb+=(--bind $w $w); [ $w = $W ] || sb+=(--bind $w $W)

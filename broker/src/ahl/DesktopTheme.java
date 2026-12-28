@@ -28,7 +28,6 @@ import com.android.systemui.monet.DynamicColors;
 import com.google.ux.material.libmonet.dynamiccolor.DynamicColor;
 import com.google.ux.material.libmonet.hct.Hct;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.json.JSONException;
@@ -55,11 +54,10 @@ final class DesktopTheme {
     private final ContentResolver settings;
     private final Handler handler;
     private final Runnable accent = this::readAccent, apply = () -> apply(false);
-    private Dbus bus;
 
     private DesktopTheme(Context ctx, Handler handler) { this.ctx = ctx; this.settings = ctx.getContentResolver(); this.handler = handler; }
 
-    /** Before the boot completes, so that the first app starts in its colors; a desktop that does not answer holds the start for START_MS at most */
+    /** Before the boot completes, so that the first app starts in its colors: those of the last accent where the desktop did not tell it yet (DesktopLook), the new ones once it does */
     static void start(Context ctx) throws InterruptedException {
         HandlerThread t = new HandlerThread("desktop-theme");
         t.start();
@@ -80,12 +78,7 @@ final class DesktopTheme {
         ctx.registerReceiver(new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) { apply(true); }
         }, new IntentFilter(Intent.ACTION_PROFILE_ADDED), null, handler);
-        try {
-            bus = Dbus.session();
-            bus.subscribe(Portal.NAME, Portal.PATH, DesktopLook.SETTINGS, "SettingChanged", (p, i, m, a) -> {
-                if (DesktopLook.APPEARANCE.equals(a[0]) && "accent-color".equals(a[1])) soon(accent, PICKED_MS);
-            });
-        } catch (Dbus.Error e) { D.warn("desktop theme: no session bus, no accent color of the desktop: " + e.getMessage()); }
+        DesktopLook.listen(() -> soon(accent, PICKED_MS), 0);
     }
 
     /** Once after the last of quick changes: each new palette restarts the open activities (a color picker being dragged) */
@@ -93,16 +86,10 @@ final class DesktopTheme {
 
     /** The desktop's accent as the theme picker's preset color; only a changed one, so that what was set in Android stays */
     private void readAccent() {
-        if (bus == null) return;
-        String now;
-        try {
-            Map<?, ?> all = (Map<?, ?>) bus.call(Portal.NAME, Portal.PATH, DesktopLook.SETTINGS, "ReadAll", "as", List.of(DesktopLook.APPEARANCE))[0];
-            Object v = all.get(DesktopLook.APPEARANCE) instanceof Map ? ((Map<?, ?>) all.get(DesktopLook.APPEARANCE)).get("accent-color") : null;
-            if (v instanceof Dbus.Var) v = ((Dbus.Var) v).value;
-            Integer c = v instanceof Object[] ? DesktopLook.accent((Object[]) v) : null;
-            now = c == null ? "" : String.format("%06X", c & 0xffffff);
-        } catch (Dbus.Error | RuntimeException e) { D.warn("desktop theme: no accent color from the Settings portal: " + e.getMessage()); return; }
-        String last = DesktopState.last("accent");
+        if (DesktopLook.textSize() < 0) { D.log("desktop theme: the Settings portal did not answer yet: the last accent color stays"); return; }
+        Object v = DesktopLook.appearance("accent-color");
+        Integer c = v instanceof Object[] ? DesktopLook.accent((Object[]) v) : null;
+        String now = c == null ? "" : String.format("%06X", c & 0xffffff), last = DesktopState.last("accent");
         if (now.equals(last == null ? "" : last)) return;
         try {
             Settings.Secure.putString(settings, SETTING, now.isEmpty() ? null : preset(now));

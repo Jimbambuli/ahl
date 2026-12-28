@@ -31,13 +31,16 @@ final class HostUsb implements UsbHostManager.Portal {
         Ask(String address, String id) { this.address = address; this.id = id; }
     }
     private int tokens;
+    // not on the bus' thread, which serves all of the desktop: a portal that hangs would hold it
+    private final java.util.concurrent.ExecutorService portal = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "usb-portal"); t.setDaemon(true); return t; });
 
     @Override public void start(UsbHostManager.PortalListener l) {
         listener = l;
         try {
             bus = Dbus.session();
             bus.subscribe(Portal.NAME, Portal.PATH, USB, "DeviceEvents", (path, itf, member, a) -> events((String) a[0], a[1]));
-            bus.watch(Portal.NAME, false, present -> { synchronized (this) { gone(); if (present) open(); } });   // each time another portal or another connection to it
+            bus.watch(Portal.NAME, false, present -> portal.execute(() -> { synchronized (this) { gone(); if (present) open(); } }));   // each time another portal or another connection to it
         } catch (Dbus.Error e) { D.warn("usb: no session bus: " + e); }
     }
 
