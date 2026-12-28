@@ -6,19 +6,20 @@
 rm -f $O/w[1-2]-*
 export WKEEP=1 WH=$(mktemp -d /tmp/ahl-world.XXXXXX)   # one data directory for both worlds
 look() { printf '%s\n' "org.freedesktop.appearance color-scheme u 2" "org.kde.kdeglobals.General font s Noto Sans,$1,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" > $O/look.new; mv $O/look.new $O/look.txt; }
-fake() { AHL_FAKE_LOOK=$O/look.txt python3 -I $B/portalfake.py $O/none >> $O/portal.log 2>&1 & PF=$!
+fake() { rm -f $O/bus; world_bus; portal; }   # the bus of the next world (world_stop ends it) and the portal on it
+portal() { AHL_FAKE_LOOK=$O/look.txt python3 -I $B/portalfake.py $O/none >> $O/portal.log 2>&1 & PF=$!
   await 30 eval "dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q true"; }
 end() { kill -CONT $PF; kill $PF; wait $PF; } 2> /dev/null
 ms() { local t=${EPOCHREALTIME/[.,]/}; echo $((t / 1000)); }
 world() { local s=$(ms); WORLD_SCALE=1.5 world_start; echo $(($(ms) - s)) > $O/$1-ms.txt; await 60 eval "grep -aq \"desktop tasks: the desktop's scale\" $O/broker.log"; }
 density() { sh window density 2> /dev/null | tail -1 | grep -oE '[0-9]+$'; }
 
-look 10; world_bus; fake
-world w0; world_stop   # (the first start of the data is slower)
-world w1; density > $O/w1-density.txt; cp $O/broker.log $O/w1-broker.log; world_stop
-kill -STOP $PF; world w2; density > $O/w2-density.txt; cp $O/broker.log $O/w2-broker.log
+look 10; fake
+world w0; world_stop; end   # (the first start of the data is slower)
+fake; world w1; density > $O/w1-density.txt; cp $O/broker.log $O/w1-broker.log; world_stop; end
+fake; kill -STOP $PF; world w2; density > $O/w2-density.txt; cp $O/broker.log $O/w2-broker.log
 look 12; kill -CONT $PF; await 20 eval '[ "$(density)" = 240 ]'; density > $O/w2-late.txt
-end; look 10; fake; await 20 eval '[ "$(density)" = 200 ]'; density > $O/w2-anew.txt
+end; look 10; portal; await 20 eval '[ "$(density)" = 200 ]'; density > $O/w2-anew.txt
 cp $O/broker.log $O/w2-end.log; world_stop; end
 findmnt -rn -o TARGET | grep -q "^$WH" || rm -rf --one-file-system $WH
 
