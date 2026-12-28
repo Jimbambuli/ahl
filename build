@@ -35,7 +35,7 @@ COMPONENTS="aosp device venus ${AHL_SIGN_KEYS:+sign }native broker"
 # the release's keys (docs/signing.md); without them everything has AOSP's public test keys, for development and CI
 if [ -n "${AHL_SIGN_KEYS:-}" ]; then bash $R/tools/signing-keys.sh check $AHL_SIGN_KEYS || exit 1
 elif [ "${AHL_RELEASE:-}" = 1 ]; then echo "build: a release (AHL_RELEASE=1) needs its signing keys: AHL_SIGN_KEYS=DIR (docs/signing.md)"; exit 1; fi
-# the desktop side's code (components/native.sh, venus.sh, broker.sh): this machine's compiler and libraries, or clang against org.freedesktop.Sdk of the
+# the desktop side's code (components/linux.sh): this machine's compiler and libraries, or clang against org.freedesktop.Sdk of the
 # other architecture (CROSS: Meson's arguments)
 A_CC=cc CROSS=
 if [ $ARCH != $(uname -m) ]; then
@@ -250,10 +250,8 @@ link $STORE/broker-$ARCH/${KEY[broker]} broker
 cp $R/data/bus.conf $R/data/ndk-exceptions.txt $R/data/ndk-arm64-exceptions.txt $TREE/data/   # the test bus, the smoke part ndk's lists
 cp $R/data/io.github.Jimbambuli.AHL.policy $TREE/data/   # polkit's action of the desktop's password (ahl --setup-auth)
 for c in $COMPONENTS; do echo "$c ${KEY[$c]}"; done > $TREE/components.txt
-# what the tree is built from: the runtime's commit (AHL_RUNTIME_COMMIT, else git) and AOSP's art revision
-RC=${AHL_RUNTIME_COMMIT:-$(git -C $R ls-files --error-unmatch build > /dev/null 2>&1 && git -C $R rev-parse --short=12 HEAD || echo unknown)}
-# AHL's version (VERSION): a release (AHL_RELEASE=1) as is, else VERSION-dev+COMMIT; others take it from data/version
-V=$(cat $R/VERSION); [ "${AHL_RELEASE:-}" = 1 ] || V=$V-dev+${RC:0:8}
+# what the tree is built from (components/version.sh) and AOSP's art revision
+. $R/components/version.sh; RC=$(ahl_commit) V=$(ahl_version)
 echo $V > $TREE/data/version
 ART=$(grep -oP '<project [^>]*path="art" revision="\K[0-9a-f]{12}' $STORE/aosp-$ARCH/${KEY[aosp]}/.keytext || echo unknown)
 # the arm64 translator's commit (aosp/local_manifests, which sync_manifest has checked out); an aarch64 runtime has none

@@ -38,6 +38,9 @@ tell_desktop() { gdbus call --session --dest org.freedesktop.Notifications --obj
   --method org.freedesktop.Notifications.Notify -- "'AHL'" 0 "'io.github.Jimbambuli.AHL'" "'AHL'" "'${1//\'/}'" '@as []' '@a{sv} {}' -1 > /dev/null 2>&1 || true; }
 # the scripts and the sandboxes take paths without spaces only: said before anything is made there
 case $T in *[[:space:]]*) NO="AHL cannot run from $T: a path with a space. $([ -z "$AHL_CLI" ] || echo "Give the AppImage a name without one: ${AHL_CLI##*/}")";; esac
+# an AHL put together of two packages (make-ahl install): both of the same version
+LINUX=$(sed -n 's/^linux \([^ ]*\) .*/\1/p' $T/components.txt 2> /dev/null) VERSION=$(cat $T/data/version 2> /dev/null || echo unknown)
+[ -z "$LINUX" ] || [ "$LINUX" = "$VERSION" ] || NO="AHL cannot start: its two parts are of different versions, the Linux part $LINUX, the Android part $VERSION. Install both in the same version."
 case ${AHL_HOME:-$D} in *[[:space:]]*) NO="AHL's data cannot be in ${AHL_HOME:-$D}: a path with a space (AHL_HOME names another directory)";; esac
 [ -z "$NO" ] || { echo "ahl: $NO" >&2; [ -t 2 ] || tell_desktop "$NO"; exit 1; }
 . $T/broker/layout.sh; . $T/broker/host.sh; W=${AHL_HOME:-$(ahl_home)}; NAMED=${AHL_HOME:+1}; ahl_layout $W   # (NAMED: by AHL_HOME)
@@ -45,6 +48,8 @@ export AHL_B=$(readlink -f $T/broker) AHL_N=$(readlink -f $T/own)
 # an AppImage (AHL_CLI: its file): what menu entries call is a link to it beside the data directory, which every start sets anew, so that they outlast a new name or
 # place of the file; the world does not reach the link. Its own programs before the system's
 CLI=$AHL_CLI; if [ -n "$CLI" ]; then CLI=$W.AppImage; mkdir -p ${W%/*}; [ "$(readlink "$CLI")" = "$AHL_CLI" ] || ln -sfn "$AHL_CLI" "$CLI"; fi
+# the command that starts this AHL: the AppImage's link, a package's (make-ahl install: AHL_COMMAND, by which it is known that the system updates it), or this script
+CMD=${CLI:-${AHL_COMMAND:-$T/broker/ahl}}
 MENU=${AHL_DESKTOP_DATA-$D}
 # the menu entries or icons changed: the desktops' caches of both, as ahl.DesktopEntries does it (a theme's icon cache is valid while it is newer than the theme's directory)
 menu_changed() {
@@ -59,13 +64,13 @@ own_entry() {
   [ -n "$CLI" ] && [ -z "$NAMED" ] && [ -n "$MENU" ] && [ -f $T/../$AHL_ID.desktop ] || return 0
   local f=$MENU/applications/$AHL_ID.desktop i=$MENU/icons/hicolor/scalable/apps/$AHL_ID.svg s=$MENU/icons/hicolor/symbolic/apps/$AHL_ID-symbolic.svg l text=
   while IFS= read -r l; do [[ $l != Exec=* ]] || l="Exec=${CLI//%/%%} ${l#Exec=ahl }"; text+=$l$'\n'; done < $T/../$AHL_ID.desktop
-  text+="StartupNotify=true"$'\n'"StartupWMClass=$STARTER"
+  text=${text%$'\n'}
   [ -f "$i" ] && [ -f "$s" ] && [ "$(cat "$f" 2> /dev/null)" = "$text" ] && return 0
   { mkdir -p "${f%/*}" "${i%/*}" "${s%/*}" && cat $T/../$AHL_ID.svg > "$i" && cat $T/broker/icons/hicolor/symbolic/apps/$AHL_ID-symbolic.svg > "$s" && echo "$text" > "$f.new" && mv -f "$f.new" "$f"; } 2> /dev/null || { echo "ahl: no menu entry of AHL written in $MENU" >&2; return 0; }
   menu_changed
 }
 [ ! -d $T/bin ] || export PATH=$(readlink -f $T/bin):$PATH
-STARTER=io.github.jimbambuli.ahl.settings VERSION=$(cat $T/data/version 2> /dev/null || echo unknown) ALLOW_OLD=
+STARTER=io.github.jimbambuli.ahl.settings ALLOW_OLD=
 own_entry
 FIRST=; [ -e $W/broker ] || FIRST=1   # AHL's first start
 running() { ! flock -n $W/broker.lock true; }
@@ -151,7 +156,7 @@ missing() {
   window "need $HOST_NEED" || r=$?
   if [ $r = 10 ] && [ "$HOST_NEED" = allow ]; then
     setup_sandbox >&2
-    [ -n "$AHL_ALLOWED" ] || AHL_ALLOWED=1 exec "$AHL_CLI" "${ARGV[@]}"   # the profile is a program's from its start on
+    [ -n "$AHL_ALLOWED" ] || AHL_ALLOWED=1 exec "${AHL_CLI:-$CMD}" "${ARGV[@]}"   # the profile is a program's from its start on
     failed 1 "$HOST_MISSING"
   fi
   echo "ahl: $HOST_MISSING" >&2
@@ -201,7 +206,7 @@ run_broker() {
   fi
   [ -S "$XDG_RUNTIME_DIR/pipewire-0" ] && export AHL_PIPEWIRE=${AHL_PIPEWIRE-$XDG_RUNTIME_DIR/pipewire-0}
   if [ -n "$sound" ]; then export AHL_PULSE=${AHL_PULSE-$sound}; fi
-  export AHL_DESKTOP_DATA=${AHL_DESKTOP_DATA-$D} AHL_CLI=${CLI:-$T/broker/ahl}   # the tree's path (its store dir changes with each build)
+  export AHL_DESKTOP_DATA=${AHL_DESKTOP_DATA-$D} AHL_CLI=$CMD   # (the tree's path: its store dir changes with each build)
   export AHL_ICONS=$T/broker/icons   # the tray's icon, where the desktop finds it (ahl.DesktopTray)
   # the session's autostart (ahl.Autostart)
   export AHL_AUTOSTART=${AHL_AUTOSTART-${XDG_CONFIG_HOME:-$HOME/.config}/autostart}
@@ -250,7 +255,7 @@ direct() { case $1 in start) [[ $3 != /* && $3 != file:* ]];; shortcut) ;; *) fa
 cmd() {
   local rc try sock=$W/run/sock/ahl.sock
   for try in 1 2 3; do rc=0
-    if direct "$@"; then $AHL_B/ask $sock "$@" 2> $AHL_LOG/shell-$1.log || rc=$?
+    if direct "$@"; then $AHL_N/bin/ask $sock "$@" 2> $AHL_LOG/shell-$1.log || rc=$?
     else env -u WAYLAND_DISPLAY bash $AHL_B/box.sh am cmd "$@" 2> $AHL_LOG/shell-$1.log || rc=$?; fi
     [ $rc = 68 ] && [ "$1" != shutdown ] && [ $try != 3 ] || break
     started; WAITER=; exec 9>&-; sleep 0.2; start_broker
@@ -347,7 +352,7 @@ stop_broker() {
 }
 # uninstall keep|purge: (no broker runs) what AHL made on the desktop goes, only what calls this AHL; purge: its data too. FILE_LEFT: the AppImage
 uninstall() {
-  local c=${CLI:-$T/broker/ahl} f k n root=() policy=/etc/polkit-1/actions/io.github.Jimbambuli.AHL.policy
+  local c=$CMD f k n root=() policy=/etc/polkit-1/actions/io.github.Jimbambuli.AHL.policy
   FILE_LEFT=$(readlink "$CLI" || true)
   mine() { [ -f "$1" ] && grep -qF -e "Exec=${c//%/%%} " -e "Exec=\"${c//%/%%}\" " "$1"; }
   for f in "$MENU/applications/$AHL_ID.desktop" "$MENU/applications/$AHL_ID".*.desktop; do mine "$f" || continue
@@ -405,7 +410,7 @@ options() {
       if [ -z "$purge" ] && [ -t 0 ] && [ -t 2 ]; then read -r -p "ahl: also delete the apps and all their data in $W? This cannot be undone. [y/N] " a || a=; [[ $a != [yY]* ]] || purge=1; fi
       stop_broker || failed 1 "the broker still runs"
       if [ -n "$purge" ]; then uninstall purge; else uninstall keep; fi
-      echo "ahl: AHL is removed.$([ -n "$purge" ] || echo " Its apps and their data are still in $W.")${FILE_LEFT:+ You can now delete the file $FILE_LEFT}"; exit;;
+      echo "ahl: AHL is removed.$([ -n "$purge" ] || echo " Its apps and their data are still in $W.")${FILE_LEFT:+ You can now delete the file $FILE_LEFT}${AHL_COMMAND:+ Its program is a package of the system: remove it there.}"; exit;;
     --setup-sandbox) setup_sandbox;;
     --setup-*) start_broker; setup ${mode#--setup-};;
     *)
