@@ -4,7 +4,8 @@ The tethering service has a persistent process of its own. AHL does not tether
 (ro.tether.denied), so the service only gives fixed answers. Run it in the
 system process: ConnectivityModuleConnector looks there first for
 ITetheringConnector.InProcess, as AOSP's InProcessTethering for small devices
-was found.
+was found. The DNS resolver gives its internal interface to the system's process
+only once, to ConnectivityService; the service here does without.
 
 diff --git a/Tethering/Android.bp b/Tethering/Android.bp
 --- a/Tethering/Android.bp
@@ -48,3 +49,16 @@ diff --git a/Tethering/AndroidManifest.xml b/Tethering/AndroidManifest.xml
              </intent-filter>
          </service>
      </application>
+diff --git a/Tethering/src/com/android/networkstack/tethering/TetheringDependencies.java b/Tethering/src/com/android/networkstack/tethering/TetheringDependencies.java
+--- a/Tethering/src/com/android/networkstack/tethering/TetheringDependencies.java
++++ b/Tethering/src/com/android/networkstack/tethering/TetheringDependencies.java
+@@ -209,6 +209,9 @@
+         final IDnsResolver dnsResolver = IDnsResolver.Stub.asInterface(dsm.getService());
+         try {
+             return IDnsResolverUnstable.Stub.asInterface(dnsResolver.getUnstableInterface());
++        } catch (UnsupportedOperationException e) {
++            // The system's process gets it once, for ConnectivityService.
++            return new IDnsResolverUnstable.Default();
+         } catch (RemoteException e) {
+             throw new IllegalStateException("Failed to retrieve IDnsResolverUnstable", e);
+         }
