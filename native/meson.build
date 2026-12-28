@@ -1,4 +1,4 @@
-project('ahl-native', 'c', default_options: ['buildtype=release', 'warning_level=1'])
+project('ahl-native', 'c', default_options: ['buildtype=release', 'warning_level=1', 'c_std=gnu23,gnu2x'])
 # Own C code of the runtime outside the AOSP tree: the audio HAL's audio helpers, the broker's desktop helper, the Codec2 HAL's VA-API helper, the camera HAL's
 # camera helper, the sensors HAL's sensors helper, the Bluetooth helper, the MIDI helper, the broker's small programs and the test tools (option tools).
 
