@@ -160,8 +160,8 @@ env -i PATH=/system/bin "${ID[@]}" AHL_SELINUX_POLICY=/vendor/etc/selinux/precom
 # anr (the reports of apps that do not respond; ActivityManager keeps 64 of a day), misc/profman (`pm snapshot-profile`),
 # misc/connectivityblobdb (WifiKeystore), app-metadata (an updated system app's safety label), cache (Environment.getDownloadCacheDirectory)
 ahl_shared
-mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/anr $AHL_SYS/cache $AHL_SYS/app-metadata $AHL_SYS/dalvik-cache $AHL_SYS/app-staging $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_SYS/misc/network_watchlist $AHL_SYS/misc/adb $AHL_SYS/misc/profman $AHL_SYS/misc/connectivityblobdb $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_SHELL/local/tmp
-chmod 0751 $AHL_SYS/app-staging; chmod 0775 $AHL_SYS/anr $AHL_SYS/tombstones; chmod 0770 $AHL_SYS/cache $AHL_SYS/misc/profman $AHL_SYS/misc/connectivityblobdb; chmod 0700 $AHL_SYS/app-metadata
+mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/anr $AHL_SYS/cache $AHL_SYS/app-metadata $AHL_SYS/dalvik-cache $AHL_SYS/app-staging $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_SYS/misc/network_watchlist $AHL_SYS/misc/surfaceflinger $AHL_SYS/misc/adb $AHL_SYS/misc/profman $AHL_SYS/misc/connectivityblobdb $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_SHELL/local/tmp
+chmod 0751 $AHL_SYS/app-staging; chmod 0775 $AHL_SYS/anr $AHL_SYS/tombstones; chmod 0770 $AHL_SYS/cache $AHL_SYS/misc/profman $AHL_SYS/misc/connectivityblobdb; chmod 0700 $AHL_SYS/app-metadata $AHL_SYS/misc/surfaceflinger
 [ -e $AHL_SYS/app ] && [ ! -L $AHL_SYS/app ] || ln -sfn $AHL_REG $AHL_SYS/app   # (anew: the data directory may have been moved)
 # /data/resource-cache: idmap2d's idmaps, which every app reads
 mkdir -p $AHL_SYS/resource-cache
@@ -285,6 +285,8 @@ if AHL_BOOT_IMAGE=$("${E0[@]}" "${CP[@]}" /apex/com.android.art/bin/relocate_boo
   # what odsign sets on a device once the boot image is checked: AndroidRuntime then trusts the ART APEX's data
   "${E0[@]}" /system/bin/setprop odsign.verification.success 1 || log "boot image: setprop: rc $?"
 else unset AHL_BOOT_IMAGE; log "boot image: not relocated, each process relocates its own"; fi
+# as init.rc: SurfaceFlinger keeps its shaders there, and waits 5 s for this property
+"${E0[@]}" /system/bin/setprop service.sf.cache_dir_available 1 || log "SurfaceFlinger's shader cache: setprop: rc $?"
 # every process finds the service manager socket at the same path, fd 5; the broker is the service manager itself, its fd 5 only marks the path
 : > $V/marker; ln -s /proc/self/fd/5 /dev/socket/rpc_servicemanager
 # the broker keeps the desktop session's environment and AHL_*, plus the device's init environment, but no glibc loader variables

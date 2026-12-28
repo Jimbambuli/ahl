@@ -2,8 +2,10 @@ Connectivity: no abort without the network BPF filesystem
 
 Without bpfloader the pinned maps and programs of the network do not exist.
 The system server aborts when ClatCoordinator verifies their permissions, and
-DnsBpfHelper fails to initialize. Without the filesystem clatd is never
-started, so verify nothing, and block no uid's DNS. With it nothing changes.
+DnsBpfHelper fails to initialize; the readers of the ring buffers of events
+(loopback and local network) abort too. Without the filesystem clatd is never
+started, so verify nothing, block no uid's DNS and read no events. With it
+nothing changes.
 
 diff --git a/bpf/dns_helper/DnsBpfHelper.cpp b/bpf/dns_helper/DnsBpfHelper.cpp
 --- a/bpf/dns_helper/DnsBpfHelper.cpp
@@ -52,3 +54,32 @@ diff --git a/service/jni/com_android_server_connectivity_ClatCoordinator.cpp b/s
      // First verify the clatd directory and binary,
      // since this is built into the apex file system image,
      // failures here are 99% likely to be build problems.
+diff --git a/service/src/com/android/server/ConnectivityService.java b/service/src/com/android/server/ConnectivityService.java
+--- a/service/src/com/android/server/ConnectivityService.java
++++ b/service/src/com/android/server/ConnectivityService.java
+@@ -1978,11 +1978,17 @@
+                 });
+         }
+ 
++        /** Without it there are no ring buffers of events, and their native readers abort. */
++        private static boolean hasBpfFilesystem() {
++            return new java.io.File("/sys/fs/bpf/net_shared").exists();
++        }
++
+         /**
+          * Initialize the loopback access event consumer.
+          */
+         @RequiresApi(Build.VERSION_CODES.CINNAMON_BUN)
+         public void initLoopbackEventConsumer() {
++            if (!hasBpfFilesystem()) return;
+             BpfEventPoller.nativeInitLoopbackEventConsumer();
+         }
+ 
+@@ -1992,6 +1998,7 @@
+         @RequiresApi(Build.VERSION_CODES.CINNAMON_BUN)
+         public LocalNetEventListener getLocalNetEventListener(
+                 PackageManager packageManager, AppOpsManager appOpsManager, Looper looper) {
++            if (!hasBpfFilesystem()) return null;
+             return new LocalNetEventListener(
+                     packageManager, appOpsManager, looper);
+         }

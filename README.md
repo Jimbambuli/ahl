@@ -108,7 +108,7 @@ command goes on where it stopped. Your APK may differ from the finished one, so 
 
 Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with enough space before `setup`):
 
-- `work/aosp64`: the AOSP tree (sources and Soong's `out/`)
+- `work/aosp17`: the AOSP tree (sources and Soong's `out/`)
 - `work/store`: the components (`aosp device venus native broker`), each under a key of its inputs (recipe,
   sources, patches, tool versions): a component whose key is there is reused instead of built
 - `work/tree-x86_64`: the assembled tree (links into the store), `work/log/build`: the logs, one per component and key

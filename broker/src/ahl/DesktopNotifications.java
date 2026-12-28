@@ -55,6 +55,7 @@ final class DesktopNotifications extends NotificationListenerService {
         DesktopSounds.start(sys);
         new DesktopNotifications().registerAsSystemService(sys, new ComponentName(sys.getPackageName(), DesktopNotifications.class.getName()), UserHandle.USER_ALL);
         DesktopStatusBar.register(sys, bar);
+        DesktopPrompt.register(sys);
     }
 
     @Override public void onListenerConnected() {

@@ -4,7 +4,7 @@
 # env: AVBTOOL (default: that of the AOSP tree $AHL_AOSP), AHL_KEY_CN (the certificates' name, default AHL)
 set -eo pipefail
 R=$(cd "$(dirname "$0")/.." && pwd -P)
-AVBTOOL=${AVBTOOL:-${AHL_AOSP:-${AHL_WORK:-${AHL_BASE:-$HOME/ahl-build}/work}/aosp64}/external/avb/avbtool.py}
+AVBTOOL=${AVBTOOL:-${AHL_AOSP:-${AHL_WORK:-${AHL_BASE:-$HOME/ahl-build}/work}/aosp17}/external/avb/avbtool.py}
 # APK keys by AOSP's names (build/make/target/product/security; releasekey is testkey's place), module: APKs of modules that have a test certificate of their own, apex: the APEX containers
 KEYS="releasekey platform shared media networkstack bluetooth nfc sdk_sandbox module apex"
 die() { echo "signing-keys: $*" >&2; exit 1; }
