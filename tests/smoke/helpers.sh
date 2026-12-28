@@ -7,7 +7,7 @@ export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus DBUS_SESSION_BU
 unset PULSE_SERVER WAYLAND_DISPLAY DISPLAY PIPEWIRE_REMOTE
 for s in 1280x720 8192x4352; do ffmpeg -hide_banner -loglevel error -y -f lavfi -i "color=gray:s=$s:r=1:d=1" -frames:v 1 -c:v libx265 -preset ultrafast -x265-params log-level=error -pix_fmt yuv420p -f hevc $O/$s.hevc; done
 # the codec process in its sandbox, as box.sh starts it (without the system calls' filter, which a world makes: media2)
-export AHL_N=$T/own AHL_RUN=$O/run; . $B/layout.sh; . $B/render-server.sh; mkdir -p $AHL_RUN/device; codec_sandbox; C=("${CODEC_SANDBOX[@]:4}"); for i in ${!C[@]}; do [ ${C[i]} != --seccomp ] || unset "C[i]" "C[i+1]"; done
+export AHL_N=$T/own AHL_RUN=$O/run; . $B/layout.sh; . $B/render-server.sh; mkdir -p $AHL_RUN/device; codec_sandbox; C=("${CODEC_SANDBOX[@]:4}"); for i in ${!C[@]}; do [ "${C[i]}" != --seccomp ] || unset "C[i]" "C[i+1]"; done
 timeout 90 $T/own/bin/ahl_vaapi 9 "${C[@]}" 9 -- /usr/bin/python3 -I $B/vaapihelper.py $O/1280x720.hevc $O/8192x4352.hevc > $O/vaapi.txt 2> $O/vaapi.log
 v() { sed -n "s/^$1: //p" $O/vaapi.txt; }
 M=$(v mask); has() { [ $(( ${M:-0} >> $1 & 1 )) = 1 ]; }

@@ -38,6 +38,7 @@ final class Privs {
         File f = new File(a.getFilesDir(), "cat");
         f.delete();
         try (InputStream i = new FileInputStream("/system/bin/toybox"); FileOutputStream o = new FileOutputStream(f)) { android.os.FileUtils.copy(i, o); }
+        Try.call(268, -100, f.getPath(), 0755);
         NsProbe.log("privs setuid-bit " + Try.call(268, -100, f.getPath(), 06755));
         run("setuid", f.getPath(), "/proc/self/status");
         run("exec", "/system/bin/cat", "/proc/self/status");

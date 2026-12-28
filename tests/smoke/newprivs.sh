@@ -17,7 +17,7 @@ cp $H/view/app-seccomp.bpf $O/ 2> /dev/null || cp $(find $H $XDG_RUNTIME_DIR -na
 world_stop
 
 # the options of box.sh, so that the test has what the product has
-opts=$(sed -n '/^  exec .*bwrap .*--allow-new-privs/{N;p}' $B/box.sh | tr -d '\\\n' | sed 's/.* -- bwrap //; s/"${net\[@\]}"//; s/\$muid/10123/g; s/\$SC/9/'); echo "$opts" > $O/opts.txt
+opts=$(sed -n '/^  sb=(.*--allow-new-privs/{N;p}' $B/box.sh | tr '\n' ' ' | sed 's/^  sb=(//; s/"${net\[@\]}"//; s/\$muid/10123/g; s/\$SC/9/'); echo "$opts" > $O/opts.txt
 outer=($T/bin/bwrap --allow-new-privs --unshare-pid --die-with-parent --cap-drop ALL --ro-bind / / --dev /dev --proc /proc --bind $O $O)
 inner="$T/bin/bwrap $opts --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache --proc /proc --dev /dev --tmpfs /tmp --ro-bind $B/newprivs.py /np.py"
 "${outer[@]}" bash -c "$inner python3 -I /np.py zygote 8" 8< /usr/bin/su 9< $O/app-seccomp.bpf > $O/box.txt 2>&1
@@ -38,7 +38,7 @@ F=$O/app.txt
 chk "app: no no_new_privs, seccomp, no capability in any set" "grep -qE '^NSP privs self NoNewPrivs=0 Seccomp=2 CapInh=$Z CapPrm=$Z CapEff=$Z CapBnd=$Z CapAmb=$Z' $F"
 chk "app: in its sandbox only the zygote has any" "[ \$(grep -c '^NSP privs process ' $F) -ge 3 ] && ! grep '^NSP privs process ' $F | grep -v '^NSP privs process zygote' | grep -qE 'Cap(Prm|Eff|Bnd|Amb)=0*[1-9a-f]' && grep -qE '^NSP privs process zygote.* CapPrm=0000000000200100' $F"
 chk "app: every mount is nosuid" "[ \$(sed -n 's/^NSP privs mounts //p' $F) -ge 20 ] && ! grep -q 'privs suid-mount' $F"
-chk "app: a program of its own with the setuid bit runs with nothing more" "grep -qE '^NSP privs setuid rc 0 NoNewPrivs=0 Seccomp=2 CapInh=$Z CapPrm=$Z CapEff=$Z CapBnd=$Z' $F && [ \"\$(sed -n 's/^NSP privs setuid .*Uid=//p' $F)\" = \"\$(sed -n 's/^NSP privs self .*Uid=//p' $F)\" ]"
+chk "app: it gives no program the setuid bit, and one of its own runs with nothing more" "grep -qE '^NSP privs setuid-bit .*e1$' $F && grep -qE '^NSP privs setuid rc 0 NoNewPrivs=0 Seccomp=2 CapInh=$Z CapPrm=$Z CapEff=$Z CapBnd=$Z' $F && [ \"\$(sed -n 's/^NSP privs setuid .*Uid=//p' $F)\" = \"\$(sed -n 's/^NSP privs self .*Uid=//p' $F)\" ]"
 chk "app: no way open: $(grep '^NSP privs try .*=OPEN' $F | grep -v no-new-privs | cut -d' ' -f4 | tr '\n' ' ')" "[ \$(grep -c '^NSP privs try .*=e' $F) -ge 25 ] && ! grep '^NSP privs try .*=OPEN' $F | grep -qv 'no-new-privs'"
 chk "app: it may set no_new_privs itself" "grep -q '^NSP privs after NoNewPrivs=1' $F"
 chk "world: no process outside the apps' sandboxes has a capability or may get one" "[ \$(wc -l < $O/world.txt) -ge 30 ] && ! tail -n +2 $O/world.txt | grep -vE 'CapPrm$Z CapBnd$Z ' | grep -q ."

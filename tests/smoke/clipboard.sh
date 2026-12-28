@@ -109,10 +109,10 @@ tohello() { shot h$1; middle h$1 2a7f62; waitfor "keyboard focus on task $T1\$" 
 NK=$(grep -c "keyboard focus on task $T1\$" $L)
 desk $T/own/bin/testdnd --clip --image $O/files/desk.png; dwait 'selection set .*desk.png' 5
 tohello 6 $((NK + 1)); bwait 'desktop clipboard: the desktop.s selection [0-9]+ is the clip: 0 chars of text, an image image/png' 10; clip; waitfor 'HELLO clip read uri ' 10
-desk bash $B/dndportal.sh $O/portal $T/own/bin/testdnd --ft --clip --file $O/files/clip-R6e.txt; dwait 'selection set .*clip-R6e.txt' 5
-tohello 7 $((NK + 2)); bwait 'desktop clipboard: the desktop.s selection [0-9]+ is the clip: 0 chars of text, 1 links or files' 10; clip; waitfor 'HELLO clip read uri ' 10 2
 # a file of AHL's own, by a name that anything on the desktop may have written
-desk bash $B/dndportal.sh $O/portal3 $T/own/bin/testdnd --clip --file $H/layout; dwait 'selection set .*layout' 5; tohello 7b $((NK + 3)); bwait "desktop clipboard: the desktop.s selection [0-9]+: the file $H/layout: .*not a file of the desktop" 10
+desk bash $B/dndportal.sh $O/portal3 $T/own/bin/testdnd --clip --file $H/layout; dwait 'selection set .*layout' 5; tohello 7b $((NK + 2)); bwait "desktop clipboard: the desktop.s selection [0-9]+: the file $H/layout: .*not a file of the desktop" 10
+desk bash $B/dndportal.sh $O/portal $T/own/bin/testdnd --ft --clip --file $O/files/clip-R6e.txt; dwait 'selection set .*clip-R6e.txt' 5
+tohello 7 $((NK + 3)); bwait 'desktop clipboard: the desktop.s selection [0-9]+ is the clip: 0 chars of text, 1 links or files' 10; clip; waitfor 'HELLO clip read uri ' 10 2
 NS=$(grep -c 'selection ' $D)
 clip --es file hello.png; waitfor 'HELLO clip set file hello.png' 10; bwait 'desktop clipboard: the clip to the desktop: .*an image image/png' 10
 shot i1; middle i1 7f3f1f; dwait 'selection image/png' 5
