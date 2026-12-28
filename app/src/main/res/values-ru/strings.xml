@@ -591,6 +591,13 @@
     <string name="check_portals_less">Порталу рабочего стола не хватает %1$s; приложения обходятся без этого. Часть xdg-desktop-portal для вашего рабочего стола может это добавить.</string>
     <string name="check_memory_low">%1$s: хватит для небольших приложений, большие могут закрываться. Лучше 4 GB или больше.</string>
     <string name="check_disk_low">%1$s там, где AHL хранит данные: мало для больших приложений. Освободите место.</string>
+
+    <string name="check_vulkan_closed">Драйвер находит вашу видеокарту, но не в песочнице AHL: ему не хватает файла устройства (%1$s). Впишите его в ~/.config/ahl/gpu-devices, по одному в строке, и запустите AHL снова.</string>
+    <string name="check_devices">Графические устройства</string>
+    <string name="check_devices_ignored">Строки ~/.config/ahl/gpu-devices без действия: %1$s. Только существующие символьные устройства в /dev, без устройств ввода, камер и звуковых карт.</string>
+    <string name="check_pressure">Нехватка памяти</string>
+    <string name="check_pressure_none">Ядро не сообщает о нехватке памяти: Android тогда не закрывает вовремя фоновые приложения. Запустите ядро с параметром psi=1.</string>
+
     <string name="backup_all">Сохранить всё</string>
     <string name="backup_all_text">Все приложения, их данные и настройки AHL в одном файле</string>
     <string name="backup_data">С данными приложений и общим хранилищем</string>

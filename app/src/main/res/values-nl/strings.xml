@@ -587,6 +587,13 @@
     <string name="check_portals_less">Het portaal van de desktop mist %1$s; apps doen het zonder. Het deel van xdg-desktop-portal voor je desktop kan het toevoegen.</string>
     <string name="check_memory_low">%1$s: genoeg voor kleine apps, grote kunnen worden beëindigd. 4 GB of meer is beter.</string>
     <string name="check_disk_low">%1$s waar AHL de gegevens bewaart: te weinig voor grote apps. Maak ruimte vrij.</string>
+
+    <string name="check_vulkan_closed">Het stuurprogramma vindt je grafische kaart, maar niet in de sandbox van AHL: er ontbreekt een apparaatbestand (%1$s). Zet het in ~/.config/ahl/gpu-devices, één per regel, en start AHL opnieuw.</string>
+    <string name="check_devices">Grafische apparaten</string>
+    <string name="check_devices_ignored">Regels van ~/.config/ahl/gpu-devices zonder effect: %1$s. Alleen bestaande tekenapparaten onder /dev, geen invoerapparaten, camera\'s of geluidskaarten.</string>
+    <string name="check_pressure">Geheugendruk</string>
+    <string name="check_pressure_none">De kernel meldt niet wanneer het geheugen krap wordt: Android sluit apps op de achtergrond dan niet op tijd. Start de kernel met de parameter psi=1.</string>
+
     <string name="backup_all">Back-up van alles</string>
     <string name="backup_all_text">Alle apps, hun gegevens en de instellingen van AHL in één bestand</string>
     <string name="backup_data">Met de gegevens van de apps en de gedeelde opslag</string>

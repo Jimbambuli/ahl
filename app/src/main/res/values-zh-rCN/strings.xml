@@ -585,6 +585,13 @@
     <string name="check_portals_less">桌面的门户缺少 %1$s,应用将无法使用它。适合你桌面的 xdg-desktop-portal 部分可能会补上。</string>
     <string name="check_memory_low">%1$s:足够小型应用使用,大型应用可能会被关闭。建议 4 GB 或更多。</string>
     <string name="check_disk_low">AHL 存放数据处只剩 %1$s:对大型应用太少。请释放一些空间。</string>
+
+    <string name="check_vulkan_closed">驱动能找到您的显卡,但在 AHL 的沙盒中找不到:缺少设备文件(%1$s)。请将其写入 ~/.config/ahl/gpu-devices,每行一个,然后重新启动 AHL。</string>
+    <string name="check_devices">图形设备</string>
+    <string name="check_devices_ignored">~/.config/ahl/gpu-devices 中无效的行:%1$s。只能是 /dev 下已有的字符设备,不能是输入设备、摄像头或声卡。</string>
+    <string name="check_pressure">内存压力</string>
+    <string name="check_pressure_none">内核不会报告内存不足:Android 因此不会及早结束后台应用。请使用参数 psi=1 启动内核。</string>
+
     <string name="backup_all">备份全部</string>
     <string name="backup_all_text">所有应用、它们的数据和 AHL 的设置,保存到一个文件</string>
     <string name="backup_data">包含应用数据和共享存储</string>
