@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WindowManager's settings of the display (DisplayWindowSettingsProvider; identifier 1: by its port): freeform windowing
+     (windowingMode 5), every task a window. Since Android 17 the feature android.hardware.type.pc alone no longer gives it. -->
+<display-settings>
+    <config identifier="1" />
+    <display name="port:0" windowingMode="5" />
+</display-settings>

@@ -46,8 +46,9 @@ DEVICE_MATRIX_FILE := vendor/ahl/product/common/compatibility_matrix.xml
 
 # A desktop device: the PC form factor and freeform window management, as AOSP's PC device
 # (device/google/cuttlefish/shared/pc) declares them in /vendor/etc/permissions; WindowManagerService then gives the display
-# freeform windowing (DisplayWindowSettings: freeform support and FEATURE_PC), tasks are resizable windows side by side
+# freeform windowing (DisplayWindowSettings: freeform support and display_settings.xml), tasks are resizable windows side by side
 PRODUCT_COPY_FILES += \
+    vendor/ahl/product/common/display_settings.xml:$(TARGET_COPY_OUT_VENDOR)/etc/display_settings.xml \
     frameworks/native/data/etc/android.software.freeform_window_management.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.freeform_window_management.xml \
     vendor/ahl/product/common/ahl_desktop.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/ahl_desktop.xml
 

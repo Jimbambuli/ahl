@@ -140,7 +140,7 @@ system_manifest.xml vendor_manifest.xml vendor_compatibility_matrix.xml framewor
 framework_compatibility_matrix.7.xml
 framework_compatibility_matrix.8.xml framework_compatibility_matrix.202404.xml framework_compatibility_matrix.202504.xml framework_compatibility_matrix.202604.xml
 # a desktop device: the PC form factor and freeform window management (the product's PRODUCT_COPY_FILES)
-vendor/etc/permissions/android.software.freeform_window_management.xml vendor/etc/permissions/ahl_desktop.xml
+vendor/etc/permissions/android.software.freeform_window_management.xml vendor/etc/permissions/ahl_desktop.xml vendor/etc/display_settings.xml
 # picture-in-picture as a small window of the desktop above the others (the product's PRODUCT_COPY_FILES; ahl.DesktopTasks)
 vendor/etc/permissions/android.software.picture_in_picture.xml
 # the touch screen the desktop's mouse drives (the product's PRODUCT_COPY_FILES; vendor/ahl/hal/README.md)
