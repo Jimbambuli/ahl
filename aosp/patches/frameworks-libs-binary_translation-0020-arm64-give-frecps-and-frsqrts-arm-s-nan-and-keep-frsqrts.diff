@@ -1,0 +1,1166 @@
+arm64: give FRECPS and FRSQRTS Arm's NaN and keep FRSQRTS from overflowing
+
+All tiers returned the default NaN for a NaN operand. FPRecipStepFused() and FPRSqrtStepFused() in
+the Arm ARM negate the first operand and then propagate the operand's NaN with FPProcessNaNs(); the
+default NaN comes only with FPCR.DN. An Arm processor confirms the results.
+
+FRSQRTS is (3 - a * b) / 2 with one rounding, but 3 - a * b overflowed where half of it is finite.
+The interpreter halves a factor first. In the translated code a lane that becomes infinite leaves
+the region, and the interpreter computes the instruction.
+
+Covers the interpreter, the lite translator and the heavy optimizer. Five existing expectations
+had the default NaN and change.
+
+diff --git a/cpu_emulation/heavy_optimizer/arm64/fp_vectors_step_test.cc b/cpu_emulation/heavy_optimizer/arm64/fp_vectors_step_test.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..f421ab372bd6d202a2e2fa12783ca3afb9db2f8c
+--- /dev/null
++++ b/cpu_emulation/heavy_optimizer/arm64/fp_vectors_step_test.cc
+@@ -0,0 +1,419 @@
++/*
++ * Copyright (C) 2026 utzcoz
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++// Results of Arm for FRECPS and FRSQRTS: NaN operands, results near the largest number.
++// The operands are those of a random comparison with qemu (Cortex-A76) that differed before.
++
++#include "fp_vectors_test.h"
++
++namespace berberis {
++
++namespace {
++
++constexpr FpVector kStep[] = {
++    // frecps s0,s1,s2
++    {{0x5e22fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0xff800000, 0x0},
++     0x0},
++    // frecps s0,s1,s2
++    {{0x5e22fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xbc0af5fd7a5198df, 0x3ef03e1cc42f93bd},
++     {0xbf000000ff800000, 0x3c755eaaf00121f6},
++     {0x401631dafcc151ff, 0xbf96d387c3efac38},
++     {0x7f800000, 0x0},
++     0x0},
++    // frecps s0,s1,s2
++    {{0x5e22fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x7fc000017fc00001, 0x80000000c3c59c83},
++     {0x6a72f634d28204b7, 0x33800000c5fc12c2},
++     {0x46ebc42f4d2282ad, 0x44f8a8493f000000},
++     {0xffc00001, 0x0},
++     kAnyFpsr},
++    // frecps s0,s1,s2
++    {{0x5e22fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x800fffffffffffff, 0x4291dff0af2312c1},
++     {0x3fe0000000000000, 0x41efd2b2e1eda3a2},
++     {0xbd5763302d5e1cad, 0x7ff8000000000001},
++     {0x7fffffff, 0x0},
++     kAnyFpsr},
++    // frecps s0,s1,s2
++    {{0x5e22fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x7fffffff, 0x9119e19cbb8ea78c},
++     {0x11733de993ab1099, 0x100000000},
++     {0xe2, 0x21e72b2ef62f0e71},
++     {0xffffffff, 0x0},
++     kAnyFpsr},
++    // frecps s0,s1,s2
++    {{0x5e22fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xce3009432dd8a1fe, 0x94753fd96e8d6162},
++     {0x7fffffff, 0x45c8439bfdd642d7},
++     {0xa, 0xf2},
++     {0x7fffffff, 0x0},
++     kAnyFpsr},
++    // frecps v0.2s,v1.2s,v2.2s
++    {{0x0e22fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x67254471ff800000, 0x0},
++     0x10},
++    // frecps v0.2s,v1.2s,v2.2s
++    {{0x0e22fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xbfa69d5b56a1cc45, 0xb9cf4c1a76f6a433},
++     {0x7ff0000000000000, 0x896a97c9ec9e202f},
++     {0xb9a215b7dadc127b, 0x2be6aebccf0331e1},
++     {0x7ff0000040000000, 0x0},
++     0x0},
++    // frecps v0.2s,v1.2s,v2.2s
++    {{0x0e22fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xbfa69d5b56a1cc45, 0xb9cf4c1a76f6a433},
++     {0x7ff0000000000000, 0x896a97c9ec9e202f},
++     {0xb9a215b7dadc127b, 0x2be6aebccf0331e1},
++     {0x7ff0000040000000, 0x0},
++     kAnyFpsr},
++    // frecps v0.2s,v1.2s,v2.2s
++    {{0x0e22fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xffc12345c6efb3b3, 0x7708d3174cf93e16},
++     {0xf7e7eae73fc00000, 0xf3991738e81fb138},
++     {0x38360b0e8b522061, 0x3acb1d923a512baa},
++     {0x7fc123454733c8c6, 0x0},
++     kAnyFpsr},
++    // frecps v0.2s,v1.2s,v2.2s
++    {{0x0e22fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x7fc000017fc00001, 0x80000000c3c59c83},
++     {0x6a72f634d28204b7, 0x33800000c5fc12c2},
++     {0x46ebc42f4d2282ad, 0x44f8a8493f000000},
++     {0xffc00001ffc00001, 0x0},
++     kAnyFpsr},
++    // frecps v0.2s,v1.2s,v2.2s
++    {{0x0e22fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x800fffffffffffff, 0x4291dff0af2312c1},
++     {0x3fe0000000000000, 0x41efd2b2e1eda3a2},
++     {0xbd5763302d5e1cad, 0x7ff8000000000001},
++     {0x400000007fffffff, 0x0},
++     kAnyFpsr},
++    // frecps d0,d1,d2
++    {{0x5e62fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x40fcb7cc3575dd88, 0x3d5690d37050c773},
++     {0xfff0123456789abc, 0x4127def4dde5dcf2},
++     {0x462d5c6c71faac61, 0xf88cb70ccf928f02},
++     {0xfff8123456789abc, 0x0},
++     0x1},
++    // frecps d0,d1,d2
++    {{0x5e62fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x7ff0000000000001, 0x40fe4ba71786db77},
++     {0x45854547ac86b72c, 0x4330000000000001},
++     {0xc65f7cbb0aade0f5, 0x41dab929e0c85aba},
++     {0xfff8000000000001, 0x0},
++     0x1},
++    // frecps d0,d1,d2
++    {{0x5e62fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x40fcb7cc3575dd88, 0x3d5690d37050c773},
++     {0xfff0123456789abc, 0x4127def4dde5dcf2},
++     {0x462d5c6c71faac61, 0xf88cb70ccf928f02},
++     {0xfff8123456789abc, 0x0},
++     kAnyFpsr},
++    // frecps d0,d1,d2
++    {{0x5e62fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x7ff0000000000001, 0x40fe4ba71786db77},
++     {0x45854547ac86b72c, 0x4330000000000001},
++     {0xc65f7cbb0aade0f5, 0x41dab929e0c85aba},
++     {0xfff8000000000001, 0x0},
++     kAnyFpsr},
++    // frecps d0,d1,d2
++    {{0x5e62fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x71d8f8d6a94b6218, 0xc2062a2cf656654e},
++     {0xfff8123456789abc, 0x43f0000000000000},
++     {0xfff0123456789abc, 0x43e0000000000000},
++     {0xfff8123456789abc, 0x0},
++     kAnyFpsr},
++    // frecps d0,d1,d2
++    {{0x5e62fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xffffffffffffffff, 0xf726ebe356f6a75a},
++     {0x834e7d0ee4765ab9, 0xeba68e2e3d460298},
++     {0x7311df831c484a39, 0xe3},
++     {0x7fffffffffffffff, 0x0},
++     kAnyFpsr},
++    // frecps v0.2d,v1.2d,v2.2d
++    {{0x4e62fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xd5924a23e754b5fb, 0x12},
++     {0x6cdc562e94cfde2b, 0xffffffffffffffff},
++     {0x6d18b887ea77c5de, 0xe0a303a9f1644f0b},
++     {0x7ff0000000000000, 0xffffffffffffffff},
++     0x14},
++    // frecps v0.2d,v1.2d,v2.2d
++    {{0x4e62fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x40fcb7cc3575dd88, 0x3d5690d37050c773},
++     {0xfff0123456789abc, 0x4127def4dde5dcf2},
++     {0x462d5c6c71faac61, 0xf88cb70ccf928f02},
++     {0xfff8123456789abc, 0x3fffffffbcaaba7f},
++     0x11},
++    // frecps v0.2d,v1.2d,v2.2d
++    {{0x4e62fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xd5924a23e754b5fb, 0x12},
++     {0x6cdc562e94cfde2b, 0xffffffffffffffff},
++     {0x6d18b887ea77c5de, 0xe0a303a9f1644f0b},
++     {0x7ff0000000000000, 0xffffffffffffffff},
++     kAnyFpsr},
++    // frecps v0.2d,v1.2d,v2.2d
++    {{0x4e62fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x40fcb7cc3575dd88, 0x3d5690d37050c773},
++     {0xfff0123456789abc, 0x4127def4dde5dcf2},
++     {0x462d5c6c71faac61, 0xf88cb70ccf928f02},
++     {0xfff8123456789abc, 0x3fffffffbcaaba7f},
++     kAnyFpsr},
++    // frecps v0.2d,v1.2d,v2.2d
++    {{0x4e62fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x7ff0000000000001, 0x40fe4ba71786db77},
++     {0x45854547ac86b72c, 0x4330000000000001},
++     {0xc65f7cbb0aade0f5, 0x41dab929e0c85aba},
++     {0xfff8000000000001, 0xc43e4ba71786db79},
++     kAnyFpsr},
++    // frecps v0.2d,v1.2d,v2.2d
++    {{0x4e62fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x8000000000000000, 0x43e0000000000000},
++     {0x378a6dfdf93da74e, 0x7ff8000000000001},
++     {0x40203e4f17e23653, 0xa879b6c9c87c856e},
++     {0x4000000000000000, 0x7ff8000000000001},
++     kAnyFpsr},
++    // frsqrts s0,s1,s2
++    {{0x5ea2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0xff800000, 0x0},
++     0x0},
++    // frsqrts s0,s1,s2
++    {{0x5ea2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xbc0af5fd7a5198df, 0x3ef03e1cc42f93bd},
++     {0xbf000000ff800000, 0x3c755eaaf00121f6},
++     {0x401631dafcc151ff, 0xbf96d387c3efac38},
++     {0x7f800000, 0x0},
++     0x0},
++    // frsqrts s0,s1,s2
++    {{0x5ea2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x7fc000017fc00001, 0x80000000c3c59c83},
++     {0x6a72f634d28204b7, 0x33800000c5fc12c2},
++     {0x46ebc42f4d2282ad, 0x44f8a8493f000000},
++     {0xffc00001, 0x0},
++     kAnyFpsr},
++    // frsqrts s0,s1,s2
++    {{0x5ea2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x800fffffffffffff, 0x4291dff0af2312c1},
++     {0x3fe0000000000000, 0x41efd2b2e1eda3a2},
++     {0xbd5763302d5e1cad, 0x7ff8000000000001},
++     {0x7fffffff, 0x0},
++     kAnyFpsr},
++    // frsqrts s0,s1,s2
++    {{0x5ea2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x7fffffff, 0x9119e19cbb8ea78c},
++     {0x11733de993ab1099, 0x100000000},
++     {0xe2, 0x21e72b2ef62f0e71},
++     {0xffffffff, 0x0},
++     kAnyFpsr},
++    // frsqrts s0,s1,s2
++    {{0x5ea2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xce3009432dd8a1fe, 0x94753fd96e8d6162},
++     {0x7fffffff, 0x45c8439bfdd642d7},
++     {0xa, 0xf2},
++     {0x7fffffff, 0x0},
++     kAnyFpsr},
++    // frsqrts v0.4s,v1.4s,v2.4s
++    {{0x4ea2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x66a54471ff800000, 0x3fc000007fc12345},
++     0x11},
++    // frsqrts v0.4s,v1.4s,v2.4s
++    {{0x4ea2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x597f3c3633800000, 0xff8000003f7f07fe},
++     {0x45141c082307ab09, 0x77ccf2473f7fd7b2},
++     {0x800000089b64fe, 0x7f7fffff5e190710},
++     {0xde93aac23fc00000, 0x7f8000003f80480a},
++     0x10},
++    // frsqrts v0.4s,v1.4s,v2.4s
++    {{0x4ea2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x66a54471ff800000, 0x3fc000007fc12345},
++     kAnyFpsr},
++    // frsqrts v0.4s,v1.4s,v2.4s
++    {{0x4ea2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xbfa69d5b56a1cc45, 0xb9cf4c1a76f6a433},
++     {0x7ff0000000000000, 0x896a97c9ec9e202f},
++     {0xb9a215b7dadc127b, 0x2be6aebccf0331e1},
++     {0x7ff000003fc00000, 0x3fc000007f800000},
++     kAnyFpsr},
++    // frsqrts v0.4s,v1.4s,v2.4s
++    {{0x4ea2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xffc12345c6efb3b3, 0x7708d3174cf93e16},
++     {0xf7e7eae73fc00000, 0xf3991738e81fb138},
++     {0x38360b0e8b522061, 0x3acb1d923a512baa},
++     {0x7fc1234546b3c9c6, 0x7f800000751b7a1a},
++     kAnyFpsr},
++    // frsqrts v0.4s,v1.4s,v2.4s
++    {{0x4ea2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x5f000000b978a101, 0xffc123456b30d42a},
++     {0x8000000934570c, 0x45e8a64347f52029},
++     {0x7f800001cf000000, 0x40a829a0c3cefc60},
++     {0x3fc000003fc00000, 0x7fc12345f3295143},
++     kAnyFpsr},
++    // frsqrts d0,d1,d2
++    {{0x5ee2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xc293a5e803d61245, 0x82d5806309128105},
++     {0x7d4cc509fc285877, 0x1},
++     {0x7fffffff, 0xa96b582867b4c251},
++     {0x7fe1aa26812f77c3, 0x0},
++     0x10},
++    // frsqrts d0,d1,d2
++    {{0x5ee2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x40fcb7cc3575dd88, 0x3d5690d37050c773},
++     {0xfff0123456789abc, 0x4127def4dde5dcf2},
++     {0x462d5c6c71faac61, 0xf88cb70ccf928f02},
++     {0xfff8123456789abc, 0x0},
++     0x1},
++    // frsqrts d0,d1,d2
++    {{0x5ee2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xc293a5e803d61245, 0x82d5806309128105},
++     {0x7d4cc509fc285877, 0x1},
++     {0x7fffffff, 0xa96b582867b4c251},
++     {0x7fe1aa26812f77c3, 0x0},
++     kAnyFpsr},
++    // frsqrts d0,d1,d2
++    {{0x5ee2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x40fcb7cc3575dd88, 0x3d5690d37050c773},
++     {0xfff0123456789abc, 0x4127def4dde5dcf2},
++     {0x462d5c6c71faac61, 0xf88cb70ccf928f02},
++     {0xfff8123456789abc, 0x0},
++     kAnyFpsr},
++    // frsqrts d0,d1,d2
++    {{0x5ee2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x7ff0000000000001, 0x40fe4ba71786db77},
++     {0x45854547ac86b72c, 0x4330000000000001},
++     {0xc65f7cbb0aade0f5, 0x41dab929e0c85aba},
++     {0xfff8000000000001, 0x0},
++     kAnyFpsr},
++    // frsqrts d0,d1,d2
++    {{0x5ee2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x71d8f8d6a94b6218, 0xc2062a2cf656654e},
++     {0xfff8123456789abc, 0x43f0000000000000},
++     {0xfff0123456789abc, 0x43e0000000000000},
++     {0xfff8123456789abc, 0x0},
++     kAnyFpsr},
++    // frsqrts v0.2d,v1.2d,v2.2d
++    {{0x4ee2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xc293a5e803d61245, 0x82d5806309128105},
++     {0x7d4cc509fc285877, 0x1},
++     {0x7fffffff, 0xa96b582867b4c251},
++     {0x7fe1aa26812f77c3, 0x3ff8000000000000},
++     0x10},
++    // frsqrts v0.2d,v1.2d,v2.2d
++    {{0x4ee2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xd5924a23e754b5fb, 0x12},
++     {0x6cdc562e94cfde2b, 0xffffffffffffffff},
++     {0x6d18b887ea77c5de, 0xe0a303a9f1644f0b},
++     {0x7ff0000000000000, 0xffffffffffffffff},
++     0x14},
++    // frsqrts v0.2d,v1.2d,v2.2d
++    {{0x4ee2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xc293a5e803d61245, 0x82d5806309128105},
++     {0x7d4cc509fc285877, 0x1},
++     {0x7fffffff, 0xa96b582867b4c251},
++     {0x7fe1aa26812f77c3, 0x3ff8000000000000},
++     kAnyFpsr},
++    // frsqrts v0.2d,v1.2d,v2.2d
++    {{0x4ee2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xd5924a23e754b5fb, 0x12},
++     {0x6cdc562e94cfde2b, 0xffffffffffffffff},
++     {0x6d18b887ea77c5de, 0xe0a303a9f1644f0b},
++     {0x7ff0000000000000, 0xffffffffffffffff},
++     kAnyFpsr},
++    // frsqrts v0.2d,v1.2d,v2.2d
++    {{0x4ee2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x40fcb7cc3575dd88, 0x3d5690d37050c773},
++     {0xfff0123456789abc, 0x4127def4dde5dcf2},
++     {0x462d5c6c71faac61, 0xf88cb70ccf928f02},
++     {0xfff8123456789abc, 0x3ff7ffffde555d3f},
++     kAnyFpsr},
++    // frsqrts v0.2d,v1.2d,v2.2d
++    {{0x4ee2fc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x7ff0000000000001, 0x40fe4ba71786db77},
++     {0x45854547ac86b72c, 0x4330000000000001},
++     {0xc65f7cbb0aade0f5, 0x41dab929e0c85aba},
++     {0xfff8000000000001, 0xc42e4ba71786db79},
++     kAnyFpsr},
++};
++
++}  // namespace
++
++TEST_F(Arm64FpVectorTest, Step) {
++  for (const FpVector& v : kStep) Check(v);
++}
++
++}  // namespace berberis
+diff --git a/cpu_emulation/heavy_optimizer/arm64/frontend.cc b/cpu_emulation/heavy_optimizer/arm64/frontend.cc
+index ed64ee44e92900af64e00d15509ee2f54cc64e0c..50e9056d6fab0c1ca42595896beb6b2178b48d90 100644
+--- a/cpu_emulation/heavy_optimizer/arm64/frontend.cc
++++ b/cpu_emulation/heavy_optimizer/arm64/frontend.cc
+@@ -7953,8 +7953,6 @@ void HeavyOptimizerFrontend::AdvSimdThreeSameLowering(const Decoder::AdvSimdThre
+                                            : int64_t{0x3FF8000000000000LL};   // +1.5
+     const int32_t k_sat_bits_s = is_frecps ? int32_t{0x40000000}              // +2.0
+                                            : int32_t{0x3FC00000};             // +1.5
+-    constexpr int64_t kQnanBitsD = int64_t{0x7FF8000000000000LL};
+-    constexpr int32_t kQnanBitsS = int32_t{0x7FC00000};
+     constexpr int64_t kTwoBitsD = int64_t{0x4000000000000000LL};
+     constexpr int32_t kTwoBitsS = int32_t{0x40000000};
+ 
+@@ -7977,6 +7975,11 @@ void HeavyOptimizerFrontend::AdvSimdThreeSameLowering(const Decoder::AdvSimdThre
+     builder_.GenGetSimd<16>(xn.machine_reg(), vn_off);
+     builder_.GenGetSimd<16>(xm.machine_reg(), vm_off);
+ 
++    // FPRecipStepFused and FPRSqrtStepFused negate `a` first, so a NaN in it changes its sign.
++    FpRegister xsign =
++        broadcast(static_cast<int64_t>(uint64_t{1} << 63), static_cast<int32_t>(0x80000000));
++    GenRaw<x86_64::PxorXRegXReg>(xn.machine_reg(), xsign.machine_reg());
++
+     // input_unord = cmpunord(a, b): all-ones per lane iff either input is NaN.
+     FpRegister xiu = AllocTempSimdReg();
+     GenRaw<x86_64::MovdqaXRegXReg>(xiu.machine_reg(), xn.machine_reg());
+@@ -8004,13 +8007,13 @@ void HeavyOptimizerFrontend::AdvSimdThreeSameLowering(const Decoder::AdvSimdThre
+     GenRaw<x86_64::MovdqaXRegXReg>(xspecial.machine_reg(), xiu.machine_reg());
+     GenRaw<x86_64::PandnXRegXReg>(xspecial.machine_reg(), xmul.machine_reg());
+ 
+-    // Normal path: K_fma - a*b in one rounding via VFNMADD231 (dst -= n*m).
++    // K_fma + (-a)*b in one rounding via VFMADD231; with a NaN operand it is that NaN, quiet.
+     FpRegister xres = broadcast(k_fma_bits_d, k_fma_bits_s);
+     if (is_double) {
+-      GenRaw<x86_64::Vfnmadd231pdXRegXRegXReg>(
++      GenRaw<x86_64::Vfmadd231pdXRegXRegXReg>(
+           xres.machine_reg(), xn.machine_reg(), xm.machine_reg());
+     } else {
+-      GenRaw<x86_64::Vfnmadd231psXRegXRegXReg>(
++      GenRaw<x86_64::Vfmadd231psXRegXRegXReg>(
+           xres.machine_reg(), xn.machine_reg(), xm.machine_reg());
+     }
+ 
+@@ -8023,6 +8026,7 @@ void HeavyOptimizerFrontend::AdvSimdThreeSameLowering(const Decoder::AdvSimdThre
+       } else {
+         GenRaw<x86_64::DivpsXRegXReg>(xres.machine_reg(), xtwo.machine_reg());
+       }
++      FpExitOnInfinity(xres, is_double, is_double ? 2 : args.q ? 4 : 2);
+     }
+ 
+     // select 1: special ? K_sat : fma_result.
+@@ -8031,14 +8035,8 @@ void HeavyOptimizerFrontend::AdvSimdThreeSameLowering(const Decoder::AdvSimdThre
+     GenRaw<x86_64::PandnXRegXReg>(xspecial.machine_reg(), xres.machine_reg());
+     GenRaw<x86_64::PorXRegXReg>(xsat.machine_reg(), xspecial.machine_reg());
+ 
+-    // select 2: input_unord ? qNaN : previous.
+-    FpRegister xqnan = broadcast(kQnanBitsD, kQnanBitsS);
+-    GenRaw<x86_64::PandXRegXReg>(xqnan.machine_reg(), xiu.machine_reg());
+-    GenRaw<x86_64::PandnXRegXReg>(xiu.machine_reg(), xsat.machine_reg());
+-    GenRaw<x86_64::PorXRegXReg>(xqnan.machine_reg(), xiu.machine_reg());
+-
+     // Q=0 (.2S) zeroes Vd[127:64] via SetVRegFull's D-form merge.
+-    SetVRegFull(args.rd, xqnan, args.q);
++    SetVRegFull(args.rd, xsat, args.q);
+     return;
+   }
+ 
+@@ -13302,6 +13300,9 @@ void HeavyOptimizerFrontend::AdvSimdScalarThreeSame(const Decoder::AdvSimdScalar
+       UndefinedReturningVoid();
+       return;
+     }
++    if (args.opcode == ScOp::kFrecps || args.opcode == ScOp::kFrsqrts) {
++      FpNaNGuardSources({args.rn, args.rm}, args.size & 1, 1, true);
++    }
+     const bool is_double = (args.size != 0);
+     // Load Vn/Vm full into private temps; only lane 0 matters.
+     FpRegister n = AllocTempSimdReg();
+@@ -13376,13 +13377,17 @@ void HeavyOptimizerFrontend::AdvSimdScalarThreeSame(const Decoder::AdvSimdScalar
+     const uint64_t k_fma_s = is_frecps ? 0x40000000ULL : 0x40400000ULL;
+     const uint64_t k_sat_d = is_frecps ? 0x4000000000000000ULL : 0x3FF8000000000000ULL;
+     const uint64_t k_sat_s = is_frecps ? 0x40000000ULL : 0x3FC00000ULL;
+-    const uint64_t qnan_d = 0x7FF8000000000000ULL;
+-    const uint64_t qnan_s = 0x7FC00000ULL;
+     const uint64_t two_d = 0x4000000000000000ULL;
+     const uint64_t two_s = 0x40000000ULL;
+     FpRegister mul = AllocTempSimdReg();
+     FpRegister iu = AllocTempSimdReg();
+     FpRegister special = AllocTempSimdReg();
++    // FPRecipStepFused and FPRSqrtStepFused negate `a` first, so a NaN in it changes its sign.
++    if (is_double)
++      GenRaw<x86_64::MovqXRegReg>(mul.machine_reg(), GetImm(uint64_t{1} << 63));
++    else
++      GenRaw<x86_64::MovdXRegReg>(mul.machine_reg(), GetImm(uint64_t{0x80000000}));
++    GenRaw<x86_64::PxorXRegXReg>(n.machine_reg(), mul.machine_reg());
+     // input_unord = cmpunord(a,b).
+     GenRaw<x86_64::MovdqaXRegXReg>(iu.machine_reg(), n.machine_reg());
+     if (is_double)
+@@ -13402,13 +13407,13 @@ void HeavyOptimizerFrontend::AdvSimdScalarThreeSame(const Decoder::AdvSimdScalar
+     // special = (NOT iu) AND mul_unord (preserve iu).
+     GenRaw<x86_64::MovdqaXRegXReg>(special.machine_reg(), iu.machine_reg());
+     GenRaw<x86_64::PandnXRegXReg>(special.machine_reg(), mul.machine_reg());
+-    // fma = K_fma - a*b (into mul, reused).
++    // fma = K_fma + (-a)*b (into mul, reused); with a NaN operand it is that NaN, quiet.
+     if (is_double) {
+       GenRaw<x86_64::MovqXRegReg>(mul.machine_reg(), GetImm(k_fma_d));
+-      GenRaw<x86_64::Vfnmadd231sdXRegXRegXReg>(mul.machine_reg(), n.machine_reg(), m.machine_reg());
++      GenRaw<x86_64::Vfmadd231sdXRegXRegXReg>(mul.machine_reg(), n.machine_reg(), m.machine_reg());
+     } else {
+       GenRaw<x86_64::MovdXRegReg>(mul.machine_reg(), GetImm(k_fma_s));
+-      GenRaw<x86_64::Vfnmadd231ssXRegXRegXReg>(mul.machine_reg(), n.machine_reg(), m.machine_reg());
++      GenRaw<x86_64::Vfmadd231ssXRegXRegXReg>(mul.machine_reg(), n.machine_reg(), m.machine_reg());
+     }
+     if (!is_frecps) {
+       // FRSQRTS: divide by 2 (exact). Reuse n as the +2.0 divisor.
+@@ -13419,24 +13424,17 @@ void HeavyOptimizerFrontend::AdvSimdScalarThreeSame(const Decoder::AdvSimdScalar
+         GenRaw<x86_64::MovdXRegReg>(n.machine_reg(), GetImm(two_s));
+         GenRaw<x86_64::DivssXRegXReg>(mul.machine_reg(), n.machine_reg());
+       }
++      FpExitOnInfinity(mul, is_double, 1);
+     }
+-    // result_first = special ? K_sat : fma  (build K_sat in n).
++    // result = special ? K_sat : fma  (build K_sat in n).
+     if (is_double)
+       GenRaw<x86_64::MovqXRegReg>(n.machine_reg(), GetImm(k_sat_d));
+     else
+       GenRaw<x86_64::MovdXRegReg>(n.machine_reg(), GetImm(k_sat_s));
+     GenRaw<x86_64::PandXRegXReg>(n.machine_reg(), special.machine_reg());
+     GenRaw<x86_64::PandnXRegXReg>(special.machine_reg(), mul.machine_reg());  // ~special & fma
+-    GenRaw<x86_64::PorXRegXReg>(n.machine_reg(), special.machine_reg());      // result_first
+-    // result_final = iu ? qnan : result_first  (build qnan in m).
+-    if (is_double)
+-      GenRaw<x86_64::MovqXRegReg>(m.machine_reg(), GetImm(qnan_d));
+-    else
+-      GenRaw<x86_64::MovdXRegReg>(m.machine_reg(), GetImm(qnan_s));
+-    GenRaw<x86_64::PandXRegXReg>(m.machine_reg(), iu.machine_reg());
+-    GenRaw<x86_64::PandnXRegXReg>(iu.machine_reg(), n.machine_reg());  // ~iu & result_first
+-    GenRaw<x86_64::PorXRegXReg>(m.machine_reg(), iu.machine_reg());    // result_final
+-    SetVRegScalar(args.rd, m, is_double);
++    GenRaw<x86_64::PorXRegXReg>(n.machine_reg(), special.machine_reg());
++    SetVRegScalar(args.rd, n, is_double);
+     return;
+   }
+ 
+@@ -16874,7 +16872,8 @@ Register HeavyOptimizerFrontend::TestNaNMask(SimdReg nan_mask, int bytes) {
+ 
+ void HeavyOptimizerFrontend::FpNaNGuardSources(std::initializer_list<uint8_t> srcs,
+                                                bool is_double,
+-                                               int lanes) {
++                                               int lanes,
++                                               bool all) {
+   if (!success()) {
+     return;
+   }
+@@ -16888,7 +16887,8 @@ void HeavyOptimizerFrontend::FpNaNGuardSources(std::initializer_list<uint8_t> sr
+     } else {
+       GenRaw<x86_64::CmpunordpsXRegXReg>(x.machine_reg(), x.machine_reg());
+     }
+-    if (!first) GenRaw<x86_64::PorXRegXReg>(any.machine_reg(), x.machine_reg());
++    if (!first && all) GenRaw<x86_64::PandXRegXReg>(any.machine_reg(), x.machine_reg());
++    if (!first && !all) GenRaw<x86_64::PorXRegXReg>(any.machine_reg(), x.machine_reg());
+     first = false;
+   }
+   Register flags = TestNaNMask(any, lanes * (is_double ? 8 : 4));
+@@ -16905,6 +16905,42 @@ void HeavyOptimizerFrontend::FpNaNGuardSources(std::initializer_list<uint8_t> sr
+   builder_.StartBasicBlock(cont_bb);
+ }
+ 
++// Before rd is written: leaves the region to the interpreter if a lane of `x` is infinite.
++// Mirrors lite's.
++void HeavyOptimizerFrontend::FpExitOnInfinity(FpRegister x, bool is_double, int lanes) {
++  if (!success()) {
++    return;
++  }
++  FpRegister value = AllocTempSimdReg();
++  GenRaw<x86_64::MovdqaXRegXReg>(value.machine_reg(), x.machine_reg());
++  FpRegister inf = AllocOnesSimdReg();
++  if (is_double) {
++    GenRaw<x86_64::PsllqXRegImm>(value.machine_reg(), int8_t{1});
++    GenRaw<x86_64::PsllqXRegImm>(inf.machine_reg(), int8_t{53});
++  } else {
++    GenRaw<x86_64::PslldXRegImm>(value.machine_reg(), int8_t{1});
++    GenRaw<x86_64::PslldXRegImm>(inf.machine_reg(), int8_t{24});
++  }
++  GenRaw<x86_64::PcmpeqdXRegXReg>(value.machine_reg(), inf.machine_reg());
++  if (is_double) {  // the high half of a lane decides
++    GenRaw<x86_64::PsradXRegImm>(value.machine_reg(), int8_t{31});
++    GenRaw<x86_64::PshufdXRegXRegImm>(
++        value.machine_reg(), value.machine_reg(), static_cast<int8_t>(0b11'11'01'01));
++  }
++  Register flags = TestNaNMask(value, lanes * (is_double ? 8 : 4));
++  auto* ir = builder_.ir();
++  auto* cur_bb = builder_.bb();
++  MachineBasicBlock* exit_bb = ir->NewBasicBlock();
++  MachineBasicBlock* cont_bb = ir->NewBasicBlock();
++  exit_bb->MarkAsCold();
++  ir->AddEdge(cur_bb, exit_bb);
++  ir->AddEdge(cur_bb, cont_bb);
++  builder_.Gen<CondBranch>(x86_64::Assembler::Condition::kNotZero, exit_bb, cont_bb, flags);
++  builder_.StartBasicBlock(exit_bb);
++  builder_.Gen<Jump>(GetInsnAddr(), Jump::Kind::kInterpret);
++  builder_.StartBasicBlock(cont_bb);
++}
++
+ void HeavyOptimizerFrontend::FpNaNGuardResult(uint8_t rd, bool is_double) {
+   if (!success()) {
+     return;
+@@ -16973,9 +17009,11 @@ void HeavyOptimizerFrontend::AdvSimdThreeSame(const Decoder::AdvSimdThreeSameArg
+   const bool min_max = op == O::kFmaxV || op == O::kFminV || op == O::kFmaxnmV ||
+                        op == O::kFminnmV || op == O::kFmaxpV || op == O::kFminpV ||
+                        op == O::kFmaxnmpV || op == O::kFminnmpV;
+-  if (args.is_fp16 || (!min_max && op != O::kFdivV)) return AdvSimdThreeSameLowering(args);
++  const bool step = op == O::kFrecpsV || op == O::kFrsqrtsV;
++  if (args.is_fp16 || (!min_max && !step && op != O::kFdivV)) return AdvSimdThreeSameLowering(args);
+   const bool is_double = args.size & 1;
+   if (min_max) FpNaNGuardSources({args.rn, args.rm}, is_double, FpLanes(args.q, is_double));
++  if (step) FpNaNGuardSources({args.rn, args.rm}, is_double, FpLanes(args.q, is_double), true);
+   AdvSimdThreeSameLowering(args);
+   if (op == O::kFdivV) FpNaNGuardResult(args.rd, is_double);
+ }
+diff --git a/cpu_emulation/heavy_optimizer/arm64/frontend.h b/cpu_emulation/heavy_optimizer/arm64/frontend.h
+index f85517933cb5725fa518bfd17fad90bbdaf2cf14..95f444961f7bd65ae969644fd4f517480d028d81 100644
+--- a/cpu_emulation/heavy_optimizer/arm64/frontend.h
++++ b/cpu_emulation/heavy_optimizer/arm64/frontend.h
+@@ -1114,9 +1114,14 @@ class HeavyOptimizerFrontend {
+ 
+   // NaN guards: FMAX/FMIN-family instructions with a NaN source leave the region for the
+   // interpreter (Jump kind kInterpret); arithmetic results holding x86's negative default NaN get
+-  // Arm's positive one. Mirrors lite's FpNaNGuardSources/FpNaNGuardResult, which say more.
+-  void FpNaNGuardSources(std::initializer_list<uint8_t> srcs, bool is_double, int lanes);
++  // Arm's positive one. Mirrors lite's FpNaNGuardSources/FpNaNGuardResult, which say more. all:
++  // only a lane where every source is a NaN leaves the region.
++  void FpNaNGuardSources(std::initializer_list<uint8_t> srcs,
++                         bool is_double,
++                         int lanes,
++                         bool all = false);
+   void FpNaNGuardResult(uint8_t rd, bool is_double);
++  void FpExitOnInfinity(FpRegister x, bool is_double, int lanes);
+   // Flags of a test that is non-zero when one of the low `bytes` bytes of nan_mask is set.
+   Register TestNaNMask(SimdReg nan_mask, int bytes);
+   void ExitRegionIndirect(Register target);
+diff --git a/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc b/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc
+index 104f2f46d50d4e76145b89f7eb03ce077523ab9b..ada12cccba5db7577491ba8ae3eeb65ce3b15ba0 100644
+--- a/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc
++++ b/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc
+@@ -12101,7 +12101,7 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, FrecpsScalarSNaN) {
+   SetV128(&state_, 0, 0xDEADBEEFCAFEF00DULL, 0x0123456789ABCDEFULL);
+   GuestAddr end_pc = ToGuestAddr(code) + sizeof(code);
+   bool ok = false; RunRegion(&state_, code, end_pc, &ok); ASSERT_TRUE(ok);
+-  EXPECT_EQ(VLo64(&state_, 0), 0x000000007FC00000ULL);
++  EXPECT_EQ(VLo64(&state_, 0), 0x00000000FFC00000ULL);
+   EXPECT_EQ(VUpperHi64(&state_, 0), 0x0ULL);
+ }
+ TEST_F(Arm64HeavyOptimizerFrontendTest, FrecpsScalarD) {
+diff --git a/cpu_emulation/interpreter/arm64/interpreter.h b/cpu_emulation/interpreter/arm64/interpreter.h
+index 4ad4d2a44935d79c3e894755528643afe201b696..a2c8b3541c02558db31c507f96f027a68af8af8d 100644
+--- a/cpu_emulation/interpreter/arm64/interpreter.h
++++ b/cpu_emulation/interpreter/arm64/interpreter.h
+@@ -9672,6 +9672,14 @@ class Interpreter {
+   static uint64_t FpProcessNaN32(uint32_t x) { return x | 0x00400000u; }
+   static uint64_t FpProcessNaN64(uint64_t x) { return x | (uint64_t{1} << 51); }
+ 
++  // Arm ARM FPNeg: the sign bit alone, of a NaN too.
++  static float FpFlipSign(float x) {
++    return std::bit_cast<float>(std::bit_cast<uint32_t>(x) ^ 0x80000000u);
++  }
++  static double FpFlipSign(double x) {
++    return std::bit_cast<double>(std::bit_cast<uint64_t>(x) ^ (uint64_t{1} << 63));
++  }
++
+   // Arm ARM FPRecipEstimate / FPRSqrtEstimate for N = 32 or 64 bits (8-bit estimates;
+   // round-to-nearest overflow; no FPCR.FZ flushing). Raises IOC/DZC/OFC like the pseudocode;
+   // a NaN operand goes through FPProcessNaN (IOC for a signalling NaN, FPCR.DN).
+@@ -10396,42 +10404,25 @@ class Interpreter {
+     return a * b;
+   }
+ 
+-  // FRECPS scalar semantics: (2.0 - a*b), used as a Newton-Raphson refinement
+-  // step after FRECPE.  Per ARM ARM C7.2.151 FRECPS:
+-  //   - if either operand is NaN, the default NaN is returned
+-  //   - if exactly one operand is ±0 and the other is ±inf, result is +2.0
+-  //     (unsigned — unlike FMULX which preserves XOR sign)
+-  //   - otherwise: FPRecipStepFused = FMA(-a, b, 2.0)  (single rounding)
++  // Arm ARM FPRecipStepFused: 2 - a*b with one rounding; +2 for zero times infinity.
+   template <typename FpType>
+-  static FpType FrecpsScalar(FpType a, FpType b) {
+-    if (std::isnan(a) || std::isnan(b)) {
+-      return std::numeric_limits<FpType>::quiet_NaN();
+-    }
+-    if ((a == FpType{0} && std::isinf(b)) ||
+-        (std::isinf(a) && b == FpType{0})) {
+-      return FpType{2};
+-    }
+-    return std::fma(-a, b, FpType{2});
++  FpType FrecpsScalar(FpType a, FpType b) {
++    a = FpFlipSign(a);
++    if (std::isnan(a) || std::isnan(b)) return FpProcessNaNs({a, b});
++    if ((a == FpType{0} && std::isinf(b)) || (std::isinf(a) && b == FpType{0})) return FpType{2};
++    return FpMulAdd(FpType{2}, a, b);
+   }
+ 
+-  // FRSQRTS scalar semantics: (3.0 - a*b)/2, used as a Newton-Raphson
+-  // refinement step after FRSQRTE.  Per ARM ARM C7.2.155 FRSQRTS:
+-  //   - if either operand is NaN, the default NaN is returned
+-  //   - if exactly one operand is ±0 and the other is ±inf, result is +1.5
+-  //   - otherwise: FPRSqrtStepFused = FMA(-a, b, 3.0) / 2  (FMA single rounding,
+-  //     then divide-by-two is exact since it's just an exponent decrement for
+-  //     non-denormals; for denormals the divide-by-two is also exact in IEEE
+-  //     binary FP)
++  // Arm ARM FPRSqrtStepFused: (3 - a*b) / 2 with one rounding. Halving a factor first keeps a
++  // product near the largest number from overflowing.
+   template <typename FpType>
+-  static FpType FrsqrtsScalar(FpType a, FpType b) {
+-    if (std::isnan(a) || std::isnan(b)) {
+-      return std::numeric_limits<FpType>::quiet_NaN();
+-    }
+-    if ((a == FpType{0} && std::isinf(b)) ||
+-        (std::isinf(a) && b == FpType{0})) {
+-      return FpType{1.5};
+-    }
+-    return std::fma(-a, b, FpType{3}) / FpType{2};
++  FpType FrsqrtsScalar(FpType a, FpType b) {
++    a = FpFlipSign(a);
++    if (std::isnan(a) || std::isnan(b)) return FpProcessNaNs({a, b});
++    if ((a == FpType{0} && std::isinf(b)) || (std::isinf(a) && b == FpType{0})) return FpType{1.5};
++    if (std::fabs(a) >= FpType{2}) return FpMulAdd(FpType{1.5}, a / FpType{2}, b);
++    if (std::fabs(b) >= FpType{2}) return FpMulAdd(FpType{1.5}, a, b / FpType{2});
++    return FpMulAdd(FpType{3}, a, b) / FpType{2};
+   }
+ 
+   // FMAX / FMIN / FMAXNM / FMINNM scalar semantics, parameterized by FP type.
+diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translate_region_exec_tests.cc b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translate_region_exec_tests.cc
+index ca332e93693245ed67c1558047ee47d7cfa74ee7..94ae42f5cc84cea16e6174e1f04b33247ca53de4 100644
+--- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translate_region_exec_tests.cc
++++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translate_region_exec_tests.cc
+@@ -11122,7 +11122,7 @@ TEST_F(Arm64LiteTranslateRegionTest, FrecpsScalarDNegInfTimesZero) {
+   EXPECT_FALSE(std::signbit(result));
+ }
+ 
+-// FRECPS NaN input (S): default qNaN, not the input NaN payload.
++// FRECPS NaN input (S): FPRecipStepFused negates the first operand, then passes its NaN on.
+ TEST_F(Arm64LiteTranslateRegionTest, FrecpsScalarSNaNInput) {
+   StoreScalarToV<float>(state_.cpu, 1, std::nanf(""));
+   StoreScalarToV<float>(state_.cpu, 2, 1.0f);
+@@ -11131,10 +11131,9 @@ TEST_F(Arm64LiteTranslateRegionTest, FrecpsScalarSNaNInput) {
+   float result;
+   std::memcpy(&result, &state_.cpu.v[0], sizeof(float));
+   EXPECT_TRUE(std::isnan(result));
+-  // Default qNaN: positive, exponent all ones, MSB of mantissa set.
+   uint32_t bits;
+   std::memcpy(&bits, &result, sizeof(bits));
+-  EXPECT_EQ(bits & 0xFFC00000u, 0x7FC00000u);  // sign=0, exp=0xFF, frac MSB=1
++  EXPECT_EQ(bits, 0xFFC00000u);
+ }
+ 
+ // FRECPS zero * finite: ordinary FMA returns +K_fma. fma(-0, 5, 2) = 2.
+@@ -12050,8 +12049,7 @@ TEST_F(Arm64LiteTranslateRegionTest, FrecpsScalarHNaNInput) {
+   static const uint32_t code[] = {FrecpsScalarH(0, 1, 2)};
+   EXPECT_TRUE(Run(code, ToGuestAddr(code) + sizeof(code)));
+   uint16_t result = reinterpret_cast<const uint16_t*>(&state_.cpu.v[0])[0];
+-  // Default qNaN: sign=0, exp all ones, MSB of frac set.
+-  EXPECT_EQ(result & 0xFE00u, 0x7E00u);  // sign=0, exp=0x1F, frac MSB=1
++  EXPECT_EQ(result, 0xFE00u);  // the operand, negated
+ }
+ 
+ // FRECPS Hd: zero * finite -> FMA(-0, 5, 2) = +2.0 (ordinary FMA, not
+@@ -12145,7 +12143,7 @@ TEST_F(Arm64LiteTranslateRegionTest, FrsqrtsScalarHNaNInput) {
+   static const uint32_t code[] = {FrsqrtsScalarH(0, 1, 2)};
+   EXPECT_TRUE(Run(code, ToGuestAddr(code) + sizeof(code)));
+   uint16_t result = reinterpret_cast<const uint16_t*>(&state_.cpu.v[0])[0];
+-  EXPECT_EQ(result & 0xFE00u, 0x7E00u);
++  EXPECT_EQ(result & 0xFE00u, 0xFE00u);
+ }
+ 
+ // FRSQRTS Hd: zero * finite -> ordinary FMA, NOT saturation.
+@@ -16025,7 +16023,7 @@ TEST_F(Arm64LiteTranslateRegionTest, FrecpsVec4HZeroTimesInfSaturation) {
+ }
+ 
+ // FRECPS .4H — NaN input yields default qNaN, not the saturation constant.
+-TEST_F(Arm64LiteTranslateRegionTest, FrecpsVec4HNaNInputDefaultsToQnan) {
++TEST_F(Arm64LiteTranslateRegionTest, FrecpsVec4HNaNInputPassedOnNegated) {
+   const uint16_t n_lanes[8] = {kHalf_qNaN, kHalf_pos0,    kHalf_1_0, kHalf_1_0, 0, 0, 0, 0};
+   const uint16_t m_lanes[8] = {kHalf_1_0,  kHalf_pos_inf, kHalf_1_0, kHalf_qNaN, 0, 0, 0, 0};
+   uint16_t d_init[8] = {0xAAAA, 0xAAAA, 0xAAAA, 0xAAAA, 0, 0, 0, 0};
+@@ -16036,8 +16034,8 @@ TEST_F(Arm64LiteTranslateRegionTest, FrecpsVec4HNaNInputDefaultsToQnan) {
+   EXPECT_TRUE(Run(code, ToGuestAddr(code) + sizeof(code)));
+   uint16_t r[8];
+   LoadVec8H(state_.cpu, 0, r);
+-  // Lane 0/3: NaN input -> qNaN.
+-  EXPECT_EQ(r[0], kHalf_qNaN);
++  // Lane 0: the NaN of the first operand, negated; lane 3: that of the second.
++  EXPECT_EQ(r[0], kHalf_qNaN | 0x8000);
+   EXPECT_EQ(r[3], kHalf_qNaN);
+   // Lane 1: (+0, +inf) cross -> +2.0.
+   EXPECT_EQ(r[1], kHalf_2_0);
+diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator.cc b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator.cc
+index 9e195432b87f02ddad03f51798436d25ae10972b..809e38c5dd70439c53b0b3e5649b68bef1b648c6 100644
+--- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator.cc
++++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator.cc
+@@ -379,7 +379,8 @@ void LiteTranslator::EmitRecoveryExits() {
+ 
+ void LiteTranslator::FpNaNGuardSources(std::initializer_list<uint8_t> srcs,
+                                        bool is_double,
+-                                       int lanes) {
++                                       int lanes,
++                                       bool all) {
+   SimdRegister any = AllocTempSimdReg();
+   SimdRegister x = AllocTempSimdReg();
+   Register mask = AllocTempReg();
+@@ -393,7 +394,8 @@ void LiteTranslator::FpNaNGuardSources(std::initializer_list<uint8_t> srcs,
+     } else {
+       as_.Cmpunordps(dst, dst);
+     }
+-    if (!first) as_.Por(any, x);
++    if (!first && all) as_.Pand(any, x);
++    if (!first && !all) as_.Por(any, x);
+     first = false;
+   }
+   if (is_double) {
+@@ -409,6 +411,34 @@ void LiteTranslator::FpNaNGuardSources(std::initializer_list<uint8_t> srcs,
+   FreeTempRegs();
+ }
+ 
++void LiteTranslator::FpExitOnInfinity(SimdRegister x,
++                                      SimdRegister t1,
++                                      SimdRegister t2,
++                                      bool is_double,
++                                      int lanes) {
++  Register mask = AllocTempReg();
++  if (!success()) return;
++  // Integer compares, which raise no flag; the sign is shifted out.
++  as_.Movdqa(t1, x);
++  as_.Pcmpeqd(t2, t2);
++  if (is_double) {
++    as_.Psllq(t1, int8_t{1});
++    as_.Psllq(t2, int8_t{53});
++    as_.Pcmpeqd(t1, t2);
++    as_.Movmskpd(mask, t1);
++  } else {
++    as_.Pslld(t1, int8_t{1});
++    as_.Pslld(t2, int8_t{24});
++    as_.Pcmpeqd(t1, t2);
++    as_.Movmskps(mask, t1);
++  }
++  as_.Testl(mask, (1 << lanes) - 1);
++  Assembler::Label* exit = as_.MakeLabel();
++  as_.Jcc(Assembler::Condition::kNotZero, *exit);
++  recovery_exits_.push_back(
++      {exit, GetInsnAddr(), CaptureModifiedRegs(), fp_dirty_, /*interpret=*/true});
++}
++
+ void LiteTranslator::FpNaNGuardResult(uint8_t rd, bool is_double) {
+   if (!success()) return;
+   // Only a freshly committed scalar has zeroes outside the inspected
+diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator.h b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator.h
+index a833f20d0e761c97ad6f48762af4ab31bab853d8..c9bfb930413ae792688b4f399941fa415ad3f1c1 100644
+--- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator.h
++++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator.h
+@@ -239,8 +239,19 @@ class LiteTranslator {
+   // Not covered (the interpreter is exact; a check after every FADD/FMUL/FMADD cost matmul 25%
+   // in two-gear): the sign of NaNs FADD/FSUB/FMUL/FMA make (Inf-Inf, 0*Inf), FPCR.DN and the
+   // signalling-before-quiet order of two NaN sources in arithmetic. FP16 is not guarded.
+-  void FpNaNGuardSources(std::initializer_list<uint8_t> srcs, bool is_double, int lanes);
++  // all: only a lane where every source is a NaN leaves the region.
++  void FpNaNGuardSources(std::initializer_list<uint8_t> srcs,
++                         bool is_double,
++                         int lanes,
++                         bool all = false);
+   void FpNaNGuardResult(uint8_t rd, bool is_double);
++  // Before rd is written: leaves the region to the interpreter if a lane of `x` is infinite. For
++  // FRSQRTS, whose halved result can be finite where 3 - a*b overflows. Clobbers t1 and t2.
++  void FpExitOnInfinity(SimdRegister x,
++                        SimdRegister t1,
++                        SimdRegister t2,
++                        bool is_double,
++                        int lanes);
+ 
+   // Mirror host MXCSR cumulative exception bits into emulated_fpsr at ARM FPSR
+   // positions. Called from every region-exit path: System V x86_64 ABI lets
+@@ -275,9 +286,12 @@ class LiteTranslator {
+     const bool min_max = op == O::kFmaxV || op == O::kFminV || op == O::kFmaxnmV ||
+                          op == O::kFminnmV || op == O::kFmaxpV || op == O::kFminpV ||
+                          op == O::kFmaxnmpV || op == O::kFminnmpV;
+-    if (args.is_fp16 || (!min_max && op != O::kFdivV)) return AdvSimdThreeSameLowering(args);
++    const bool step = op == O::kFrecpsV || op == O::kFrsqrtsV;
++    if (args.is_fp16 || (!min_max && !step && op != O::kFdivV))
++      return AdvSimdThreeSameLowering(args);
+     const bool is_double = args.size & 1;
+     if (min_max) FpNaNGuardSources({args.rn, args.rm}, is_double, FpLanes(args.q, is_double));
++    if (step) FpNaNGuardSources({args.rn, args.rm}, is_double, FpLanes(args.q, is_double), true);
+     AdvSimdThreeSameLowering(args);
+     if (op == O::kFdivV) FpNaNGuardResult(args.rd, is_double);
+   }
+diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_scalar_three_same.inc b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_scalar_three_same.inc
+index 1af5466f8d0c9e2ba1547a51ca94959a5ac195a2..c07fa784324bf13f2991e4f3410aaeeba5976ec7 100644
+--- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_scalar_three_same.inc
++++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_scalar_three_same.inc
+@@ -1785,6 +1785,9 @@
+         !is_frsqrts) {
+       success_ = false; return;
+     }
++    if ((is_frecps || is_frsqrts) && !args.is_fp16) {
++      FpNaNGuardSources({args.rn, args.rm}, args.size & 1, 1, true);
++    }
+     if ((is_frecps || is_frsqrts) && !host_platform::kHasFMA) {
+       success_ = false; return;
+     }
+@@ -1947,8 +1950,6 @@
+                                               : int64_t{0x3FF8000000000000LL};
+       const int32_t k_sat_bits_s  = is_frecps ? int32_t{0x40000000}
+                                               : int32_t{0x3FC00000};
+-      const int64_t qnan_bits_d   = int64_t{0x7FF8000000000000LL};
+-      const int32_t qnan_bits_s   = int32_t{0x7FC00000};
+       const int64_t two_bits_d    = int64_t{0x4000000000000000LL};
+       const int32_t two_bits_s    = int32_t{0x40000000};
+ 
+@@ -1989,6 +1990,17 @@
+         as_.Movss(xmm_m, {.base = Assembler::rbp, .disp = src_m_off});
+       }
+ 
++      // FPRecipStepFused and FPRSqrtStepFused negate `a` first, so a NaN in it changes its sign.
++      Register tmp_gpr = AllocTempReg();
++      if (use_single) {
++        as_.Movl(tmp_gpr, static_cast<int32_t>(0x80000000));
++        as_.Movd(xmm_mul, tmp_gpr);
++      } else {
++        as_.Movq(tmp_gpr, static_cast<int64_t>(uint64_t{1} << 63));
++        as_.Movq(xmm_mul, tmp_gpr);
++      }
++      as_.Pxor(xmm_n, xmm_mul);
++
+       // mul = a * b (only its NaN bit is observed via cmpunord below).
+       as_.Movdqa(xmm_mul, xmm_n);
+       if (use_single) as_.Mulss(xmm_mul, xmm_m);
+@@ -2009,17 +2021,16 @@
+       as_.Pandn(xmm_special, xmm_mul);
+       // xmm_mul is now free as scratch.
+ 
+-      // Normal-path result = K_fma - a*b via VFNMADD231.  Load K_fma into
+-      // xmm_mul (the destination), then VFNMADD231(dest, n, m) -> dest -= n*m.
+-      Register tmp_gpr = AllocTempReg();
++      // Result = K_fma + (-a)*b via VFMADD231(dest, n, m) -> dest += n*m; with a NaN operand it
++      // is that NaN, quiet.
+       if (use_single) {
+         as_.Movl(tmp_gpr, k_fma_bits_s);
+         as_.Movd(xmm_mul, tmp_gpr);
+-        as_.Vfnmadd231ss(xmm_mul, xmm_n, xmm_m);
++        as_.Vfmadd231ss(xmm_mul, xmm_n, xmm_m);
+       } else {
+         as_.Movq(tmp_gpr, k_fma_bits_d);
+         as_.Movq(xmm_mul, tmp_gpr);
+-        as_.Vfnmadd231sd(xmm_mul, xmm_n, xmm_m);
++        as_.Vfmadd231sd(xmm_mul, xmm_n, xmm_m);
+       }
+ 
+       // FRSQRTS: divide by 2 (exact one-exponent decrement).  Reuse xmm_n
+@@ -2035,6 +2046,7 @@
+           as_.Divsd(xmm_mul, xmm_n);
+         }
+       }
++      if (is_frsqrts && !args.is_fp16) FpExitOnInfinity(xmm_mul, xmm_n, xmm_m, is_double, 1);
+       // xmm_mul now holds fma_result.  xmm_n, xmm_m are free as scratch
+       // (we reuse them as constant-load targets below).
+ 
+@@ -2051,18 +2063,7 @@
+       as_.Pandn(xmm_special, xmm_mul);    // xmm_special = (NOT special) AND fma
+       as_.Por(xmm_n, xmm_special);        // xmm_n = result_first
+ 
+-      // Second select: result_final = input_unord ? qnan : result_first.
+-      // Build qnan in xmm_m (b is no longer needed).
+-      if (use_single) {
+-        as_.Movl(tmp_gpr, qnan_bits_s);
+-        as_.Movd(xmm_m, tmp_gpr);
+-      } else {
+-        as_.Movq(tmp_gpr, qnan_bits_d);
+-        as_.Movq(xmm_m, tmp_gpr);
+-      }
+-      as_.Pand(xmm_m, xmm_iu);            // xmm_m = qnan AND iu
+-      as_.Pandn(xmm_iu, xmm_n);           // xmm_iu = (NOT iu) AND result_first
+-      as_.Por(xmm_m, xmm_iu);             // xmm_m = result_final
++      as_.Movdqa(xmm_m, xmm_n);
+ 
+       // FP16 narrow via Vcvtps2ph (real-FP output, NOT a
+       // mask).  Rounds 4 FP32 lanes to 4 FP16 word lanes in dst xmm's low
+diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_three_same.inc b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_three_same.inc
+index 8c4f901cc2c68370b85abfb2dafe0561567047ec..6e955c2d9d5267ab7d2bbf3ba0c2ef84a087e4c2 100644
+--- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_three_same.inc
++++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_three_same.inc
+@@ -2387,8 +2387,7 @@
+       // when a*b is NaN but neither input is NaN — i.e. the (±0, ±inf)
+       // cross — and replaces the lane with the saturation constant K_sat
+       // (positive +2.0 for FRECPS, +1.5 for FRSQRTS; sign is *not* fixed
+-      // up from sign(a) XOR sign(b), unlike FMULX).  NaN inputs override
+-      // the lane with the default qNaN.
++      // up from sign(a) XOR sign(b), unlike FMULX).  A NaN input is passed on.
+       //
+       // FP16 .4H/.8H lowers via F16C round-trip into the FP32 algorithm
+       // below; see the dedicated FP16 branch.  Hosts without FMA3 bail
+@@ -2418,7 +2417,6 @@
+                                                     : int32_t{0x40400000};  // +3.0
+           const int32_t k_sat_bits = is_frecps_fp16 ? int32_t{0x40000000}   // +2.0
+                                                     : int32_t{0x3FC00000};  // +1.5
+-          const int32_t qnan_bits  = int32_t{0x7FC00000};
+           const int32_t two_bits   = int32_t{0x40000000};
+ 
+           // Allocate temps once — reuse across both passes for .8H so we
+@@ -2443,6 +2441,11 @@
+           // Emit the FP32 FRECPS/FRSQRTS Newton-step lowering on xn/xm
+           // (which already hold 4 FP32 lanes).  Result ends up in xmul.
+           auto emit_pass = [&]() {
++            // FPRecipStepFused and FPRSqrtStepFused negate `a` first, so a NaN in it changes its sign.
++            as_.Movl(tmp_gpr, static_cast<int32_t>(0x80000000));
++            as_.Movd(xmul, tmp_gpr);
++            as_.Pshufd(xmul, xmul, int8_t{0});
++            as_.Pxor(xn, xmul);
+             // mul = a * b (only its NaN bit is observed via cmpunord).
+             as_.Movdqa(xmul, xn);
+             as_.Mulps(xmul, xm);
+@@ -2455,11 +2458,11 @@
+             as_.Movdqa(xsp, xiu);
+             as_.Pandn(xsp, xmul);
+ 
+-            // fma_result = K_fma - a*b via VFNMADD231PS into broadcast K_fma.
++            // fma_result = K_fma + (-a)*b via VFMADD231PS into broadcast K_fma.
+             as_.Movl(tmp_gpr, k_fma_bits);
+             as_.Movd(xmul, tmp_gpr);
+             as_.Pshufd(xmul, xmul, int8_t{0});
+-            as_.Vfnmadd231ps(xmul, xn, xm);
++            as_.Vfmadd231ps(xmul, xn, xm);
+ 
+             if (!is_frecps_fp16) {
+               // FRSQRTS: divide by 2 (exact one-exponent decrement).  Reuse
+@@ -2479,13 +2482,7 @@
+             as_.Pandn(xsp, xmul);
+             as_.Por(xn, xsp);  // xn = result_first
+ 
+-            // Second select: result_final = input_unord ? qnan : result_first.
+-            as_.Movl(tmp_gpr, qnan_bits);
+-            as_.Movd(xmul, tmp_gpr);
+-            as_.Pshufd(xmul, xmul, int8_t{0});
+-            as_.Pand(xmul, xiu);
+-            as_.Pandn(xiu, xn);
+-            as_.Por(xmul, xiu);  // xmul = result_final (FP32 lanes)
++            as_.Movdqa(xmul, xn);
+           };
+ 
+           if (!args.q) {
+@@ -2540,8 +2537,6 @@
+                                                 : int64_t{0x3FF8000000000000LL};  // +1.5
+         const int32_t k_sat_bits_s = is_frecps ? int32_t{0x40000000}              // +2.0
+                                                 : int32_t{0x3FC00000};             // +1.5
+-        const int64_t qnan_bits_d  = int64_t{0x7FF8000000000000LL};
+-        const int32_t qnan_bits_s  = int32_t{0x7FC00000};
+         const int64_t two_bits_d   = int64_t{0x4000000000000000LL};
+         const int32_t two_bits_s   = int32_t{0x40000000};
+ 
+@@ -2555,6 +2550,19 @@
+         LoadVReg(xmm_n, args.rn);
+         LoadVReg(xmm_m, args.rm);
+ 
++        // FPRecipStepFused and FPRSqrtStepFused negate `a` first, so a NaN in it changes its sign.
++        Register tmp_gpr = AllocTempReg();
++        if (is_double) {
++          as_.Movq(tmp_gpr, static_cast<int64_t>(uint64_t{1} << 63));
++          as_.Movq(xmm_mul, tmp_gpr);
++          as_.Punpcklqdq(xmm_mul, xmm_mul);
++        } else {
++          as_.Movl(tmp_gpr, static_cast<int32_t>(0x80000000));
++          as_.Movd(xmm_mul, tmp_gpr);
++          as_.Pshufd(xmm_mul, xmm_mul, int8_t{0});
++        }
++        as_.Pxor(xmm_n, xmm_mul);
++
+         // mul = a * b (only its NaN bit is observed via cmpunord below).
+         as_.Movdqa(xmm_mul, xmm_n);
+         if (is_double) as_.Mulpd(xmm_mul, xmm_m);
+@@ -2576,19 +2584,18 @@
+         as_.Pandn(xmm_special, xmm_mul);
+         // xmm_mul now free as scratch.
+ 
+-        // Normal-path result = K_fma - a*b via VFNMADD231(dst, n, m):
+-        // load broadcast K_fma into xmm_mul, then dst -= n*m in-place.
+-        Register tmp_gpr = AllocTempReg();
++        // Result = K_fma + (-a)*b via VFMADD231(dst, n, m) into broadcast K_fma; with a NaN
++        // operand it is that NaN, quiet.
+         if (is_double) {
+           as_.Movq(tmp_gpr, k_fma_bits_d);
+           as_.Movq(xmm_mul, tmp_gpr);
+           as_.Punpcklqdq(xmm_mul, xmm_mul);
+-          as_.Vfnmadd231pd(xmm_mul, xmm_n, xmm_m);
++          as_.Vfmadd231pd(xmm_mul, xmm_n, xmm_m);
+         } else {
+           as_.Movl(tmp_gpr, k_fma_bits_s);
+           as_.Movd(xmm_mul, tmp_gpr);
+           as_.Pshufd(xmm_mul, xmm_mul, int8_t{0});
+-          as_.Vfnmadd231ps(xmm_mul, xmm_n, xmm_m);
++          as_.Vfmadd231ps(xmm_mul, xmm_n, xmm_m);
+         }
+ 
+         // FRSQRTS: divide by 2 (one-exponent decrement; exact under IEEE
+@@ -2607,6 +2614,7 @@
+             as_.Divps(xmm_mul, xmm_n);
+           }
+         }
++        if (!is_frecps) FpExitOnInfinity(xmm_mul, xmm_n, xmm_m, is_double, FpLanes(args.q, is_double));
+         // xmm_mul now holds fma_result.  xmm_n, xmm_m are free as scratch.
+ 
+         // First select: result_first = special_mask ? K_sat : fma_result.
+@@ -2624,20 +2632,7 @@
+         as_.Pandn(xmm_special, xmm_mul);    // xmm_special = (NOT special) AND fma
+         as_.Por(xmm_n, xmm_special);        // xmm_n = result_first
+ 
+-        // Second select: result_final = input_unord ? qnan : result_first.
+-        // Broadcast qNaN into xmm_m (b is no longer needed).
+-        if (is_double) {
+-          as_.Movq(tmp_gpr, qnan_bits_d);
+-          as_.Movq(xmm_m, tmp_gpr);
+-          as_.Punpcklqdq(xmm_m, xmm_m);
+-        } else {
+-          as_.Movl(tmp_gpr, qnan_bits_s);
+-          as_.Movd(xmm_m, tmp_gpr);
+-          as_.Pshufd(xmm_m, xmm_m, int8_t{0});
+-        }
+-        as_.Pand(xmm_m, xmm_iu);            // xmm_m = qnan AND iu
+-        as_.Pandn(xmm_iu, xmm_n);           // xmm_iu = (NOT iu) AND result_first
+-        as_.Por(xmm_m, xmm_iu);             // xmm_m = result_final
++        as_.Movdqa(xmm_m, xmm_n);
+ 
+         if (!args.q) MaskLow64(xmm_m);
+         StoreVReg(args.rd, xmm_m);

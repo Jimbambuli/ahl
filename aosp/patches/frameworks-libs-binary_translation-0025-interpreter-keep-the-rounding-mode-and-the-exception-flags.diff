@@ -1,0 +1,321 @@
+interpreter: keep the rounding mode and the exception flags of FP instructions
+
+Without FENV_ACCESS the compiler assumes rounding to nearest and that nobody reads the flags. UCVTF
+gave -0 for 0 when rounding down, and neither FSQRT of a negative number nor FCMGT with a NaN
+raised IOC. Turn FENV_ACCESS on for the interpreter. FCMPE raises IOC for a quiet NaN too, as
+FPCompare() in the Arm ARM says.
+
+Adds test vectors with result and FPSR that the interpreter, the lite translator and the heavy
+optimizer run; the expected values were confirmed on an Arm processor. The translators are
+compared by value only: they keep the host's exception flags.
+
+diff --git a/cpu_emulation/heavy_optimizer/arm64/fp_vectors_flags_test.cc b/cpu_emulation/heavy_optimizer/arm64/fp_vectors_flags_test.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..8dbd7f0820622c53fd2faddc8a05607f679b9af4
+--- /dev/null
++++ b/cpu_emulation/heavy_optimizer/arm64/fp_vectors_flags_test.cc
+@@ -0,0 +1,235 @@
++/*
++ * Copyright (C) 2026 utzcoz
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++// Results of Arm for the rounding mode and the exception flags reach the guest.
++// The operands are those of a random comparison with qemu (Cortex-A76) that differed before.
++
++#include "fp_vectors_test.h"
++
++namespace berberis {
++
++namespace {
++
++constexpr FpVector kFlags[] = {
++    // fsqrt s0,s1
++    {{0x1e21c020, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x78ceb6a99335ea0b, 0xc09dbd593e5f2709},
++     {0x41772459f2445d86, 0x7bb8f659db2feb43},
++     {0x4330000000000001, 0xc15011f4e147cf70},
++     {0x7fc00000, 0x0},
++     0x1},
++    // fsqrt s0,s1
++    {{0x1e21c020, 0xd503201f, 0xd503201f},
++     0x00400000,
++     {0x78ceb6a99335ea0b, 0xc09dbd593e5f2709},
++     {0x41772459f2445d86, 0x7bb8f659db2feb43},
++     {0x4330000000000001, 0xc15011f4e147cf70},
++     {0x7fc00000, 0x0},
++     0x1},
++    // fsqrt s0,s1
++    {{0x1e21c020, 0xd503201f, 0xd503201f},
++     0x00800000,
++     {0x78ceb6a99335ea0b, 0xc09dbd593e5f2709},
++     {0x41772459f2445d86, 0x7bb8f659db2feb43},
++     {0x4330000000000001, 0xc15011f4e147cf70},
++     {0x7fc00000, 0x0},
++     0x1},
++    // fsqrt s0,s1
++    {{0x1e21c020, 0xd503201f, 0xd503201f},
++     0x00c00000,
++     {0x78ceb6a99335ea0b, 0xc09dbd593e5f2709},
++     {0x41772459f2445d86, 0x7bb8f659db2feb43},
++     {0x4330000000000001, 0xc15011f4e147cf70},
++     {0x7fc00000, 0x0},
++     0x1},
++    // fsqrt d0,d1
++    {{0x1e61c020, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x7ff8000000000000, 0x0},
++     0x1},
++    // fsqrt d0,d1
++    {{0x1e61c020, 0xd503201f, 0xd503201f},
++     0x00400000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x7ff8000000000000, 0x0},
++     0x1},
++    // fsqrt d0,d1
++    {{0x1e61c020, 0xd503201f, 0xd503201f},
++     0x00800000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x7ff8000000000000, 0x0},
++     0x1},
++    // fsqrt d0,d1
++    {{0x1e61c020, 0xd503201f, 0xd503201f},
++     0x00c00000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x7ff8000000000000, 0x0},
++     0x1},
++    // fcmgt v0.2s,v1.2s,v2.2s
++    {{0x2ea2e420, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xbfa69d5b56a1cc45, 0xb9cf4c1a76f6a433},
++     {0x7ff0000000000000, 0x896a97c9ec9e202f},
++     {0xb9a215b7dadc127b, 0x2be6aebccf0331e1},
++     {0xffffffff, 0x0},
++     0x1},
++    // fcmgt v0.2s,v1.2s,v2.2s
++    {{0x2ea2e420, 0xd503201f, 0xd503201f},
++     0x00400000,
++     {0xbfa69d5b56a1cc45, 0xb9cf4c1a76f6a433},
++     {0x7ff0000000000000, 0x896a97c9ec9e202f},
++     {0xb9a215b7dadc127b, 0x2be6aebccf0331e1},
++     {0xffffffff, 0x0},
++     0x1},
++    // fcmgt v0.2s,v1.2s,v2.2s
++    {{0x2ea2e420, 0xd503201f, 0xd503201f},
++     0x00800000,
++     {0xbfa69d5b56a1cc45, 0xb9cf4c1a76f6a433},
++     {0x7ff0000000000000, 0x896a97c9ec9e202f},
++     {0xb9a215b7dadc127b, 0x2be6aebccf0331e1},
++     {0xffffffff, 0x0},
++     0x1},
++    // fcmgt v0.2s,v1.2s,v2.2s
++    {{0x2ea2e420, 0xd503201f, 0xd503201f},
++     0x00c00000,
++     {0xbfa69d5b56a1cc45, 0xb9cf4c1a76f6a433},
++     {0x7ff0000000000000, 0x896a97c9ec9e202f},
++     {0xb9a215b7dadc127b, 0x2be6aebccf0331e1},
++     {0xffffffff, 0x0},
++     0x1},
++    // fcmge v0.2d,v1.2d,v2.2d
++    {{0x6e62e420, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xd5924a23e754b5fb, 0x12},
++     {0x6cdc562e94cfde2b, 0xffffffffffffffff},
++     {0x6d18b887ea77c5de, 0xe0a303a9f1644f0b},
++     {0x0, 0x0},
++     0x1},
++    // fcmge v0.2d,v1.2d,v2.2d
++    {{0x6e62e420, 0xd503201f, 0xd503201f},
++     0x00400000,
++     {0xd5924a23e754b5fb, 0x12},
++     {0x6cdc562e94cfde2b, 0xffffffffffffffff},
++     {0x6d18b887ea77c5de, 0xe0a303a9f1644f0b},
++     {0x0, 0x0},
++     0x1},
++    // fcmge v0.2d,v1.2d,v2.2d
++    {{0x6e62e420, 0xd503201f, 0xd503201f},
++     0x00800000,
++     {0xd5924a23e754b5fb, 0x12},
++     {0x6cdc562e94cfde2b, 0xffffffffffffffff},
++     {0x6d18b887ea77c5de, 0xe0a303a9f1644f0b},
++     {0x0, 0x0},
++     0x1},
++    // fcmge v0.2d,v1.2d,v2.2d
++    {{0x6e62e420, 0xd503201f, 0xd503201f},
++     0x00c00000,
++     {0xd5924a23e754b5fb, 0x12},
++     {0x6cdc562e94cfde2b, 0xffffffffffffffff},
++     {0x6d18b887ea77c5de, 0xe0a303a9f1644f0b},
++     {0x0, 0x0},
++     0x1},
++    // facgt v0.4s,v1.4s,v2.4s
++    {{0x6ea2ec20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xbfa69d5b56a1cc45, 0xb9cf4c1a76f6a433},
++     {0x7ff0000000000000, 0x896a97c9ec9e202f},
++     {0xb9a215b7dadc127b, 0x2be6aebccf0331e1},
++     {0xffffffff, 0xffffffffffffffff},
++     0x1},
++    // facgt v0.4s,v1.4s,v2.4s
++    {{0x6ea2ec20, 0xd503201f, 0xd503201f},
++     0x00400000,
++     {0xbfa69d5b56a1cc45, 0xb9cf4c1a76f6a433},
++     {0x7ff0000000000000, 0x896a97c9ec9e202f},
++     {0xb9a215b7dadc127b, 0x2be6aebccf0331e1},
++     {0xffffffff, 0xffffffffffffffff},
++     0x1},
++    // facgt v0.4s,v1.4s,v2.4s
++    {{0x6ea2ec20, 0xd503201f, 0xd503201f},
++     0x00800000,
++     {0xbfa69d5b56a1cc45, 0xb9cf4c1a76f6a433},
++     {0x7ff0000000000000, 0x896a97c9ec9e202f},
++     {0xb9a215b7dadc127b, 0x2be6aebccf0331e1},
++     {0xffffffff, 0xffffffffffffffff},
++     0x1},
++    // facgt v0.4s,v1.4s,v2.4s
++    {{0x6ea2ec20, 0xd503201f, 0xd503201f},
++     0x00c00000,
++     {0xbfa69d5b56a1cc45, 0xb9cf4c1a76f6a433},
++     {0x7ff0000000000000, 0x896a97c9ec9e202f},
++     {0xb9a215b7dadc127b, 0x2be6aebccf0331e1},
++     {0xffffffff, 0xffffffffffffffff},
++     0x1},
++    // fcmpe s1,s2; mrs x9,nzcv; fmov d0,x9
++    {{0x1e222030, 0xd53b4209, 0x9e670120},
++     0x00000000,
++     {0x7fc000017fc00001, 0x80000000c3c59c83},
++     {0x6a72f634d28204b7, 0x33800000c5fc12c2},
++     {0x46ebc42f4d2282ad, 0x44f8a8493f000000},
++     {0x30000000, 0x0},
++     0x1},
++    // fcmpe d1,#0.0; mrs x9,nzcv; fmov d0,x9
++    {{0x1e602038, 0xd53b4209, 0x9e670120},
++     0x00000000,
++     {0xffffffffffffffff, 0xf726ebe356f6a75a},
++     {0x834e7d0ee4765ab9, 0xeba68e2e3d460298},
++     {0x7311df831c484a39, 0xe3},
++     {0x30000000, 0x0},
++     0x1},
++    // fmov x9,d1; ucvtf d0,x9
++    {{0x9e660029, 0x9e630120, 0xd503201f},
++     0x00800000,
++     {0x0, 0xdaf7a012efd5d4e6},
++     {0xbdaec78d2baffe34, 0x2fb3cbc07e72912f},
++     {0xc4, 0xd797edd91b0f5c2},
++     {0x0, 0x0},
++     0x0},
++    // ucvtf v0.2d,v1.2d
++    {{0x6e61d820, 0xd503201f, 0xd503201f},
++     0x00800000,
++     {0x0, 0xdaf7a012efd5d4e6},
++     {0xbdaec78d2baffe34, 0x2fb3cbc07e72912f},
++     {0xc4, 0xd797edd91b0f5c2},
++     {0x0, 0x43eb5ef4025dfaba},
++     0x10},
++    // fcmlt v0.2d,v1.2d,#0.0
++    {{0x4ee0e820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xffffffffffffffff, 0xf726ebe356f6a75a},
++     {0x834e7d0ee4765ab9, 0xeba68e2e3d460298},
++     {0x7311df831c484a39, 0xe3},
++     {0x0, 0xffffffffffffffff},
++     0x1},
++};
++
++}  // namespace
++
++TEST_F(Arm64FpVectorTest, Flags) {
++  for (const FpVector& v : kFlags) Check(v);
++}
++
++}  // namespace berberis
+diff --git a/cpu_emulation/interpreter/arm64/interpreter.h b/cpu_emulation/interpreter/arm64/interpreter.h
+index cfe521ac624b3c0e2c821404313acaddc35a1b9b..728c3462c290914e824bb796f6d7a77f86b69352 100644
+--- a/cpu_emulation/interpreter/arm64/interpreter.h
++++ b/cpu_emulation/interpreter/arm64/interpreter.h
+@@ -48,6 +48,10 @@
+ #include "berberis/runtime_primitives/interpret_helpers.h"
+ #include "berberis/runtime_primitives/platform.h"
+ 
++// The guest's rounding mode and exception flags are the host's MXCSR: the compiler must not move,
++// fold or drop floating-point operations, and < and > signal a quiet NaN as Arm's do.
++#pragma STDC FENV_ACCESS ON
++
+ namespace berberis {
+ 
+ class Interpreter {
+@@ -5781,6 +5785,7 @@ class Interpreter {
+       } else {
+         memcpy(&src_m, &state_->cpu.v[args.rm], 4);
+       }
++      FpCheckCompareNaNs(src_n, src_m, args.signal_nans);
+ 
+       if (std::isnan(src_n) || std::isnan(src_m)) {
+         // Unordered: N=0, Z=0, C=1, V=1
+@@ -5805,6 +5810,7 @@ class Interpreter {
+       } else {
+         memcpy(&src_m, &state_->cpu.v[args.rm], 8);
+       }
++      FpCheckCompareNaNs(src_n, src_m, args.signal_nans);
+ 
+       if (std::isnan(src_n) || std::isnan(src_m)) {
+         flags = CPUState::kFlagCarry | CPUState::kFlagOverflow;
+@@ -5869,6 +5875,7 @@ class Interpreter {
+       float src_m;
+       memcpy(&src_n, &state_->cpu.v[args.rn], 4);
+       memcpy(&src_m, &state_->cpu.v[args.rm], 4);
++      FpCheckCompareNaNs(src_n, src_m, args.signal_nans);
+       if (std::isnan(src_n) || std::isnan(src_m)) {
+         flags = CPUState::kFlagCarry | CPUState::kFlagOverflow;
+       } else if (src_n == src_m) {
+@@ -5883,6 +5890,7 @@ class Interpreter {
+       double src_m;
+       memcpy(&src_n, &state_->cpu.v[args.rn], 8);
+       memcpy(&src_m, &state_->cpu.v[args.rm], 8);
++      FpCheckCompareNaNs(src_n, src_m, args.signal_nans);
+       if (std::isnan(src_n) || std::isnan(src_m)) {
+         flags = CPUState::kFlagCarry | CPUState::kFlagOverflow;
+       } else if (src_n == src_m) {
+@@ -9761,6 +9769,15 @@ class Interpreter {
+     return x != x && (std::bit_cast<FpBitsOf<F>>(x) >> (sizeof(F) == 4 ? 22 : 51)) & 1;
+   }
+ 
++  // Arm ARM FPCompare: IOC for a signalling NaN, with FCMPE for a quiet one too.
++  template <typename F>
++  void FpCheckCompareNaNs(F a, F b, bool signal_all) {
++    FpCheckFlushedInputs({a, b});
++    for (F x : {a, b}) {
++      if (std::isnan(x) && (signal_all || !FpIsQuietNaN(x))) state_->cpu.emulated_fpsr |= 1u;
++    }
++  }
++
+   // Arm ARM FPProcessNaNs: the first signalling NaN operand (quieted, IOC), else the first quiet
+   // NaN operand, else the default NaN; under FPCR.DN always the default NaN. Arm's default NaN is
+   // positive (x86's is negative).
+@@ -10694,3 +10711,5 @@ class Interpreter {
+ };
+ 
+ }  // namespace berberis
++
++#pragma STDC FENV_ACCESS DEFAULT

@@ -1,0 +1,36 @@
+guest_loader: name the zygote's program in AT_EXECFN of an arm64 app
+
+AT_EXECFN of an app names the program its zygote was started by (/system/bin/app_process64), not
+the guest's copy of it.
+
+diff --git a/guest_loader/guest_loader.cc b/guest_loader/guest_loader.cc
+index 15b9c9f652e025a673c9fffe44f2491fe2420f67..ba127d4e3cc471bdd55ad7bfa05b0476457d79ae 100644
+--- a/guest_loader/guest_loader.cc
++++ b/guest_loader/guest_loader.cc
+@@ -16,6 +16,9 @@
+ 
+ #include "berberis/guest_loader/guest_loader.h"
+ 
++// region digitalis
++#include <sys/auxv.h>
++// endregion
+ #include <atomic>
+ #include <cstdint>
+ #include <cstdlib>
+@@ -476,9 +479,15 @@ GuestLoader* GuestLoader::GetInstance() {
+ }
+ 
+ void GuestLoader::StartGuestMainThread() {
++  // region digitalis
++  // The guest's app_process stands for the one the kernel started: its name is that one's.
++  static const char* argv[] = {reinterpret_cast<const char*>(getauxval(AT_EXECFN)), nullptr};
++  // endregion
+   std::thread t(StartGuestExecutableImpl,
+                 1,
+-                GetMainExecutableRealPathPointer(),
++                // region digitalis
++                argv[0] != nullptr ? argv : GetMainExecutableRealPathPointer(),
++                // endregion
+                 environ,
+                 &linker_elf_file_,
+                 &executable_elf_file_,
