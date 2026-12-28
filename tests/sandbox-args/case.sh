@@ -61,6 +61,7 @@ else
   mkdir -p /home/u/.local/share/ahl/broker/system   # one of the folders is switched off
   echo 'io.github.jimbambuli.ahl.settings music off' > /home/u/.local/share/ahl/broker/system/app-config
 fi
+[ $CASE != gpu ] || { mkdir -p /home/u/.config/ahl; printf '%s\n' '# mine' /dev/vendor0 '/dev/vendor-ctl/*  # both' '/dev/video*' /dev/input/event0 > /home/u/.config/ahl/gpu-devices; export AHL_GPU_DEVICES=/dev/input/event0; }
 # a driver the environment names, one the world cannot see, a token no world gets
 export VK_ICD_FILENAMES=/usr/bin/env:/home/u/none.json SECRET_TOKEN=x
 [ $CASE != package ] || { mkdir $XDG_RUNTIME_DIR/pulse; ln /sock $XDG_RUNTIME_DIR/pulse/native; }   # with a PulseAudio that has the sound

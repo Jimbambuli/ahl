@@ -21,7 +21,7 @@
 #include <unistd.h>
 #include "splash-logo.h"
 
-enum { T_START, T_STARTING, T_APP, T_FAILED, T_CLOSE, T_VERSION, T_FIRST, T_ALLOW, T_ALLOW_DO, T_PROGRAMS, T_GLIBC, T_VULKAN, T_USERNS, T_FUSE, T_REMOVED, T_REMOVED_FILE, T_UPDATED, T_RESTART_DO, T_BACKUP, T_RESTORE, T_CANCEL, T_COUNT };
+enum { T_START, T_STARTING, T_APP, T_FAILED, T_CLOSE, T_VERSION, T_FIRST, T_ALLOW, T_ALLOW_DO, T_PROGRAMS, T_GLIBC, T_VULKAN, T_USERNS, T_FUSE, T_REMOVED, T_REMOVED_FILE, T_UPDATED, T_RESTART_DO, T_BACKUP, T_RESTORE, T_CANCEL, T_CLOSED, T_COUNT };
 
 /* a regional entry has only the texts that differ from its language's, the entry after it */
 static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
@@ -38,7 +38,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "You can now delete the file: %s",
         "AHL was updated and has to restart before it opens an app. The apps that are open are closed; unsaved work in them may be lost.",
         "Restart AHL",
-        "Backing up apps and data …", "Restoring apps and data …", "Cancel"}},
+        "Backing up apps and data …", "Restoring apps and data …", "Cancel",
+        "The driver finds your graphics card, but not in AHL's sandbox: it lacks a device file (%s). Write it into ~/.config/ahl/gpu-devices, one a line, and start AHL again."}},
     {"cs", {"Spouští se AHL …", "Spouští se %s …", "Otevírá se aplikace …", "AHL se nepodařilo spustit", "Zavřít", "Verze %s",
         "První spuštění trvá trochu déle. AHL pak najdete v nabídce aplikací.",
         "Tento systém dovoluje sandboxy jen programům, které zná, a AHL v nich spouští každou aplikaci. Povolte to jednou; systém se zeptá na heslo.",
@@ -52,7 +53,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Nyní můžete smazat soubor: %s",
         "AHL bylo aktualizováno a před otevřením aplikace se musí restartovat. Otevřené aplikace se zavřou; neuložená práce v nich se může ztratit.",
         "Restartovat AHL",
-        "Zálohují se aplikace a data …", "Obnovují se aplikace a data …", "Zrušit"}},
+        "Zálohují se aplikace a data …", "Obnovují se aplikace a data …", "Zrušit",
+        "Ovladač najde vaši grafickou kartu, ale ne v sandboxu AHL: chybí mu soubor zařízení (%s). Zapište ho do ~/.config/ahl/gpu-devices, na každý řádek jeden, a spusťte AHL znovu."}},
     {"de_CH", {[T_CLOSE] = "Schliessen"}},
     {"de", {"AHL wird gestartet …", "%s wird gestartet …", "App wird geöffnet …", "AHL konnte nicht starten", "Schließen", "Version %s",
         "Der erste Start dauert etwas länger. Danach steht AHL im App-Menü des Desktops.",
@@ -67,7 +69,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Diese Datei kannst du jetzt löschen: %s",
         "AHL wurde aktualisiert und muss neu starten, bevor es eine App öffnet. Die offenen Apps werden geschlossen; nicht gespeicherte Arbeit darin kann verloren gehen.",
         "AHL neu starten",
-        "Apps und Daten werden gesichert …", "Apps und Daten werden zurückgeholt …", "Abbrechen"}},
+        "Apps und Daten werden gesichert …", "Apps und Daten werden zurückgeholt …", "Abbrechen",
+        "Der Treiber findet Ihre Grafikkarte, aber nicht in AHLs Sandbox: Ihm fehlt eine Gerätedatei (%s). Tragen Sie sie in ~/.config/ahl/gpu-devices ein, eine je Zeile, und starten Sie AHL neu."}},
     {"es", {"Iniciando AHL …", "Iniciando %s …", "Abriendo la aplicación …", "No se pudo iniciar AHL", "Cerrar", "Versión %s",
         "El primer inicio tarda un poco más. Después AHL está en el menú de aplicaciones.",
         "Este sistema solo permite sandboxes a los programas que conoce, y AHL ejecuta cada app en una. Permítelo una vez; el sistema pide tu contraseña.",
@@ -81,7 +84,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Ya puedes borrar el archivo: %s",
         "AHL se ha actualizado y debe reiniciarse antes de abrir una aplicación. Las aplicaciones abiertas se cierran; el trabajo sin guardar puede perderse.",
         "Reiniciar AHL",
-        "Guardando las apps y los datos …", "Restaurando las apps y los datos …", "Cancelar"}},
+        "Guardando las apps y los datos …", "Restaurando las apps y los datos …", "Cancelar",
+        "El controlador encuentra tu tarjeta gráfica, pero no en el sandbox de AHL: le falta un archivo de dispositivo (%s). Escríbelo en ~/.config/ahl/gpu-devices, uno por línea, y vuelve a iniciar AHL."}},
     {"fr", {"Démarrage d'AHL …", "Démarrage de %s …", "Ouverture de l'application …", "AHL n'a pas pu démarrer", "Fermer", "Version %s",
         "Le premier démarrage prend un peu plus de temps. AHL se trouve ensuite dans le menu des applications.",
         "Ce système n'autorise les sandbox qu'aux programmes qu'il connaît, et AHL exécute chaque appli dans une sandbox. Autorisez-le une fois ; le système demande votre mot de passe.",
@@ -95,7 +99,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Vous pouvez maintenant supprimer le fichier : %s",
         "AHL a été mis à jour et doit redémarrer avant d'ouvrir une application. Les applications ouvertes seront fermées ; le travail non enregistré peut être perdu.",
         "Redémarrer AHL",
-        "Sauvegarde des applis et des données …", "Restauration des applis et des données …", "Annuler"}},
+        "Sauvegarde des applis et des données …", "Restauration des applis et des données …", "Annuler",
+        "Le pilote trouve votre carte graphique, mais pas dans le bac à sable d'AHL : il lui manque un fichier de périphérique (%s). Inscrivez-le dans ~/.config/ahl/gpu-devices, un par ligne, et relancez AHL."}},
     {"it", {"Avvio di AHL …", "Avvio di %s …", "Apertura dell'app …", "Impossibile avviare AHL", "Chiudi", "Versione %s",
         "Il primo avvio dura un po' di più. Poi AHL si trova nel menu delle applicazioni.",
         "Questo sistema consente le sandbox solo ai programmi che conosce, e AHL esegue ogni app in una sandbox. Consentilo una volta; il sistema chiede la password.",
@@ -109,7 +114,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Ora puoi eliminare il file: %s",
         "AHL è stato aggiornato e deve riavviarsi prima di aprire un'app. Le app aperte vengono chiuse; il lavoro non salvato può andare perso.",
         "Riavvia AHL",
-        "Backup di app e dati …", "Ripristino di app e dati …", "Annulla"}},
+        "Backup di app e dati …", "Ripristino di app e dati …", "Annulla",
+        "Il driver trova la tua scheda grafica, ma non nella sandbox di AHL: gli manca un file di dispositivo (%s). Scrivilo in ~/.config/ahl/gpu-devices, uno per riga, e riavvia AHL."}},
     {"ja", {"AHL を起動しています…", "%s を起動しています…", "アプリを開いています…", "AHL を起動できませんでした", "閉じる", "バージョン %s",
         "初回の起動には少し時間がかかります。その後、AHL はアプリメニューに表示されます。",
         "このシステムは登録されたプログラムにのみサンドボックスを許可します。AHL は各アプリをサンドボックスで実行します。一度だけ許可してください。パスワードの入力が求められます。",
@@ -123,7 +129,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "次のファイルを削除できます: %s",
         "AHL が更新されました。アプリを開く前に AHL の再起動が必要です。開いているアプリは閉じられ、保存していない作業は失われることがあります。",
         "AHL を再起動",
-        "アプリとデータをバックアップしています…", "アプリとデータを復元しています…", "キャンセル"}},
+        "アプリとデータをバックアップしています…", "アプリとデータを復元しています…", "キャンセル",
+        "ドライバーはグラフィックカードを検出しますが、AHL のサンドボックス内では検出できません。デバイスファイル (%s) が不足しています。~/.config/ahl/gpu-devices に 1 行に 1 つずつ書き、AHL をもう一度起動してください。"}},
     {"nl", {"AHL wordt gestart …", "%s wordt gestart …", "App wordt geopend …", "AHL kon niet starten", "Sluiten", "Versie %s",
         "De eerste start duurt iets langer. Daarna staat AHL in het toepassingenmenu.",
         "Dit systeem staat sandboxes alleen toe aan programma's die het kent, en AHL voert elke app in een sandbox uit. Sta het één keer toe; het systeem vraagt om je wachtwoord.",
@@ -137,7 +144,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Je kunt dit bestand nu verwijderen: %s",
         "AHL is bijgewerkt en moet opnieuw starten voordat het een app opent. De geopende apps worden gesloten; niet-opgeslagen werk kan verloren gaan.",
         "AHL opnieuw starten",
-        "Back-up van apps en gegevens …", "Apps en gegevens worden teruggezet …", "Annuleren"}},
+        "Back-up van apps en gegevens …", "Apps en gegevens worden teruggezet …", "Annuleren",
+        "Het stuurprogramma vindt je grafische kaart, maar niet in de sandbox van AHL: er ontbreekt een apparaatbestand (%s). Zet het in ~/.config/ahl/gpu-devices, één per regel, en start AHL opnieuw."}},
     {"pl", {"Uruchamianie AHL …", "Uruchamianie: %s …", "Otwieranie aplikacji …", "Nie udało się uruchomić AHL", "Zamknij", "Wersja %s",
         "Pierwsze uruchomienie trwa trochę dłużej. Potem AHL jest w menu aplikacji.",
         "Ten system pozwala tworzyć piaskownice tylko znanym programom, a AHL uruchamia w nich każdą aplikację. Zezwól na to raz; system zapyta o hasło.",
@@ -151,7 +159,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Możesz teraz usunąć plik: %s",
         "AHL zostało zaktualizowane i musi uruchomić się ponownie, zanim otworzy aplikację. Otwarte aplikacje zostaną zamknięte; niezapisana praca może zostać utracona.",
         "Uruchom AHL ponownie",
-        "Tworzenie kopii aplikacji i danych …", "Przywracanie aplikacji i danych …", "Anuluj"}},
+        "Tworzenie kopii aplikacji i danych …", "Przywracanie aplikacji i danych …", "Anuluj",
+        "Sterownik znajduje kartę graficzną, ale nie w piaskownicy AHL: brakuje mu pliku urządzenia (%s). Wpisz go do ~/.config/ahl/gpu-devices, po jednym w wierszu, i uruchom AHL ponownie."}},
     {"pt", {"Iniciando o AHL …", "Iniciando %s …", "Abrindo o app …", "Não foi possível iniciar o AHL", "Fechar", "Versão %s",
         "O primeiro início demora um pouco mais. Depois o AHL fica no menu de aplicativos.",
         "Este sistema só permite sandboxes a programas que conhece, e o AHL executa cada app em uma. Permita uma vez; o sistema pede sua senha.",
@@ -165,7 +174,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Agora você pode excluir o arquivo: %s",
         "O AHL foi atualizado e precisa reiniciar antes de abrir um aplicativo. Os aplicativos abertos serão fechados; o trabalho não salvo pode ser perdido.",
         "Reiniciar o AHL",
-        "Fazendo backup dos apps e dados …", "Restaurando os apps e dados …", "Cancelar"}},
+        "Fazendo backup dos apps e dados …", "Restaurando os apps e dados …", "Cancelar",
+        "O driver encontra sua placa de vídeo, mas não na sandbox do AHL: falta um arquivo de dispositivo (%s). Escreva-o em ~/.config/ahl/gpu-devices, um por linha, e inicie o AHL novamente."}},
     {"ru", {"Запуск AHL …", "Запуск %s …", "Открытие приложения …", "Не удалось запустить AHL", "Закрыть", "Версия %s",
         "Первый запуск длится немного дольше. Затем AHL появится в меню приложений.",
         "Эта система разрешает песочницы только известным ей программам, а AHL запускает в них каждое приложение. Разрешите один раз; система спросит пароль.",
@@ -179,7 +189,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Теперь можно удалить файл: %s",
         "AHL обновлён и должен перезапуститься, прежде чем открыть приложение. Открытые приложения будут закрыты; несохранённая работа может быть потеряна.",
         "Перезапустить AHL",
-        "Копирование приложений и данных …", "Восстановление приложений и данных …", "Отмена"}},
+        "Копирование приложений и данных …", "Восстановление приложений и данных …", "Отмена",
+        "Драйвер находит вашу видеокарту, но не в песочнице AHL: ему не хватает файла устройства (%s). Впишите его в ~/.config/ahl/gpu-devices, по одному в строке, и запустите AHL снова."}},
     {"uk", {"Запуск AHL …", "Запуск %s …", "Відкриття застосунку …", "Не вдалося запустити AHL", "Закрити", "Версія %s",
         "Перший запуск триває трохи довше. Потім AHL буде в меню програм.",
         "Ця система дозволяє пісочниці лише відомим їй програмам, а AHL запускає в них кожен застосунок. Дозвольте один раз; система запитає пароль.",
@@ -193,7 +204,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Тепер можна видалити файл: %s",
         "AHL оновлено, і він має перезапуститися, перш ніж відкрити застосунок. Відкриті застосунки буде закрито; незбережену роботу може бути втрачено.",
         "Перезапустити AHL",
-        "Копіювання застосунків і даних …", "Відновлення застосунків і даних …", "Скасувати"}},
+        "Копіювання застосунків і даних …", "Відновлення застосунків і даних …", "Скасувати",
+        "Драйвер знаходить вашу відеокарту, але не в пісочниці AHL: йому бракує файлу пристрою (%s). Впишіть його в ~/.config/ahl/gpu-devices, по одному в рядку, і запустіть AHL знову."}},
     {"zh", {"正在启动 AHL…", "正在启动 %s…", "正在打开应用…", "无法启动 AHL", "关闭", "版本 %s",
         "首次启动需要稍长时间。之后可在应用菜单中找到 AHL。",
         "此系统只允许已知程序创建沙盒,而 AHL 在沙盒中运行每个应用。请允许一次;系统会要求输入密码。",
@@ -207,7 +219,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "现在可以删除此文件:%s",
         "AHL 已更新，需要重新启动后才能打开应用。已打开的应用将被关闭，其中未保存的内容可能会丢失。",
         "重新启动 AHL",
-        "正在备份应用和数据…", "正在恢复应用和数据…", "取消"}},
+        "正在备份应用和数据…", "正在恢复应用和数据…", "取消",
+        "驱动能找到您的显卡,但在 AHL 的沙盒中找不到:缺少设备文件(%s)。请将其写入 ~/.config/ahl/gpu-devices,每行一个,然后重新启动 AHL。"}},
 };
 
 /* the desktop's language as the camera helper takes it (native/camera.c) */
@@ -233,7 +246,7 @@ static GtkWidget *phase, *step, *bar, *detail, *close_button;
 static GtkWidget *allow_button, *cancel_button;
 enum { ALLOWED = 10 };
 static int result;
-static const struct { const char* key; int text, button; } needs[] = {{"allow", T_ALLOW, T_ALLOW_DO}, {"updated", T_UPDATED, T_RESTART_DO}, {"programs", T_PROGRAMS}, {"glibc", T_GLIBC}, {"vulkan", T_VULKAN}, {"userns", T_USERNS}, {"fuse", T_FUSE}};
+static const struct { const char* key; int text, button; } needs[] = {{"allow", T_ALLOW, T_ALLOW_DO}, {"updated", T_UPDATED, T_RESTART_DO}, {"programs", T_PROGRAMS}, {"glibc", T_GLIBC}, {"vulkan", T_VULKAN}, {"closed", T_CLOSED}, {"userns", T_USERNS}, {"fuse", T_FUSE}};
 static gint64 stays;         /* how long a message is left on the screen, in s */
 static gsize seen;           /* the status's bytes read */
 static gint64 changed_at;    /* monotonic µs of the last change */

@@ -19,14 +19,14 @@ ahl_layout() {   # HOME [RUN: tests name another one]
     AHL_SHELL=$1/shell AHL_VIEW=$1/run-
 }
 # gpu_devices: what the Vulkan driver of the system opens in the render server's process, a line each. Drivers of the kernel's DRM need /dev/dri alone (AMD, Intel, NVK,
-# Turnip, Panfrost, V3D, PowerVR, Asahi); those of a vendor's kernel module have devices of their own
+# Turnip, Panfrost, V3D, PowerVR, Asahi); those of a vendor's kernel module have devices of their own. AHL_GPU_DEVICES: those the user names (host.sh: gpu_file)
 gpu_devices() {
   local d l="/dev/dri
     /dev/nvidiactl /dev/nvidia-modeset /dev/nvidia-uvm /dev/nvidia[0-9]*
     /dev/nvmap /dev/nvhost-* /dev/nvgpu
     /dev/mali[0-9]* /dev/pvrsrvkm /dev/dxg"   # NVIDIA; its Tegra; Arm Mali, PowerVR, Windows' WSL
   [ ! -e /dev/kgsl-3d0 ] || l+=" /dev/kgsl-3d0 /dev/dma_heap/system /dev/ion"   # Adreno with Qualcomm's kernel: Turnip takes its memory from the heap
-  for d in $l; do [ ! -e $d ] || echo $d; done
+  for d in $l $AHL_GPU_DEVICES; do [ ! -e $d ] || echo $d; done
 }
 # system_dirs NAME...: bwrap's arguments for the system's /NAME beside /usr: links into it, or the directory where the distribution still has one (Alpine)
 system_dirs() { local d; for d; do if [ -d /$d ] && [ ! -L /$d ]; then echo "--ro-bind /$d /$d"; else echo "--symlink usr/$d /$d"; fi; done; }

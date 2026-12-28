@@ -5,32 +5,62 @@
 CHECK_MEMORY_GB=4 CHECK_DISK_GB=5   # below: limited
 CHECK_LANDLOCK=10   # the version with all that isolated processes are confined with (SEAL_LANDLOCK_FULL, broker/jni/seal.h)
 CHECK_FIFO=$AHL_RUN/check.fifo
-declare -gA CHECK_NAME=([libc]="C library" [programs]="Programs" [userns]="User namespaces" [sandbox]="Sandboxes" [fuse]="FUSE" [vulkan]="Graphics"
+declare -gA CHECK_NAME=([libc]="C library" [programs]="Programs" [userns]="User namespaces" [sandbox]="Sandboxes" [fuse]="FUSE" [vulkan]="Graphics" [devices]="Graphics devices"
   [wayland]="Windows" [gc]="Memory management" [pressure]="Memory pressure" [landlock]="Landlock" [sound]="Sound" [portals]="Desktop portals" [memory]="Memory" [disk]="Free space")
-CHECK_POINTS="libc programs userns sandbox fuse vulkan wayland gc pressure landlock sound portals memory disk"
+CHECK_POINTS="libc programs userns sandbox fuse vulkan devices wayland gc pressure landlock sound portals memory disk"
 
 says() { printf '%s\t%s\t%s\t%s\t%s\n' "$1" $POINT "$2" "$3" "$4"; }   # STATE CASE ARG SENTENCE
 ask() { timeout 10 $AHL_N/bin/ahl_check $1 2> /dev/null; }
 need() { "need_$1" || { says missing none "" "${HOST_MISSING^}."; return 1; }; }   # the start's own words
 
 check_libc() { need libc && says good good "glibc $HOST_LIBC" "glibc $HOST_LIBC."; }
-check_programs() { need programs && says good good "" "All programs that AHL needs are installed."; }
-check_userns() { need userns && says good good "" "The kernel lets AHL make its sandboxes."; }
+check_programs() { need programs || { NOBOX=1; return; }; says good good "" "All programs that AHL needs are installed."; }
+check_userns() { need userns || { NOBOX=1; return; }; says good good "" "The kernel lets AHL make its sandboxes."; }
 check_sandbox() {
   local lsm=
   [ ! -e /sys/fs/selinux/enforce ] || lsm=SELinux
   [ "$(cat /sys/module/apparmor/parameters/enabled 2> /dev/null)" != Y ] || lsm=AppArmor
   if ! command -v bwrap > /dev/null; then says missing none "" "bubblewrap is not installed."
-  elif sandbox_closed; then says missing closed "" "AppArmor keeps AHL from its sandboxes. Run once: ahl --setup-sandbox (it asks for your password)."
+  elif sandbox_closed; then NOBOX=1; says missing closed "" "AppArmor keeps AHL from its sandboxes. Run once: ahl --setup-sandbox (it asks for your password)."
   else says good good "${lsm:-–}" "The system's protection (${lsm:-neither AppArmor nor SELinux}) lets AHL work."; fi
 }
 check_fuse() { need fuse && says good good "" "The apps' shared storage works."; }
+# gpu_ask vulkan|devices: ahl_check with the driver the render server would take
+gpu_ask() { local v; v=$(vulkan_named); ( unset VK_ICD_FILENAMES VK_DRIVER_FILES; [ -z "$v" ] || export VK_DRIVER_FILES=$v; ask $1 ); }
+# gpu_inside: ahl_check vulkan where the render server is: in its sandbox, in the world's
+gpu_inside() (
+  local v; v=$(vulkan_named); unset VK_ICD_FILENAMES VK_DRIVER_FILES; [ -z "$v" ] || export VK_DRIVER_FILES=$v
+  world_view
+  timeout 10 bwrap --allow-new-privs --unshare-pid --unshare-ipc --unshare-uts --die-with-parent --cap-drop ALL "${WORLD_VIEW[@]}" --setenv AHL_TREE /app/ahl --setenv AHL_HOME $W \
+    bash -c '. /app/ahl/broker/layout.sh; . /app/ahl/broker/render-server.sh; render_sandbox; n=$(readlink -f /app/ahl/own); exec "${RENDER_SANDBOX[@]}" --ro-bind $n $n $n/bin/ahl_check vulkan' 2> /dev/null < /dev/null
+)
+# gpu_closed: the driver finds a graphics card, but (asked by the caller) not in the render server's sandbox: HOST_MISSING and HOST_NEED (host.sh) with the device files that
+# it opens out here and AHL does not know, HOST_LACKS. 1: it finds none out here either
+gpu_closed() {
+  local d k known
+  [[ $(gpu_ask vulkan) == *"gpu "* ]] || return 1
+  HOST_LACKS= known="$(export AHL_GPU_DEVICES=$(gpu_named); gpu_devices)
+    /dev/null /dev/zero /dev/full /dev/random /dev/urandom /dev/tty /dev/ptmx /dev/pts /dev/udmabuf"   # (the second line: every sandbox's, and one that Mesa's do without)
+  while read -r _ d; do gpu_device "$d" || continue
+    for k in $known; do [[ $d != $k && $d != $k/* ]] || continue 2; done
+    HOST_LACKS+=", $d"
+  done < <(gpu_ask devices | sort -u)
+  HOST_LACKS=${HOST_LACKS#, }; HOST_LACKS=${HOST_LACKS:-/dev/…}
+  HOST_NEED="closed $HOST_LACKS" HOST_MISSING="The driver finds your graphics card, but not in AHL's sandbox: it lacks a device file ($HOST_LACKS). Write it into ~/.config/ahl/gpu-devices, one a line, and start AHL again."
+}
 check_vulkan() {
-  local l v=$(vulkan_named); need vulkan || return
-  l=$([ -z "$v" ] || export VK_DRIVER_FILES=$v; unset VK_ICD_FILENAMES; ask vulkan)
+  local l; need vulkan || return
+  l=$(gpu_ask vulkan)
+  # what counts is what the render server finds; not asked where no sandbox runs, which has a point of its own
+  if [[ $l == *"gpu "* ]] && [ -z "$NOBOX" ]; then l=$(gpu_inside)
+    [[ $l == *"gpu "* ]] || ! gpu_closed || { says missing closed "$HOST_LACKS" "$HOST_MISSING"; return; }; fi
   if [[ $l == *"gpu "* ]]; then l=$(sed -n 's/^gpu //p' <<< "$l" | paste -sd ';' | sed 's/;/; /g'); says good good "$l" "$l."
   elif [ -n "$l" ]; then CPU=1; says limited cpu "${l#cpu }" "Only the processor draws (${l#cpu }), games are slow. Install your graphics card's Vulkan driver."
   else says missing dead "" "A Vulkan driver is installed but finds no graphics card. Install the one for your graphics card."; fi
+}
+# (only where the user has written something that has no effect)
+check_devices() {
+  local l; l=$(gpu_file ignored); [ -z "$l" ] || says limited ignored "$l" "Lines of ~/.config/ahl/gpu-devices without effect: $l. Only character devices below /dev that exist, no input devices, cameras or sound cards."
 }
 # (what the composer HAL needs, and what a window lacks without the others: WaylandFrameComposer.cpp; a processor's buffers go by wl_shm)
 check_wayland() {
@@ -83,7 +113,7 @@ check_disk() {
 }
 # (in a subshell: the caller's variables stay)
 checks() (
-  POINT= CPU= KERNEL=$(ask kernel)
+  POINT= CPU= NOBOX= KERNEL=$(ask kernel)
   for POINT in $CHECK_POINTS; do check_$POINT; done
 )
 check_head() { echo "AHL $VERSION, Linux $(uname -r | sed 's/^\([0-9.]*\).*/\1/') $(uname -m), $(. /etc/os-release 2> /dev/null; echo "${PRETTY_NAME:-unknown system}")"; }

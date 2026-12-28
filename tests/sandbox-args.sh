@@ -4,23 +4,24 @@
 #   sandbox-args.sh compare [REV]   the working tree's against those of REV (default: HEAD); 0: the same, 1: the differences are printed
 #   sandbox-args.sh show DIR        writes the working tree's to DIR: CASE/calls and CASE/files (compared), CASE/forks (processes, printed by compare;
 #                                   the world's vary by a few)
-# The cases: a native tree, an AppImage, a package, another architecture, and a desktop that has nothing AHL could use.
+# The cases: a native tree, an AppImage, a package, another architecture, a desktop that has nothing AHL could use, and a graphics driver whose devices the user names.
 # Each runs broker/ahl, host.sh, device-world.sh and box.sh whole (sandbox-args/case.sh) in a sandbox of its own.
 set -e
 R=$(cd "$(dirname "$0")/.." && pwd -P)
-CASES="native appimage package aarch64 bare"
+CASES="native appimage package aarch64 bare gpu"
 
 # run_case SOURCE CASE OUT [quiet]: SOURCE has broker/ and data/
 run_case() {
-  local d x=() rc=0
+  local d x=() y=() rc=0
   mkdir -p "$3"
   for d in lib lib64 bin sbin; do
     if [ -L /$d ]; then x+=(--symlink usr/$d /$d); elif [ -d /$d ]; then x+=(--ro-bind /$d /$d); fi
   done
+  [ "$2" != gpu ] || for d in vendor0 vendor-ctl/a vendor-ctl/b video0 input/event0; do y+=(--dev-bind /dev/null /dev/$d); done
   # (device-world.sh ends every process of its pid namespace: this sandbox's, so the status says nothing, the file "end" does)
   timeout 90 bwrap --unshare-all --die-with-parent --new-session --cap-drop ALL --hostname testhost \
     --tmpfs / --ro-bind /usr /usr "${x[@]}" --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache --ro-bind-try /etc/alternatives /etc/alternatives \
-    --ro-bind /sys /sys --tmpfs /sys/fs/cgroup --proc /proc --dev /dev \
+    --ro-bind /sys /sys --tmpfs /sys/fs/cgroup --proc /proc --dev /dev "${y[@]}" \
     --ro-bind "$1/broker" /src/broker --ro-bind "$1/data" /src/data --ro-bind "$R/tests/sandbox-args" /src/test --bind "$3" /out \
     --uid 1000 --gid 1000 --clearenv --setenv HOME /home/u --setenv PATH /usr/bin:/bin --setenv LC_ALL C \
     bash /src/test/case.sh "$2" $4 > "$3/log" 2>&1 < /dev/null || rc=$?
