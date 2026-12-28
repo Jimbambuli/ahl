@@ -2,7 +2,7 @@
 // compiled into that service (patch device/generic/goldfish hwc3-wayland-composer), chosen with ro.vendor.hwcomposer.mode=wayland.
 filegroup {
     name: "ahl_hwc3_wayland_srcs",
-    srcs: ["WaylandFrameComposer.cpp"],
+    srcs: ["BufferReader.cpp", "WaylandFrameComposer.cpp"],
 }
 
 // The Wayland protocols the bridge uses, as the desktops announce them today: of wayland-protocols (1.50 at the latest; AOSP's copy in

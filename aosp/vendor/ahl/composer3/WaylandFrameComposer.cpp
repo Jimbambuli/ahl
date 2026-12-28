@@ -1,5 +1,7 @@
 #include "WaylandFrameComposer.h"
 
+#include "BufferReader.h"
+
 #include <android-base/properties.h>
 #include <fcntl.h>
 #include <inttypes.h>
@@ -394,10 +396,10 @@ struct WaylandFrameComposer::State {
         ::android::base::unique_fd fd;   // the dma-buf, for the present fence
         uint64_t used = 0;               // the last frame that had it (State::frames)
         bool busy = false;               // attached and not yet released by the compositor
-        const void* at = nullptr;        // the dma-buf mapped to read it (separate)
-        size_t mapped = 0;
-        ~Buffer() { if (at != nullptr) munmap(const_cast<void*>(at), mapped); }
+        std::unique_ptr<BufferReader::Source> source;   // to read it (separate), once that was asked for
+        bool unreadable = false;         // ... and could not be had
     };
+    BufferReader reader;   // (before every Buffer: it ends after them)
     // A window's part of the client target without what other windows' layers left in it (wl_shm, premultiplied ARGB8888, the
     // window's pixels): as many as the compositor may hold at once and one to draw
     struct Sheets {
@@ -1205,7 +1207,7 @@ struct WaylandFrameComposer::State {
     void dropBuffers(Plane* p);
     void dropUnused(std::map<BufferKey, std::unique_ptr<Buffer>>* cache, const Buffer* use, const Buffer* attached);
     void separate(Task* t, Buffer* target, Buffer* before);
-    const uint32_t* readable(Buffer* b);
+    BufferReader::Source* readable(Buffer* b);
     void dropSheets(Task* t);
     void commit(Task* t);
     void frameShown(int32_t task, int64_t shownAt, int64_t input);
@@ -4572,7 +4574,6 @@ const char* State::clientReason(Layer* layer, const std::array<int32_t, 5>& task
         const auto cr = ycbcrOf(layer->getDataspace());
         if (cr.first == 0 || ycbcrTaken.count(cr) == 0) return "a YCbCr buffer of a matrix and range the compositor does not take";
     }
-    if (ch->format_modifier != DRM_FORMAT_MOD_LINEAR) return "not a linear buffer, as gralloc makes them";
     if (formats.count({format, ch->format_modifier}) == 0) return "a format the compositor does not take";
     if (auto r = refused.find(layer->getId()); r != refused.end()) {
         BufferKey key;
@@ -4736,21 +4737,18 @@ void State::update(Plane* p, Layer* layer, std::vector<std::pair<int64_t, Buffer
     }
 }
 
-// The client target's pixels for the CPU, nullptr if they are not 32 bits a pixel in rows (mu held)
-const uint32_t* State::readable(Buffer* b) {
+// The client target to read its pixels, nullptr if they are not 32 bits a pixel or neither the CPU nor the GPU can read it (mu held)
+BufferReader::Source* State::readable(Buffer* b) {
     switch (b->key.format) {
         case DRM_FORMAT_ABGR8888: case DRM_FORMAT_XBGR8888: case DRM_FORMAT_ARGB8888: case DRM_FORMAT_XRGB8888: break;
         default: return nullptr;
     }
-    if (b->key.modifier != DRM_FORMAT_MOD_LINEAR) return nullptr;
-    if (b->at == nullptr) {
-        const off_t size = lseek(b->fd.get(), 0, SEEK_END);
-        if (size <= 0 || static_cast<uint64_t>(size) < b->key.offsets[0] + uint64_t{b->key.strides[0]} * b->key.height) return nullptr;
-        void* at = mmap(nullptr, static_cast<size_t>(size), PROT_READ, MAP_SHARED, b->fd.get(), 0);
-        if (at == MAP_FAILED) return nullptr;
-        b->at = at, b->mapped = static_cast<size_t>(size);
+    if (b->source == nullptr && !b->unreadable) {
+        b->source = reader.open(b->fd.get(), b->key.width, b->key.height, b->key.modifier, b->key.offsets[0], b->key.strides[0]);
+        b->unreadable = b->source == nullptr;
+        if (b->unreadable) ALOGW("hwc3-wayland: a client target that cannot be read: windows show other windows' layers over them");
     }
-    return reinterpret_cast<const uint32_t*>(static_cast<const uint8_t*>(b->at) + b->key.offsets[0]);
+    return b->source.get();
 }
 
 void State::dropSheets(Task* t) {
@@ -4781,7 +4779,7 @@ void State::separate(Task* t, Buffer* target, Buffer* before) {
         others |= c.window != t->id;
         xs.insert(xs.end(), {f.left, f.right}), ys.insert(ys.end(), {f.top, f.bottom});
     }
-    const uint32_t* from = others ? readable(target) : nullptr;
+    BufferReader::Source* from = others ? readable(target) : nullptr;
     if (from == nullptr) {
         if (t->sheets != nullptr && !was && std::none_of(std::begin(t->sheets->buffers), std::end(t->sheets->buffers), [](const Buffer& b) { return b.busy; }))
             dropSheets(t);
@@ -4833,30 +4831,45 @@ void State::separate(Task* t, Buffer* target, Buffer* before) {
             t->separated = was && old == nullptr;
             return;
         }
+        // the window's part of the client target, as far as that reaches
+        const int32_t partX = std::max(t->x, 0), partY = std::max(t->y, 0);
+        const int32_t partW = std::min(t->x + t->w, static_cast<int32_t>(target->key.width)) - partX;
+        const int32_t partH = std::min(t->y + t->h, static_cast<int32_t>(target->key.height)) - partY;
+        BufferReader::Pixels part;
+        if (partW > 0 && partH > 0) {
+            part = reader.read(0, from, static_cast<uint32_t>(partX), static_cast<uint32_t>(partY), static_cast<uint32_t>(partW), static_cast<uint32_t>(partH));
+            if (part.px == nullptr) {   // the window keeps its last picture, as above
+                t->separated = was && old == nullptr;
+                if (old != nullptr)
+                    for (Buffer& b : old->buffers) dropBuffer(&b);
+                return;
+            }
+        }
         // the window's last pixels: the last sheet's, else those of the client target it showed directly
         const Sheets* last = old != nullptr ? old.get() : was ? &s : nullptr;
         const uint32_t* kept = nullptr;
         size_t keptStride = 0;
         int32_t keptW = 0, keptH = 0;
-        bool swap = false, direct = false;
+        bool swap = false;
+        BufferReader::Source* direct = nullptr;
         const auto swapped = [](const Buffer* b) { return b->key.format == DRM_FORMAT_ABGR8888 || b->key.format == DRM_FORMAT_XBGR8888; };
         if (was && last != nullptr) {
             kept = last->px + last->shown * last->size, keptStride = static_cast<size_t>(last->w), keptW = last->w, keptH = last->h;
-        } else if (before != nullptr && before != target && t->targetX >= 0 && t->targetY >= 0 && (kept = readable(before)) != nullptr) {
-            keptStride = before->key.strides[0] / 4, swap = swapped(before), direct = true;
+        } else if (before != nullptr && before != target && t->targetX >= 0 && t->targetY >= 0 && (direct = readable(before)) != nullptr) {
+            swap = swapped(before);
             keptW = std::min(t->targetW, static_cast<int32_t>(before->key.width) - t->targetX);
             keptH = std::min(t->targetH, static_cast<int32_t>(before->key.height) - t->targetY);
-            kept += static_cast<size_t>(t->targetY) * keptStride + static_cast<size_t>(t->targetX);
+            if (keptW > 0 && keptH > 0) {
+                const auto last = reader.read(1, direct, static_cast<uint32_t>(t->targetX), static_cast<uint32_t>(t->targetY),
+                                              static_cast<uint32_t>(keptW), static_cast<uint32_t>(keptH));
+                kept = last.px, keptStride = last.stride;
+            }
         }
         const auto copy = [](uint32_t* to, const uint32_t* px, int32_t n, bool rgba) {
             if (!rgba) { memcpy(to, px, static_cast<size_t>(n) * 4); return; }
             for (int32_t i = 0; i < n; i++) to[i] = (px[i] & 0xff00ff00) | ((px[i] & 0xff) << 16) | ((px[i] >> 16) & 0xff);
         };
         uint32_t* to = s.px + next * s.size;
-        for (Buffer* b : {target, direct ? before : nullptr}) {
-            const dma_buf_sync begin{.flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ};
-            if (b != nullptr) (void)ioctl(b->fd.get(), DMA_BUF_IOCTL_SYNC, &begin);
-        }
         for (size_t row = 0; row < rows; row++)
             for (int32_t y = ys[row]; y < ys[row + 1]; y++)
                 for (size_t column = 0; column < columns; column++) {
@@ -4872,7 +4885,7 @@ void State::separate(Task* t, Buffer* target, Buffer* before) {
                         if (dy >= 0 && dy < static_cast<int32_t>(target->key.height)) {
                             const int32_t most = std::clamp(static_cast<int32_t>(target->key.width) - dx - skip, 0, n - skip);
                             if (most > 0)
-                                copy(px + skip, from + static_cast<size_t>(dy) * (target->key.strides[0] / 4) + dx + skip, most, swapped(target));
+                                copy(px + skip, part.px + static_cast<size_t>(dy - partY) * part.stride + (dx + skip - partX), most, swapped(target));
                             got += most;
                         }
                     } else if (cell == kCovered && kept != nullptr && y < keptH && x < keptW) {
@@ -4881,10 +4894,7 @@ void State::separate(Task* t, Buffer* target, Buffer* before) {
                     }
                     if (got < n) memset(px + got, 0, static_cast<size_t>(n - got) * 4);
                 }
-        for (Buffer* b : {target, direct ? before : nullptr}) {
-            const dma_buf_sync end{.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ};
-            if (b != nullptr) (void)ioctl(b->fd.get(), DMA_BUF_IOCTL_SYNC, &end);
-        }
+        for (BufferReader::Source* b : {partW > 0 && partH > 0 ? from : nullptr, kept != nullptr ? direct : nullptr}) reader.done(b);
         s.shown = next, t->separated = true;
     }
     if (old != nullptr)

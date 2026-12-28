@@ -10,7 +10,14 @@ is shown on. In every other mode the composer is AOSP's.
 diff --git a/hals/hwc3/Android.bp b/hals/hwc3/Android.bp
 --- a/hals/hwc3/Android.bp
 +++ b/hals/hwc3/Android.bp
-@@ -53,6 +53,9 @@ cc_binary {
+@@ -47,12 +47,16 @@ cc_binary {
+         "libsync",
+         "libui",
+         "libutils",
++        "libvulkan",
+         "libOpenglSystemCommon",
+     ],
+ 
      static_libs: [
          "libaidlcommonsupport",
          "libyuv_static",
@@ -20,7 +27,7 @@ diff --git a/hals/hwc3/Android.bp b/hals/hwc3/Android.bp
      ],
  
      header_libs: [
-@@ -91,7 +94,9 @@ cc_binary {
+@@ -91,7 +95,9 @@ cc_binary {
          "Main.cpp",
          "NoOpFrameComposer.cpp",
          "VsyncThread.cpp",
