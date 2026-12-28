@@ -121,7 +121,7 @@ for i in "twice:asked to mount again, the volume stays mounted" "kill:MediaProvi
 chk "... that mount was asked for and refused" "grep -aq 'vold: emulated;0 is mounted (code 16)' $L"
 chk "... the session was lost with its process alive" "[[ \$(sed -n 's/^lose-pid //p' $O/session.txt) =~ ^[0-9]+\$ ]] && [ \$(sed -n 's/^lose-pid //p' $O/session.txt) = \$(sed -n 's/^lose-then //p' $O/session.txt) ]"
 c "a picture picked with ACTION_PICK (Gallery2), read by the app with the pick's grant alone" 'FILES media content://media/[^ ]+ image 1x1' $O/media.log
-c "... \"Cancel\" in its action bar, without a touchscreen: RESULT_CANCELED" 'FILES media nothing 0' $O/mediacancel.log
+c "... \"Cancel\" in its action bar: RESULT_CANCELED" 'FILES media nothing 0' $O/mediacancel.log
 c "a video picked with ACTION_PICK (Gallery2), read with the pick's grant alone" 'FILES video content://media/[^ ]+ title desk-clip [1-9][0-9]* ms video/mp4 read [1-9][0-9]* write refused permission false' $O/video.log
 c "a sound picked with ACTION_PICK (AudioPicker): MediaStore's item, title, duration and content with the pick's grant alone" 'FILES audio content://media/external/audio/media/[0-9]+ title desk-song 2000 ms audio/[a-z-]+ read 32044 write refused permission false' $O/audio.log
 c "... Back out of the file picker: RESULT_CANCELED" 'FILES audio nothing 0' $O/audiocancel.log

@@ -48,7 +48,7 @@ already there and current is kept (a build after a change rebuilds only what the
   - Debian/Ubuntu: `git curl python3 python3-mako rsync unzip zip xz-utils gcc clang binutils meson ninja-build pkgconf
     util-linux libwayland-dev wayland-protocols libvulkan-dev libdrm-dev libepoxy-dev libgbm-dev libglib2.0-dev flatpak
     squashfs-tools ccache`, optional `libva-dev libavcodec-dev libavutil-dev libjpeg-dev libpipewire-0.3-dev libpulse-dev`
-- No root rights: nothing is installed outside `AHL_BASE` and your user's Flatpak installation.
+- No root rights: nothing is installed outside `AHL_BASE` and your user's Flatpak installation (`flatpak` fetches the SDK the desktop side is built in; AHL itself does not need it).
 
 ### What is fetched, and where it is pinned
 
@@ -208,7 +208,7 @@ Connections AHL makes by itself, without an app of yours:
 ## The AppImage
 
 `make-ahl package` makes `ahl-x86_64.AppImage`, with its `.zsync` if `AHL_UPDATE_URL` is set. It needs a desktop with glibc 2.39 or
-newer (Ubuntu 24.04, Debian 13, Fedora 40 on), a GPU with a hardware Vulkan driver, PipeWire (or PulseAudio with its client library: sound, but no cameras and MIDI devices), D-Bus, `unzip`, `gdbus` and FUSE 3 (`fusermount3`; without it `--appimage-extract`
+newer (Ubuntu 24.04, Debian 13, Fedora 40 on), a GPU with a hardware Vulkan driver, PipeWire (or PulseAudio with its client library: sound, but no cameras and MIDI devices), D-Bus, `unzip`, `gdbus`, `setpriv` (util-linux) and FUSE 3 (`fusermount3`; without it `--appimage-extract`
 unpacks it, `squashfs-root/AppRun` starts it).
 
 - Starting the file is the installation. Every start sets the link `~/.local/share/ahl.AppImage` to the file and writes AHL's menu entry (also for opening APK

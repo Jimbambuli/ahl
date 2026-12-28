@@ -9,7 +9,8 @@ host_ready() {
   v=$(getconf GNU_LIBC_VERSION 2> /dev/null); v=${v#glibc }   # (musl's getconf has none)
   if [ -n "$AHL_CLI" ] && [ "$(printf '%s\n' "${v:-0}" $AHL_GLIBC | sort -V | head -1)" != $AHL_GLIBC ]; then
     HOST_NEED="glibc $AHL_GLIBC" HOST_MISSING="AHL needs glibc $AHL_GLIBC or newer, this system has ${v:-another C library}"; return 1; fi
-  for p in bwrap xdg-dbus-proxy unzip gdbus; do command -v $p > /dev/null || m="$m $p"; done
+  for p in bwrap xdg-dbus-proxy unzip gdbus setpriv; do command -v $p > /dev/null || m="$m $p"; done
+  env --default-signal=TERM true 2> /dev/null || m="$m coreutils"   # (BusyBox's have not the options these scripts use, rm's --one-file-system among them)
   [ -z "$m" ] || { HOST_NEED="programs$m" HOST_MISSING="programs of the desktop that AHL needs are not installed:$m"; return 1; }
   [[ $(bwrap --help 2>&1) = *--allow-new-privs* ]] || { HOST_MISSING="AHL needs its own bubblewrap, bin/bwrap beside broker/"; return 1; }   # (box.sh; our bwrap also has --disable-userns)
   for p in user.max_user_namespaces kernel.unprivileged_userns_clone; do   # (the second: Debian's and Arch's kernels)
@@ -33,8 +34,14 @@ host_ready() {
   HOST_NEED=allow HOST_MISSING="AHL needs a one-time setup that asks for your password ($need). Press Allow in the window, or run in a terminal: $(printf %q "${AHL_CLI:-$T/broker/ahl}") --setup-sandbox"; return 1
 }
 AHL_GLIBC=2.39   # the oldest the package runs with (appimage/build.sh)
-# a Vulkan driver where the world sees it (/usr and /etc), or named by the environment
-vulkan_driver() { [ -n "$VK_DRIVER_FILES$VK_ICD_FILENAMES" ] || compgen -G '/usr/share/vulkan/icd.d/*.json' > /dev/null || compgen -G '/usr/local/share/vulkan/icd.d/*.json' > /dev/null || compgen -G '/etc/vulkan/icd.d/*.json' > /dev/null; }
+# a Vulkan driver where the world sees it (/usr and /etc/vulkan): one the environment names, or in the loader's own directories
+vulkan_driver() { [ -n "$(vulkan_named)" ] || compgen -G '/usr/share/vulkan/icd.d/*.json' > /dev/null || compgen -G '/usr/local/share/vulkan/icd.d/*.json' > /dev/null || compgen -G '/etc/vulkan/icd.d/*.json' > /dev/null; }
+# vulkan_named: those of the drivers the environment names that the world sees, as VK_DRIVER_FILES has them (VK_ICD_FILENAMES: its older name)
+vulkan_named() {
+  local f l= IFS=:
+  for f in ${VK_DRIVER_FILES:-$VK_ICD_FILENAMES}; do [[ $f = /usr/* || $f = /etc/vulkan/* ]] && [ -e "$f" ] && l=${l:+$l:}$f; done
+  printf %s "$l"
+}
 # as_root CMD...: with sudo at a terminal, else with the desktop's password window
 as_root() { if [ -t 0 ] && [ -t 2 ]; then sudo "$@"; else pkexec "$@"; fi; }
 SANDBOX_PROFILE=/etc/apparmor.d/ahl
@@ -154,8 +161,10 @@ host_user() { getent $1 $(id -$2); echo "${3}:x:65534:${4}"; }
 # checks namespaces by realpath), a pid namespace of its own, ends with the broker. Of the desktop: AHL's data, its folders (XDG) switched on in AHL
 # Settings, the directories of the menu entries and of the autostart, and the sockets of Wayland, PipeWire or PulseAudio, pcscd, sensord and the filtered buses.
 world_sandbox() {
-  local e r d v k n x on off=() w=$(readlink -f $W) run=$XDG_RUNTIME_DIR doc ins
+  local e r d v k n x on docfd off=() w=$(readlink -f $W) run=$XDG_RUNTIME_DIR doc ins
   export AHL_INSTANCE=ahl-$$
+  # (asked beside the start, which waits 1 s at most for its answer: no files through the portal then, until the next start)
+  exec {docfd}< <(timeout 1 gdbus call --session --dest org.freedesktop.portal.Documents --object-path /org/freedesktop/portal/documents --method org.freedesktop.portal.Documents.GetMountPoint 2> /dev/null)
   host_buses $AHL_RUN/bus || return 1
   host_etc
   # (--allow-new-privs: what bwrap marks here every app would inherit; box.sh's sandboxes but the apps' mark themselves)
@@ -172,8 +181,7 @@ world_sandbox() {
   sb+=(--perms 0700 --dir "$run"); v=$WAYLAND_DISPLAY; [ -z "$v" ] || [ "${v#/}" != "$v" ] || v=$run/$v
   for d in "$v" "$AHL_PIPEWIRE" "$AHL_PULSE" /run/pcscd/pcscd.comm /run/sensord.sock; do [ -S "$d" ] && sb+=(--bind "$d" "$d"); done
   # the document portal's files of AHL, at the host's path and at Flatpak's
-  doc=$(gdbus call --session --timeout 5 --dest org.freedesktop.portal.Documents --object-path /org/freedesktop/portal/documents --method org.freedesktop.portal.Documents.GetMountPoint 2> /dev/null |
-    sed -n "s/^(b\?'\(.*[^\\]\)\(\\\\x00\)\?',)$/\1/p")
+  doc=$(sed -n "s/^(b\?'\(.*[^\\]\)\(\\\\x00\)\?',)$/\1/p" <&$docfd); exec {docfd}<&-
   if [ -n "$doc" ] && [ -d "$doc/by-app" ]; then d=$doc/by-app/$AHL_ID; sb+=(--bind-try "$d" "$run/doc" --bind-try "$d" /run/flatpak/doc); fi
   # AHL's data
   sb+=(--bind $w $w); [ $w = $W ] || sb+=(--bind $w $W)
@@ -191,6 +199,7 @@ world_sandbox() {
   [ ! -d $T/bin ] || sb+=(--setenv PATH /app/ahl/bin:/usr/bin)   # the AppImage's own programs first
   [ ! -f "$AHL_STARTER_APK" ] || sb+=(--ro-bind "$AHL_STARTER_APK" "$AHL_STARTER_APK")   # (tests)
   for v in $(compgen -e); do session_env $v || [ $v = HOSTNAME ] || sb+=(--unsetenv $v); done
+  v=$(vulkan_named); sb+=(--unsetenv VK_ICD_FILENAMES --unsetenv VK_DRIVER_FILES); [ -z "$v" ] || sb+=(--setenv VK_DRIVER_FILES "$v")   # (for render-server.sh)
   # the instance's directory, as Flatpak has it for its own: the portals read the world's pid namespace there; the lock keeps Flatpak from collecting it
   ins=$run/.flatpak/$AHL_INSTANCE; mkdir -p $ins; : > $ins/.ref
   sb+=(--ro-bind $ins/.ref /run/ahl/ref --lock-file /run/ahl/ref --info-fd 8)

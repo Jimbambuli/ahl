@@ -14,7 +14,7 @@ import android.view.View;
  * What an app sees of the desktop's touch gestures (gesture.sh), "GEST ..." lines: each touch event (action, pointers, source, positions, meta state), hover and wheel events,
  * ScaleGestureDetector (span, factors, product), the two-finger turn (degrees, clockwise positive) and span, GestureDetector's onScroll and onLongPress. The view is one colour (3366cc) for screenshots.
  * Touch, hover, wheel and button lines have the first pointer's tool type and the buttons held (tool N buttons B).
- * For touch and Pointer Capture (touch.sh, capture.sh) a touch line also has its flags, device name and event time (dev NAME t NS); keys: C requests Pointer Capture, U releases it,
+ * For touch and Pointer Capture (touch.sh, capture.sh) a touch line also has its flags, device name and event time (dev NAME t NS); keys: C requests Pointer Capture, U releases it, D opens Desk,
  * each key a "key" line, capture changes "capture on|off", each captured event a "captured" line.
  */
 public final class Main extends Activity {
@@ -112,6 +112,7 @@ public final class Main extends Activity {
             log("key down " + code);
             if (code == KeyEvent.KEYCODE_C) requestPointerCapture();
             if (code == KeyEvent.KEYCODE_U) releasePointerCapture();
+            if (code == KeyEvent.KEYCODE_D) getContext().startActivity(new android.content.Intent(getContext(), Desk.class));
             return true;
         }
 
@@ -150,6 +151,7 @@ public final class Main extends Activity {
         v.setFocusableInTouchMode(true);
         setContentView(v);
         v.requestFocus();
+        v.post(() -> Desk.place(v, "surface"));
         log("created");
     }
 

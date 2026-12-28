@@ -184,6 +184,7 @@ class RadioModem : public minimal::RadioModem {
     std::mutex mLock;
     bool mPowerOn = true;   // libminradio's: the radio is on once the framework connects
     bool mAvailable = true;
+    bool mShutDown = false;   // Android ends: its ShutdownThread waits up to 12 s until the radio is unavailable
 
   public:
     RadioModem(std::shared_ptr<minimal::SlotContext> context) : minimal::RadioModem(context, capabilities()) {}
@@ -197,7 +198,7 @@ class RadioModem : public minimal::RadioModem {
 
   protected:
     aidlModem::RadioState radioState() {
-        if (!mAvailable) return aidlModem::RadioState::UNAVAILABLE;
+        if (!mAvailable || mShutDown) return aidlModem::RadioState::UNAVAILABLE;
         return mPowerOn ? aidlModem::RadioState::ON : aidlModem::RadioState::OFF;
     }
     ScopedAStatus getImei(int32_t serial) override {
@@ -228,10 +229,21 @@ class RadioModem : public minimal::RadioModem {
         indicate()->radioStateChanged(RadioIndicationType::UNSOLICITED, s);
         return ok();
     }
+    ScopedAStatus requestShutdown(int32_t serial) override {
+        LOG_CALL;
+        {
+            std::lock_guard<std::mutex> l(mLock);
+            mShutDown = true;
+        }
+        respond()->requestShutdownResponse(noError(serial));
+        indicate()->radioStateChanged(RadioIndicationType::UNSOLICITED, aidlModem::RadioState::UNAVAILABLE);
+        return ok();
+    }
     void onUpdatedResponseFunctions() override {
         aidlModem::RadioState s;
         {
             std::lock_guard<std::mutex> l(mLock);
+            mShutDown = false;
             mAvailable = hasModem();
             s = radioState();
         }
