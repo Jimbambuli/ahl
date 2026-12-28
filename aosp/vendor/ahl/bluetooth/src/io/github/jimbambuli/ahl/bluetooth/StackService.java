@@ -242,10 +242,9 @@ public class StackService extends Service implements Helper.Listener {
     private void onToBleOn() {
         if (mState != BluetoothAdapter.STATE_ON) return;
         setState(BluetoothAdapter.STATE_TURNING_OFF);
-        mScan.off();
-        mSockets.off();
         endDiscovery(true);
-        setState(BluetoothAdapter.STATE_BLE_ON);
+        setState(BluetoothAdapter.STATE_BLE_TURNING_OFF);   // to OFF without a stop in BLE_ON, as AdapterState: BluetoothManagerService starts again for an app's BLE
+        off();
     }
 
     private void bleOnToOff() {
