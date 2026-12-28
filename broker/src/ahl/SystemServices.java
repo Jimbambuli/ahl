@@ -258,6 +258,7 @@ final class SystemServices {
         steps.put("locksettings", () -> ssm.startService("com.android.server.locksettings.LockSettingsService$Lifecycle"));
         steps.put("devicepolicy", () -> ssm.startService("com.android.server.devicepolicy.DevicePolicyManagerService$Lifecycle"));
         steps.put("voiceinteraction", () -> ssm.startService("com.android.server.voiceinteraction.VoiceInteractionManagerService"));
+        steps.put("attention", () -> ssm.startService(com.android.server.attention.AttentionManagerService.class));
         steps.put("statusbar", () -> {
             com.android.server.statusbar.StatusBarManagerService statusBar = new com.android.server.statusbar.StatusBarManagerService(ctx);
             statusBar.publishGlobalActionsProvider();

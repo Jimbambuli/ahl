@@ -150,6 +150,8 @@ step locksettings       LockSettingsService
 step devicepolicy       startOtherServices DevicePolicyManagerService
 step voiceinteraction   VoiceInteractionManagerService (Activity.isLocalVoiceInteractionSupported asks it without a check: an app got its
 #                       NullPointerException; no assistant is configured)
+step attention          AttentionManagerService: InputManagerService tells it that the user acts (flag enable_attention_service_apis, on); no attention
+#                       service is configured
 step statusbar          StatusBarManagerService: the system's side of the status bar; its bar is the desktop's (step
 #                       desktopnotify: text toasts; no Android status bar); BiometricService's context needs it (BiometricContextProvider)
 step texttospeech       TextToSpeechManagerService (an app's TextToSpeech through the system)
@@ -341,7 +343,7 @@ absent CpuMonitorService,ProfcollectForwardingService,CoverageService only on a 
 absent IntrusionDetectionService sends security logs to a server
 absent AdServicesManagerService,OnDevicePersonalizationSystemService advertising: sends data out; without on-device personalization's apps (its APEX's patch)
 absent OnDeviceIntelligenceManagerService,WearableSensingManagerService no provider configured
-absent MusicRecognitionManagerService,AmbientContextManagerService,AppPredictionManagerService,ContentSuggestionsManagerService,SearchUiManagerService,SmartspaceManagerService,ContextualSearchManagerService,WallpaperEffectsGenerationManagerService,TranslationManagerService,SystemCaptionsManagerService,ContentCaptureManagerService,AttentionManagerService,RotationResolverManagerService no provider configured: SystemServer does not start them either
+absent MusicRecognitionManagerService,AmbientContextManagerService,AppPredictionManagerService,ContentSuggestionsManagerService,SearchUiManagerService,SmartspaceManagerService,ContextualSearchManagerService,WallpaperEffectsGenerationManagerService,TranslationManagerService,SystemCaptionsManagerService,ContentCaptureManagerService,RotationResolverManagerService no provider configured: SystemServer does not start them either
 absent ConsumerIrService,BroadcastRadioService,BackupManagerService,ContextHubSystemService,HdmiControlService,TvInputManagerService,TvInteractiveAppManagerService,TunerResourceManagerService,LowpanService,RttService,WifiAwareService,WifiP2pService,UsdService,UwbService,DeviceLockService,NpuManagerService,AiSealSystemService feature not declared: SystemServer does not start them either
 absent PowerAttributionService,DataLeakPreventionService,LskfResetManagerService,ClockManagerService,CrossDeviceTrustManagerService,DeviceToDeviceService flag off: SystemServer does not start them either
 absent SafetyEvaluatorManagerService,GestureIntentService,AppLockService,PersonalContextManagerService not configured (config_defaultSafetyEvaluatorService, config_enableGestureIntentService, config_enableAppLock, config_enablePersonalContextManagerService): SystemServer does not start them either
