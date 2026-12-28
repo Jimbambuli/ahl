@@ -87,7 +87,7 @@ gpu_device() {
   local p
   gpu_path "$1" && [[ $1 != *[]*?[]* ]] && [ -c "$1" ] || return 1
   for p in "$1" "$(readlink -f "$1")"; do case $p in
-    /dev/input|/dev/input/*|/dev/video*|/dev/snd|/dev/snd/*|/dev/hidraw*|/dev/shm|/dev/shm/*|/dev/fuse) return 1;; /dev/*) ;; *) return 1;; esac; done
+    /dev/input|/dev/input/*|/dev/video*|/dev/snd|/dev/snd/*|/dev/hidraw*|/dev/uinput|/dev/uhid|/dev/media*|/dev/v4l*|/dev/sg[0-9]*|/dev/kvm|/dev/vhost*|/dev/net/*|/dev/tty*|/dev/pts/*|/dev/bus/*|/dev/mem|/dev/binder*|/dev/shm|/dev/shm/*|/dev/fuse) return 1;; /dev/*) ;; *) return 1;; esac; done
 }
 # as_root CMD...: with sudo at a terminal, else with the desktop's password window
 as_root() { if [ -t 0 ] && [ -t 2 ]; then sudo "$@"; else pkexec "$@"; fi; }

@@ -122,7 +122,7 @@ in AHL's sandbox", names the file where it can, and AHL's start says the same. T
 ```
 
 - As many lines as needed. A pattern stands for all it matches, and each match is looked at by itself.
-- Only character devices below `/dev`. Never input devices, cameras (`video*`), sound cards, `hidraw*`, `/dev/shm`, `/dev/fuse` or disks; a line without effect stops no other, `ahl check` names it.
+- Only character devices below `/dev`. Never input devices, cameras (`video*`), sound cards, `hidraw*`, `uinput`, `media*`, `sg*`, terminals, USB, KVM, `/dev/shm`, `/dev/fuse` or disks; a line without effect stops no other, `ahl check` names it.
 - It counts from AHL's next start (`ahl stop`). Android cannot read or change the file.
 - Every device there is one the drawing process of each app may open: name only what the driver needs, and please report it so that AHL gets to know the driver.
 
