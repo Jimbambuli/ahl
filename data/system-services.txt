@@ -230,6 +230,8 @@ step companion          CompanionDeviceManagerService (FEATURE_COMPANION_DEVICE_
 #                       android.software.companion_device_setup.xml): an app's CompanionDeviceManager; the dialog of an
 #                       association request is the system app CompanionDeviceManager's, which finds the devices with the
 #                       world's Bluetooth (and Wi-Fi) as any app does
+step taskcontinuity     TaskContinuityManagerService (an app's TaskContinuityManager, Settings' page of an app): no other device is bound,
+#                       the page crashes without it
 step virtualdevice      VirtualDeviceManagerService (config_enableVirtualDeviceManager; an app's VirtualDeviceManager, the mouse keys of
 #                       AccessibilityManagerService)
 step restrictions       RestrictionsManagerService: an app's RestrictionsManager (getSystemService(RESTRICTIONS_SERVICE)
@@ -254,6 +256,8 @@ step colordisplay       startOtherServices ColorDisplayService
 step grammatical        startOtherServices GrammaticalInflectionService
 step slice              SliceManagerService (not with FEATURE_SLICES_DISABLED; an app's SliceManager, Settings' slices)
 step stats              StatsCompanion (service-statsd.jar)
+step profiling          ProfilingService (service-profiling.jar): ActivityManager asks it at every crash of an app and ends without it before
+#                       the report and the dialog. Without traced a profile an app asks for fails with ProfilingManager's error
 step sdksandbox         SdkSandboxManagerService: an app's SdkSandboxManager (null without it: androidx's sdkruntime client crashed).
 #                       Its sandbox is off by AOSP's default (disable_sdk_sandbox): it answers LOAD_SDK_SDK_SANDBOX_DISABLED
 step mms                MmsServiceBroker ("imms") with the feature of telephony (a modem: device-world.sh), running at
@@ -338,7 +342,7 @@ absent startIStatsService,StatsPullAtomService,StatsBootstrapAtomService statist
 absent startMemtrackProxyService,CachedDeviceStateService,BinderCallsStatsService,LooperStatsService,GraphicsStatsService,PowerStatsService statistics for the maker; without a power meter SystemHealthManager itself answers with no monitors
 absent DiskStatsService,RuntimeService,ProtoLogConfigurationServiceImpl a developer's dumps: no manager asks them
 absent BugreportManagerService,IncidentCompanionService bug reports for the maker (dumpstate, incidentd do not run here)
-absent TracingServiceProxy,ProfilingService,DynamicInstrumentationManagerService need traced, which does not run here; ProfilingManager itself answers with an error
+absent TracingServiceProxy,DynamicInstrumentationManagerService need traced, which does not run here
 absent CpuMonitorService,ProfcollectForwardingService,CoverageService only on a debuggable or instrumented build
 absent IntrusionDetectionService sends security logs to a server
 absent AdServicesManagerService,OnDevicePersonalizationSystemService advertising: sends data out; without on-device personalization's apps (its APEX's patch)
@@ -347,7 +351,7 @@ absent MusicRecognitionManagerService,AmbientContextManagerService,AppPrediction
 absent ConsumerIrService,BroadcastRadioService,BackupManagerService,ContextHubSystemService,HdmiControlService,TvInputManagerService,TvInteractiveAppManagerService,TunerResourceManagerService,LowpanService,RttService,WifiAwareService,WifiP2pService,UsdService,UwbService,DeviceLockService,NpuManagerService,AiSealSystemService feature not declared: SystemServer does not start them either
 absent PowerAttributionService,DataLeakPreventionService,LskfResetManagerService,ClockManagerService,CrossDeviceTrustManagerService,DeviceToDeviceService flag off: SystemServer does not start them either
 absent SafetyEvaluatorManagerService,GestureIntentService,AppLockService,PersonalContextManagerService not configured (config_defaultSafetyEvaluatorService, config_enableGestureIntentService, config_enableAppLock, config_enablePersonalContextManagerService): SystemServer does not start them either
-absent TaskContinuityManagerService,WatchRangingService,AgentAuthService for the user's other devices bound to this one: a watch, a phone to hand a task over to, an agent there
+absent WatchRangingService,AgentAuthService for the user's other devices bound to this one: a watch, a phone to hand a task over to, an agent there
 absent TrustTokenManagerService tokens of the maker's server that attest the device to the user's other devices
 absent ContentSafetyManagerService its provider is not configured
 absent AnomalyDetectorService,SignalCollectorService,BinderStatsConsumerService,UprobeStatsBridgeService measure apps and the system for the maker's statistics (the last one with eBPF)
