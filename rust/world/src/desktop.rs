@@ -43,7 +43,12 @@ impl Desktop {
                 std::fs::write(p.v.join(name), "").about(name)?;
                 continue;
             }
-            let mut c = p.w.command(&program);
+            // (those with a sandbox of their own are asked in it)
+            let boxed = ["bluetooth", "nfc"].contains(&name);
+            let mut c = p.w.command(&if boxed { p.w.helper("ahl") } else { program });
+            if boxed {
+                c.args(["sandbox", "helper", name]);
+            }
             c.envs(session.iter().cloned());
             if name == "camera" {
                 c.arg("--probe").env_remove("PIPEWIRE_REMOTE").envs(env("AHL_PIPEWIRE").map(|s| ("PIPEWIRE_REMOTE", s)));

@@ -3,6 +3,7 @@
 //! has beyond that ahl.Hals says in the environment (AHL_HAL_*), from its rc file.
 
 use crate::bwrap::{exec, Args, DEVICE_PATH};
+use crate::helper::{beside, Helper};
 use crate::render::Server;
 use crate::{is_socket, lines, mkdir, pair, World};
 use base::{env, About, Failed, Result};
@@ -36,7 +37,8 @@ pub fn run(w: &World, sock: &Path, uid: &OsStr, program: &[OsString]) -> Result<
     let sockets = words("AHL_HAL_SOCKETS");
     let socket_dir = init_sockets(w, name, &sockets)?;
 
-    // the command that starts the sandbox with a socket at fd 9: the helper of the service, outside
+    // what gives the service a socket at fd 9: its helper, in a sandbox of its own beside it or, outside, the command that starts the sandbox
+    let boxed = [("AHL_HAL_BLUETOOTH", Helper::Bluetooth), ("AHL_HAL_NFC", Helper::Nfc)].into_iter().find(|(switch, h)| has(switch) && h.program(w).is_some());
     let helper = helper(w)?;
     let mut variables = variables(w, program)?;
     let wayland = wayland();
@@ -122,9 +124,12 @@ pub fn run(w: &World, sock: &Path, uid: &OsStr, program: &[OsString]) -> Result<
         a.add(&[&"--"]);
     }
     a.all(program.iter().cloned());
-    if helper.is_some() {
+    if helper.is_some() || boxed.is_some() {
         // (bwrap itself sets it for the service)
         rustix::thread::set_no_new_privs(true).about("no_new_privs")?;
+    }
+    if let Some((_, h)) = boxed {
+        beside(w, h)?;
     }
     exec(helper, a, false)
 }
@@ -168,7 +173,7 @@ fn all_data(w: &World, a: &mut Args) -> Result<()> {
     Ok(())
 }
 
-/// The helpers of HALs: programs of the desktop's side, outside the sandbox, that speak to one of its services and start the sandbox with
+/// The other helpers of HALs: programs of the desktop's side, outside the sandbox, that speak to one of its services and start the sandbox with
 /// their socket at fd 9. Without its helper a HAL has nothing to offer: no decoders, no cameras, no sensors, no location, no reader.
 fn helper(w: &World) -> Result<Option<Command>> {
     let helper = |switch: &str, name: &str| {
@@ -211,20 +216,13 @@ fn helper(w: &World) -> Result<Option<Command>> {
         c.arg(list.trim_end_matches('\n'));
         return Ok(Some(c));
     }
-    // BlueZ. The pairings this world made, the only ones an app may remove, are kept in AHL_BLUETOOTH_BONDS
-    if let Some(mut c) = helper("AHL_HAL_BLUETOOTH", "ahl_bluetooth") {
-        let kept = w.at.sys.join("misc/ahl_bluetooth");
-        mkdir(&kept)?;
-        c.env("AHL_BLUETOOTH_BONDS", kept.join("bonds"));
-        return Ok(Some(c));
-    }
     // GNSS: the place set by hand, else the location portal
     if let Some(mut c) = helper("AHL_HAL_LOCATION", "ahl_location") {
         c.env("AHL_LOCATION_CONF", w.at.sys.join("system/ahl-location"));
         return Ok(Some(c));
     }
-    // radio: ModemManager; fingerprint: fprintd; NFC: pcscd
-    let plain = [("AHL_HAL_MODEM", "ahl_modem"), ("AHL_HAL_FPRINT", "ahl_fprint"), ("AHL_HAL_NFC", "ahl_nfc")];
+    // radio: ModemManager; fingerprint: fprintd
+    let plain = [("AHL_HAL_MODEM", "ahl_modem"), ("AHL_HAL_FPRINT", "ahl_fprint")];
     Ok(plain.iter().find_map(|(switch, name)| helper(switch, name)))
 }
 

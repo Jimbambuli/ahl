@@ -7,7 +7,8 @@ classic device or the one named, connects to an app's RFCOMM server); "central r
 service registered last: as BlueZ 5.88 calls it, a write without its kind, notifications through AcquireNotify); an
 advertisement with a timeout is released after it; "hid" (a host connects
 to an app's HID device: control and interrupt channel, then SET_PROTOCOL, GET_REPORT and an output report); "hidunplug"; "state" (what
-clients have: discovery, notifications, advertisements, profiles, applications); "die", "back" (the name).
+clients have: discovery, notifications, advertisements, profiles, applications); "die", "back" (the name); "unplug", "plug" (the adapter, as
+bluetoothd tells it: its devices go before it and come after it).
 usage: btfake.py SOCKET [noadapter]   (noadapter: bluetoothd without an adapter, its objects below /org/bluez/hci0 are not there)"""
 import os, socket, subprocess, sys, threading
 from gi.repository import Gio, GLib
@@ -93,12 +94,14 @@ def gone(sender):
         x.discard(sender)
     upd()
 def upd():
+    if A not in OBJ: return
     if OBJ[A][B + '.Adapter1']['Discovering'].unpack() != bool(discovery): changed(A, B + '.Adapter1', {'Discovering': b(bool(discovery))})
     if OBJ[A][B + '.LEAdvertisingManager1']['ActiveInstances'].unpack() != len(adverts): changed(A, B + '.LEAdvertisingManager1', {'ActiveInstances': GLib.Variant('y', len(adverts))})
     for p, x in notify.items():
         if p in OBJ and OBJ[p][B + '.GattCharacteristic1']['Notifying'].unpack() != bool(x): changed(p, B + '.GattCharacteristic1', {'Notifying': b(bool(x))})
 rssi = [-60]
 def tick():
+    if A not in OBJ: return True
     rssi[0] = -60 if rssi[0] != -60 else -61
     if discovery:
         changed(LE, B + '.Device1', {'RSSI': GLib.Variant('n', rssi[0])})
@@ -265,6 +268,13 @@ def hid():   # the host: both channels of the app's HID device, then its request
     def requests():
         c.sendall(bytes([0x70])); c.sendall(bytes([0x49, 8, 0])); i.sendall(bytes([0xa2, 0x02])); return False
     GLib.timeout_add(1500, requests)
+pulled = {}
+def unplug():
+    for p in sorted((p for p in OBJ if p.startswith(A)), reverse=True): pulled[p] = OBJ[p]; remove(p)
+def plug():
+    left = sorted(pulled)
+    def one(): p = left.pop(0); add(p, pulled.pop(p)); return bool(left)
+    GLib.timeout_add(50, one)
 loop = GLib.MainLoop()
 def cmd(fd, cond):
     l = sys.stdin.readline()
@@ -288,6 +298,7 @@ def cmd(fd, cond):
     elif a[0] == 'state': out('state discovery', len(discovery), 'notify', sum(map(len, notify.values())), 'adverts', len(adverts), 'profiles', len(profiles), 'apps', len(apps), 'connected', sorted(p[-2:] for p in OBJ if OBJ[p].get(B + '.Device1', {}).get('Connected', b(False)).unpack()))
     elif a[0] == 'die': name('ReleaseName'); [d.clear() for d in (adverts, profiles, apps, notify, filters)]; discovery.clear()
     elif a[0] == 'back': name('RequestName')
+    elif a[0] in ('unplug', 'plug'): globals()[a[0]]()
     return True
 GLib.unix_fd_add_full(0, sys.stdin.fileno(), GLib.IO_IN | GLib.IO_HUP, lambda fd, c, *u: cmd(fd, c))
 GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 15, loop.quit)

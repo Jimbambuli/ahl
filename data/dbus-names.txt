@@ -20,7 +20,7 @@ system com.nokia.SensorService
 system org.freedesktop.ModemManager1
 # the fingerprint reader: the fingers enrolled at the desktop, the device claimed while Android verifies (native/fprint.c, the only process that talks to it)
 system net.reactivated.Fprint
-# the Bluetooth adapter and devices (native/bluetooth.c, the only process that talks to it; no process opens a Bluetooth socket)
+# the Bluetooth adapter and devices (rust/bluetooth, the only process that talks to it; no process opens a Bluetooth socket)
 system org.bluez
 # the user's password confirms a key bound to Android's screen lock where there is no fingerprint reader (ahl.DesktopKey: polkit's CheckAuthorization of
 # AHL's action, asked each time; the action file: ahl --setup-auth)

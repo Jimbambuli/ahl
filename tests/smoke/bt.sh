@@ -184,6 +184,7 @@ world_start --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus "${SC[@]}"
 INSTALL_ARGS=-g install_apks $B/bt.apk $B/bt3.apk
 run c-state $P recv,state 30; since > $O/c-state.txt
 sh settings get global bluetooth_on > $O/c-setting.txt 2>&1
+helper_box ahl_bluetooth > $O/c-box.txt
 mark $P; c set $HCI $AD Powered true; step c-desktop-on 'recv STATE_CHANGED 11 12' 20
 mark $P; c set $HCI $AD Powered false; step c-desktop-off 'recv STATE_CHANGED 13 10' 20
 mark $P; n0=$N0; run c-legacy $P3 legacyon; since > $O/c-legacy.txt
@@ -303,6 +304,8 @@ chk "... an association request: the dialog of the system app CompanionDeviceMan
 chk "... the user picks the device the search found in the dialog's list: the association (onAssociationCreated, the result with the device)" "stepped cdm-list-created && stepped cdm-list-result"
 chk "... a request for a single device: the dialog asks for the device the search found, the user allows: the association" "stepped cdm-one-created && stepped cdm-one-result"
 chk "... CompanionDeviceManagerService keeps both for the app, which ends them" "grep -q 'cdm mine \[c0:00:00:00:00:03, c0:00:00:00:00:04\]' $O/c-cdmmine.txt && grep -q 'cdm mine after 0' $O/c-cdmmine.txt"
+chk "the Bluetooth helper's sandbox: no privilege, no network, of the desktop the system bus alone, of the world's files the pairings it made" \
+  "grep -qE '^CapPrm=0+ CapBnd=0+ NoNewPrivs=1 Seccomp=2 net=lo, mounts ($O/sysbus $H/broker/misc/ahl_bluetooth|$H/broker/misc/ahl_bluetooth $O/sysbus) +strays usr *$' $O/c-box.txt"
 chk "the helper's service serves the Bluetooth uid alone: an app of that uid finds it; an app of another uid with its binder is refused by the service" "grep -q 'BT relay uid 1002 service true' $O/c-relay.txt && grep -qE 'BT try foreign uid 1[0-9]{4} = SecurityException' $O/c-foreign.txt && grep -aqE 'ahl_bluetooth *: refused: uid 1[0-9]{4} ' $O/c-logcat.txt"
 chk "a device's metadata is kept by the stack as by the Bluetooth app: set and read back, another key empty; kept over Android's Bluetooth off and on" "grep -q 'BT meta before null' $O/c-meta.txt && grep -q 'BT meta set true get Model 7 other null' $O/c-meta.txt && stepped c-android-off && stepped c-android-on && grep -q 'BT meta before Model 7' $O/c-meta2.txt"
 world_end

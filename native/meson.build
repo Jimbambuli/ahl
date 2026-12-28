@@ -1,6 +1,6 @@
 project('ahl-native', 'c', default_options: ['buildtype=release', 'warning_level=1', 'c_std=gnu2x'])
 # Own C code of the runtime outside the AOSP tree: the audio HAL's audio helpers, the broker's desktop helper, the Codec2 HAL's VA-API helper, the camera HAL's
-# camera helper, the sensors HAL's sensors helper, the Bluetooth helper, the MIDI helper, the broker's small programs and the test tools (option tools).
+# camera helper, the sensors HAL's sensors helper, the MIDI helper, the broker's small programs and the test tools (option tools).
 
 cc = meson.get_compiler('c')
 # libraries the AppImage brings along, for those a desktop may lack (option bundled)
@@ -122,18 +122,6 @@ endif
 # from fprintd on the system bus (GIO); not built without it
 if gio.found()
   executable('ahl_fprint', 'fprint.c', include_directories: include_directories('../aosp/vendor/ahl/hal/fingerprint'),
-             dependencies: gio, install: true)
-endif
-
-# the NFC helper of the NFC HAL (aosp/vendor/ahl/hal/nfc, protocol ahl_nfc.h): the desktop's contactless reader from pcscd; it loads
-# pcsc-lite's client library itself where there is one
-executable('ahl_nfc', 'nfc.c', include_directories: include_directories('../aosp/vendor/ahl/hal/nfc'),
-           dependencies: [dependency('threads'), cc.find_library('dl', required: false)], install_rpath: bundled, install: true)
-
-# the Bluetooth helper of the Bluetooth stack (aosp/vendor/ahl/bluetooth, protocol aosp/vendor/ahl/hal/bluetooth/
-# ahl_bluetooth.h): the desktop's BlueZ on the system bus (GIO); not built without it
-if gio.found()
-  executable('ahl_bluetooth', 'bluetooth.c', include_directories: include_directories('../aosp/vendor/ahl/hal/bluetooth'),
              dependencies: gio, install: true)
 endif
 

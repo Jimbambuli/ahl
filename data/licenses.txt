@@ -40,6 +40,8 @@ file ahl/device/vendor/lib64/hw/vulkan.virtio.so                     external/me
 file ahl/bin/bwrap                  bubblewrap
 file ahl/bin/xdg-dbus-proxy         xdg-dbus-proxy
 file ahl/own/bin/ahl                ahl rust-std rust-rustix rust-bitflags rust-linux-raw-sys
+file ahl/own/bin/ahl_bluetooth      ahl rust-std rust-async-broadcast rust-async-channel rust-async-executor rust-async-io rust-async-lock rust-async-process rust-async-signal rust-async-task rust-atomic-waker rust-bitflags rust-blocking rust-cfg-if rust-concurrent-queue rust-crossbeam-utils rust-endi rust-enumflags2 rust-errno rust-event-listener rust-event-listener-strategy rust-fastrand rust-futures-core rust-futures-io rust-futures-lite rust-hex rust-libc rust-linux-raw-sys rust-ordered-stream rust-parking rust-pin-project-lite rust-piper rust-polling rust-proc-macro2 rust-quote rust-rustix rust-serde rust-serde_core rust-signal-hook-registry rust-slab rust-syn rust-tracing rust-tracing-core rust-unicode-ident rust-uuid rust-winnow rust-zbus rust-zbus_names rust-zvariant rust-zvariant_utils
+file ahl/own/bin/ahl_nfc            ahl rust-std rust-rustix rust-bitflags rust-linux-raw-sys
 file ahl/own/bin/ahl_vaapi_codec    ahl ffmpeg
 file ahl/own/lib/libjpeg.so.*       libjpeg
 file ahl/own/lib/libpcsclite*.so*   pcsc-lite
@@ -68,6 +70,51 @@ text rust-std        share/licenses/io.github.Jimbambuli.AHL/rust-std/LICENSE-MI
 text rust-rustix     share/licenses/io.github.Jimbambuli.AHL/rust-rustix/LICENSE-MIT
 text rust-bitflags   share/licenses/io.github.Jimbambuli.AHL/rust-bitflags/LICENSE-MIT
 text rust-linux-raw-sys share/licenses/io.github.Jimbambuli.AHL/rust-linux-raw-sys/LICENSE-MIT
+text rust-async-broadcast share/licenses/io.github.Jimbambuli.AHL/rust-async-broadcast/LICENSE-MIT
+text rust-async-channel  share/licenses/io.github.Jimbambuli.AHL/rust-async-channel/LICENSE-MIT
+text rust-async-executor share/licenses/io.github.Jimbambuli.AHL/rust-async-executor/LICENSE-MIT
+text rust-async-io       share/licenses/io.github.Jimbambuli.AHL/rust-async-io/LICENSE-MIT
+text rust-async-lock     share/licenses/io.github.Jimbambuli.AHL/rust-async-lock/LICENSE-MIT
+text rust-async-process  share/licenses/io.github.Jimbambuli.AHL/rust-async-process/LICENSE-MIT
+text rust-async-signal   share/licenses/io.github.Jimbambuli.AHL/rust-async-signal/LICENSE-MIT
+text rust-async-task     share/licenses/io.github.Jimbambuli.AHL/rust-async-task/LICENSE-MIT
+text rust-atomic-waker   share/licenses/io.github.Jimbambuli.AHL/rust-atomic-waker/LICENSE-MIT
+text rust-blocking       share/licenses/io.github.Jimbambuli.AHL/rust-blocking/LICENSE-MIT
+text rust-cfg-if         share/licenses/io.github.Jimbambuli.AHL/rust-cfg-if/LICENSE-MIT
+text rust-concurrent-queue share/licenses/io.github.Jimbambuli.AHL/rust-concurrent-queue/LICENSE-MIT
+text rust-crossbeam-utils share/licenses/io.github.Jimbambuli.AHL/rust-crossbeam-utils/LICENSE-MIT
+text rust-endi           share/licenses/io.github.Jimbambuli.AHL/rust-endi/LICENSE-MIT
+text rust-enumflags2     share/licenses/io.github.Jimbambuli.AHL/rust-enumflags2/LICENSE-MIT
+text rust-errno          share/licenses/io.github.Jimbambuli.AHL/rust-errno/LICENSE-MIT
+text rust-event-listener share/licenses/io.github.Jimbambuli.AHL/rust-event-listener/LICENSE-MIT
+text rust-event-listener-strategy share/licenses/io.github.Jimbambuli.AHL/rust-event-listener-strategy/LICENSE-MIT
+text rust-fastrand       share/licenses/io.github.Jimbambuli.AHL/rust-fastrand/LICENSE-MIT
+text rust-futures-core   share/licenses/io.github.Jimbambuli.AHL/rust-futures-core/LICENSE-MIT
+text rust-futures-io     share/licenses/io.github.Jimbambuli.AHL/rust-futures-io/LICENSE-MIT
+text rust-futures-lite   share/licenses/io.github.Jimbambuli.AHL/rust-futures-lite/LICENSE-MIT
+text rust-hex            share/licenses/io.github.Jimbambuli.AHL/rust-hex/LICENSE-MIT
+text rust-libc           share/licenses/io.github.Jimbambuli.AHL/rust-libc/LICENSE-MIT
+text rust-ordered-stream share/licenses/io.github.Jimbambuli.AHL/rust-ordered-stream/LICENSE-MIT
+text rust-parking        share/licenses/io.github.Jimbambuli.AHL/rust-parking/LICENSE-MIT
+text rust-pin-project-lite share/licenses/io.github.Jimbambuli.AHL/rust-pin-project-lite/LICENSE-MIT
+text rust-piper          share/licenses/io.github.Jimbambuli.AHL/rust-piper/LICENSE-MIT
+text rust-polling        share/licenses/io.github.Jimbambuli.AHL/rust-polling/LICENSE-MIT
+text rust-proc-macro2    share/licenses/io.github.Jimbambuli.AHL/rust-proc-macro2/LICENSE-MIT
+text rust-quote          share/licenses/io.github.Jimbambuli.AHL/rust-quote/LICENSE-MIT
+text rust-serde          share/licenses/io.github.Jimbambuli.AHL/rust-serde/LICENSE-MIT
+text rust-serde_core     share/licenses/io.github.Jimbambuli.AHL/rust-serde_core/LICENSE-MIT
+text rust-signal-hook-registry share/licenses/io.github.Jimbambuli.AHL/rust-signal-hook-registry/LICENSE-MIT
+text rust-slab           share/licenses/io.github.Jimbambuli.AHL/rust-slab/LICENSE
+text rust-syn            share/licenses/io.github.Jimbambuli.AHL/rust-syn/LICENSE-MIT
+text rust-tracing        share/licenses/io.github.Jimbambuli.AHL/rust-tracing/LICENSE
+text rust-tracing-core   share/licenses/io.github.Jimbambuli.AHL/rust-tracing-core/LICENSE
+text rust-unicode-ident  share/licenses/io.github.Jimbambuli.AHL/rust-unicode-ident/LICENSE-MIT share/licenses/io.github.Jimbambuli.AHL/rust-unicode-ident/LICENSE-UNICODE
+text rust-uuid           share/licenses/io.github.Jimbambuli.AHL/rust-uuid/LICENSE-MIT
+text rust-winnow         share/licenses/io.github.Jimbambuli.AHL/rust-winnow/LICENSE-MIT
+text rust-zbus           share/licenses/io.github.Jimbambuli.AHL/rust-zbus/LICENSE
+text rust-zbus_names     share/licenses/io.github.Jimbambuli.AHL/rust-zbus_names/LICENSE
+text rust-zvariant       share/licenses/io.github.Jimbambuli.AHL/rust-zvariant/LICENSE
+text rust-zvariant_utils share/licenses/io.github.Jimbambuli.AHL/rust-zvariant_utils/LICENSE
 text libepoxy        share/licenses/io.github.Jimbambuli.AHL/libepoxy/COPYING
 text virglrenderer   ahl/venus/licenses/COPYING
 # AOSP's color library in the broker (components/broker.sh), both parts Apache 2.0

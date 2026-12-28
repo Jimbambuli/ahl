@@ -123,6 +123,14 @@ await() { local t=$((SECONDS + $1)); shift; until "$@"; do [ $SECONDS -lt $t ] |
 # waitfor REGEX S [N]: N lines (default 1) matching in the world's logcat and the apps' logs, within S seconds
 waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(cat $L $WL/*.log 2>/dev/null | grep -cE "$1") -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
 
+# helper_box HELPER: what the sandbox of a HAL's helper of this world leaves it, in one line: its limits, its network, what is mounted (but /usr, AHL's programs, /proc and
+# /dev), then "strays" and what it sees of the user's and the world's files (its root directory, from outside; "usr" first: it could be asked)
+helper_box() {
+  local p r d; p=$(pgrep -s $BW -x $1); [ -n "$p" ] || return 1; r=/proc/$p/root
+  echo "$(sed -nE 's/^(NoNewPrivs|Seccomp|CapBnd|CapPrm):\t/\1=/p' /proc/$p/status | tr '\n' ' ')net=$(sed -n 's/^ *\([^ ]*\):.*/\1/p' /proc/$p/net/dev | tr '\n' ,)" \
+    "mounts $(cut -d' ' -f5 /proc/$p/mountinfo | grep -vE "^(/|/usr|/etc/ld.so.cache|/lib|/lib64|/bin|/proc(/.*)?|/dev(/.*)?|/newroot|.*/native-[^/]*/[^/]*|.*/own)\$" | sort | tr '\n' ' ')" \
+    "strays$([ ! -d $r/usr/bin ] || echo -n ' usr'; for d in /run/user /sys /data /system $H/apps $H/reg $H/log $H/broker/system $O/log $B; do [ ! -e $r$d ] || echo -n " $d"; done; find $r/home $r/root $r/tmp -xdev -type f -size +0 2> /dev/null | head -3 | tr '\n' ' ')"
+}
 # helper_end HELPER SERVICE: SIGKILL to a HAL's helper of this world (as if it crashed); whether the HAL ended with it and both started again
 helper_end() {
   local n=$(grep -c "hals: started $2 " $O/broker.log) p=$(pgrep -s $BW -x $1); [ -n "$p" ] || return 1
