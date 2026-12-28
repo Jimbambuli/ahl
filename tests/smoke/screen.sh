@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "screen": Android's display follows the desktop session (ahl.DesktopIdle), on the device world without a desktop, session state from deskfake.py for two desktops: gnome (logind IdleHint/LockedHint) and kde (org.freedesktop.ScreenSaver + LockedHint).
-# App screentest plays a video without FLAG_KEEP_SCREEN_ON: the display stays on while active past 60 s, idle/screen saver/lock/sleep put it to sleep, active wakes it; a keep-screen-on app inhibits the desktop's idle; settings upgrade (kde): a stored 60 s becomes the product's timeout once.
+# App screentest plays a video without FLAG_KEEP_SCREEN_ON: the display stays on while active past 60 s, idle/screen saver/lock/sleep put it to sleep, active wakes it; a keep-screen-on app inhibits the desktop's idle; settings upgrade (kde): a stored 60 s becomes the product's timeout once; a world started on an idle desktop.
 # usage: screen.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt: both desktops')
 if [ "$1" != --desktop ]; then
   T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); r=0; : > $O/summary.txt
@@ -94,6 +94,16 @@ if [ $DESK = kde ]; then   # the product's settings upgrade (ahl.SettingsUpgrade
   WH=$H world_start
   chk "a value chosen after it (60 s) stays" "[ \"\$(tmo)\" = 60000 ] && ! grep -q 'settings of user 0 upgraded' $O/broker.log"
 fi
+# a world started while the desktop is idle: its display comes up and then sleeps, an app's start does not wait for a window that cannot come
+if [ $DESK = gnome ]; then a=idle; else a=saver; fi
+cp $O/broker.log $O/broker-active.log; WKEEP=1 world_stop; desk $a true; sleep 1; WH=$H world_start
+t=$(date +%s%N); timeout 60 $T/own/bin/ask $H/run/sock/ahl.sock start $P > $O/start-idle.txt 2>&1; r=$?; t=$((($(date +%s%N) - t) / 1000000))
+chk "started while the desktop is idle: the display comes up at once ($(grep -m1 -oE 'the display is (not )?on after [0-9]+ ms' $O/broker.log)), then sleeps" \
+  "[ \$(sed -n 's/.*the display is on after \([0-9]*\) ms.*/\1/p' $O/broker.log | head -1) -lt 10000 ] && [ \"\$(wake)\" = Asleep ] && grep -q 'desktop idle: the display is on: .*: display to sleep' $O/broker.log"
+chk "... an app's start returns ($r, $t ms)" "[ $r = 0 ] && [ $t -lt 15000 ]"
+chk "... no USER_PRESENT before the desktop is active" "! grep -q 'the user is present' $O/broker.log"
+desk $a false
+chk "... active again: the display wakes, the user is present" "for i in \$(seq 100); do grep -q 'the user is present' $O/broker.log && break; sleep 0.1; done; [ \"\$(wake)\" = Awake ] && grep -q 'the user is present' $O/broker.log"
 world_stop
 exec 7>&-; kill $DF 2>/dev/null; wait $DF 2>/dev/null
 applog $P > $O/app.log

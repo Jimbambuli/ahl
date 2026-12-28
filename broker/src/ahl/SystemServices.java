@@ -606,6 +606,7 @@ final class SystemServices {
         for (; i < 7000 && waiting.getBoolean(transitions); i++) Thread.sleep(5);
         if (!displayOn) D.log("system services: " + (i < 7000 ? "the display is on" : "the display is not on") + " after " + D.ms(t0) + " ms");
         displayOn = true;
+        DesktopIdle.displayOn();   // before the first command starts an app
     }
 
     /** The packages' data directories are made (PackageManagerService does it on its own thread from its constructor on) */

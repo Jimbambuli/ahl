@@ -4,7 +4,7 @@
      app                  the world serves (ahl)
      app LABEL            the app LABEL starts (ahl.Splash)
      appstep I N NAME     its step I of N (task, sandbox, process)
-     done                 the app's first window is there (ahl.DesktopTasks): the splash ends
+     done                 the app's first window is there (ahl.DesktopTasks), or none comes while the desktop is idle (ahl.Shell): the splash ends
      first                AHL's first start: what comes of it
      error TEXT           the start failed: TEXT with a button to close
      need KEY [ARG]       the system lacks what AHL needs (needs[] below), told in the desktop's language; allow: with a button for it, exit status ALLOWED

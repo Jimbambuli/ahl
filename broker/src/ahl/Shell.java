@@ -429,6 +429,7 @@ final class Shell {
         } finally {
             if (!activation.isEmpty()) config("activation", pkg, new android.os.Bundle());
         }
+        if (DesktopIdle.away()) Splash.tell("done");   // no window comes before the desktop is active again
         if (w.result < 0) { log("Error: startActivity " + w.result); return 1; }
         if (w.result == android.app.ActivityManager.START_TASK_TO_FRONT) log("Warning: Activity not started, its current task has been brought to the front");
         if (w.result == android.app.ActivityManager.START_DELIVERED_TO_TOP) log("Warning: Activity not started, intent has been delivered to currently running top-most instance.");
