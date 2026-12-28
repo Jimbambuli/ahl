@@ -1,0 +1,22 @@
+Source: ahl
+Section: utils
+Priority: optional
+Maintainer: Jimbambuli <30672094+Jimbambuli@users.noreply.github.com>
+Homepage: https://github.com/Jimbambuli/ahl
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Build-Depends: debhelper-compat (= 13), dh-apparmor, @BUILD@
+
+Package: ahl
+Architecture: amd64 arm64
+Depends: ahl-android (= ${source:Version}), @RUN@, ${shlibs:Depends}, ${misc:Depends}
+Recommends: @WANTS@
+Description: Android apps on the Linux desktop
+ AHL runs AOSP's own services and apps without a virtual machine and without
+ root rights, each app in a sandbox and a window of its own.
+
+Package: ahl-android
+Architecture: amd64 arm64
+Depends: ${misc:Depends}
+Description: Android apps on the Linux desktop: the Android half
+ The Android world with its WebView and AHL Settings, for the package ahl.

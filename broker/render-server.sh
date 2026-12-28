@@ -11,7 +11,7 @@ render_server_start() {
       vk_require_etc2=${vk_require_etc2:-true} vk_require_astc=${vk_require_astc:-true})
   [ -z "$VK_DRIVER_FILES" ] || vd=(--setenv VK_DRIVER_FILES "$VK_DRIVER_FILES")   # the driver the session names (host.sh)
   bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --ro-bind /usr /usr --ro-bind-try /etc /etc \
-    --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --proc /proc --dev /dev --dev-bind-try /dev/dri /dev/dri \
+    $(system_dirs lib lib64 bin) --proc /proc --dev /dev --dev-bind-try /dev/dri /dev/dri \
     --dev-bind-try /dev/udmabuf /dev/udmabuf \
     --ro-bind /sys /sys --ro-bind $vn $vn --bind $d $d --bind $vc $vc --chdir $d --clearenv $(printf -- '--setenv %s ' "${ve[@]/=/ }") "${vd[@]}" \
     $vn/bin/virgl_test_server --venus --no-virgl --socket-path=vtest > $d/server.log 2>&1 &

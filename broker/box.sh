@@ -255,8 +255,8 @@ if [ "$role" = reader ]; then
   IFS=: read -r -a fl <<< "$AHL_FOLDERS"; for f in "${fl[@]}"; do [ -d "${f#*=}" ] && FD+=("${f#*=}"); done
   AL=(/storage/emulated=${RO[0]} /data/data=${RO[1]}=ce /data/user_de/0=${RO[1]}=de)
   rb=(); for d in "${RO[@]}" "${FD[@]}" $DV; do rb+=(--ro-bind "$d" "$d"); done
-  exec bwrap --die-with-parent --new-session --unshare-all --unshare-user --disable-userns --cap-drop ALL --ro-bind /usr /usr --symlink usr/lib /lib \
-    --symlink usr/lib64 /lib64 --symlink usr/bin /bin --proc /proc --dev /dev --ro-bind $AHL_N/bin/reader $AHL_N/bin/reader "${rb[@]}" --bind ${sock%/*} ${sock%/*} \
+  exec bwrap --die-with-parent --new-session --unshare-all --unshare-user --disable-userns --cap-drop ALL --ro-bind /usr /usr \
+    $(system_dirs lib lib64 bin) --proc /proc --dev /dev --ro-bind $AHL_N/bin/reader $AHL_N/bin/reader "${rb[@]}" --bind ${sock%/*} ${sock%/*} \
     $AHL_N/bin/reader $sock "${RO[@]}" "${FD[@]}" $DV "${AL[@]}"
 fi
 # box.sh am [cmd] COMMAND...: the shell client (ahl.Shell): app_process64 with broker.dex in a sandbox of its own with a native service's

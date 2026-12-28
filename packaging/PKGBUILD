@@ -1,0 +1,33 @@
+# Maintainer: Jimbambuli <30672094+Jimbambuli@users.noreply.github.com>
+pkgbase=ahl
+pkgname=(ahl ahl-android)
+pkgver=@VERSION@
+pkgrel=1
+url=https://github.com/Jimbambuli/ahl
+arch=(x86_64 aarch64)
+license=(GPL-3.0-or-later)
+makedepends=(@BUILD@)
+options=(!debug)
+source=(@SOURCES@)
+sha256sums=(@SUMS@)
+noextract=(ahl-android-@AHL_VERSION@-$CARCH.tar.zst)
+export @STATE@ PREFIX=/usr
+
+_ahl() { AHL_BASE="$srcdir/build" AHL_LINUX_SOURCES="$srcdir" DESTDIR="$pkgdir" bash "$srcdir/ahl/runtime/make-ahl" "$@"; }
+
+build() { _ahl linux; }
+
+package_ahl() {
+  pkgdesc="Android apps on the Linux desktop"
+  license+=(LGPL-2.0-or-later MIT)
+  depends=("ahl-android=$pkgver-$pkgrel" @RUN@)
+  optdepends=(@WANTS@)
+  _ahl install "$srcdir/$noextract" linux
+}
+
+package_ahl-android() {
+  pkgdesc="Android apps on the Linux desktop: the Android half"
+  license+=(Apache-2.0 BSD-3-Clause MIT LGPL-2.1-or-later)
+  options=(!debug !strip !purge !zipman)   # signed APKs and bionic's libraries
+  _ahl install "$srcdir/$noextract" android
+}

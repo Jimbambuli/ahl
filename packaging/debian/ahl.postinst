@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+#DEBHELPER#
+# our udev rule (Ubuntu 24.04) for the device that is there already
+if [ "$1" = configure ] && [ -e /usr/lib/udev/rules.d/70-ahl.rules ] && [ -d /run/udev ]; then
+  udevadm control --reload && udevadm trigger /dev/udmabuf || true
+fi
