@@ -1,8 +1,8 @@
 # AOSP outputs for our own Java: the classes it is compiled against (framework and services with hidden API, public android.jar) and r8.
-# Tree: $X (repo checkout, android16-qpr2-release) with the security fixes of aosp/security, then the patches of aosp/patches/series, and our modules in vendor/ahl; components/device.sh builds the device world in the same tree.
+# Tree: $X (repo checkout, android-17.0.0_r2) with the security fixes of aosp/security, then the patches of aosp/patches/series, and our modules in vendor/ahl; components/device.sh builds the device world in the same tree.
 # Product: ahl_x86_64 or ahl_arm64 (components/arch.sh; aosp/vendor/ahl/product), aosp_x86_64 and aosp_arm64 without the device's 32-bit architecture.
 DEPS=""
-LUNCH=$A_PRODUCT-bp4a-${AHL_BUILD_VARIANT:-user}   # the one place of the build type (user, as devices ship; a developer: AHL_BUILD_VARIANT=userdebug); device.sh and build take it from here
+LUNCH=$A_PRODUCT-cp4a-${AHL_BUILD_VARIANT:-user}   # the one place of the build type (user, as devices ship; a developer: AHL_BUILD_VARIANT=userdebug); device.sh and build take it from here
 PRODUCT_OUT=$A_OUT/target/product/$A_PRODUCT
 # javac's class jars of framework-minus-apex and services, by their paths in the intermediates
 FRAMEWORK_CLASSES=$A_OUT/soong/.intermediates/frameworks/base/framework-minus-apex/android_common/combined/framework.jar
@@ -146,7 +146,7 @@ build() {
   mkdir -p $OUT/sdk
   $cp $X/$FRAMEWORK_CLASSES $OUT/sdk/framework-classes.jar
   $cp $X/$SERVICES_CLASSES $OUT/sdk/services-classes.jar
-  $cp $X/prebuilts/sdk/36/public/android.jar $X/prebuilts/r8/r8.jar $OUT/sdk/
+  $cp $X/prebuilts/sdk/37.2/public/android.jar $X/prebuilts/r8/r8.jar $OUT/sdk/
   # the modules' framework jars with their hidden API as their APEXes have them, kept with this build (the tree's shared out/ later holds another build's jars)
   $cp $X/$CONN_CLASSES $OUT/sdk/framework-connectivity.jar
   $cp $X/$CONNT_CLASSES $OUT/sdk/framework-connectivity-t.jar

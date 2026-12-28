@@ -5,7 +5,7 @@ sandbox and its own window. An AppImage, app id `io.github.Jimbambuli.AHL`.
 
 ## Building from source
 
-Three commands build the AppImage from this repository: the Android world from AOSP 16 with our patches (Soong), our host
+Three commands build the AppImage from this repository: the Android world from AOSP 17 with our patches (Soong), our host
 programs (Meson), AHL Settings (`settings/`, Gradle), and the package (`appimage/build.sh`). Run them from the top of a clone
 of the whole repository (the folders `runtime/` and `settings/`):
 
@@ -54,8 +54,7 @@ already there and current is kept (a build after a change rebuilds only what the
 
 | Source | Pinned in | Version |
 | --- | --- | --- |
-| AOSP 16 (1011 projects) | `aosp/manifest.xml` (a repo manifest) | android16-qpr2-release, BUILD_ID BP4A.251205.006, every project at its commit |
-| Arm64 translation for apps' arm64 code (Berberis with an arm64 guest, DigitalisX64) | `aosp/local_manifests/ahl.xml` | commit f0b31d1e of the branch android16 |
+| AOSP 17 (1053 projects) | `aosp/manifest.xml` (a repo manifest) | tag android-17.0.0_r2 (branch android17-qpr2-release), BUILD_ID CP4A.261205.010, every project at its commit |
 | JDK 21 (javac, d8, Gradle, keytool) | AOSP's `prebuilts/jdk/jdk21` | through `aosp/manifest.xml` |
 | virglrenderer (the Venus render server) | `components/venus.sh` | tag 1.3.0, commit ca50e008, plus `components/venus/*.diff` |
 | WebView (Chromium) | the version in `data/webview-sources.txt`, the checksum in `components/webview.sh` | 160.0.8195.60, the finished APK from this repository's release `webview-160.0.8195.60`, checked by SHA-256; with `make-ahl webview` Chromium's sources at the tag of that version, with Chromium's depot_tools (their current state) |
@@ -70,7 +69,8 @@ and what the security patch level states). Our changes to AOSP are the patches o
 (by `make-ahl setup` and again by every build, so that the tree always is "pinned commit + both series"), and our modules in `aosp/vendor/ahl`.
 
 Each patch has one purpose and says in its head what AOSP does, why that does not fit here and what stays as it was; the ones
-marked as a fault of AOSP's own do not depend on AHL. Comments name a patch by its project and its name without the number
+marked as a fault of AOSP's own do not depend on AHL. The third column of `series` is the patch's group: what several patches,
+in one project or in more, are there for together (no kernel binder, a pid namespace for each app, the desktop's windows, ...). Comments name a patch by its project and its name without the number
 (`frameworks/native rpc-parcels-as-kernel-parcels`), since the numbers change with the series. `tests/aosp-same.sh` shows
 whether two series give the same tree.
 

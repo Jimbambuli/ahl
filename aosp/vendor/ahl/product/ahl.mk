@@ -93,8 +93,8 @@ PRODUCT_COPY_FILES += \
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.camera.external.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.external.xml
 
-# The desktop's values of aconfig flags (vendor/ahl/release: WindowManager's fallback transition player, since no SystemUI
-# registers one), a release configuration map of the product's as the car products add theirs (car_system.mk)
+# AHL's security patch level (vendor/ahl/release), a release configuration map of the product's as the car products add theirs
+# (car_system.mk)
 PRODUCT_RELEASE_CONFIG_MAPS += vendor/ahl/release/release_config_map.textproto
 
 # The desktop's values of the framework's resources (vendor/ahl/overlay: no wallpaper service), compiled into
@@ -135,7 +135,6 @@ PRODUCT_COPY_FILES += \
 # the OMX service, which the device world does not have).
 PRODUCT_VENDOR_PROPERTIES += \
     sys.use_memfd=true \
-    ro.ahl.memfd_without_ashmem=true \
     hwservicemanager.disabled=true \
     ro.logd.kernel=false \
     ro.logd.auditd=false \
