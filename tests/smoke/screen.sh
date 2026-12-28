@@ -101,6 +101,10 @@ t=$(date +%s%N); timeout 60 $T/own/bin/ask $H/run/sock/ahl.sock start $P > $O/st
 chk "started while the desktop is idle: the display comes up at once ($(grep -m1 -oE 'the display is (not )?on after [0-9]+ ms' $O/broker.log)), then sleeps" \
   "[ \$(sed -n 's/.*the display is on after \([0-9]*\) ms.*/\1/p' $O/broker.log | head -1) -lt 10000 ] && [ \"\$(wake)\" = Asleep ] && grep -q 'desktop idle: the display is on: .*: display to sleep' $O/broker.log"
 chk "... an app's start returns ($r, $t ms)" "[ $r = 0 ] && [ $t -lt 15000 ]"
+# system processes' statistics go to statsd's socket: without it each tries again every 5 ms, for ever
+writers() { for p in $(ps -eo pid=,ppid= | awk -v top=$BW '{up[$1] = $2} END {for (p in up) {q = p; while (q > 1 && q != top) q = up[q]; if (q == top) print p}}'); do for t in /proc/$p/task/*; do [ "$(cat $t/comm 2> /dev/null)" = socket_writer_q ] && sed -n 's/^voluntary_ctxt_switches:\t//p' $t/status; done; done | awk '{n += $1; c++} END {print n + 0, c + 0}'; }
+sleep 10; w0=($(writers)); sleep 5; w1=($(writers))
+chk "... the idle world's statistics writers sleep (${w1[1]} of them, $((w1[0] - w0[0])) wake-ups in 5 s)" "[ ${w1[1]} -gt 0 ] && [ $((w1[0] - w0[0])) -lt 100 ]"
 chk "... no USER_PRESENT before the desktop is active" "! grep -q 'the user is present' $O/broker.log"
 desk $a false
 chk "... active again: the display wakes, the user is present" "for i in \$(seq 100); do grep -q 'the user is present' $O/broker.log && break; sleep 0.1; done; [ \"\$(wake)\" = Awake ] && grep -q 'the user is present' $O/broker.log"

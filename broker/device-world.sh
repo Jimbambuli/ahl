@@ -255,7 +255,8 @@ await_socket /dev/socket/property_service 60 $PS || { log "no property service (
 ln -s property_service /dev/socket/property_service_for_system
 ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc; ENV+=(DOWNLOAD_CACHE=/data/cache)   # (init.rc's own export)
 E0=(env -i PATH=/system/bin HOME=$V/home "${ID[@]}" "${ENV[@]}")
-env -i PATH=/system/bin "${ID[@]}" /system/bin/logd 2>> $AHL_LOG/device.log &
+# (statsd does not run here; its socket is kept by logd)
+$N/bin/discard /dev/socket/statsdw env -i PATH=/system/bin "${ID[@]}" /system/bin/logd 2>> $AHL_LOG/device.log &
 # its sockets before any other service logs: init makes them before logd starts, a line of an earlier writer was dropped
 await_socket /dev/socket/logdw 60 || log "no logd socket"
 # init.rc: the levels of the SDK extensions from the APEXes' versions (build.version.extensions.*); beside it aconfigd (below)

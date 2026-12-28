@@ -73,6 +73,15 @@ half() { mkdir -p $W/half/data; ln -sfn $R/broker $W/half/broker; echo "linux $1
 chk "an AHL of two versions does not start, and says which" '! half 1.0 1.1 2> $W/e && grep -q "Linux part 1.0, the Android part 1.1" $W/e && half 1.1 1.1'
 chk "a package's updates come with the system" '(set +e; W=$W/upd; mkdir -p $W; AHL_RUN=$W T=$W CLI= AHL_COMMAND=/usr/bin/ahl; . $R/broker/update.sh; updates_serve; grep -qx "state system" $W/updates && [ ! -e $W/update.fifo ])'
 
+# discard: statsd's socket, which nobody reads: a sender never waits or fails, the program has its descriptor and arguments
+cc -Wall -Werror -o $W/bin/discard $R/broker/jni/discard.c
+gone() { rm -f $W/s; $W/bin/discard $W/s sleep 5 & local p=$! r=0; for i in $(seq 50); do [ "$(stat -c %a $W/s 2> /dev/null)" = 222 ] && break; sleep 0.1; done
+  python3 -I -c 'import socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM); s.setblocking(False); s.connect(sys.argv[1])
+assert all(s.send(b"x" * 300) == 300 for i in range(20000))' $W/s || r=1; [ "$(cat /proc/$p/comm)" = sleep ] || r=1; kill $p; wait $p; return $r; }
+chk "a socket whose messages are dropped takes 20000 without a reader" gone
+chk "... without a place for it the program runs all the same" '[ "$($W/bin/discard $W/none/s echo ran 2> $W/e)" = ran ] && grep -q "none/s" $W/e'
+
 # the data directory's layout
 settle() { ( . $R/broker/layout.sh; ahl_settle $W/data ); }
 mkdir $W/data; : > $W/data/app
