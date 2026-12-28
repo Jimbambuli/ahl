@@ -60,6 +60,9 @@ endif
 # output's scale (the display's density, ahl.DesktopDensity)
 executable('ahl_seat', 'seat.c', proto['xdg-output-unstable-v1'], dependencies: wl, install: true)
 
+# what broker/check.sh asks of the kernel, the Vulkan loader (loaded by the helper itself) and the compositor
+executable('ahl_check', 'check.c', dependencies: [wl, dependency('vulkan').partial_dependency(compile_args: true, includes: true), cc.find_library('dl', required: false)], install: true)
+
 # the desktop helper of the broker (ahl.DesktopBridge): the desktop's D-Bus (GIO); not built without it
 if gio.found()
   executable('ahl_desktop', 'desktop.c', dependencies: gio, install: true)

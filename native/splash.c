@@ -9,6 +9,8 @@
      error TEXT           the start failed: TEXT with a button to close
      need KEY [ARG]       the system lacks what AHL needs (needs[] below), told in the desktop's language; allow, updated: with a button for it, exit status ALLOWED
      removed FILE         AHL is removed, its FILE is left
+     backup               the backup is written (broker/backup.sh), restore: it is read; with a button to cancel, exit status ALLOWED too
+     percent N            how much of it is done
    The bar is the share of the phase's steps done. Without ICON the logo is drawn from the icon's shapes (splash-logo.h) and moves: waves at the antennas' balls, a slight sway, now and then a blink, at most 20 frames a second, only its area; it stands still when the desktop switched animations off and when the start failed. With ICON (an app's) that file stands still. Ends with its parent (ahl). GTK 3, on Wayland natively. */
 #include <gtk/gtk.h>
 #include <inttypes.h>
@@ -19,7 +21,7 @@
 #include <unistd.h>
 #include "splash-logo.h"
 
-enum { T_START, T_STARTING, T_APP, T_FAILED, T_CLOSE, T_VERSION, T_FIRST, T_ALLOW, T_ALLOW_DO, T_PROGRAMS, T_GLIBC, T_VULKAN, T_USERNS, T_FUSE, T_REMOVED, T_REMOVED_FILE, T_UPDATED, T_RESTART_DO, T_COUNT };
+enum { T_START, T_STARTING, T_APP, T_FAILED, T_CLOSE, T_VERSION, T_FIRST, T_ALLOW, T_ALLOW_DO, T_PROGRAMS, T_GLIBC, T_VULKAN, T_USERNS, T_FUSE, T_REMOVED, T_REMOVED_FILE, T_UPDATED, T_RESTART_DO, T_BACKUP, T_RESTORE, T_CANCEL, T_COUNT };
 
 /* a regional entry has only the texts that differ from its language's, the entry after it */
 static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
@@ -35,7 +37,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "AHL is removed",
         "You can now delete the file: %s",
         "AHL was updated and has to restart before it opens an app. The apps that are open are closed; unsaved work in them may be lost.",
-        "Restart AHL"}},
+        "Restart AHL",
+        "Backing up apps and data …", "Restoring apps and data …", "Cancel"}},
     {"cs", {"Spouští se AHL …", "Spouští se %s …", "Otevírá se aplikace …", "AHL se nepodařilo spustit", "Zavřít", "Verze %s",
         "První spuštění trvá trochu déle. AHL pak najdete v nabídce aplikací.",
         "Tento systém dovoluje sandboxy jen programům, které zná, a AHL v nich spouští každou aplikaci. Povolte to jednou; systém se zeptá na heslo.",
@@ -48,7 +51,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "AHL je odebráno",
         "Nyní můžete smazat soubor: %s",
         "AHL bylo aktualizováno a před otevřením aplikace se musí restartovat. Otevřené aplikace se zavřou; neuložená práce v nich se může ztratit.",
-        "Restartovat AHL"}},
+        "Restartovat AHL",
+        "Zálohují se aplikace a data …", "Obnovují se aplikace a data …", "Zrušit"}},
     {"de_CH", {[T_CLOSE] = "Schliessen"}},
     {"de", {"AHL wird gestartet …", "%s wird gestartet …", "App wird geöffnet …", "AHL konnte nicht starten", "Schließen", "Version %s",
         "Der erste Start dauert etwas länger. Danach steht AHL im App-Menü des Desktops.",
@@ -62,7 +66,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "AHL ist entfernt",
         "Diese Datei kannst du jetzt löschen: %s",
         "AHL wurde aktualisiert und muss neu starten, bevor es eine App öffnet. Die offenen Apps werden geschlossen; nicht gespeicherte Arbeit darin kann verloren gehen.",
-        "AHL neu starten"}},
+        "AHL neu starten",
+        "Apps und Daten werden gesichert …", "Apps und Daten werden zurückgeholt …", "Abbrechen"}},
     {"es", {"Iniciando AHL …", "Iniciando %s …", "Abriendo la aplicación …", "No se pudo iniciar AHL", "Cerrar", "Versión %s",
         "El primer inicio tarda un poco más. Después AHL está en el menú de aplicaciones.",
         "Este sistema solo permite sandboxes a los programas que conoce, y AHL ejecuta cada app en una. Permítelo una vez; el sistema pide tu contraseña.",
@@ -75,7 +80,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "AHL se ha quitado",
         "Ya puedes borrar el archivo: %s",
         "AHL se ha actualizado y debe reiniciarse antes de abrir una aplicación. Las aplicaciones abiertas se cierran; el trabajo sin guardar puede perderse.",
-        "Reiniciar AHL"}},
+        "Reiniciar AHL",
+        "Guardando las apps y los datos …", "Restaurando las apps y los datos …", "Cancelar"}},
     {"fr", {"Démarrage d'AHL …", "Démarrage de %s …", "Ouverture de l'application …", "AHL n'a pas pu démarrer", "Fermer", "Version %s",
         "Le premier démarrage prend un peu plus de temps. AHL se trouve ensuite dans le menu des applications.",
         "Ce système n'autorise les sandbox qu'aux programmes qu'il connaît, et AHL exécute chaque appli dans une sandbox. Autorisez-le une fois ; le système demande votre mot de passe.",
@@ -88,7 +94,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "AHL est supprimé",
         "Vous pouvez maintenant supprimer le fichier : %s",
         "AHL a été mis à jour et doit redémarrer avant d'ouvrir une application. Les applications ouvertes seront fermées ; le travail non enregistré peut être perdu.",
-        "Redémarrer AHL"}},
+        "Redémarrer AHL",
+        "Sauvegarde des applis et des données …", "Restauration des applis et des données …", "Annuler"}},
     {"it", {"Avvio di AHL …", "Avvio di %s …", "Apertura dell'app …", "Impossibile avviare AHL", "Chiudi", "Versione %s",
         "Il primo avvio dura un po' di più. Poi AHL si trova nel menu delle applicazioni.",
         "Questo sistema consente le sandbox solo ai programmi che conosce, e AHL esegue ogni app in una sandbox. Consentilo una volta; il sistema chiede la password.",
@@ -101,7 +108,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "AHL è stato rimosso",
         "Ora puoi eliminare il file: %s",
         "AHL è stato aggiornato e deve riavviarsi prima di aprire un'app. Le app aperte vengono chiuse; il lavoro non salvato può andare perso.",
-        "Riavvia AHL"}},
+        "Riavvia AHL",
+        "Backup di app e dati …", "Ripristino di app e dati …", "Annulla"}},
     {"ja", {"AHL を起動しています…", "%s を起動しています…", "アプリを開いています…", "AHL を起動できませんでした", "閉じる", "バージョン %s",
         "初回の起動には少し時間がかかります。その後、AHL はアプリメニューに表示されます。",
         "このシステムは登録されたプログラムにのみサンドボックスを許可します。AHL は各アプリをサンドボックスで実行します。一度だけ許可してください。パスワードの入力が求められます。",
@@ -114,7 +122,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "AHL を削除しました",
         "次のファイルを削除できます: %s",
         "AHL が更新されました。アプリを開く前に AHL の再起動が必要です。開いているアプリは閉じられ、保存していない作業は失われることがあります。",
-        "AHL を再起動"}},
+        "AHL を再起動",
+        "アプリとデータをバックアップしています…", "アプリとデータを復元しています…", "キャンセル"}},
     {"nl", {"AHL wordt gestart …", "%s wordt gestart …", "App wordt geopend …", "AHL kon niet starten", "Sluiten", "Versie %s",
         "De eerste start duurt iets langer. Daarna staat AHL in het toepassingenmenu.",
         "Dit systeem staat sandboxes alleen toe aan programma's die het kent, en AHL voert elke app in een sandbox uit. Sta het één keer toe; het systeem vraagt om je wachtwoord.",
@@ -127,7 +136,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "AHL is verwijderd",
         "Je kunt dit bestand nu verwijderen: %s",
         "AHL is bijgewerkt en moet opnieuw starten voordat het een app opent. De geopende apps worden gesloten; niet-opgeslagen werk kan verloren gaan.",
-        "AHL opnieuw starten"}},
+        "AHL opnieuw starten",
+        "Back-up van apps en gegevens …", "Apps en gegevens worden teruggezet …", "Annuleren"}},
     {"pl", {"Uruchamianie AHL …", "Uruchamianie: %s …", "Otwieranie aplikacji …", "Nie udało się uruchomić AHL", "Zamknij", "Wersja %s",
         "Pierwsze uruchomienie trwa trochę dłużej. Potem AHL jest w menu aplikacji.",
         "Ten system pozwala tworzyć piaskownice tylko znanym programom, a AHL uruchamia w nich każdą aplikację. Zezwól na to raz; system zapyta o hasło.",
@@ -140,7 +150,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "AHL został usunięty",
         "Możesz teraz usunąć plik: %s",
         "AHL zostało zaktualizowane i musi uruchomić się ponownie, zanim otworzy aplikację. Otwarte aplikacje zostaną zamknięte; niezapisana praca może zostać utracona.",
-        "Uruchom AHL ponownie"}},
+        "Uruchom AHL ponownie",
+        "Tworzenie kopii aplikacji i danych …", "Przywracanie aplikacji i danych …", "Anuluj"}},
     {"pt", {"Iniciando o AHL …", "Iniciando %s …", "Abrindo o app …", "Não foi possível iniciar o AHL", "Fechar", "Versão %s",
         "O primeiro início demora um pouco mais. Depois o AHL fica no menu de aplicativos.",
         "Este sistema só permite sandboxes a programas que conhece, e o AHL executa cada app em uma. Permita uma vez; o sistema pede sua senha.",
@@ -153,7 +164,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "O AHL foi removido",
         "Agora você pode excluir o arquivo: %s",
         "O AHL foi atualizado e precisa reiniciar antes de abrir um aplicativo. Os aplicativos abertos serão fechados; o trabalho não salvo pode ser perdido.",
-        "Reiniciar o AHL"}},
+        "Reiniciar o AHL",
+        "Fazendo backup dos apps e dados …", "Restaurando os apps e dados …", "Cancelar"}},
     {"ru", {"Запуск AHL …", "Запуск %s …", "Открытие приложения …", "Не удалось запустить AHL", "Закрыть", "Версия %s",
         "Первый запуск длится немного дольше. Затем AHL появится в меню приложений.",
         "Эта система разрешает песочницы только известным ей программам, а AHL запускает в них каждое приложение. Разрешите один раз; система спросит пароль.",
@@ -166,7 +178,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "AHL удалён",
         "Теперь можно удалить файл: %s",
         "AHL обновлён и должен перезапуститься, прежде чем открыть приложение. Открытые приложения будут закрыты; несохранённая работа может быть потеряна.",
-        "Перезапустить AHL"}},
+        "Перезапустить AHL",
+        "Копирование приложений и данных …", "Восстановление приложений и данных …", "Отмена"}},
     {"uk", {"Запуск AHL …", "Запуск %s …", "Відкриття застосунку …", "Не вдалося запустити AHL", "Закрити", "Версія %s",
         "Перший запуск триває трохи довше. Потім AHL буде в меню програм.",
         "Ця система дозволяє пісочниці лише відомим їй програмам, а AHL запускає в них кожен застосунок. Дозвольте один раз; система запитає пароль.",
@@ -179,7 +192,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "AHL видалено",
         "Тепер можна видалити файл: %s",
         "AHL оновлено, і він має перезапуститися, перш ніж відкрити застосунок. Відкриті застосунки буде закрито; незбережену роботу може бути втрачено.",
-        "Перезапустити AHL"}},
+        "Перезапустити AHL",
+        "Копіювання застосунків і даних …", "Відновлення застосунків і даних …", "Скасувати"}},
     {"zh", {"正在启动 AHL…", "正在启动 %s…", "正在打开应用…", "无法启动 AHL", "关闭", "版本 %s",
         "首次启动需要稍长时间。之后可在应用菜单中找到 AHL。",
         "此系统只允许已知程序创建沙盒,而 AHL 在沙盒中运行每个应用。请允许一次;系统会要求输入密码。",
@@ -192,7 +206,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "AHL 已移除",
         "现在可以删除此文件:%s",
         "AHL 已更新，需要重新启动后才能打开应用。已打开的应用将被关闭，其中未保存的内容可能会丢失。",
-        "重新启动 AHL"}},
+        "重新启动 AHL",
+        "正在备份应用和数据…", "正在恢复应用和数据…", "取消"}},
 };
 
 /* the desktop's language as the camera helper takes it (native/camera.c) */
@@ -215,7 +230,7 @@ static size_t desktop_language(void) {
 
 static const char* t[T_COUNT];
 static GtkWidget *phase, *step, *bar, *detail, *close_button;
-static GtkWidget* allow_button;
+static GtkWidget *allow_button, *cancel_button;
 enum { ALLOWED = 10 };
 static int result;
 static const struct { const char* key; int text, button; } needs[] = {{"allow", T_ALLOW, T_ALLOW_DO}, {"updated", T_UPDATED, T_RESTART_DO}, {"programs", T_PROGRAMS}, {"glibc", T_GLIBC}, {"vulkan", T_VULKAN}, {"userns", T_USERNS}, {"fuse", T_FUSE}};
@@ -277,6 +292,11 @@ static gboolean status(const char* line) {
         need(line + 5);
     } else if (strncmp(line, "removed ", 8) == 0) {
         message_with(t[T_REMOVED], t[T_REMOVED_FILE], line + 8);
+    } else if (strcmp(line, "backup") == 0 || strcmp(line, "restore") == 0) {
+        gtk_label_set_text(GTK_LABEL(phase), t[*line == 'b' ? T_BACKUP : T_RESTORE]);
+        gtk_widget_show(cancel_button);
+    } else if (sscanf(line, "percent %" SCNu32, &i) == 1 && i <= 100) {
+        gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), i / 100.0);
     } else if (strcmp(line, "first") == 0) {
         gtk_label_set_text(GTK_LABEL(detail), t[T_FIRST]);
         gtk_widget_show(detail);
@@ -546,11 +566,16 @@ int main(int argc, char** argv) {
     g_signal_connect(allow_button, "clicked", G_CALLBACK(allowed), NULL);
     gtk_box_pack_start(GTK_BOX(box), allow_button, FALSE, FALSE, 0);
     gtk_box_reorder_child(GTK_BOX(box), close_button, -1);
+    cancel_button = gtk_button_new_with_label(t[T_CANCEL]);
+    gtk_widget_set_halign(cancel_button, GTK_ALIGN_CENTER);
+    g_signal_connect(cancel_button, "clicked", G_CALLBACK(allowed), NULL);
+    gtk_box_pack_start(GTK_BOX(box), cancel_button, FALSE, FALSE, 0);
 
     gtk_widget_show_all(w);
     gtk_widget_hide(detail);
     gtk_widget_hide(close_button);
     gtk_widget_hide(allow_button);
+    gtk_widget_hide(cancel_button);
     changed_at = g_get_monotonic_time();
     if (poll_status(NULL) == G_SOURCE_REMOVE) return 0;   /* done before it was shown */
     g_timeout_add(100, poll_status, NULL);

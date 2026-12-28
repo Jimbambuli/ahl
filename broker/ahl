@@ -25,6 +25,10 @@
 #        user is set, or AHL Settings says so, the session starts it: an autostart entry, ahl.Autostart)
 #        ahl list | uninstall PACKAGE | clear PACKAGE (its data) | stop (end the broker and its apps) | debug [PACKAGE]
 #        ahl shell dumpsys|cmd|input ...   the shell's debugging commands (for debugging)
+#        ahl check               does this computer suit AHL? Point by point, without personal data; needs no world and no window. Exit status 1: something is missing
+#        ahl backup [--without-data] FILE   all apps with their data, AHL's settings and permissions in one file (for you alone: it holds what the apps
+#                                know); FILE may be a directory. Ends the apps first
+#        ahl restore FILE        such a backup in the place of what is there, which is kept beside it. Ends the apps first
 #        ahl config logs verbose|normal   every line in the logs, or only warnings, errors and crashes (default)
 #        ahl boot                the broker, without a window
 # The broker is never part of the command that starts it: a session of its own.
@@ -83,6 +87,7 @@ twice() {
   echo "ahl: $f" >&2; [ -t 2 ] || tell_desktop "$f"
 }
 STARTER=io.github.jimbambuli.ahl.settings ALLOW_OLD=
+[ "$1" != check ] || { . $AHL_B/check.sh; set +e; check_print; exit; }   # (before anything is made)
 own_entry
 FIRST=; [ -e $W/broker ] || FIRST=1   # AHL's first start
 running() { ! flock -n $W/broker.lock true; }
@@ -92,11 +97,12 @@ serving() { [ -S $W/run/sock/shell.sock ] && { [ ! -e $W/run/alive.lock ] || ! f
 START_S=180
 SLOW="the Android services did not answer within $START_S s, see $AHL_LOG/broker.log (ahl stop ends them)"
 # the broker that runs serves: 0; it ended: 1; neither within START_S: 2
-await_serving() { local t=$((SECONDS + START_S)); while running; do ! serving || return 0; [ $SECONDS -lt $t ] || return 2; sleep 0.1; done; return 1; }
+await_serving() { local t=$((SECONDS + START_S)); while running; do ! serving || return 0; [ $SECONDS -lt $t ] || [ -e $AHL_RUN/backup ] || return 2; sleep 0.1; done; return 1; }
 # a data directory of another layout (layout.sh: ahl_settle) is moved aside first; one command at a time, never under a running broker
 mkdir -p ${W%/*}; exec 8< ${W%/*}; flock 8
 mkdir -p $W
 if [ ! -e $W/broker.lock ] || ! running; then o=$(ahl_settle $W)   # (running makes the lock file: not in a directory to keep)
+  [ ! -e $W/restore ] || { . $AHL_B/backup.sh; restore_settle; }
   [ -z "$o" ] || { o="The data in $W are of another version of AHL. They are kept unchanged in $o; AHL starts empty."; echo "ahl: $o" >&2; [ -t 2 ] || tell_desktop "$o"; }; fi
 exec 8<&-
 mkdir -p $AHL_REG $AHL_RUN $AHL_LOG
@@ -132,12 +138,6 @@ splash_end() {
   local i; for i in $(seq $1); do kill -0 $SPLASH 2> /dev/null || break; sleep 0.1; done
   [ "$(stat -c %i $AHL_RUN/splash 2> /dev/null)" != "$SPLASH_FILE" ] || mv -f $AHL_RUN/splash $AHL_RUN/splash.last
   kill $SPLASH 2> /dev/null || true; SPLASH=
-}
-# The graphics' buffers of Android come from /dev/udmabuf (minigbm): without it SurfaceFlinger ends again and again and no window ever shows
-graphics_ready() {
-  [ -e /dev/udmabuf ] || { GFX_MISSING="no window can show: /dev/udmabuf is missing (the kernel's udmabuf module: sudo modprobe udmabuf)"; return 1; }
-  [ -r /dev/udmabuf ] && [ -w /dev/udmabuf ] && return 0
-  GFX_MISSING="no window can show: /dev/udmabuf is not open to you; log in at the screen (the session's user gets it), or add a udev rule: KERNEL==\"udmabuf\", TAG+=\"uaccess\""; return 1
 }
 start_broker_locked() {
   exec 9> $W/run/cmd.lock; flock -s 9   # held until this command ends: the broker stays; one that is ending ends first
@@ -223,18 +223,9 @@ replaced() {
 
 # the broker (start_broker): the lock is its own, held as long as it runs
 run_broker() {
-  local v sound=
+  local v
   [ -z "$AHL_COMMAND" ] || settled
-  # PulseAudio for the sound where there is no PipeWire, or beside one that has only the cameras and the screen: its server says who it is
-  # (PipeWire's own says so; one that does not answer plays nothing). Not where the caller named the sound (AHL_PIPEWIRE; empty: none).
-  if [ -z "${AHL_PIPEWIRE+set}" ]; then
-    v=${PULSE_SERVER:-unix:$XDG_RUNTIME_DIR/pulse/native}; v=${v#unix:}
-    if [ ! -S "$v" ]; then :
-    elif [ ! -S "$XDG_RUNTIME_DIR/pipewire-0" ]; then sound=$v
-    else case $(PULSE_SERVER=unix:$v timeout 2 $AHL_N/bin/ahl_audio_pulse --server 2> /dev/null) in ""|*PipeWire*) ;; *) sound=$v;; esac; fi
-  fi
-  [ -S "$XDG_RUNTIME_DIR/pipewire-0" ] && export AHL_PIPEWIRE=${AHL_PIPEWIRE-$XDG_RUNTIME_DIR/pipewire-0}
-  if [ -n "$sound" ]; then export AHL_PULSE=${AHL_PULSE-$sound}; fi
+  host_sound
   export AHL_DESKTOP_DATA=${AHL_DESKTOP_DATA-$D} AHL_CLI=$CMD   # (the tree's path: its store dir changes with each build)
   export AHL_ICONS=$T/broker/icons   # the tray's icon, where the desktop finds it (ahl.DesktopTray)
   # the session's autostart (ahl.Autostart)
@@ -249,6 +240,7 @@ run_broker() {
 run_worlds() {
   local r t=$SECONDS pause=0 up
   . $AHL_B/update.sh; updates_serve > $AHL_LOG/update.log 2>&1 < /dev/null 7>&- & up=$!
+  . $AHL_B/check.sh; checks_serve > /dev/null 2>&1 < /dev/null 7>&- & up+=" $!"
   run_broker
   while [ -z "$ENDED" ] && r=$(cat $AHL_RUN/restart 2> /dev/null) && rm -f $AHL_RUN/restart; do
     if [ "$r" = zygote ]; then   # SurfaceFlinger ended (ahl.Hals): without a window, as a device comes back; again and again: ever later, as Hals
@@ -258,6 +250,7 @@ run_worlds() {
     fi
     newlog; exec 2>> $AHL_LOG/broker.log; t=$SECONDS   # (its output went on into the moved one)
     [ "$r" != clear-cache ] || ahl_clear_caches
+    [ "$r" != backup ] || { . $AHL_B/backup.sh; backup_asked; }
     # from AHL Settings: with the starter app shown
     [ "$r" = zygote ] || ( exec 7>&-; await_serving && start_cmd start $STARTER ) > /dev/null 2>&1 &   # (without this one's lock: it sees the broker's end)
     run_broker
@@ -386,15 +379,15 @@ end_broker() {   # its apps end with it (box.sh)
   for i in $(seq 250); do running || break; [ $i != 200 ] || kill_broker; sleep 0.1; done   # AOSP's ShutdownThread first (its broadcast: up to 10 s)
   [ -z "$c" ] || kill $c 2> /dev/null || true
 }
+own_exec() { local c=${CMD//%/%%}; [ -f "$1" ] && grep -qF -e "Exec=$c " -e "Exec=\"$c\" " "$1"; }   # ENTRY: calls it this AHL?
+entry_gone() { local k=${1##*/}; k=${k%.desktop}; rm -f "$1" "$MENU/icons/hicolor/256x256/apps/$k.png" "$MENU/icons/hicolor/scalable/apps/$k.svg" "$MENU/icons/hicolor/symbolic/apps/$k-symbolic.svg"; }   # ENTRY, with its icons
 # uninstall keep|purge: (no broker runs) what AHL made on the desktop goes, only what calls this AHL; purge: its data too. FILE_LEFT: the AppImage
 uninstall() {
-  local c=$CMD f k n root=() policy=/etc/polkit-1/actions/io.github.Jimbambuli.AHL.policy
+  local f n root=() policy=/etc/polkit-1/actions/io.github.Jimbambuli.AHL.policy
   FILE_LEFT=$(readlink "$CLI" || true)
-  mine() { [ -f "$1" ] && grep -qF -e "Exec=${c//%/%%} " -e "Exec=\"${c//%/%%}\" " "$1"; }
-  for f in "$MENU/applications/$AHL_ID.desktop" "$MENU/applications/$AHL_ID".*.desktop; do mine "$f" || continue
-    k=${f##*/}; k=${k%.desktop}; rm -f "$f" "$MENU/icons/hicolor/256x256/apps/$k.png" "$MENU/icons/hicolor/scalable/apps/$k.svg" "$MENU/icons/hicolor/symbolic/apps/$k-symbolic.svg"; done
+  for f in "$MENU/applications/$AHL_ID.desktop" "$MENU/applications/$AHL_ID".*.desktop; do ! own_exec "$f" || entry_gone "$f"; done
   menu_changed
-  f=${AHL_AUTOSTART-${XDG_CONFIG_HOME:-$HOME/.config}/autostart}/$AHL_ID.desktop; ! mine "$f" || rm -f "$f"
+  f=${AHL_AUTOSTART-${XDG_CONFIG_HOME:-$HOME/.config}/autostart}/$AHL_ID.desktop; ! own_exec "$f" || rm -f "$f"
   # what root installed: AppArmor's profile, the udev rule for /dev/udmabuf, and polkit's action
   [ ! -f $SANDBOX_PROFILE ] || ! grep -q '^profile ahl ' $SANDBOX_PROFILE || root+=($SANDBOX_PROFILE)
   [ ! -f $UDEV_RULE ] || ! grep -q udmabuf $UDEV_RULE || root+=($UDEV_RULE)
@@ -493,6 +486,22 @@ case $1 in
   list) start_broker; cmd list;;
   stop)
     stop_broker || { echo "ahl: the broker still runs" >&2; exit 1; }; echo "stopped";;
+  backup|restore)
+    DATA=yes; [ "$1 $2" != "backup --without-data" ] || { DATA=no; set -- backup "$3"; }
+    { [ $# = 2 ] && [ -n "$2" ] && [[ $2 != -* ]]; } || wrong "$1 FILE"
+    f=$(realpath -m -- "$2"); [ ! -d "$f" ] || [ $1 = restore ] || f=${f%/}/AHL-$(date +%Y-%m-%d).tar
+    . $AHL_B/backup.sh; set +e
+    # (a file that will not do does not end the apps)
+    if [ $1 = restore ]; then backup_fits "$f" || failed 1 "$TEXT"
+    elif [ ! -d $AHL_SYS ]; then failed 1 "there is nothing to back up in $W"; fi
+    stop_broker || failed 1 "the broker still runs"
+    exec 7> $W/broker.lock; flock -n 7 || failed 1 "the broker still runs"
+    r=0; if [ $1 = backup ]; then backup_run "$f" $DATA; else restore_run "$f"; fi || r=$?
+    [ $r != $BACKUP_CANCELLED ] || echo "ahl: cancelled, nothing was changed" >&2
+    [ $r = 0 ] || exit $r
+    if [ $1 = backup ]; then echo "The backup is in $f ($(($(stat -c %s "$f") / 1048576)) MB). It holds what your apps know about you: keep it safe."
+      ! backup_locked || echo "To restore it on another computer you need the recovery code of this AHL: AHL Settings, Privacy. Write it down now."
+    else echo "Restored. What was there before is in $W/$(sed -n 's/^earlier //p' $W/backup)."; fi; exit;;
   config) [ $# = 3 ] && [ "$2" = logs ] && [[ $3 =~ ^(verbose|normal)$ ]] || wrong "config logs verbose|normal"
     start_broker; if [ $3 = verbose ]; then cmd config put $STARTER logs verbose; else cmd config put $STARTER logs; fi;;
   debug)

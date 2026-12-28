@@ -108,3 +108,14 @@ same version of xz). Upload all of them with every release, and keep them as lon
 
 `data/licenses.txt` has what the metadata lack: the files the recipe adds, the texts AOSP does not name, and the licences AOSP
 marks as by exception only, each with the reason why AHL may hand it on. A new one ends the build until it is read and named there.
+
+## Does the computer suit AHL
+
+`ahl check` (`ahl-x86_64.AppImage check`) says it point by point, also before the first start and without a desktop session; the same is in AHL Settings, Troubleshooting. The text holds no
+personal data. The points and their limits: `broker/check.sh`.
+
+## Backup of everything
+
+AHL Settings, Storage, or `ahl backup FILE` and `ahl restore FILE`: one file (a tar; `broker/backup.sh` says what is in it), not encrypted, for the user alone (mode 0600). The apps end for it.
+A restore replaces what is there and keeps it in `earlier-N` of the data directory. Not in the file: the files in the desktop's own folders, caches, logs. The keys of AndroidKeyStore
+are in it; Android's screen lock has its key in the desktop's keyring, so another computer asks for the recovery code (AHL Settings, Privacy).

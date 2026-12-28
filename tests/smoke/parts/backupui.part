@@ -1,0 +1,11 @@
+# smoke part backupui: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh). Needs AHL_SETTINGS_APK.
+group=3
+order=437
+limit=600
+files="backupui.sh settingsdrive.sh viewdump.py portalimpl.sh portalimpl.py docguard.sh notifyd.py pkg.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-backupui   # AHL Settings: the check of the computer, the backup of everything and its restore
+  if guard $O env AHL_W=1500 AHL_H=1100 AHL_STARTER_APK=$AHL_SETTINGS_APK bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/backupui.sh > $O.txt 2>&1; then echo "backupui ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "backupui FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed backupui; fi
+}
