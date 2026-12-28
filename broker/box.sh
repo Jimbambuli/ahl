@@ -9,7 +9,7 @@
 #   AHL_RUN or AHL_HOME (the data directory, layout.sh), AHL_PIPEWIRE (the desktop's PipeWire for the audio and the camera helper), AHL_PULSE (its PulseAudio, where that has the sound)
 set -e; [ -n "$AHL_BOX_TRACE" ] && set -x   # AHL_BOX_TRACE=1: every role traced into its log (debugging)
 role=$1; shift
-export AHL_B=${AHL_B:-$(cd "$(dirname "$0")" && pwd)}; export AHL_N=${AHL_N:-$(readlink -f ${AHL_TREE:-$AHL_B/..}/own)}
+export AHL_B=${AHL_B:-$(cd "$(dirname "$0")" && pwd)}; export AHL_N=${AHL_N:-$(readlink -f "${AHL_TREE:-$(cd "$(dirname "$0")/.." && pwd)}/own")}
 . $AHL_B/layout.sh; [ -n "$AHL_RUN$AHL_HOME" ] || export AHL_HOME=$(ahl_home)
 ahl_layout ${AHL_RUN:+${AHL_RUN%/*}} $AHL_RUN; [ -n "$AHL_RUN" ] || ahl_layout $AHL_HOME   # the data directory (layout.sh)
 B=$AHL_B R=$AHL_RUN
