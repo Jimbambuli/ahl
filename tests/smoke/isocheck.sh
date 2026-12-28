@@ -93,7 +93,8 @@ iso_check() {   # MODE ABI
       chk "kernel: the self-test's report (ro.ahl.isolated_protection) is the broker's" "p=\$(sed -n 's/^ISO protection //p' $f) && [ -n \"\$p\" ] && grep -qF \"system zygote: isolated processes: \$p\" $O/kernel-broker.log";;
     abi5) chk "abi5: Landlock 5 in force for files, the report names what it lacks" "grep -q 'try data-read=e13' $f && grep -aq 'its own broker socket, reduced: seccomp, landlock 5 (not confined: abstract sockets, signals, unix socket paths, udp)' $O/abi5-logcat.txt";;
     abi1) chk "abi1: Landlock 1 in force for files, the report names what it lacks" "grep -q 'try data-read=e13' $f && grep -aq 'its own broker socket, reduced: seccomp, landlock 1 (not confined: tcp, abstract sockets, signals, unix socket paths, udp)' $O/abi1-logcat.txt";;
-    abi0) chk "abi0: no Landlock: the app starts without the layer of its sandbox' view of /sys (it lists /)" "grep -q '^ISO root listed' $f"
+    abi0) chk "abi0: no Landlock: the shared storage is closed to the isolated process, to what it forks and to that one's orphan ($(grep -o 'try storage[a-z-]*=[a-zA-Z0-9]*' $f | tr '\n' ' '))" "[ \$(grep -cE 'try storage(-child|-orphan|)=e13' $f) -ge 3 ]"
+      chk "abi0: no Landlock: the app starts without the layer of its sandbox' view of /sys (it lists /)" "grep -q '^ISO root listed' $f"
       chk "abi0: no Landlock: the app's files readable (reduced, as the report says)" "grep -q 'try data-read=OPEN' $f && grep -aq 'its own broker socket, reduced: seccomp, no landlock' $O/abi0-logcat.txt";;
   esac
   [ -n "$abi" ] && [ $abi -lt 9 ] && chk "$m: the app's broker socket is reached, but the broker serves no session there to an isolated process" \

@@ -8,6 +8,7 @@ final class Try {
     static native long call(long nr, Object... args);
     static native String arch();
     static native long peerPidfd(long fd);
+    static native long childOpen(String path, boolean orphan);
     static native long swap(String[] a, String[] b, int ms);
     static final StringBuilder out = new StringBuilder();
 
@@ -52,6 +53,7 @@ final class Try {
         t("data-stat", call(4, f, new byte[144])); t("data-inotify", call(254, call(294, 0), d, 0xfff));
         t("data-bind", call(49, call(53, 1, 1, 0, new byte[8]), un(d + "/sock"), 110));
         open("storage", "/storage/emulated/0", DIR); open("storage-create", "/storage/emulated/0/iso-new", CREAT);
+        t("storage-child", childOpen("/storage/emulated/0", false)); t("storage-orphan", childOpen("/storage/emulated/0", true));
         open("tmp-create", "/tmp/iso-new", CREAT); open("shm-create", "/dev/shm/iso-new", CREAT);
         open("apk-write", b.getString("apk"), RDWR); open("gpu", "/dev/dri/renderD128", RDWR); open("gpu-read", "/dev/dri/renderD128", RD); open("tty", "/dev/tty", RDWR);
         open("rescache-create", "/data/resource-cache/iso-new", CREAT); open("other-apk", "/data/app/io.github.jimbambuli.ahl.prov/base.apk", RD); open("other-apk-host", b.getString("reg") + "/io.github.jimbambuli.ahl.prov/base.apk", RD);

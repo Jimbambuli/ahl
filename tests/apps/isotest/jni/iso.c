@@ -125,3 +125,34 @@ JNIEXPORT jlong JNICALL Java_io_github_jimbambuli_ahl_isotest_Try_swap(JNIEnv* e
     sys(exit_nr, 0, 0, 0, 0, 0, 0);
     return 0;
 }
+
+// childOpen(path, orphan): what a process forked here gets from opening path (a descriptor or -errno); orphan: one whose own parent has ended
+JNIEXPORT jlong JNICALL Java_io_github_jimbambuli_ahl_isotest_Try_childOpen(JNIEnv* env, jclass c, jstring path, jboolean orphan) {
+#if defined(__aarch64__)
+    const int64_t clone_nr = 220, pipe_nr = 59, read_nr = 63, write_nr = 64, open_nr = 56, sleep_nr = 101, exit_nr = 94, close_nr = 57, wait_nr = 260;
+#else
+    const int64_t clone_nr = 56, pipe_nr = 293, read_nr = 0, write_nr = 1, open_nr = 257, sleep_nr = 35, exit_nr = 231, close_nr = 3, wait_nr = 61;
+#endif
+    int32_t p[2];
+    const char* f = (*env)->GetStringUTFChars(env, path, 0);
+    int64_t r = sys(pipe_nr, (int64_t)p, 0, 0, 0, 0, 0);
+    if (r < 0) return r;
+    const int64_t child = sys(clone_nr, 17, 0, 0, 0, 0, 0);   // SIGCHLD
+    if (child == 0) {
+        if (orphan) {
+            if (sys(clone_nr, 17, 0, 0, 0, 0, 0) != 0) sys(exit_nr, 0, 0, 0, 0, 0, 0);
+            const int64_t t[2] = {0, 200000000};
+            sys(sleep_nr, (int64_t)t, 0, 0, 0, 0, 0);
+        }
+        r = sys(open_nr, -100, (int64_t)f, 0, 0, 0, 0);
+        sys(write_nr, p[1], (int64_t)&r, sizeof r, 0, 0, 0);
+        sys(exit_nr, 0, 0, 0, 0, 0, 0);
+    }
+    sys(close_nr, p[1], 0, 0, 0, 0, 0);
+    r = child;
+    if (child > 0 && sys(read_nr, p[0], (int64_t)&r, sizeof r, 0, 0, 0) != sizeof r) r = -9997;
+    sys(close_nr, p[0], 0, 0, 0, 0, 0);
+    if (child > 0) sys(wait_nr, child, 0, 0, 0, 0, 0);
+    (*env)->ReleaseStringUTFChars(env, path, f);
+    return r;
+}
