@@ -28,7 +28,7 @@ ahl_shared() {
     if [ -d $AHL_SYS/$x ] && [ ! -L $AHL_SYS/$x ]; then rmdir $t 2> /dev/null || true; mv -T $AHL_SYS/$x $t; fi
     d+=($t) l+=($t $AHL_SYS/$x)
   done
-  mkdir -p "${d[@]}"; $AHL_TREE/broker/links "${l[@]}"
+  mkdir -p "${d[@]}"; $AHL_TREE/own/bin/links "${l[@]}"
 }
 # ahl_clear_caches: the world's caches while no broker runs (AHL Settings' «Clear the cache»): compiled code, the package manager's parsed-package cache, apps' cache and code_cache; app data stays
 ahl_clear_caches() {

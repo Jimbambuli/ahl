@@ -60,10 +60,18 @@ chk "/dev/udmabuf closed to the user: the window's allow, the terminal says why"
 
 # setup_sandbox: in one root call, where it is needed, an AppArmor profile (a copy, not the AppImage's own mount) and a udev rule that opens /dev/udmabuf
 printf '#!/bin/bash\n:\n' > $W/bin/apparmor_parser; printf '#!/bin/bash\n:\n' > $W/bin/udevadm; chmod 755 $W/bin/apparmor_parser $W/bin/udevadm
-sed -n '/^udmabuf_closed()/p; /^setup_sandbox() {/,/^}/p' $R/broker/host.sh > $W/sandbox.sh
+sed -n '/^udmabuf_closed()/p; /^apparmor_profile()/p; s/^UDEV_RULE=[^ ]* //p; /^setup_sandbox() {/,/^}/p' $R/broker/host.sh > $W/sandbox.sh
 chk "--setup-sandbox: only /dev/udmabuf closed: a udev rule, made and reloaded in one root call, no profile" '(PATH=$W/bin:$PATH; SANDBOX_PROFILE=$W/prof UDEV_RULE=$W/rule AHL_CLI=; n=0; failed() { exit 1; }; as_root() { n=$((n+1)); "$@"; }; . $W/sandbox.sh; udmabuf_closed() { :; }; setup_sandbox && [ $n = 1 ] && grep -qx '"'"'KERNEL=="udmabuf", TAG+="uaccess"'"'"' $W/rule && [ ! -e $W/prof ])'
 chk "--setup-sandbox: AppArmor and /dev/udmabuf both needed: the profile and the rule in the same root call, one password" '(PATH=$W/bin:$PATH; SANDBOX_PROFILE=$W/prof2 UDEV_RULE=$W/rule2 AHL_CLI=$W/new.AppImage; n=0; failed() { exit 1; }; as_root() { n=$((n+1)); "$@"; }; cat() { echo 1; }; command() { echo /bin/false; }; . $W/sandbox.sh; udmabuf_closed() { :; }; setup_sandbox && [ $n = 1 ] && grep -q new.AppImage $W/prof2 && grep -q userns $W/prof2 && grep -q udmabuf $W/rule2)'
 chk "--setup-sandbox: nothing closed: no root call, nothing written" '(PATH=$W/bin:$PATH; SANDBOX_PROFILE=$W/prof3 UDEV_RULE=$W/rule3 AHL_CLI=; n=0; failed() { exit 1; }; as_root() { n=$((n+1)); "$@"; }; . $W/sandbox.sh; udmabuf_closed() { return 1; }; setup_sandbox && [ $n = 0 ] && [ ! -e $W/prof3 ] && [ ! -e $W/rule3 ] && grep -q "already in place" $W/out)'
+
+# make-ahl: what is missing, by the distribution's names; the two halves, which run together only in the same version
+lack() { ( eval "$(sed -n '/^lacking() {/,/^}/p' $R/make-ahl)"; R=$W/lack; mkdir -p $R/data; printf '#\nlinux ahl-none a-dev b-devel,b2 c d -\nrun ahl-none2 x x x x x\n' > $R/data/packages.txt; . () { ID=$DISTRO; }; lacking linux; echo "$LACKS|$GET" ); }
+chk "make-ahl linux check: the missing programs and the distribution's command" '[ "$(DISTRO=debian lack)" = " ahl-none|sudo apt install a-dev" ] && [ "$(DISTRO=fedora lack)" = " ahl-none|sudo dnf install b-devel b2" ] && [ "$(DISTRO=opensuse-tumbleweed lack)" = " ahl-none|" ] && [ "$(DISTRO=other lack)" = " ahl-none| a-dev" ]'
+chk "every line of data/packages.txt has a name for each of the five" '! grep -v "^#" $R/data/packages.txt | awk "NF != 7 {print; bad = 1} END {exit !bad}"'
+half() { mkdir -p $W/half/data; ln -sfn $R/broker $W/half/broker; echo "linux $1 x" > $W/half/components.txt; echo $2 > $W/half/data/version; ahl AHL_TREE=$W/half AHL_COMMAND=/usr/bin/ahl bash $R/broker/ahl --version; }
+chk "an AHL of two versions does not start, and says which" '! half 1.0 1.1 2> $W/e && grep -q "Linux part 1.0, the Android part 1.1" $W/e && half 1.1 1.1'
+chk "a package's updates come with the system" '(set +e; W=$W/upd; mkdir -p $W; AHL_RUN=$W T=$W CLI= AHL_COMMAND=/usr/bin/ahl; . $R/broker/update.sh; updates_serve; grep -qx "state system" $W/updates && [ ! -e $W/update.fifo ])'
 
 # the data directory's layout
 settle() { ( . $R/broker/layout.sh; ahl_settle $W/data ); }

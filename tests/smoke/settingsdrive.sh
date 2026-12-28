@@ -31,8 +31,8 @@ taprow() {   # VIEW (an id, or CLASS#N: the N-th view of that class)
   echo "tap $1 at $2 $3" >> $O/drive.txt; sh input tap $2 $3 >> $O/drive.txt 2>&1
 }
 xof() { views "$P/" | awk -v id="id/$1" '$3 == id {print $4; exit}'; }   # VIEW: its left edge on the display (px)
-# narrow: the page lies over the list (covered views stay in the dump, so compare places)
-covered() { local p=$(xof page_pane) l=$(xof list_pane); [ -n "$p" ] && [ -n "$l" ] && [ $p -le $(( l + 8 )) ]; }
+# narrow: the page lies over the list, which is hidden then (keyboard and screen readers do not reach it)
+covered() { [ -n "$(xof page_pane)" ] && [ -z "$(xof list_pane)" ]; }
 open_page() {   # PAGE: its row in the list (narrow: Back first while a page lies over the list), then its view
   covered && { key 4; sleep 1; }
   taprow page_$1 && waitview shown_$1 10

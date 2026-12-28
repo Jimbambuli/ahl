@@ -1,8 +1,10 @@
-project('ahl-native', 'c', default_options: ['buildtype=release', 'warning_level=1'])
+project('ahl-native', 'c', default_options: ['buildtype=release', 'warning_level=1', 'c_std=gnu23,gnu2x'])
 # Own C code of the runtime outside the AOSP tree: the audio HAL's audio helpers, the broker's desktop helper, the Codec2 HAL's VA-API helper, the camera HAL's
-# camera helper, the sensors HAL's sensors helper, the Bluetooth helper, the MIDI helper and the test tools.
+# camera helper, the sensors HAL's sensors helper, the Bluetooth helper, the MIDI helper, the broker's small programs and the test tools (option tools).
 
 cc = meson.get_compiler('c')
+# libraries the AppImage brings along, for those a desktop may lack (option bundled)
+bundled = get_option('bundled') ? '$ORIGIN/../lib' : ''
 wl = dependency('wayland-client')
 scanner = find_program('wayland-scanner', native: true)
 wlp = dependency('wayland-protocols', native: true).get_variable('pkgdatadir')
@@ -44,11 +46,15 @@ if pulse.found()
 endif
 
 # test tools: input driver (org_kde_kwin_fake_input) and test input method (KWin --inputmethod)
-executable('fakein', 'fakein.c', proto['fake-input'], dependencies: wl, install: true)
-executable('testim', 'testim.c', proto['input-method-unstable-v1'], dependencies: wl, install: true)
-gio = dependency('gio-unix-2.0', required: false)   # testdnd --ft (FileTransfer portal)
-executable('testdnd', 'testdnd.c', proto['xdg-shell'], dependencies: gio.found() ? [wl, gio] : wl,
-           c_args: gio.found() ? ['-DWITH_GIO'] : [], install: true)   # W10: a drag source (and target) of the test
+gio = dependency('gio-unix-2.0', required: false)
+if get_option('tools')
+  executable('fakein', 'fakein.c', proto['fake-input'], dependencies: wl, install: true)
+  executable('testim', 'testim.c', proto['input-method-unstable-v1'], dependencies: wl, install: true)
+  executable('testdnd', 'testdnd.c', proto['xdg-shell'], dependencies: gio.found() ? [wl, gio] : wl,   # --ft: the FileTransfer portal
+             c_args: gio.found() ? ['-DWITH_GIO'] : [], install: true)   # W10: a drag source (and target) of the test
+  # W4: a launcher of the desktop that hands out an activation token (xdg-activation-v1), as a menu or dock does
+  executable('testlaunch', 'testlaunch.c', proto['xdg-shell'], proto['xdg-activation-v1'], dependencies: wl, install: true)
+endif
 
 # the seat helper: whether the desktop's seat has touch (the world's feature android.hardware.touchscreen, device-world.sh) and the first
 # output's scale (the display's density, ahl.DesktopDensity)
@@ -59,13 +65,11 @@ if gio.found()
   executable('ahl_desktop', 'desktop.c', dependencies: gio, install: true)
 endif
 
-# W4: a launcher of the desktop that hands out an activation token (xdg-activation-v1), as a menu or dock does
-executable('testlaunch', 'testlaunch.c', proto['xdg-shell'], proto['xdg-activation-v1'], dependencies: wl, install: true)
-
 # the VA-API helper of the Codec2 HAL (aosp/vendor/ahl/hal/codec2, protocol ahl_vaapi.h): FFmpeg's decoders on VA-API of the
 # machine; not built without them. The helper itself (ahl_vaapi) links none of them: it stays for as long as the HAL, its
 # codec process (ahl_vaapi_codec) only while a codec is in use
-vaapi_deps = [dependency('libavcodec', required: false), dependency('libavutil', required: false), dependency('libva', required: false),
+ffstatic = get_option('ffmpeg_static')
+vaapi_deps = [dependency('libavcodec', required: false, static: ffstatic), dependency('libavutil', required: false, static: ffstatic), dependency('libva', required: false),
               dependency('threads')]
 if vaapi_deps[0].found() and vaapi_deps[1].found() and vaapi_deps[2].found()
   executable('ahl_vaapi', 'vaapi_helper.c', include_directories: include_directories('../aosp/vendor/ahl/hal/codec2'), install: true)
@@ -76,7 +80,9 @@ endif
 # the MIDI helper of the broker (ahl.DesktopMidi): the desktop's MIDI devices from PipeWire; testmidi: such a device of the tests
 if pipewire.found()
   executable('ahl_midi', 'midi.c', dependencies: pipewire, install: true)
-  executable('testmidi', 'testmidi.c', dependencies: pipewire, install: true)
+  if get_option('tools')
+    executable('testmidi', 'testmidi.c', dependencies: pipewire, install: true)
+  endif
 endif
 
 # the camera helper of the camera HAL (aosp/vendor/ahl/hal/camera, protocol ahl_camera.h): the desktop's cameras from PipeWire,
@@ -84,7 +90,7 @@ endif
 camera_deps = [pipewire, dependency('libjpeg', required: false), dependency('threads')]
 if pipewire.found() and camera_deps[1].found()
   executable('ahl_camera', 'camera.c', include_directories: include_directories('../aosp/vendor/ahl/hal/camera'),
-             dependencies: camera_deps, install: true)
+             dependencies: camera_deps, install_rpath: bundled, install: true)
 endif
 
 # the sensors helper of the sensors HAL (aosp/vendor/ahl/hal/sensors, protocol ahl_sensors.h): the desktop's sensors from
@@ -118,7 +124,7 @@ endif
 # the NFC helper of the NFC HAL (aosp/vendor/ahl/hal/nfc, protocol ahl_nfc.h): the desktop's contactless reader from pcscd; it loads
 # pcsc-lite's client library itself where there is one
 executable('ahl_nfc', 'nfc.c', include_directories: include_directories('../aosp/vendor/ahl/hal/nfc'),
-           dependencies: [dependency('threads'), cc.find_library('dl', required: false)], install: true)
+           dependencies: [dependency('threads'), cc.find_library('dl', required: false)], install_rpath: bundled, install: true)
 
 # the Bluetooth helper of the Bluetooth stack (aosp/vendor/ahl/bluetooth, protocol aosp/vendor/ahl/hal/bluetooth/
 # ahl_bluetooth.h): the desktop's BlueZ on the system bus (GIO); not built without it
@@ -132,3 +138,9 @@ gtk3 = dependency('gtk+-3.0', required: false)
 if gtk3.found()
   executable('ahl_splash', 'splash.c', dependencies: [gtk3, meson.get_compiler('c').find_library('m')], install: true)
 endif
+
+# the broker's small programs (broker/jni): a command of the running broker (ask), the sandboxes' symbolic links (links), read-only views for descriptors handed
+# to apps (reader), the shared storage's FUSE mounts in front of MediaProvider's session (storage) and one of them for the sandbox it then starts (storagemount)
+foreach p : ['ask', 'links', 'reader', 'storage', 'storagemount']
+  executable(p, '../broker/jni' / p + '.c', dependencies: dependency('threads'), install: true)
+endforeach

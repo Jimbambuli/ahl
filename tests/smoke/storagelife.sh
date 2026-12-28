@@ -48,7 +48,7 @@ echo "storage $(timeout 60 bash $B/box.sh am cmd instrument -w --no-hidden-api-c
 for how in kill stop; do
   run before-$how $F1 "st:stat:$D/a.png"; app=$(procs $F1 | head -1)
   sh activity start-activity -n $F2/$F1.Main --es url "loop:$D" >> $O/drive.txt 2>&1; sleep 2
-  s=($(procs $B/storage\ ) $(procs /app/ahl/broker/storage\ )); n=$(grep -c 'storage program: started' $O/broker.log); t=$(date +%s%N)
+  s=($(procs $T/own/bin/storage\ ) $(procs /app/ahl/own/bin/storage\ )); n=$(grep -c 'storage program: started' $O/broker.log); t=$(date +%s%N)
   echo "$how program ${s[*]} app $app" >> $O/life.txt
   [ $how = kill ] && kill -KILL ${s[0]} || kill -STOP ${s[@]}
   await 90 bash -c "[ \$(grep -c 'storage program: started' $O/broker.log) -gt $n ]"; echo "note $how: the program anew after $(( ($(date +%s%N) - t) / 1000000 )) ms" >> $O/times.txt

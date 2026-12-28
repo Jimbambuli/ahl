@@ -28,7 +28,7 @@ await 60 grep -aq 'MediaServiceV2: Starting scan volume for external_primary' $L
 start keep $F/.Main -S --es url keep
 start dl $P/.Main --es io.github.jimbambuli.ahl.steps download --es io.github.jimbambuli.ahl.url http://127.0.0.1:$PORT/big
 await 60 grep -q '^sent 1[0-9]\{7\}$' $O/http.log
-s=$(pgrep -s $BW -f 'broker/storage ' | head -1); echo "program $s" > $O/killed.txt; kill -KILL $s
+s=$(pgrep -s $BW -f 'bin/storage ' | head -1); echo "program $s" > $O/killed.txt; kill -KILL $s
 await 60 bash -c "[ \$(grep -c 'FUSE session, MediaProvider' $O/broker.log) -ge 2 ]"
 start kept $F/.Main -S --es url kept; waitfor "FILES kept " 60
 waitfor 'DownloadManager: \[[0-9]*\] Finished with status SUCCESS' 180; got=$(sha256sum < $AHL_STORE/0/Download/ahl-download.txt | cut -c1-64)
