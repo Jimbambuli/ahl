@@ -71,8 +71,9 @@ T1=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3
 waitfor "hwc3-wayland: -> broker: shown $T1( |\$)" 20; sleep 2
 before=$(grep -c "name='AHL Wayland touch screen'" $L)   # the seat has no touch yet (KWin: no fake input client; Mutter: no touch yet)
 # the world's hardware features at its start: no touchscreen without touch on the seat
-sh package list features > $O/features.txt 2>&1; $T/own/bin/ahl_seat > $O/seat-before.txt 2>&1
+sh package list features > $O/features.txt 2>&1; sh activity get-config > $O/config1.txt 2>&1; $T/own/bin/ahl_seat > $O/seat-before.txt 2>&1
 # KWin: one fake-input client for the whole test (the seat keeps touch while it is there)
+[ $C = kwin ] && { $F at 5 5 > $O/fakein-bad.txt 2>&1; BAD=$?; }   # (no step of fakein)
 [ $C = kwin ] && { $F abs 800 700 hold > $O/fakein-hold.txt 2>&1 & FH=$!; sleep 1; }
 shot one; read -r X Y W Hh < <(area one)
 CX=$((X + W / 2)); CY=$((Y + Hh / 2))
@@ -118,6 +119,8 @@ if [ -n "$Hh" ]; then
     waitfor "hwc3-wayland: -> broker: shown $T3( |\$)" 20; sleep 2; input btn 272 0 sleep 300; keep ffocus
     # the game, whose user chose nothing: a finger; then the user's choice: the mouse
     sh activity force-stop $P > /dev/null 2>&1; sleep 1; mark; input abs $FX $((FY + 9)) abs $FX $FY sleep 200 btn 272 1 sleep 60 btn 272 0 sleep 300; keep game
+    mark; a=(abs $((FX + 100)) $FY sleep 200 btn 272 1 sleep 60); for i in 1 2 3 4 5 6 7 8 9 10; do a+=(abs $((FX + 100 - 20 * i)) $FY sleep 20); done
+    input "${a[@]}" btn 272 0 sleep 300; keep gswipe   # a swipe to the left in the game
     shell config put $G mouse 0 >> $O/config-mouse.txt 2>&1; shell config get $G > $O/config-game0.txt 2>&1; sh activity force-stop $G > /dev/null 2>&1; sleep 1; shell start $G > $O/start4.txt 2>&1
     waitfor "hwc3-wayland: task [0-9]+: app $G " 20 2; T4=$(grep -oE "hwc3-wayland: task [0-9]+: app $G " $L | tail -1 | awk '{print $3}' | tr -d :)
     waitfor "hwc3-wayland: -> broker: shown $T4( |\$)" 20; sleep 2; mark; input abs $FX $((FY + 9)) abs $FX $FY sleep 200 btn 272 1 sleep 60 btn 272 0 sleep 300; keep game0
@@ -130,7 +133,7 @@ fi
 world_end; BW1=$BW
 if [ $C = kwin ]; then   # a world that starts while the seat has touch (a fake input client again): the feature touchscreen
   $F abs 800 700 hold > $O/fakein-hold2.txt 2>&1 & FH=$!; sleep 1
-  world 2; sh package list features > $O/features2.txt 2>&1; world_end 2
+  world 2; sh package list features > $O/features2.txt 2>&1; sh activity get-config > $O/config2.txt 2>&1; world_end 2
 fi
 [ $C = mutter ] && { exec 7>&-; wait $MS 2>/dev/null; kill $WPP $PWP 2>/dev/null; wait $WPP $PWP 2>/dev/null; }
 [ -n "$FH" ] && { kill $FH 2>/dev/null; wait $FH 2>/dev/null; }   # (KWin's; a bare wait would wait for the compositor)
@@ -179,6 +182,9 @@ chk "the app's setting \"mouse as touch\": a click a finger of the gesture touch
 # the events of STEP in short, without moves: h+ h- (hover enter, exit), D U C (touch down, up, cancel), each with m (mouse) or f (finger, tool 1 without buttons)
 seq_() { awk '{k = ""} /^hover ACTION_HOVER_ENTER/ {k = "h+"} /^hover ACTION_HOVER_EXIT/ {k = "h-"} /^touch ACTION_DOWN/ {k = "D"} /^touch ACTION_UP/ {k = "U"} /^touch ACTION_CANCEL/ {k = "C"}
     k != "" {w = "?"; if (/ mouse .* tool 3 /) w = "m"; if (/ touchscreen .* tool 1 buttons 0 /) w = "f"; printf "%s%s%s", s, k, w; s = " "}' $O/$1.txt 2>/dev/null; }
+# a one-finger swipe of STEP: its MOVEs and how far UP is from DOWN in x
+swipe() { awk '/^touch ACTION_(DOWN|MOVE|UP) n 1 touchscreen/ {match($0, /p0=[-0-9.]+/); x = substr($0, RSTART + 3, RLENGTH - 3)
+    if (/ACTION_DOWN/) d = x; else if (/ACTION_MOVE/) n++; else printf "%d %.0f", n, x - d}' $O/$1.txt 2>/dev/null; }
 chk "... the mouse's hover ends before the finger and comes back after it ($(seq_ finger))" "seq_ finger | grep -qE 'h-m Df Uf h\\+m'"
 chk "... a click with three pixels of motion stays a tap, no scroll (AOSP's slop: $(grep -m1 -oE 'slop [0-9]+' $L))" \
   "grep -q '^touch ACTION_MOVE n 1 touchscreen' $O/ftap.txt && grep -qx 'onSingleTapUp touchscreen' $O/ftap.txt && ! grep -q onScroll $O/ftap.txt"
@@ -199,12 +205,16 @@ chk "... dragged out of the window and let go there: one touch with its end, hov
 chk "... another app takes the focus meanwhile: the touch has one end ($(seq_ ffocus))" "[ \$(seq_ ffocus | grep -o 'Df' | wc -l) = 1 ] && [ \$(seq_ ffocus | grep -oE '[UC]f' | wc -l) = 1 ]"
 chk "the default: off for an app, on for a game (its category), as the settings page gets it" "grep -qx 'mouse_touch=false' $O/config-default.txt && grep -qx 'mouse_touch=true' $O/config-game.txt && grep -qx 'mouse=null' $O/config-game.txt"
 chk "... the game's left button is a finger from the start ($(seq_ game))" "seq_ game | grep -q 'Df Uf' && ! seq_ game | grep -q Dm"
+chk "... a swipe with it in the game: one finger down, on its way and up, 200 px to the left ($(swipe gswipe))" "swipe gswipe | awk '{exit !(\$1 >= 5 && \$2 > -201 && \$2 < -199)}' && seq_ gswipe | grep -qE 'h-m Df Uf h\\+m' && ! grep -qE '^touch .* mouse' $O/gswipe.txt"
 chk "... the user's choice goes before it: off, the mouse ($(seq_ game0))" "grep -qx 'mouse_touch=false' $O/config-game0.txt && grep -qx 'mouse=0' $O/config-game0.txt && seq_ game0 | grep -q 'Dm Um' && ! seq_ game0 | grep -q Df"
 chk "the world's features at a start without touch on the seat: faketouch, no touchscreen (the seat helper: '$(cat $O/seat-before.txt)')" \
   "grep -qx 'feature:android.hardware.faketouch' $O/features.txt && ! grep -q '^feature:android.hardware.touchscreen' $O/features.txt && grep -q '^scale ' $O/seat-before.txt && ! grep -qx touch $O/seat-before.txt"
 chk "... the seat helper once the seat has touch: '$(cat $O/seat-after.txt 2>/dev/null)'" "grep -qx touch $O/seat-after.txt"
 [ $C = kwin ] && chk "a world that starts while the seat has touch: the feature touchscreen, faketouch beside it, no multitouch level" \
   "grep -qx 'feature:android.hardware.touchscreen' $O/features2.txt && grep -qx 'feature:android.hardware.faketouch' $O/features2.txt && ! grep -q '^feature:android.hardware.touchscreen.multitouch' $O/features2.txt"
+chk "Configuration.touchscreen as the features: notouch with the mouse alone$([ $C = kwin ] && echo ', finger with a touch screen')" \
+  "grep -q -- '-notouch-' $O/config1.txt && { [ $C != kwin ] || grep -q -- '-finger-' $O/config2.txt; }"
+[ $C = kwin ] && chk "the test's input refuses a step it does not know ($(cat $O/fakein-bad.txt))" "[ '$BAD' = 2 ]"
 chk "no crash, no error of the input reader" "! grep -aqE 'FATAL EXCEPTION|Fatal signal|InputReader.*(error|Error)' $L"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW1 > /dev/null && ! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H

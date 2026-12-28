@@ -298,8 +298,8 @@ def main():
                         x = gw * float(st[i + 1][:-1]) / 100 if st[i + 1].endswith("%") else float(st[i + 1]); y = float(st[i + 2])
                         st[i:i + 3] = ["abs", str(gx + x + (gw if x < 0 else 0)), str(gy + y + (gh if y < 0 else 0))]; i += 2
                     i += 1
-                subprocess.run([FAKEIN, "abs", str(gx + gw / 2), str(gy + gh / 2), "sleep", "80"] + st + ["sleep", "80"])
-            step(a, bool(geo) and (not pat or wait_log(pat, since, 10.0)))
+                r = subprocess.run([FAKEIN, "abs", str(gx + gw / 2), str(gy + gh / 2), "sleep", "80"] + st + ["sleep", "80"]).returncode
+            step(a, bool(geo) and r == 0 and (not pat or wait_log(pat, since, 10.0)))
         elif kind == "scroll":
             geo = geometry(); n, _, at = arg.partition("@"); n = int(n)
             if geo:
