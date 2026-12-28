@@ -92,7 +92,7 @@ frameworks/native frameworks-native-0002-rpc-client-gone-while-connecting.diff r
 frameworks/native frameworks-native-0003-rpc-oneway-numbering-of-a-new-node.diff rpc-binder
 frameworks/native frameworks-native-0004-rpc-session-ends-within-a-command.diff rpc-binder
 frameworks/native frameworks-native-0005-rpc-connect-when-the-queue-is-full.diff rpc-binder
-frameworks/native frameworks-native-0006-rpc-frozen-callback-unsupported.diff rpc-binder
+frameworks/native frameworks-native-0006-rpc-frozen-callback.diff rpc-binder
 frameworks/native frameworks-native-0007-rpc-shutdown-closes-outgoing-connections.diff rpc-binder
 frameworks/native frameworks-native-0008-rpc-session-after-fork.diff rpc-binder
 frameworks/native frameworks-native-0009-rpc-root-object-without-the-lock.diff rpc-binder

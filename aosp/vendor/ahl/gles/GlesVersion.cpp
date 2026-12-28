@@ -12,16 +12,20 @@
 // The extension pack: GL_ANDROID_extension_pack_es31a among the context's extensions, which that test requires the feature
 // android.hardware.opengles.aep for (testExtensionPack).
 //
-// The world has no service manager yet then (the broker is it): ANGLE's query of the surface formats without a surface
-// (VK_GOOGLE_surfaceless_query, DisplayVk::initSupportedSurfaceFormatColorspaces) goes through Android's Vulkan loader to
-// gralloc's allocator service (AHardwareBuffer_isSupported) and would wait for it for ever. This program has no surface: the
-// feature is off in its own environment (ANGLE_FEATURE_OVERRIDES_DISABLED); the version ANGLE offers does not depend on it
-// (vk::Renderer::getMaxSupportedESVersion: the device's features and limits).
+// The world has no service manager yet then (the broker is it), and two things on the way would wait for it for ever:
+// - Android's EGL loader asks the GPU service for ANGLE's feature overrides, with ro.zygote.disable_gl_preload at every load.
+//   So the program is linked with ANGLE itself and asks for its display as the loader does (egl_display.cpp).
+// - ANGLE's query of the surface formats without a surface (VK_GOOGLE_surfaceless_query,
+//   DisplayVk::initSupportedSurfaceFormatColorspaces) goes through Android's Vulkan loader to gralloc's allocator service
+//   (AHardwareBuffer_isSupported). This program has no surface: the feature is off in its own environment
+//   (ANGLE_FEATURE_OVERRIDES_DISABLED); the version ANGLE offers does not depend on it (vk::Renderer::getMaxSupportedESVersion:
+//   the device's features and limits).
 //
 // Output, one line each: "version N" (major << 16 | minor), "aep 1" or "aep 0", "renderer TEXT" (for the log). Exit status 0
 // when a context was made, 1 otherwise (then nothing is reported: the property stays unset).
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
+#include <EGL/eglext_angle.h>
 #include <GLES2/gl2.h>
 #include <cstdint>
 #include <cstdio>
@@ -50,7 +54,8 @@ bool context(EGLDisplay d, int32_t major, int32_t minor) {
 
 int main() {
     setenv("ANGLE_FEATURE_OVERRIDES_DISABLED", "supportsSurfacelessQueryExtension", 1);
-    EGLDisplay d = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    const EGLAttrib vulkan[] = {EGL_PLATFORM_ANGLE_TYPE_ANGLE, EGL_PLATFORM_ANGLE_TYPE_VULKAN_ANGLE, EGL_NONE};
+    EGLDisplay d = eglGetPlatformDisplay(EGL_PLATFORM_ANGLE_ANGLE, reinterpret_cast<void*>(EGL_DEFAULT_DISPLAY), vulkan);
     if (d == EGL_NO_DISPLAY || !eglInitialize(d, nullptr, nullptr)) {
         fprintf(stderr, "ahl_gles_version: no EGL display\n");
         return 1;

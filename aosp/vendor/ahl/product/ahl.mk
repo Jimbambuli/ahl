@@ -32,6 +32,8 @@ PRODUCT_BRAND := Android
 PRODUCT_NO_BIONIC_PAGE_SIZE_MACRO := true
 # no compressed APEXes (.capex): the world is never updated APEX by APEX, and a package kept compressed and decompressed is there twice
 PRODUCT_COMPRESSED_APEX := false
+# /vendor is a partition of its own, which gsi_release.mk says no: without it Android 17 leaves the vendor's part out of the SELinux policy
+PRODUCT_BUILD_VENDOR_IMAGE := true
 # SafetyCenterResources has resources alone: dex2oat fails on its empty dex jar (build/soong dexpreopt-apps-of-an-apex compiles
 # the apps of the APEXes)
 $(call add-product-dex-preopt-module-config,SafetyCenterResources,disable)

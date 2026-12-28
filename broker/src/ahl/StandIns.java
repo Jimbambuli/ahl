@@ -660,6 +660,14 @@ final class StandIns {
                         reply.writeNoException();
                         return true;
                     }
+                    case "copyAppDataPath": case "moveAppDataPath": {
+                        // FileService's only operation: into the Private Compute Core, which has no data here; oneway, so the callback tells it
+                        data.enforceInterface("android.os.IInstalld");
+                        data.readString(); data.readString(); data.readString(); data.readInt(); data.readInt(); data.readString(); data.readInt(); data.readInt();
+                        android.os.IInstalld.IAppDataOperationCallback.Stub.asInterface(data.readStrongBinder()).onStatusChanged(
+                                android.os.IInstalld.IAppDataOperationCallback.STATUS_FAILURE, "no data of the Private Compute Core", null);
+                        return true;
+                    }
                     case "getAppSize": getAppSize(data, reply); return true;
                     case "getUserSize": getUserSize(data, reply); return true;
                     case "getExternalSize": getExternalSize(data, reply); return true;
@@ -743,7 +751,7 @@ final class StandIns {
             data.readString();   // uuid: the internal volume only
             String[] pkgs = data.createStringArray();
             int user = data.readInt();
-            data.readInt(); data.readInt();   // flags (no quota here), appId
+            data.readInt(); data.readInt(); data.readInt();   // flags (no quota here), appId, pccId
             data.createLongArray();           // ceDataInodes
             long[] st = new long[6];
             for (String c : data.createStringArray()) st[CODE] += HeldDir.size(java.nio.file.Paths.get(c));
@@ -755,7 +763,7 @@ final class StandIns {
         private void getUserSize(android.os.Parcel data, android.os.Parcel reply) throws java.io.IOException {
             data.enforceInterface("android.os.IInstalld");
             data.readString();
-            int user = data.readInt();   // then flags, appIds
+            int user = data.readInt();   // then flags, appIds, pccIds
             long[] st = new long[6];
             java.util.Set<String> pkgs = new java.util.TreeSet<>();
             for (String d : new String[] {"/data/user/", "/data/user_de/"}) {

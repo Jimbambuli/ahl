@@ -1,0 +1,7 @@
+# An app draws the toolbar of its text selection itself: SystemUI, which renders it in Android 17, is not in the world
+flag_value {
+  package: "android.permission.flags"
+  name: "system_selection_toolbar_session_enabled"
+  state: DISABLED
+  permission: READ_ONLY
+}
