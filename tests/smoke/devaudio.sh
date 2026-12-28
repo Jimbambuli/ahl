@@ -2,6 +2,10 @@
 # Smoke test "devaudio": sound on the device-ART path, the broker started as ahl starts it (ahl world), with a private PipeWire whose default sink is a null sink "out" (AHL_PIPEWIRE).
 # AHL_TEST_SOUND=pulse: a private PulseAudio in PipeWire's place (AHL_PULSE); the app's node is its sink input then.
 # apprun plays 440 Hz through AAudio onto its own app bus of the audio HAL; checks the PipeWire node, desktop mute, level at the default media volume, audioserver restart.
+# the sound server's socket stays when the server ends, as with systemd (listening.py)
+[ -n "${SOUND_LISTENS:-}" ] || { mkdir -p $2/xdg/pulse; chmod 700 $2/xdg $2/xdg/pulse; s=$(readlink -f $2)/xdg/pipewire-0; [ "${AHL_TEST_SOUND:-}" != pulse ] || s=$(readlink -f $2)/xdg/pulse/native
+  SOUND_LISTENS=1 exec python3 -I $(dirname $(readlink -f $0))/listening.py $s 20 bash "$0" "$@"; }
+PW_PREFIX=(bash -c 'LISTEN_PID=$$ LISTEN_FDS=1 exec "$@" 3<&20 20<&-' bash)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker; DV=$(readlink -f $T/device)
 PKG=io.github.jimbambuli.ahl.apprun
 rm -f $O/done
