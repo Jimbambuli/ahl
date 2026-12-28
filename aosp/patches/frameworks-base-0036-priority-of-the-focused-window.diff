@@ -1,0 +1,51 @@
+The process of the window that gets the focus has the top priority
+
+Between two activities that are both resumed (windows side by side) the focus
+moves without a change of an activity's state, so updateTopResumedActivityIfNeeded()
+has the priorities of the processes computed anew itself. It did so before
+updateTopApp(). Until Android 16 the computation asked for the top app when it
+ran. ProcessStateController takes the top from a queue instead, and
+updateTopApp() adds to that queue without an update of its own: an update that
+ran on its thread before that computed with the old top, and the focused app kept
+the priority of a visible one until something else had them computed.
+
+diff --git a/services/core/java/com/android/server/wm/ActivityTaskSupervisor.java b/services/core/java/com/android/server/wm/ActivityTaskSupervisor.java
+--- a/services/core/java/com/android/server/wm/ActivityTaskSupervisor.java
++++ b/services/core/java/com/android/server/wm/ActivityTaskSupervisor.java
+@@ -2487,17 +2487,6 @@ public class ActivityTaskSupervisor implements RecentTasks.Callbacks, OnRoleHold
+ 
+         // Update the current top activity.
+         mTopResumedActivity = topTask.getTopResumedActivity();
+-        // Update process state if there is no activity state change (e.g. focus change between
+-        // multi-window mode activities) to make sure that the current top has top oom-adj.
+-        // If the previous top is null, there should be activity state change from it, Then the
+-        // process state should also have been updated so no need to update again.
+-        if (mTopResumedActivity != null && prevTopActivity != null) {
+-            if (readyToResume()) {
+-                updateTopResumedProcessState();
+-            } else {
+-                mHasPendingTopResumedProcessState = true;
+-            }
+-        }
+         // Update the last resumed activity and focused app when the top resumed activity changed
+         // because the new top resumed activity might be already resumed and thus won't have
+         // activity state change to update the records to AMS.
+@@ -2511,6 +2500,18 @@ public class ActivityTaskSupervisor implements RecentTasks.Callbacks, OnRoleHold
+         if (mTopResumedActivity != null || mService.isSleepingLocked()) {
+             mService.updateTopApp(mTopResumedActivity);
+         }
++        // After updateTopApp, whose new top the update takes over on another thread.
++        // Update process state if there is no activity state change (e.g. focus change between
++        // multi-window mode activities) to make sure that the current top has top oom-adj.
++        // If the previous top is null, there should be activity state change from it, Then the
++        // process state should also have been updated so no need to update again.
++        if (mTopResumedActivity != null && prevTopActivity != null) {
++            if (readyToResume()) {
++                updateTopResumedProcessState();
++            } else {
++                mHasPendingTopResumedProcessState = true;
++            }
++        }
+ 
+         return mTopResumedActivity;
+     }
