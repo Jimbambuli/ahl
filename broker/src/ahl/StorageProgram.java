@@ -32,7 +32,7 @@ final class StorageProgram {
         for (long wait = 100; SessionEnd.mayStart(); wait = Math.min(2 * wait, 10_000)) {
             final long t0 = System.nanoTime();
             try {
-                Process p = new ProcessBuilder(System.getenv("AHL_B") + "/storage", SOCKET).redirectErrorStream(true)
+                Process p = new ProcessBuilder(System.getenv("AHL_N") + "/bin/storage", SOCKET).redirectErrorStream(true)
                         .redirectOutput(ProcessBuilder.Redirect.appendTo(D.logFile("storage"))).start();
                 now = p;
                 D.log("storage program: started, pid " + SystemZygote.pid(p));

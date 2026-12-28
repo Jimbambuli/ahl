@@ -59,10 +59,10 @@ if [ "$HOSTBOX_LOOK" != 1 ]; then
   python3 -I $B/hostboxdoc.py $HOME/private2.txt io.github.Jimbambuli.AHL > $O/doc.txt 2>&1
   D=$(sed -n 's/^path //p' $O/doc.txt)
   chk "a file given through the document portal is there by its path ($D), its original is not" "[ \"\$(cat $R$D)\" = $M-doc ] && [ $(see $HOME/private2.txt) = no ]"
-  nsenter -t $BP -U --preserve-credentials -m -p env $(tr '\0' '\n' < /proc/$BP/environ | grep '^DBUS_') python3 -I /app/ahl/broker/hostboxportal.py thread > $O/thread.txt 2>&1
+  nsenter -t $BP -U --preserve-credentials -m -p env $(tr '\0' '\n' < /proc/$BP/environ | grep '^DBUS_') python3 -I -c "$(< $B/hostboxportal.py)" thread > $O/thread.txt 2>&1
   chk "the Realtime portal takes a thread of the world and names the machine's to rtkit ($(tr '\n' ' ' < $O/thread.txt); $(tail -1 $O/rtkit.txt))" \
     "grep -q granted $O/thread.txt && [ \"\$(sed -n 's/^thread //p' $O/thread.txt)\" = \"\$(sed -n 's/.*in-world //p' $O/rtkit.txt | tail -1)\" ]"
-  in_world python3 -I /app/ahl/broker/hostboxportal.py open > $O/open.txt 2>&1; D=$(sed -n 's#^uri file://##p' $O/open.txt)
+  in_world python3 -I -c "$(< $B/hostboxportal.py)" open > $O/open.txt 2>&1; D=$(sed -n 's#^uri file://##p' $O/open.txt)
   chk "a file picked in the desktop's dialog is a document, not its path ($D)" "[[ '$D' == */doc/* ]] && [ \"\$(cat $R$D)\" = $M ]"
   $CLI list > /dev/null 2>&1; chk "the next command finds the same world" "[ \"\$(pgrep -f 'ahl.D broker $AHL_RUN/sock' | head -1)\" = $BP ]"
   if [ -n "$AHL_TEST_CLI" ]; then   # an AppImage under a new name: the menu entries follow

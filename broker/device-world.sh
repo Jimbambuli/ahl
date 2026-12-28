@@ -4,7 +4,7 @@
 # become symlinks in this sandbox's root and /dev. Then init's steps: property service, logd, derive_classpath, and the broker
 # in the device build's ART. The sandbox ends with the broker.
 set -e
-T=${AHL_TREE:?}; DV=$(readlink -f $T/device); B=$(readlink -f $T/broker)
+T=${AHL_TREE:?}; DV=$(readlink -f $T/device); B=$(readlink -f $T/broker) N=$(readlink -f $T/own)
 # init.rc's nofile limit, which every process inherits: a desktop session's soft limit of 1024 makes the bionic linker answer
 # EMFILE with "library ... not found" (hwui's EGL wrapper, the broker aborts); the broker also holds every session's descriptors
 ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 32768 || echo $h)
@@ -20,12 +20,12 @@ rm -rf --one-file-system $AHL_APPS/*/root/app $AHL_APPS/uid-*/*.*/root/app
 V=$AHL_RUN/device; O=$(mktemp -d $AHL_HOME/old-XXXXXX); mv $V ${AHL_VIEW}* $O/ 2> /dev/null || true
 rm -rf --one-file-system $AHL_HOME/old-* & WP=${AHL_VIEW}pub; mkdir -p $V/socket $V/home $V/propviews ${AHL_VIEW}props ${AHL_VIEW}desktop $WP/linkerconfig $WP/product; chmod 700 $V
 # WP: what every sandbox reads as one read-only view (box.sh), with V/props and V/socket/desktop a view (layout.sh: AHL_VIEW)
-$B/links $WP $V/pub ${AHL_VIEW}props $V/props ${AHL_VIEW}desktop $V/socket/desktop
+$N/bin/links $WP $V/pub ${AHL_VIEW}props $V/props ${AHL_VIEW}desktop $V/socket/desktop
 log() { echo "device-world: $*" >&2; }
 # each is a mount point on a device: the broker's AHL_PATHS (jni/ahlpath.c) names them all
 PATHS=
 # world_link TARGET PATH...: links in the root and /dev of this sandbox
-world_link() { local e l r=() n=("$@"); e=$($B/links "$@" 2>&1) || { l=${e#links: }; l=${l%%: *}
+world_link() { local e l r=() n=("$@"); e=$($N/bin/links "$@" 2>&1) || { l=${e#links: }; l=${l%%: *}
   log "cannot make $l: the root or /dev of this sandbox is not writable"; exit 2; }
   for ((l = 1; l < ${#n[@]}; l += 2)); do r+=("${n[l]}"); done; mapfile -t e < <(readlink -f "${r[@]}")
   for l in "${!r[@]}"; do PATHS+=${PATHS:+:}${r[l]}=${e[l]}; done; }
@@ -37,7 +37,7 @@ PATHS=$PATHS:/product=$(readlink -f $DV/system/product)   # /product's files are
 mkdir -p $WP/product/{etc/permissions,priv-app}; L=()
 for d in etc/permissions etc priv-app .; do
   for f in /system/product/$d/*; do case $d/${f##*/} in etc/permissions|./etc|./priv-app) ;; *) L+=(${f/\/.\//\/} $WP/product/$d/${f##*/});; esac; done; done
-$B/links "${L[@]}"
+$N/bin/links "${L[@]}"
 S=${AHL_STARTER_APK:-$T/starter/ahl-settings.apk}; SI=
 if [ -f $S ]; then mkdir $WP/product/priv-app/AhlSettings
   # -p: the same time at every start, else the PackageManager collects its certificates again and its cache entry is stale
@@ -46,7 +46,7 @@ if [ -f $S ]; then mkdir $WP/product/priv-app/AhlSettings
 mkdir -p $AHL_LOG
 # What the desktop has now, asked all at once; read below (answers). A service of the desktop that hangs or still starts does not hold the world up: its last answer
 # (KNOWN) then counts, and what it says later counts at the next start (9 s: less than the time limits of the helpers and of gdbus, whose end is no answer)
-N=$(readlink -f $T/own); ASK=() KNOWN=$AHL_SYS/system/ahl-desktop-has; mkdir -p $V/ask $KNOWN
+ASK=() KNOWN=$AHL_SYS/system/ahl-desktop-has; mkdir -p $V/ask $KNOWN
 ask() { local n=$1; shift; ASK+=($n); { env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout "$@" > $V/ask/$n.new 2>> $V/$n.log || [ $? != 124 ]; } && cp $V/ask/$n.new $KNOWN/$n.new && mv $KNOWN/$n.new $KNOWN/$n && mv $V/ask/$n.new $V/ask/$n & }
 # answers: V/NAME of each question, 0.5 s later at most, 1 s where one was never answered before
 answers() {
@@ -123,7 +123,7 @@ for k in "${PK[@]}"; do printf '%s=%s\n' "$k" "${PR[$k]}"; done > $V/props.txt
 cd /
 # the property views an app's sandbox and the broker (system_server) show (V/propviews/DOMAIN): what AOSP's policy lets the domain read
 PD="untrusted_app priv_app platform_app system_server"; VD=() L=()   # (views, as V/props)
-for d in $PD; do VD+=(${AHL_VIEW}props-$d) L+=(${AHL_VIEW}props-$d $V/propviews/$d); done; mkdir "${VD[@]}"; $B/links "${L[@]}"; wait $LCP
+for d in $PD; do VD+=(${AHL_VIEW}props-$d) L+=(${AHL_VIEW}props-$d $V/propviews/$d); done; mkdir "${VD[@]}"; $N/bin/links "${L[@]}"; wait $LCP
 # the programs started here and the broker are the system's (uid 1000), whatever the desktop user's uid is (jni/ids_device.c); logd too: with a uid of its own all of the world's lines would seem its own to it
 ID=(LD_PRELOAD=/system/lib64/libahl_d_ids.so AHL_UID=1000)
 env -i PATH=/system/bin "${ID[@]}" AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:init:s0 AHL_LOGS=$LOGS \
@@ -267,7 +267,7 @@ mkdir -p /metadata/aconfig/flags /metadata/aconfig/maps /metadata/aconfig/boot
 "${E0[@]}" /system/bin/aconfigd-system platform-init 2>> $AHL_LOG/device.log || log "aconfigd-system platform-init: rc $?"
 "${E0[@]}" /apex/com.android.configinfrastructure/bin/aconfigd-mainline init 2>> $AHL_LOG/device.log || log "aconfigd-mainline init: rc $?"
 mkdir $WP/aconfig; mv /metadata/aconfig/maps /metadata/aconfig/boot $WP/aconfig/; mv /metadata $V/metadata
-$B/links $WP/aconfig/maps $V/metadata/aconfig/maps $WP/aconfig/boot $V/metadata/aconfig/boot; world_link $V/metadata /metadata
+$N/bin/links $WP/aconfig/maps $V/metadata/aconfig/maps $WP/aconfig/boot $V/metadata/aconfig/boot; world_link $V/metadata /metadata
 wait $DS
 CP=(); while read -r k n v; do [ "$k" = export ] && CP+=("$n=$v"); done < $WP/classpath.env
 printf '%s\n' "${ENV[@]}" "${CP[@]}" > $WP/environ
