@@ -91,8 +91,6 @@ if [ "$role" = hal ]; then
   [ -n "$AHL_HAL_DOMAIN" ] && ie+=(AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=$AHL_HAL_DOMAIN)
   # SurfaceFlinger draws the buffers of every app: minigbm asks its GPU driver before it takes one
   [ -z "$AHL_HAL_COMPOSES" ] || ie+=(MINIGBM_IMPORT_CHECKS_GPU=1)
-  # the allocator takes the buffers' memory from the GPU driver: Venus waits for the answer (without it a buffer without memory hangs the process)
-  [ -z "$AHL_HAL_ALLOCATES" ] || ie+=(VN_PERF=no_async_mem_alloc)
   # thread priorities without rights as in the broker; with "capabilities CHOWN" also a change of owner the sandbox cannot represent; system programs only (a vendor namespace does not reach /system/lib64)
   pl=; if [ "${1#/vendor/}" = "$1" ]; then pl=/system/lib64/libahl_d_prio.so${AHL_HAL_CHOWN:+:/system/lib64/libahl_d_owner.so}
   elif [ -n "$AHL_HAL_CAMERA" ]; then pl=/vendor/lib64/libahl_v4l2.so; fi   # (the camera HAL's capture devices, above)

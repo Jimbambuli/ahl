@@ -6,9 +6,9 @@
 
 /*
  * The process's Vulkan driver for minigbm's backend of AHL, which has no DRM device: the layouts the
- * driver takes (VK_EXT_image_drm_format_modifier) and memory of the GPU as dma-bufs
- * (VK_EXT_external_memory_dma_buf). The device is open only while it is used: it holds the driver's
- * resources, while a dma-buf keeps its memory without it.
+ * driver takes (VK_EXT_image_drm_format_modifier, a driver on the CPU: linear tiling) and memory of the
+ * GPU as dma-bufs (VK_EXT_external_memory_dma_buf). The device is open only while it is used: it holds
+ * the driver's resources, while a dma-buf keeps its memory without it.
  */
 
 #include <errno.h>
@@ -56,7 +56,7 @@ static const struct vk_format vk_formats[] = {
 enum vk_state {
 	/* Not looked for yet. */
 	VK_UNKNOWN,
-	/* The process has no Vulkan device with DRM format modifiers: not looked for again. */
+	/* The process has no Vulkan device of use: not looked for again. */
 	VK_NONE,
 	/* It has one, open (device set) or closed. */
 	VK_FOUND,
@@ -69,8 +69,8 @@ static struct {
 	VkPhysicalDevice physical_device;
 	VkDevice device;
 	VkPhysicalDeviceMemoryProperties memory;
-	/* The device found first is a GPU whose memory can be exported as a dma-buf. */
-	bool gpu;
+	/* What the device found first is. */
+	enum ahl_vk_kind kind;
 	/* The queries that use the device now. */
 	uint32_t users;
 	/* The end of the last query. */
@@ -90,35 +90,38 @@ static bool vk_has(const VkExtensionProperties *extensions, uint32_t count, cons
 	return false;
 }
 
-/* Whether the device has DRM format modifiers, and whether it exports memory as dma-bufs. */
-static bool vk_has_modifiers(VkPhysicalDevice physical_device, bool *exports)
+/* What the device is, by its type and extensions. */
+static enum ahl_vk_kind vk_kind_of(VkPhysicalDevice physical_device, VkPhysicalDeviceType type)
 {
 	VkExtensionProperties *extensions;
+	enum ahl_vk_kind kind = AHL_VK_NONE;
 	uint32_t count = 0;
-	bool found;
 
-	*exports = false;
 	if (vkEnumerateDeviceExtensionProperties(physical_device, NULL, &count, NULL) != VK_SUCCESS)
-		return false;
+		return AHL_VK_NONE;
 	extensions = calloc(count ? count : 1, sizeof(*extensions));
 	if (!extensions)
-		return false;
+		return AHL_VK_NONE;
 	if (vkEnumerateDeviceExtensionProperties(physical_device, NULL, &count, extensions) !=
 	    VK_SUCCESS)
 		count = 0;
-	found = vk_has(extensions, count, VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME);
-	*exports = vk_has(extensions, count, VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME) &&
-		   vk_has(extensions, count, VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME);
+	if (vk_has(extensions, count, VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME)) {
+		if (type == VK_PHYSICAL_DEVICE_TYPE_CPU)
+			kind = AHL_VK_SOFTWARE;
+		else if (vk_has(extensions, count, VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME) &&
+			 vk_has(extensions, count, VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME))
+			kind = AHL_VK_GPU;
+	}
 	free(extensions);
-	return found;
+	return kind;
 }
 
-/* Opens the first device with DRM format modifiers. Called with the lock held. */
+/* Opens the first device of use. Called with the lock held. */
 static bool vk_open(void)
 {
-	/* The first one always, the others where memory is exported. */
-	static const char *const extensions[] = { VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME,
-						  VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME,
+	/* The first one always, the others for a GPU. */
+	static const char *const extensions[] = { VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME,
+						  VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME,
 						  VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME };
 	/* Vulkan 1.2 has the extension's dependencies in the core. */
 	const VkApplicationInfo application = { .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
@@ -139,8 +142,8 @@ static bool vk_open(void)
 	uint32_t count = ARRAY_SIZE(physical_devices);
 	VkPhysicalDeviceProperties properties;
 	struct timespec start, end;
+	enum ahl_vk_kind kind;
 	VkResult result;
-	bool exports;
 
 	clock_gettime(CLOCK_MONOTONIC, &start);
 	result = vkCreateInstance(&instance_info, NULL, &vk.instance);
@@ -154,10 +157,12 @@ static bool vk_open(void)
 		count = 0;
 	for (uint32_t i = 0; i < count; i++) {
 		vkGetPhysicalDeviceProperties(physical_devices[i], &properties);
-		if (properties.apiVersion < VK_API_VERSION_1_2 ||
-		    !vk_has_modifiers(physical_devices[i], &exports))
+		if (properties.apiVersion < VK_API_VERSION_1_2)
 			continue;
-		device_info.enabledExtensionCount = exports ? ARRAY_SIZE(extensions) : 1;
+		kind = vk_kind_of(physical_devices[i], properties.deviceType);
+		if (kind == AHL_VK_NONE)
+			continue;
+		device_info.enabledExtensionCount = kind == AHL_VK_GPU ? ARRAY_SIZE(extensions) : 1;
 		result = vkCreateDevice(physical_devices[i], &device_info, NULL, &vk.device);
 		if (result != VK_SUCCESS) {
 			drv_loge("no Vulkan device on %s (%d)\n", properties.deviceName, result);
@@ -167,8 +172,7 @@ static bool vk_open(void)
 		vkGetPhysicalDeviceMemoryProperties(vk.physical_device, &vk.memory);
 		if (vk.state != VK_FOUND) {
 			memcpy(vk.name, properties.deviceName, sizeof(vk.name));
-			vk.gpu = exports &&
-				 properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU;
+			vk.kind = kind;
 		}
 		clock_gettime(CLOCK_MONOTONIC, &end);
 		drv_logd("%s opened in %lld ms\n", properties.deviceName,
@@ -176,7 +180,7 @@ static bool vk_open(void)
 			     (end.tv_nsec - start.tv_nsec) / 1000000);
 		return true;
 	}
-	drv_logi("no Vulkan device with DRM format modifiers (%u devices)\n", count);
+	drv_logi("no Vulkan device that shares its memory (%u devices)\n", count);
 	vkDestroyInstance(vk.instance, NULL);
 	vk.instance = VK_NULL_HANDLE;
 	vk.device = VK_NULL_HANDLE;
@@ -235,7 +239,7 @@ static int vk_acquire(void)
 		if (vk_open()) {
 			vk.state = VK_FOUND;
 		} else if (vk.state == VK_UNKNOWN) {
-			drv_logi("no GPU: layouts by format\n");
+			drv_logi("no Vulkan device: layouts by format\n");
 			vk.state = VK_NONE;
 		} else {
 			drv_loge("%s does not open again\n", vk.name);
@@ -297,11 +301,21 @@ static VkDrmFormatModifierPropertiesEXT *vk_modifiers(VkFormat format, uint32_t 
 }
 
 /* The number of memory planes of the format's images with the modifier, 0 without such images. */
-static uint32_t vk_planes(VkFormat format, uint64_t modifier)
+static uint32_t vk_planes(const struct vk_format *format, uint64_t modifier)
 {
 	uint32_t count, planes = 0;
-	VkDrmFormatModifierPropertiesEXT *modifiers = vk_modifiers(format, &count);
+	VkDrmFormatModifierPropertiesEXT *modifiers;
 
+	if (vk.kind == AHL_VK_SOFTWARE) {
+		VkFormatProperties properties;
+
+		vkGetPhysicalDeviceFormatProperties(vk.physical_device, format->format, &properties);
+		return modifier == DRM_FORMAT_MOD_LINEAR &&
+				       properties.linearTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT
+			   ? drv_num_planes_from_format(format->drm_format)
+			   : 0;
+	}
+	modifiers = vk_modifiers(format->format, &count);
 	for (uint32_t i = 0; i < count; i++) {
 		if (modifiers[i].drmFormatModifier == modifier)
 			planes = modifiers[i].drmFormatModifierPlaneCount;
@@ -434,6 +448,77 @@ static int vk_image_layout(VkImage image, uint32_t num_planes, const uint32_t *v
 	return layout->total_size > UINT32_MAX ? -ENOTSUP : 0;
 }
 
+/*
+ * The layout of an image in shared memory: the driver takes no rows but its own. Where a plane begins is
+ * free, they are bound one by one (Venus): they follow each other as Android has the format.
+ */
+static int vk_software_layout(const struct vk_format *format, uint32_t width, uint32_t height,
+			      uint32_t num_planes, const uint32_t *vk_plane,
+			      const struct ahl_vk_layout *wanted, struct ahl_vk_layout *layout)
+{
+	const VkExternalMemoryImageCreateInfo external = {
+		.sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO,
+		.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT,
+	};
+	const VkImageCreateInfo info = { .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+					 .pNext = &external,
+					 .flags = num_planes > 1 ? VK_IMAGE_CREATE_DISJOINT_BIT : 0,
+					 .imageType = VK_IMAGE_TYPE_2D,
+					 .format = format->format,
+					 .extent = { width, height, 1 },
+					 .mipLevels = 1,
+					 .arrayLayers = 1,
+					 .samples = VK_SAMPLE_COUNT_1_BIT,
+					 .tiling = VK_IMAGE_TILING_LINEAR,
+					 .usage = VK_IMAGE_USAGE_SAMPLED_BIT,
+					 .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+					 .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED };
+	VkImageFormatProperties possible;
+	uint64_t end = 0;
+	VkImage image;
+	int ret = 0;
+
+	if (vkGetPhysicalDeviceImageFormatProperties(vk.physical_device, info.format, info.imageType,
+						     info.tiling, info.usage, info.flags, &possible) != VK_SUCCESS ||
+	    width > possible.maxExtent.width || height > possible.maxExtent.height)
+		return -ENOTSUP;
+	if (vkCreateImage(vk.device, &info, NULL, &image) != VK_SUCCESS)
+		return -EINVAL;
+	memset(layout, 0, sizeof(*layout));
+	for (uint32_t plane = 0; plane < num_planes; plane++) {
+		const VkImageAspectFlagBits aspect =
+		    num_planes > 1 ? VK_IMAGE_ASPECT_PLANE_0_BIT << vk_plane[plane] : VK_IMAGE_ASPECT_COLOR_BIT;
+		const VkImageSubresource subresource = { .aspectMask = aspect };
+		const VkImagePlaneMemoryRequirementsInfo of_plane = {
+			.sType = VK_STRUCTURE_TYPE_IMAGE_PLANE_MEMORY_REQUIREMENTS_INFO,
+			.planeAspect = aspect,
+		};
+		const VkImageMemoryRequirementsInfo2 of_image = {
+			.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_REQUIREMENTS_INFO_2,
+			.pNext = num_planes > 1 ? &of_plane : NULL,
+			.image = image,
+		};
+		VkMemoryRequirements2 needs = { .sType = VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2 };
+		VkSubresourceLayout rows;
+		uint64_t alignment, offset;
+
+		vkGetImageSubresourceLayout(vk.device, image, &subresource, &rows);
+		vkGetImageMemoryRequirements2(vk.device, &of_image, &needs);
+		alignment = MAX(needs.memoryRequirements.alignment, 1);
+		offset = wanted ? wanted->offsets[plane] : ALIGN(end, alignment);
+		if (rows.offset || offset % alignment || (wanted && wanted->strides[plane] != rows.rowPitch))
+			ret = -EINVAL;
+		end = offset + rows.rowPitch * drv_height_from_format(format->drm_format, height, plane);
+		layout->strides[plane] = (uint32_t)rows.rowPitch;
+		layout->offsets[plane] = (uint32_t)offset;
+		layout->sizes[plane] = (uint32_t)(end - offset);
+		layout->total_size = MAX(layout->total_size, offset + needs.memoryRequirements.size);
+	}
+	vkDestroyImage(vk.device, image, NULL);
+	/* minigbm describes planes in 32 bits. */
+	return ret ? ret : layout->total_size > UINT32_MAX ? -ENOTSUP : 0;
+}
+
 /* ahl_vk_layout() on the open device. */
 static int vk_layout(uint32_t format, uint32_t width, uint32_t height, uint64_t modifier,
 		     const struct ahl_vk_layout *wanted, struct ahl_vk_layout *layout)
@@ -462,9 +547,11 @@ static int vk_layout(uint32_t format, uint32_t width, uint32_t height, uint64_t 
 		vk_plane[2] = 1;
 	}
 
-	num_planes = vk_planes(vk_format->format, modifier);
+	num_planes = vk_planes(vk_format, modifier);
 	if (num_planes != drv_num_planes_from_format(format))
 		return -ENOTSUP;
+	if (vk.kind == AHL_VK_SOFTWARE)
+		return vk_software_layout(vk_format, width, height, num_planes, vk_plane, wanted, layout);
 	if (wanted) {
 		for (uint32_t plane = 0; plane < num_planes; plane++) {
 			planes[vk_plane[plane]].offset = wanted->offsets[plane];
@@ -495,31 +582,31 @@ int ahl_vk_layout(uint32_t format, uint32_t width, uint32_t height, uint64_t mod
 	return ret;
 }
 
-bool ahl_vk_is_gpu(void)
+enum ahl_vk_kind ahl_vk_kind(void)
 {
-	bool gpu;
+	enum ahl_vk_kind kind;
 
 	pthread_mutex_lock(&vk.lock);
 	if (vk.state == VK_UNKNOWN) {
 		pthread_mutex_unlock(&vk.lock);
 		if (vk_acquire())
-			return false;
+			return AHL_VK_NONE;
 		vk_release();
 		pthread_mutex_lock(&vk.lock);
 	}
-	gpu = vk.gpu;
+	kind = vk.kind;
 	pthread_mutex_unlock(&vk.lock);
-	return gpu;
+	return kind;
 }
 
 /*
- * Memory for the image or buffer alone, as a dma-buf: of a type with all of the flags wanted, or,
- * where that is used up, of another one the requirements allow unless the flags are needed.
+ * Memory for the image or buffer alone, as a dma-buf: of a type with all of the flags, or, where
+ * there is none or it is used up, of another one the requirements allow with the flags needed.
  * Returns -ENOTSUP without a type to ask for, -ENOMEM if none has memory.
  */
 static int vk_export(const VkMemoryDedicatedAllocateInfo *owner,
 		     const VkMemoryRequirements *requirements, VkMemoryPropertyFlags flags,
-		     bool needed, int32_t *out_fd)
+		     VkMemoryPropertyFlags needed, int32_t *out_fd)
 {
 	const VkExportMemoryAllocateInfo export_info = {
 		.sType = VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO,
@@ -533,7 +620,7 @@ static int vk_export(const VkMemoryDedicatedAllocateInfo *owner,
 
 	if (!get_memory_fd)
 		return -ENOTSUP;
-	for (uint32_t pass = 0; pass < (needed ? 1 : 2); pass++) {
+	for (uint32_t pass = 0; pass < 2; pass++) {
 		for (uint32_t type = 0; type < vk.memory.memoryTypeCount; type++) {
 			const VkMemoryAllocateInfo info = {
 				.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
@@ -541,8 +628,8 @@ static int vk_export(const VkMemoryDedicatedAllocateInfo *owner,
 				.allocationSize = requirements->size,
 				.memoryTypeIndex = type,
 			};
-			const bool wanted =
-			    (vk.memory.memoryTypes[type].propertyFlags & flags) == flags;
+			const VkMemoryPropertyFlags has = vk.memory.memoryTypes[type].propertyFlags;
+			const bool wanted = (has & flags) == flags;
 			VkMemoryGetFdInfoKHR fd_info = {
 				.sType = VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR,
 				.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
@@ -550,7 +637,8 @@ static int vk_export(const VkMemoryDedicatedAllocateInfo *owner,
 			VkResult result;
 			int fd = -1;
 
-			if (!(requirements->memoryTypeBits >> type & 1) || wanted != !pass)
+			if (!(requirements->memoryTypeBits >> type & 1) || wanted != !pass ||
+			    (has & needed) != needed)
 				continue;
 			ret = -ENOMEM;
 			if (vkAllocateMemory(vk.device, &info, NULL, &fd_info.memory) != VK_SUCCESS)
@@ -622,7 +710,7 @@ static int vk_alloc_image(uint32_t format, uint32_t width, uint32_t height,
 			*modifier = chosen.drmFormatModifier;
 			vkGetImageMemoryRequirements(vk.device, owner.image, &requirements);
 			ret = vk_export(&owner, &requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-					false, fd);
+					0, fd);
 		}
 		vkDestroyImage(vk.device, owner.image, NULL);
 	}
@@ -672,7 +760,9 @@ int ahl_vk_alloc_cached(uint64_t size, int32_t *fd)
 				VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
 				    VK_MEMORY_PROPERTY_HOST_COHERENT_BIT |
 				    VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
-				true, fd);
+				VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+				    VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+				fd);
 		vkDestroyBuffer(vk.device, owner.buffer, NULL);
 	} else {
 		ret = -ENOTSUP;
@@ -696,7 +786,7 @@ bool ahl_vk_lacks(uint32_t format)
 	if (!answer) {
 		if (vk_acquire())
 			return false;
-		answer = vk_planes(vk_formats[i].format, DRM_FORMAT_MOD_LINEAR) ? 1 : 2;
+		answer = vk_planes(&vk_formats[i], DRM_FORMAT_MOD_LINEAR) ? 1 : 2;
 		vk_release();
 		if (answer == 2)
 			drv_logi("%.4s: no linear image in %s, not for the GPU\n",

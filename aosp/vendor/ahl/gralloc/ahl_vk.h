@@ -23,14 +23,22 @@ struct ahl_vk_layout {
 
 /*
  * The layout of an image of this format, size and modifier in the process's Vulkan driver: the one
- * it chooses, or wanted if it takes it. Returns 0, -ENODEV without a suitable device, -ENOTSUP
+ * it chooses, or wanted if it takes it (a driver on the CPU: only its own). Returns 0, -ENODEV without a suitable device, -ENOTSUP
  * without such an image, -EINVAL if it refuses the image, -EIO if the device does not open again.
  */
 int ahl_vk_layout(uint32_t format, uint32_t width, uint32_t height, uint64_t modifier,
 		  const struct ahl_vk_layout *wanted, struct ahl_vk_layout *layout);
 
-/* Whether the process's Vulkan device is a GPU that gives its memory as dma-bufs. */
-bool ahl_vk_is_gpu(void);
+/* What the process's Vulkan device is. */
+enum ahl_vk_kind {
+	/* It has none of use here. */
+	AHL_VK_NONE,
+	/* A GPU: it gives and takes dma-bufs, with DRM format modifiers. */
+	AHL_VK_GPU,
+	/* A driver on the CPU: it takes any shared memory, its images in it are linear. */
+	AHL_VK_SOFTWARE,
+};
+enum ahl_vk_kind ahl_vk_kind(void);
 
 /*
  * The dma-buf of an image of one plane in the GPU's own memory (in another memory the GPU reaches
@@ -42,8 +50,8 @@ int ahl_vk_alloc_image(uint32_t format, uint32_t width, uint32_t height, const u
 		       int32_t *fd);
 
 /*
- * The dma-buf of memory the CPU reads and writes through its cache and the GPU reaches. Returns as
- * ahl_vk_alloc_image(), -ENOTSUP also where that needs cache maintenance the dma-buf does not do.
+ * The dma-buf of memory the CPU reads and writes, through its cache if the driver has such memory that
+ * needs no cache maintenance, and the GPU reaches. Returns as ahl_vk_alloc_image().
  */
 int ahl_vk_alloc_cached(uint64_t size, int32_t *fd);
 

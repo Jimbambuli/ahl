@@ -10,7 +10,7 @@ license {
     license_text: ["LICENSE"],
 }
 
-// AHL's backend for minigbm (external/minigbm): buffers in memory of the Vulkan device or through /dev/udmabuf, compiled into its gralloc modules
+// AHL's backend for minigbm (external/minigbm): buffers in memory of the GPU, without one in shared memory, compiled into its gralloc modules
 // (patch external/minigbm ahl-backend).
 filegroup {
     name: "ahl_minigbm_srcs",
