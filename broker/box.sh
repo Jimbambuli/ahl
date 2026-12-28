@@ -254,7 +254,7 @@ if [ "$role" = appzygote ]; then
   # the innermost user namespace, which owns no mount, network or pid namespace; $SC refuses it mounts and namespaces too
   sb=(--die-with-parent --new-session --unshare-all --hostname localhost --allow-new-privs --cap-drop ALL --cap-add CAP_SYS_ADMIN --cap-add CAP_SETPCAP
     --unshare-user --disable-userns --uid $muid --gid $muid "${net[@]}" --seccomp $SC
-    --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor "${pd[@]}" --ro-bind $DV/apex /apex --symlink /system/bin /bin --ro-bind $WP/linkerconfig /linkerconfig
+    --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor "${pd[@]}" --ro-bind $DV/apex /apex --symlink /system/bin /bin --symlink /system/etc /etc --ro-bind $WP/linkerconfig /linkerconfig
     --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem "${pr[@]}" "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --ro-bind $PV /dev/__properties__ "${acb[@]}"
     --bind $d/root /data "${pass[@]}" --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain ${BD:+--ro-bind $BD /data/misc/apexdata/com.android.art/dalvik-cache} $SRB $SR /data/misc/shared_relro --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" "${pm[@]}"
     "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/statsdw /dev/socket/statsdw --bind-try $DW/socket/tombstoned_java_trace /dev/socket/tombstoned_java_trace --bind-try $DW/socket/tombstoned_crash_apps /dev/socket/tombstoned_crash ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} ${AHL_APP_LOGDR:+--bind-try $AHL_APP_LOGDR /dev/socket/logdr} ${AHL_APP_JDWP:+--bind-try $AHL_APP_JDWP /dev/socket/jdwp-control} --bind ${AHL_VIEW}venus-app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" "${dbg[@]}"
@@ -307,7 +307,7 @@ if [ "$role" = am ] || [ "$role" = adbd ]; then
     --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/property_service_shell /dev/socket/property_service --ro-bind $B $B --bind $SH /data --bind $AHL_SYS/misc/profman /data/misc/profman --ro-bind $AHL_REG /data/app --bind $SH/broker.sock /dev/socket/rpc_servicemanager
     --bind $M/0 /storage/emulated/0 --bind-try $AHL_STORE/0/Android /storage/emulated/0/Android --dir /storage/self --symlink /storage/emulated/0 /storage/self/primary --symlink /storage/self/primary /sdcard
     --chmod 0555 /storage/emulated --chmod 0555 /storage/self --chmod 0555 /storage
-    --symlink /system/bin /bin --chdir / --clearenv --setenv PATH $DP "${ne[@]}" "${xb[@]}" "${cl[@]}")
+    --symlink /system/bin /bin --symlink /system/etc /etc --chdir / --clearenv --setenv PATH $DP "${ne[@]}" "${xb[@]}" "${cl[@]}")
   inside --bind $M /mnt "${sb[@]}"
   exec $AHL_N/bin/storagemount $AHL_STORAGE 2000 $M -- bwrap "${sb[@]}"
 fi
