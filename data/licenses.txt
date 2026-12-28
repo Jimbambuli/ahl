@@ -77,16 +77,22 @@ package external/google-smali                                  external/google-s
 package external/kotlinx.serialization                         external/kotlinx.serialization/LICENSE external/kotlinx.serialization/license/NOTICE.txt
 package external/liblc3                                        external/liblc3/LICENSE
 package external/llvm-libc                                     external/llvm-libc/LICENSE
+package external/mbedtls                                       external/mbedtls/LICENSE
+package external/ml_dtypes                                     external/ml_dtypes/LICENSE external/ml_dtypes/LICENSE.eigen
 package external/perfmark                                      external/perfmark/LICENSE external/perfmark/NOTICE
 package frameworks/libs/systemui                               build/soong/licenses/LICENSE
 package packages/modules/ConfigInfrastructure                  build/soong/licenses/LICENSE
 package packages/modules/Connectivity/bpf/loader               build/soong/licenses/LICENSE
+package packages/modules/NpuManager                            build/soong/licenses/LICENSE
 package packages/modules/Profiling                             build/soong/licenses/LICENSE
 package packages/modules/Telephony                             build/soong/licenses/LICENSE
+package packages/modules/UprobeStats                           packages/modules/UprobeStats/lib/NOTICE
 package packages/modules/Virtualization                        build/soong/licenses/LICENSE
 package packages/modules/Wifi                                  build/soong/licenses/LICENSE
 package packages/services/Car                                  build/soong/licenses/LICENSE
-package prebuilts/jdk/jdk21                                    prebuilts/jdk/jdk21/linux-x86/legal/java.base/LICENSE prebuilts/jdk/jdk21/linux-x86/legal/java.base/ASSEMBLY_EXCEPTION
+package prebuilts/jdk/jdk25                                    prebuilts/jdk/jdk25/linux-x86/legal/java.base/LICENSE prebuilts/jdk/jdk25/linux-x86/legal/java.base/ASSEMBLY_EXCEPTION
+package system/librustutils                                    build/soong/licenses/LICENSE
+package tools/strictdeps                                       build/soong/licenses/LICENSE
 
 # licence modules without a text
 text external_cronet_license                          external/cronet/stable/LICENSE
@@ -94,6 +100,7 @@ text external_chromium-webview_license                -     # licenses/webview-c
 text external_protobuf_libcore_private_stubs_license  libcore/LICENSE
 text external_rust_crabbyavif_license                 external/rust/crabbyavif/LICENSE
 text device_generic_goldfish_license                  build/soong/licenses/LICENSE
+text device_google_cuttlefish_license                 build/soong/licenses/LICENSE
 text frameworks_opt_telephony_license                 build/soong/licenses/LICENSE
 text hardware_google_aemu_license                     hardware/google/aemu/LICENSE
 text hardware_google_gfxstream_license                hardware/google/gfxstream/LICENSE
@@ -102,7 +109,7 @@ text packages_apps_DocumentsUI_res_drawable_pd_license   -  # public domain
 text packages_modules_AdServices_license              packages/modules/AdServices/NOTICE
 text prebuilts_clang_host_linux-x86_license           prebuilts/clang/host/linux-x86/clang-r*/NOTICE
 text prebuilts_runtime_license                        build/soong/licenses/LICENSE
-text prebuilts_rust_stdlib_license                    prebuilts/rust/linux-x86/1.*/share/doc/rustc/COPYRIGHT-library.html prebuilts/rust/linux-x86/1.*/lib/rustlib/src/rust/library/stdarch/LICENSE-*
+text prebuilts_rust_stdlib_license                    prebuilts/rust-toolchain/linux-x86/1.*/share/doc/rustc/COPYRIGHT-library.html prebuilts/rust-toolchain/linux-x86/1.*/lib/rustlib/src/rust/library/stdarch/LICENSE-*
 text apex_ca-certificates_license                     -     # certificates
 text system_ca-certificates_license                   -
 
@@ -122,8 +129,10 @@ reviewed external_fft2d_license             use, copying and changes for any pur
 reviewed external_iamf_tools_license        BSD with the patent licence of the Alliance for Open Media
 reviewed external_libaom_license            BSD with the patent licence of the Alliance for Open Media
 reviewed external_mesa3d_license            GPL and exception: headers of other drivers and documentation, not delivered
+reviewed external_xheaac_license            as external_aac: redistribution with its text and the source for free; no patent licence
 reviewed frameworks_av_license              the exception's files are Apache License 2.0 today; codecs without a patent licence
 reviewed frameworks_opt_telephony_license   files under the Apache License 2.0 with the note "Not a Contribution"
+reviewed prebuilts_tools_license            delivered: Guava's ListenableFuture, Apache License 2.0
 
 # prebuilt directories whose list names a licence that asks for the source: what the world has of them is under another one
 nosource external/kotlinc          delivered: Kotlin's library, Apache License 2.0; the MPL is Rhino's, in the compiler
