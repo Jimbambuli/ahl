@@ -59,6 +59,8 @@ int main(int argc, char **argv) {
             i += 2;
         } else if (!strcmp(argv[i], "sleep") && i + 1 < argc) {
             wl_display_roundtrip(dpy); usleep(1000 * atoi(argv[i + 1])); i += 1;
+        } else {   // (a step that does nothing would look like an app that does not react)
+            fprintf(stderr, "fakein: unknown or incomplete step '%s'\n", argv[i]); return 2;
         }
         wl_display_flush(dpy);
     }
