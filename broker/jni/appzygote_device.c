@@ -446,6 +446,11 @@ int mount(const char* src, const char* target, const char* type, unsigned long f
     errno = 0;
     return 0;
 }
+// AOSP's native zygote makes its child's socket directory, which is there; seal.h's filter refuses the call before the kernel can say so
+int mkdir(const char* path, mode_t mode) {
+    if (native_zygote && child_zygote && strcmp(path, CHILD_SOCKETS) == 0) { errno = EEXIST; return -1; }
+    return mkdirat(AT_FDCWD, path, mode);
+}
 int prctl(int op, ...) {
     va_list ap;
     va_start(ap, op);

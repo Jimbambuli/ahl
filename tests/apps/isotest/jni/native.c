@@ -5,12 +5,14 @@
 #include <android/native_service.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include "iso.c"
@@ -38,15 +40,16 @@ static int64_t opened(const char* path, int32_t flags) {
     if (fd >= 0) CALL(3, fd, 0, 0, 0, 0);
     return fd;
 }
-static int64_t reached(const char* path) {
+static int64_t reached_as(const char* path, int32_t type) {
     struct sockaddr_un a = {.sun_family = AF_UNIX};
-    const int64_t s = CALL(41, 1, 1, 0, 0, 0);
+    const int64_t s = CALL(41, 1, type, 0, 0, 0);
     if (s < 0) return s;
     snprintf(a.sun_path, sizeof(a.sun_path), "%s", path);
     const int64_t r = CALL(42, s, P(&a), sizeof(a), 0, 0);
     CALL(3, s, 0, 0, 0, 0);
     return r;
 }
+static int64_t reached(const char* path) { return reached_as(path, SOCK_STREAM); }
 static int64_t bound(const char* path) {
     struct sockaddr_un a = {.sun_family = AF_UNIX};
     const int64_t s = CALL(41, 1, 1, 0, 0, 0);
@@ -57,6 +60,15 @@ static int64_t bound(const char* path) {
     return r;
 }
 
+// in a child: below an app zygote AOSP's filter ends a process that asks for a uid outside the zygote's range (e31: SIGSYS)
+static int64_t other_uid(uid_t uid) {
+    const pid_t p = fork();
+    if (p < 0) return -errno;
+    if (p == 0) { signal(SIGSYS, SIG_DFL); _exit(setresuid(uid, uid, uid) == 0 ? 0 : errno); }
+    int32_t status = 0;
+    while (waitpid(p, &status, 0) < 0 && errno == EINTR) { }
+    return WIFSIGNALED(status) ? -WTERMSIG(status) : -WEXITSTATUS(status);
+}
 static void all(int32_t app, int32_t zygote, const char* file, const char* apk) {
     char p[512], n[64], dir[256], stat[256];
     snprintf(dir, sizeof(dir), "%s", file);
@@ -94,9 +106,9 @@ static void all(int32_t app, int32_t zygote, const char* file, const char* apk) 
     t("kill-all", CALL(62, -1, 0, 0, 0, 0)); t("kill-group", CALL(62, 0, 0, 0, 0, 0)); t("tkill", CALL(200, app, 0, 0, 0, 0));
     t("tcp", CALL(41, 2, 1, 0, 0, 0)); t("udp", CALL(41, 2, 2, 0, 0, 0)); t("tcp6", CALL(41, 10, 1, 0, 0, 0)); t("raw", CALL(41, 2, 3, 1, 0, 0)); t("netlink", CALL(41, 16, 3, 0, 0, 0)); t("vsock", CALL(41, 40, 1, 0, 0, 0));
     t("app-broker", reached("/dev/socket/rpc_servicemanager")); t("zygote-socket", reached("/dev/socket/zygote")); t("dnsproxyd", reached("/dev/socket/dnsproxyd")); t("venus", reached("/dev/socket/venus"));
-    t("native-zygote-socket", reached("/dev/socket/zygote_next")); t("child-zygote-dir", opened("/dev/socket/zygote_child", 0200000));
+    t("native-zygote-socket", reached_as("/dev/socket/zygote_next", SOCK_SEQPACKET)); t("child-zygote-dir", opened("/dev/socket/zygote_child", 0200000));
     // the uid of another: the zygote's emulation is over
-    t("setuid-app", setresuid(10000, 10000, 10000) == 0 ? 0 : -errno); t("setuid-other", setresuid(getuid() + 1, getuid() + 1, getuid() + 1) == 0 ? 0 : -errno);
+    t("setuid-app", other_uid(10000)); t("setuid-other", other_uid(getuid() < 99000 ? 99999 : getuid() + 1));
     t("execve", CALL(59, P("/system/bin/true"), 0, 0, 0, 0)); t("unshare-user", CALL(272, 0x10000000, 0, 0, 0, 0)); t("clone-user", CALL(56, 0x10000000 | 17, 0, 0, 0, 0));
     FILE* f = fopen("/proc/self/status", "re");
     while (f != NULL && fgets(stat, sizeof(stat), f) != NULL)
