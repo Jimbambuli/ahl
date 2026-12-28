@@ -13,13 +13,17 @@ WIFI_CLASSES=$A_OUT/soong/.intermediates/packages/modules/Wifi/framework/framewo
 TARGETS="$FRAMEWORK_CLASSES $SERVICES_CLASSES $CONN_CLASSES $CONNT_CLASSES $WIFI_CLASSES"
 # jobs of an m: one per CPU but no more than the free memory bears (about 3 GB a job, 8 GB for ninja itself, and AHL_KEEP_GB for the rest of the
 # machine, default 0), so the kernel's OOM killer does not end the m
-aosp_jobs() {
+aosp_jobs() {   # AHL_AOSP_JOBS: this many
+  [ -z "${AHL_AOSP_JOBS:-}" ] || { echo $AHL_AOSP_JOBS; return; }
   local a; a=$(awk -v k=${AHL_KEEP_GB:-0} '/^MemAvailable:/ {print int(($2 / 1048576 - 8 - k) / 3)}' /proc/meminfo)
   [ "${a:-0}" -lt 2 ] && a=2; [ "$a" -gt "$(nproc)" ] && a=$(nproc); echo $a
 }
 # the environment of every m in the tree (FORCE_BUILD_LLVM_COMPONENTS: see build; CC_WRAPPER: ccache, if present)
 aosp_env() {
   export OUT_DIR=$A_OUT HOME=$C/home XDG_CACHE_HOME=$C/home/.cache FORCE_BUILD_LLVM_COMPONENTS=true
+  # ninja instead of siso, which asks a server for its packages; the analysis with less memory: no store for a faster second one, a stricter garbage
+  # collector (build/soong gogc-reaches-the-analysis)
+  export SOONG_NINJA=ninja SOONG_SISO_RACING=false SOONG_INCREMENTAL_ANALYSIS=false GOGC=${AHL_SOONG_GOGC:-30}
   export BUILD_USERNAME=ahl BUILD_HOSTNAME=ahl   # ro.build.user, ro.build.host and the build number (eng.USER): not this machine's
   export CC_WRAPPER=$(command -v ccache || true) CCACHE_DIR=${AHL_AOSP_CCACHE:-$C/ccache-aosp} CCACHE_MAXSIZE=${AHL_AOSP_CCACHE_SIZE:-80G}
   # compiler check by content (clang is 3.6 MB, the rest in libclang-cpp): the cache serves other trees of the same sources too
