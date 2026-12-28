@@ -44,6 +44,10 @@ $(call add-product-dex-preopt-module-config,SafetyCenterResources,disable)
 DEVICE_MANIFEST_FILE := vendor/ahl/product/common/manifest.xml
 DEVICE_MATRIX_FILE := vendor/ahl/product/common/compatibility_matrix.xml
 
+# Emoji as outlines (COLRv1, 3 MB), as AOSP's TV product has them: sharp at every size. The default, pictures of 3D emoji, is 215 MB
+$(call soong_config_set,emoji_fonts,emoji_font_type,COLRv1)
+$(call soong_config_set,emoji_fonts,emoji_font_flag_type,2d)
+
 # A desktop device: the PC form factor and freeform window management, as AOSP's PC device
 # (device/google/cuttlefish/shared/pc) declares them in /vendor/etc/permissions; WindowManagerService then gives the display
 # freeform windowing (DisplayWindowSettings: freeform support and display_settings.xml), tasks are resizable windows side by side
