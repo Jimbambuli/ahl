@@ -1,44 +1,130 @@
-<p align="center">
-  <img src="runtime/data/desktop/io.github.Jimbambuli.AHL.svg" width="160" alt="AHL's icon: a penguin with antennas">
-</p>
+# AHL
 
-# AHL: run Android apps on Linux
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/hero-dark.webp">
+  <img src="docs/img/hero-light.webp" width="1600" alt="AHL's penguin behind the windows of AHL Settings, Angry Birds 2, Asphalt and Duolingo">
+</picture>
 
-Each Android app is a window of your desktop and runs in a sandbox of its own. No root, no virtual machine, no kernel module.
+**Android™ apps on the Linux desktop.** Each app is a window of your desktop and runs in a sandbox of its own. No root, no
+virtual machine, no kernel module.
 
-**[Website](https://jimbambuli.github.io/ahl/)** · [Building from source](#building-from-source)
+**[Website](https://jimbambuli.github.io/ahl/)** · **[Download](https://github.com/Jimbambuli/ahl/releases)** ·
+[What works](#what-works) · [Known limits](#known-limits) · [Questions](#questions)
 
-> **The first beta is on its way.** There is no download yet; this is the code it is made from.
+| Asphalt | Angry Birds 2 |
+|---|---|
+| ![Asphalt during a race through a city at night](docs/img/asphalt.webp) | ![Angry Birds 2 with its first level](docs/img/angry-birds-2.webp) |
 
-AHL runs the framework of the Android Open Source Project (version 16) itself, with a list of patches, ART, hwui and Skia. A broker
-connects it to the desktop: windows over Wayland, sound and cameras over PipeWire, notifications, clipboard, files, Bluetooth, USB
-devices, NFC readers, location and fingerprint readers. Apps with only 64-bit ARM code run on a PC through
-[Digitalis](https://github.com/DigitalisX64/digitalis). It will come as one file, an AppImage, that updates itself.
+| Duolingo | Shazam | Snapseed |
+|---|---|---|
+| ![Duolingo with a Spanish lesson](docs/img/duolingo.webp) | ![Shazam, ready to listen](docs/img/shazam.webp) | ![Snapseed with its welcome screen](docs/img/snapseed.webp) |
 
-- `runtime/`: the broker, the window layer, the build system (`make-ahl`), the AOSP patches
-- `settings/`: AHL Settings, AHL's own Android app
+AHL runs the framework of the Android Open Source Project (version 16) itself, with a list of patches.
 
-## Building from source
+> **This is a beta (1.0 Beta 1).** Expect bugs, and keep a copy of data you cannot lose.
+
+## Install
+
+You need a 64-bit PC (x86_64) or ARM computer (arm64) with glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40 or later), a
+Wayland desktop (tested with KDE Plasma and GNOME), FUSE 3 and a graphics card with a Vulkan driver.
+
+Take the AppImage for your computer from the [releases](https://github.com/Jimbambuli/ahl/releases): `ahl-x86_64.AppImage` for a PC,
+`ahl-aarch64.AppImage` for ARM. Allow it to run in the file manager (Properties) and double-click it, or:
+
+```
+chmod +x ahl-x86_64.AppImage
+./ahl-x86_64.AppImage
+```
+
+On Ubuntu, AHL asks once for your password: Ubuntu lets only programs with a profile make sandboxes.
+
+Updates come through AHL Settings, **Updates**: only what changed is downloaded.
+
+## First steps
+
+1. Start **AHL** from the menu. AHL Settings opens.
+2. Set up **Aurora Store** to get apps from Google Play, without a Google account if you like. Or open an APK file (also `.apks`,
+   `.xapk`, `.apkm`) with AHL.
+3. Some apps need Google's services: set up **microG**, a free replacement, in the same place.
+
+## What works
+
+- **Windows:** one for each app, with your desktop's title bar, resizable, with fullscreen and picture-in-picture
+- **Desktop:** menu entries, notifications, clipboard, drag and drop, shared folders, links and files
+- **Sound and video:** playback, recording, hardware video decoding
+- **Devices:** cameras, Bluetooth, game controllers, touch screens, USB devices, location, fingerprint readers
+- **ARM apps on a PC:** apps with only 64-bit ARM code run through Digitalis, a translator based on Berberis of the
+  Android Open Source Project
+
+## Known limits
+
+- **Play Integrity** and **Widevine** are not there. Apps that insist on them do not work, or not fully.
+- **A game closes right after it has loaded, with microG:** decline its sign-in to Google Play Games. microG does not offer everything
+  some games ask of it.
+- **A game made with Unity** sometimes stays on an empty window when it starts: close it and start it again.
+- **32-bit apps** do not run: AHL is 64-bit only.
+- **No phone calls and no mobile data** through AHL. SIM, network state and SMS come from the desktop's modem.
+- **No VPN apps.** AHL uses the desktop's network.
+- **GNOME:** the picture-in-picture window stays on top only if you choose so in its window menu.
+- **NVIDIA** graphics are untested, please tell us how it goes. Tested: AMD, Intel (UHD 630) and, more briefly, Qualcomm Adreno 640.
+- **arm64** is newer and much less tested than x86_64.
+
+## Questions
+
+**Can I use apps I paid for?** Sign in to Aurora Store with the Google account that bought them to download them. An app that checks
+its licence asks microG, where answering such requests is a switch. Whether an app accepts the answer is up to the app.
+
+**Do banking apps work?** Those that ask for Play Integrity do not, and AHL does not try to get around it. Others may; try them.
+
+**Does it run on the Steam Deck?** It is meant to run in Desktop Mode. This has not been tested on a real Steam
+Deck yet. Game Mode is not supported.
+
+**Where is my data?** In `~/.local/share/ahl`.
+
+## Report a bug
+
+In AHL Settings, open **Troubleshooting** and save a report. AHL removes your user name, passwords, addresses and the like as far as it
+recognises them, but an app's log can still hold personal data, so look through it first. Then open an
+[issue](https://github.com/Jimbambuli/ahl/issues) with the report, your desktop, your graphics card, the app and what you did.
+
+## Privacy
+
+AHL has no account, no telemetry and no advertising. Apps talk to their own servers, as on a phone.
+
+<details>
+<summary>The addresses AHL itself connects to</summary>
+
+| Address | When | What for |
+|---|---|---|
+| `gitlab.com` | when you set up Aurora Store | download |
+| `microg.org` | when you set up or update microG; daily only if you switch it on | download, new versions |
+| `nominatim.openstreetmap.org` | when you search for a place | the place's coordinates |
+| `tile.openstreetmap.org` | when you switch on the detailed map | map tiles |
+| `api.opentopodata.org` | when you look up an altitude | the altitude |
+| `jimbambuli.github.io`, `github.com` | when AHL looks for updates (you choose how often, or never) | updates |
+
+</details>
+
+## Build it yourself
 
 ```
 git clone https://github.com/Jimbambuli/ahl
 cd ahl
-runtime/make-ahl setup     # check the machine, fetch the pinned sources (AOSP 16 and the rest), apply our patches
-runtime/make-ahl build     # the Android world, the programs for the desktop, AHL Settings
-runtime/make-ahl package   # the AppImage
+runtime/make-ahl setup
+runtime/make-ahl build
+runtime/make-ahl package
 ```
 
-A first build takes about 2 hours, 35 GB of downloads and 210 GB of disk space. Requirements, what is fetched and pinned where, the signing
-keys and troubleshooting: [runtime/README.md](runtime/README.md).
-
-[runtime/tests/cts](runtime/tests/cts/README.md) runs AOSP's Compatibility Test Suite on AHL, as a development tool (its results are no
-official CTS report).
+The first build takes about 2 hours on a fast PC, 35 GB of downloads and 210 GB of disk space. More: [runtime/README.md](runtime/README.md).
 
 ## Licence
 
-AHL is free software under the [GNU General Public License, version 3 or later](LICENSE).
+AHL is free software under the [GNU General Public License, version 3 or later](LICENSE). The licences of its parts are in AHL
+Settings, under About AHL.
 
 AHL grew out of [APK Starter](https://github.com/Jimbambuli/apk-starter). It is developed largely with AI assistance, directed and
-reviewed by its maintainer.
+tested by its maintainer.
 
-Android is a trademark of Google LLC.
+Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds, Asphalt, Duolingo, Shazam, Snapseed
+and all other names are trademarks of their owners; their apps are shown as examples. AHL is not affiliated with Google or with the makers
+of the apps shown.
