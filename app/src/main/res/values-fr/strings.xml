@@ -637,6 +637,13 @@
     <string name="check_portals_less">Il manque au portail du bureau %1$s ; les applis s\'en passent. La partie de xdg-desktop-portal pour votre bureau peut l\'ajouter.</string>
     <string name="check_memory_low">%1$s : assez pour de petites applis, les grandes peuvent être arrêtées. 4 GB ou plus, c\'est mieux.</string>
     <string name="check_disk_low">%1$s là où AHL garde ses données : trop peu pour de grandes applis. Libérez de l\'espace.</string>
+
+    <string name="check_vulkan_closed">Le pilote trouve votre carte graphique, mais pas dans le bac à sable d\'AHL : il lui manque un fichier de périphérique (%1$s). Inscrivez-le dans ~/.config/ahl/gpu-devices, un par ligne, et relancez AHL.</string>
+    <string name="check_devices">Périphériques graphiques</string>
+    <string name="check_devices_ignored">Lignes de ~/.config/ahl/gpu-devices sans effet : %1$s. Seulement des périphériques de caractères existants sous /dev, ni périphériques d\'entrée, ni caméras, ni cartes son.</string>
+    <string name="check_pressure">Pression mémoire</string>
+    <string name="check_pressure_none">Le noyau ne signale pas quand la mémoire devient rare : Android n\'arrête alors pas à temps les applis en arrière-plan. Démarrez le noyau avec le paramètre psi=1.</string>
+
     <string name="backup_all">Tout sauvegarder</string>
     <string name="backup_all_text">Toutes les applis, leurs données et les réglages d\'AHL dans un fichier</string>
     <string name="backup_data">Avec les données des applis et le stockage partagé</string>

@@ -639,6 +639,13 @@
     <string name="check_portals_less">Portálu plochy chybí %1$s; aplikace se bez toho obejdou. Část xdg-desktop-portal pro vaši plochu to může doplnit.</string>
     <string name="check_memory_low">%1$s: stačí pro malé aplikace, velké mohou být ukončeny. Lepší jsou 4 GB nebo více.</string>
     <string name="check_disk_low">%1$s tam, kde má AHL data: pro velké aplikace málo. Uvolněte místo.</string>
+
+    <string name="check_vulkan_closed">Ovladač najde vaši grafickou kartu, ale ne v sandboxu AHL: chybí mu soubor zařízení (%1$s). Zapište ho do ~/.config/ahl/gpu-devices, na každý řádek jeden, a spusťte AHL znovu.</string>
+    <string name="check_devices">Grafická zařízení</string>
+    <string name="check_devices_ignored">Řádky v ~/.config/ahl/gpu-devices bez účinku: %1$s. Jen existující znaková zařízení pod /dev, žádná vstupní zařízení, kamery ani zvukové karty.</string>
+    <string name="check_pressure">Nedostatek paměti</string>
+    <string name="check_pressure_none">Jádro neoznamuje, že dochází paměť: Android pak neukončuje aplikace na pozadí včas. Spusťte jádro s parametrem psi=1.</string>
+
     <string name="backup_all">Zálohovat vše</string>
     <string name="backup_all_text">Všechny aplikace, jejich data a nastavení AHL v jednom souboru</string>
     <string name="backup_data">S daty aplikací a sdíleným úložištěm</string>

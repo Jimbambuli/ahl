@@ -633,6 +633,13 @@
     <string name="check_portals_less">デスクトップのポータルに %1$s がありません。アプリはこれを使えません。お使いのデスクトップ用の xdg-desktop-portal の部品で追加できる場合があります。</string>
     <string name="check_memory_low">%1$s: 小さなアプリには十分ですが、大きなアプリは終了することがあります。4 GB 以上をおすすめします。</string>
     <string name="check_disk_low">AHL のデータの保存先の空きは %1$s です。大きなアプリには足りません。空きを増やしてください。</string>
+
+    <string name="check_vulkan_closed">ドライバーはグラフィックカードを検出しますが、AHL のサンドボックス内では検出できません。デバイスファイル (%1$s) が不足しています。~/.config/ahl/gpu-devices に 1 行に 1 つずつ書き、AHL をもう一度起動してください。</string>
+    <string name="check_devices">グラフィックデバイス</string>
+    <string name="check_devices_ignored">~/.config/ahl/gpu-devices の効果のない行: %1$s。/dev にある既存のキャラクターデバイスだけを書けます。入力デバイス、カメラ、サウンドカードは使えません。</string>
+    <string name="check_pressure">メモリ不足の検知</string>
+    <string name="check_pressure_none">カーネルがメモリ不足を知らせません。そのため Android はバックグラウンドのアプリを早めに終了しません。カーネルをパラメーター psi=1 で起動してください。</string>
+
     <string name="backup_all">すべてをバックアップ</string>
     <string name="backup_all_text">すべてのアプリ、そのデータ、AHL の設定を 1 つのファイルに</string>
     <string name="backup_data">アプリのデータと共有ストレージを含める</string>

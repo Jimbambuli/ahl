@@ -639,6 +639,13 @@
     <string name="check_portals_less">Portalowi pulpitu brakuje %1$s; aplikacje obywają się bez tego. Część xdg-desktop-portal dla Twojego pulpitu może to dodać.</string>
     <string name="check_memory_low">%1$s: dość dla małych aplikacji, duże mogą zostać zamknięte. Lepiej mieć 4 GB lub więcej.</string>
     <string name="check_disk_low">%1$s tam, gdzie AHL trzyma dane: za mało dla dużych aplikacji. Zwolnij miejsce.</string>
+
+    <string name="check_vulkan_closed">Sterownik znajduje kartę graficzną, ale nie w piaskownicy AHL: brakuje mu pliku urządzenia (%1$s). Wpisz go do ~/.config/ahl/gpu-devices, po jednym w wierszu, i uruchom AHL ponownie.</string>
+    <string name="check_devices">Urządzenia graficzne</string>
+    <string name="check_devices_ignored">Wiersze ~/.config/ahl/gpu-devices bez skutku: %1$s. Tylko istniejące urządzenia znakowe w /dev, bez urządzeń wejściowych, kamer i kart dźwiękowych.</string>
+    <string name="check_pressure">Brak pamięci</string>
+    <string name="check_pressure_none">Jądro nie zgłasza, że kończy się pamięć: Android nie zamyka wtedy na czas aplikacji w tle. Uruchom jądro z parametrem psi=1.</string>
+
     <string name="backup_all">Kopia zapasowa wszystkiego</string>
     <string name="backup_all_text">Wszystkie aplikacje, ich dane i ustawienia AHL w jednym pliku</string>
     <string name="backup_data">Z danymi aplikacji i pamięcią współdzieloną</string>

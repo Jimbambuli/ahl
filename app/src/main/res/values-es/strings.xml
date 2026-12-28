@@ -637,6 +637,13 @@
     <string name="check_portals_less">Al portal del escritorio le falta %1$s; las apps se las arreglan sin ello. La parte de xdg-desktop-portal para tu escritorio puede añadirlo.</string>
     <string name="check_memory_low">%1$s: suficiente para apps pequeñas, las grandes pueden cerrarse. Mejor 4 GB o más.</string>
     <string name="check_disk_low">%1$s donde AHL guarda los datos: muy poco para apps grandes. Libera espacio.</string>
+
+    <string name="check_vulkan_closed">El controlador encuentra tu tarjeta gráfica, pero no en el sandbox de AHL: le falta un archivo de dispositivo (%1$s). Escríbelo en ~/.config/ahl/gpu-devices, uno por línea, y vuelve a iniciar AHL.</string>
+    <string name="check_devices">Dispositivos gráficos</string>
+    <string name="check_devices_ignored">Líneas de ~/.config/ahl/gpu-devices sin efecto: %1$s. Solo dispositivos de caracteres existentes en /dev, sin dispositivos de entrada, cámaras ni tarjetas de sonido.</string>
+    <string name="check_pressure">Presión de memoria</string>
+    <string name="check_pressure_none">El kernel no avisa cuando la memoria escasea: Android no cierra entonces a tiempo las apps en segundo plano. Inicia el kernel con el parámetro psi=1.</string>
+
     <string name="backup_all">Guardar todo</string>
     <string name="backup_all_text">Todas las apps, sus datos y los ajustes de AHL en un archivo</string>
     <string name="backup_data">Con los datos de las apps y el almacenamiento compartido</string>
