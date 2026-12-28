@@ -10,11 +10,12 @@ workspace = true
 
 [dependencies]
 rustix.workspace = true
+futures-lite = { version = "2", default-features = false, features = ["std"], optional = true }
 serde = { version = "1", default-features = false, optional = true }
 zbus = { workspace = true, optional = true }
 
 [features]
-bus = ["dep:zbus", "dep:serde"]   # base::bus: for a helper that speaks with the desktop's D-Bus
+bus = ["dep:zbus", "dep:serde", "dep:futures-lite"]   # base::bus: for a helper that speaks with the desktop's D-Bus
 
 [[test]]
 name = "bus"

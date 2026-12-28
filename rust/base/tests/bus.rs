@@ -173,4 +173,10 @@ fn a_bus_that_ends_or_hangs() {
     assert!(begin.elapsed() < Duration::from_secs(5));
     std::fs::remove_file(at).unwrap();
     assert!(Bus::<u8>::open(Which::At("unix:path=/none/there"), LONG).is_err());
+    let mut none = Bus::open_or_none(Which::At("unix:path=/none/there"), LONG).unwrap();
+    none.watch("name", NAME).unwrap();
+    none.call("call", call("Echo"), &());
+    let mut kept = vec![];
+    assert!(matches!(next(&mut none, &mut kept), Event::Owner("name", None)));
+    assert!(matches!(next(&mut none, &mut kept), Event::Answer("call", Err(CallError::Closed))));
 }

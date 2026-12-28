@@ -11,6 +11,31 @@ use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 
+/// What a helper was started for.
+pub enum Role {
+    /// without arguments: to say what the desktop has
+    Asked,
+    /// beside the HAL: its end of the socket pair, and the arguments before PROGRAM
+    Serving(OwnedFd, Vec<OsString>),
+}
+
+/// The Role of a helper that is started as NAME [FD OWN... PROGRAM ARG...], OWN: that many arguments. The start beside a HAL goes on as PROGRAM and
+/// returns only if it cannot.
+pub fn role(own: usize) -> Result<Role> {
+    if let Some((hal, own)) = served()? {
+        return Ok(Role::Serving(hal, own));
+    }
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    if args.is_empty() {
+        return Ok(Role::Asked);
+    }
+    let usage = || Failed { status: 2, text: "usage: [FD ... PROGRAM ARG...]".into() };
+    let fd = args[0].to_str().and_then(|f| f.parse().ok()).ok_or_else(usage)?;
+    let (own, program) = args[1..].split_at_checked(own).ok_or_else(usage)?;
+    start(fd, own, program)?;
+    Err(usage())
+}
+
 /// By this first argument the helper knows that it is the one that serves; then: the process of the HAL, and what start() was given.
 const SERVE: &str = "--serve";
 

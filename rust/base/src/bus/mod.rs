@@ -15,13 +15,15 @@ pub use zbus::Message;
 
 use crate::inbox::{inbox, Inbox, Post};
 use crate::{wait, About, Failed, Result};
+use futures_lite::{future, StreamExt};
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
-use zbus::blocking::{connection::Builder, Connection, MessageIterator};
+use zbus::connection::Builder;
 use zbus::message::{Flags, Type};
+use zbus::{Connection, MessageStream};
 use zvariant::{DynamicDeserialize, DynamicType};
 
 const DBUS: &str = "org.freedesktop.DBus";
@@ -77,6 +79,14 @@ fn unfit(e: impl fmt::Display) -> CallError {
 /// The body of MESSAGE, if it is a T: `body::<(String, bool)>(&m)`.
 pub fn body<T: for<'d> DynamicDeserialize<'d>>(message: &Message) -> std::result::Result<T, CallError> {
     message.body().deserialize().map_err(unfit)
+}
+
+/// An entry of a dictionary of values (a{sv}), if it is there and a T: `entry::<f64>(dict, "rssi")`.
+pub fn entry<'a, T: TryFrom<&'a zvariant::Value<'a>>>(dict: &'a zvariant::Value<'a>, key: &str) -> Option<T> {
+    let zvariant::Value::Dict(dict) = dict else { return None };
+    let (_, value) = dict.iter().find(|(k, _)| matches!(k, zvariant::Value::Str(k) if k.as_str() == key))?;
+    let value = if let zvariant::Value::Value(inner) = value { inner } else { value };
+    T::try_from(value).ok()
 }
 
 /// A method of an object of a service.
@@ -199,7 +209,8 @@ struct Name<K> {
 }
 
 pub struct Bus<K> {
-    connection: Connection,
+    /// none: there is no bus
+    connection: Option<Connection>,
     inbox: Inbox<Option<Message>>,
     asked: HashMap<u32, Asked<K>>,
     listeners: Vec<Listener<K>>,
@@ -225,7 +236,20 @@ impl<K: Clone> Bus<K> {
         let (made, there) = channel();
         std::thread::Builder::new().name("bus".into()).spawn(move || read(builder, &made, &post)).about("the bus")?;
         let connection = there.recv_timeout(limit).map_err(|_| Failed::new("the bus: no answer in time"))?.about("the bus")?;
-        Ok(Bus {
+        Ok(Bus::with(Some(connection), inbox))
+    }
+
+    /// The same for a program that goes on without a bus: none that ends, but one that is gone from the start, which refuses every call.
+    pub fn open_or_none(which: Which, limit: Duration) -> Result<Bus<K>> {
+        Bus::open(which, limit).or_else(|e| {
+            eprintln!("{}", e.text);
+            Ok(Bus::with(None, inbox().about("the bus")?.1))
+        })
+    }
+
+    fn with(connection: Option<Connection>, inbox: Inbox<Option<Message>>) -> Bus<K> {
+        Bus {
+            closed: connection.is_none(),
             connection,
             inbox,
             asked: HashMap::new(),
@@ -235,13 +259,12 @@ impl<K: Clone> Bus<K> {
             here: None,
             last: 0,
             calls: false,
-            closed: false,
-        })
+        }
     }
 
     /// This connection's own name.
     pub fn me(&self) -> String {
-        self.connection.unique_name().map(|n| n.to_string()).unwrap_or_default()
+        self.connection.as_ref().and_then(|c| c.unique_name()).map(|n| n.to_string()).unwrap_or_default()
     }
 
     /// Calls of other programs come as Event::Call from now on; before, each is refused: there is no such object.
@@ -266,9 +289,7 @@ impl<K: Clone> Bus<K> {
 
     /// The same without an answer, whatever becomes of it.
     pub fn tell(&mut self, call: Call, body: &(impl serde::Serialize + DynamicType)) {
-        if let Ok(m) = call.message(body, false) {
-            let _ = self.connection.send(&m);
-        }
+        let _ = call.message(body, false).map_err(unfit).and_then(|m| self.send(&m));
     }
 
     /// Asks CALL and waits for the answer: for what is asked before a program serves. Events that come meanwhile are kept.
@@ -297,10 +318,8 @@ impl<K: Clone> Bus<K> {
     }
 
     fn send(&self, m: &Message) -> std::result::Result<(), CallError> {
-        if self.closed {
-            return Err(CallError::Closed);
-        }
-        self.connection.send(m).map_err(|e| match e {
+        let Some(connection) = self.connection.as_ref().filter(|_| !self.closed) else { return Err(CallError::Closed) };
+        future::block_on(connection.send(m)).map_err(|e| match e {
             zbus::Error::InputOutput(_) => CallError::Closed,
             e => unfit(e),
         })
@@ -371,7 +390,8 @@ impl<K: Clone> Bus<K> {
             self.dbus(For::Listening, "AddMatch", &owner_rule(name));
             self.dbus(For::OwnerOf(name.into()), "GetNameOwner", name);
         }
-        self.names.entry(name.into()).or_insert_with(|| Name { owner: None, known: false, watchers: vec![], listeners: 0 })
+        let known = self.closed;
+        self.names.entry(name.into()).or_insert_with(|| Name { owner: None, known, watchers: vec![], listeners: 0 })
     }
 
     fn dbus(&mut self, what: For<K>, method: &str, argument: &str) {
@@ -511,13 +531,15 @@ impl<K> AsFd for Bus<K> {
 impl<K> Drop for Bus<K> {
     /// Ends the thread that reads.
     fn drop(&mut self) {
-        let _ = self.connection.clone().close();
+        if let Some(c) = self.connection.take() {
+            let _ = future::block_on(c.close());
+        }
     }
 }
 
-/// The thread of a bus: connects and hands on what comes until the end, which is a None.
+/// The thread of a bus: connects and hands on what comes until the end, which is a None. (It runs zbus' tasks too, which would have one of their own.)
 fn read(builder: Builder, made: &std::sync::mpsc::Sender<zbus::Result<Connection>>, post: &Post<Option<Message>>) {
-    let connection = match builder.build() {
+    let connection = match future::block_on(builder.internal_executor(false).build()) {
         Ok(c) => c,
         Err(e) => {
             let _ = made.send(Err(e));
@@ -525,19 +547,27 @@ fn read(builder: Builder, made: &std::sync::mpsc::Sender<zbus::Result<Connection
         }
     };
     // (listening before anything is asked)
-    let messages = MessageIterator::from(&connection);
+    let mut messages = MessageStream::from(&connection);
     if made.send(Ok(connection.clone())).is_err() {
-        let _ = connection.close(); // too late
+        let _ = future::block_on(connection.close()); // too late
         return;
     }
+    let tasks = connection.executor().clone();
     drop(connection);
-    for m in messages {
-        let end = m.is_err();
-        if !post.send(m.ok()) || end {
-            return;
+    let hand_on = async {
+        while let Some(Ok(m)) = messages.next().await {
+            if !post.send(Some(m)) {
+                return;
+            }
         }
-    }
-    post.send(None);
+        post.send(None);
+    };
+    let run = async {
+        loop {
+            tasks.tick().await;
+        }
+    };
+    future::block_on(future::or(hand_on, run));
 }
 
 /// PATH is an object below ABOVE.

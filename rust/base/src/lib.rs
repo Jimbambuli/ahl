@@ -41,6 +41,15 @@ impl<T, E: Display> About<T> for std::result::Result<T, E> {
     }
 }
 
+/// The end of the program NAME: what it says and its exit status.
+pub fn ended(name: &str, result: Result<()>) -> std::process::ExitCode {
+    let Err(failed) = result else { return std::process::ExitCode::SUCCESS };
+    if !failed.text.is_empty() {
+        eprintln!("{name}: {}", failed.text);
+    }
+    failed.status.into()
+}
+
 /// A variable of the environment; an empty one counts as none.
 pub fn env(name: &str) -> Option<OsString> {
     std::env::var_os(name).filter(|v| !v.is_empty())
