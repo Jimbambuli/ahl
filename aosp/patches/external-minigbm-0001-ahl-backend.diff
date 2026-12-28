@@ -1,11 +1,11 @@
-minigbm: a backend for shared memory through udmabuf
+minigbm: a backend for buffers without a DRM device
 
 minigbm needs a DRM device with a backend of its own. On a desktop there may
 be none for the GPU, and a sandboxed process has no DRM device. Without one,
-cros_gralloc now takes the backend of vendor/ahl/gralloc: a memfd holds the
-pages of a buffer, /dev/udmabuf makes a dma-buf of it, and the process' Vulkan
-driver tells the row length the GPU takes. A machine with a backend uses that
-as before.
+cros_gralloc now takes the backend of vendor/ahl/gralloc: the process' Vulkan
+driver allocates a buffer and exports it as a dma-buf; without a GPU a memfd
+holds the pages and /dev/udmabuf makes the dma-buf. A machine with a backend
+uses that as before.
 
 Any app hands buffers to other processes, which map them: the region of
 metadata (a memfd) is sealed against shrinking, and an import takes only one
@@ -82,8 +82,8 @@ diff --git a/cros_gralloc/cros_gralloc_driver.cc b/cros_gralloc/cros_gralloc_dri
  	return drv;
  }
  
-+// Linear buffers in shared memory through udmabuf, without a DRM device (vendor/ahl/gralloc)
-+extern "C" struct driver *drv_create_udmabuf(void);
++// Buffers of the Vulkan device or in shared memory, without a DRM device (vendor/ahl/gralloc)
++extern "C" struct driver *drv_create_ahl(void);
 +
  static struct driver *init_try_nodes()
  {
@@ -93,8 +93,8 @@ diff --git a/cros_gralloc/cros_gralloc_driver.cc b/cros_gralloc/cros_gralloc_dri
  	}
  
 -	return nullptr;
-+	// No backend for the DRM nodes, or none in this process: shared memory through udmabuf.
-+	return drv_create_udmabuf();
++	// No backend for the DRM nodes, or none in this process: AHL's.
++	return drv_create_ahl();
  }
  
  static void drv_destroy_and_close(struct driver *drv)

@@ -121,7 +121,7 @@ PRODUCT_COPY_FILES += \
 
 # AHL's device: fixed values that init's property loading reads from build.prop (broker/device-world.sh), as a device's
 # product sets them. Vendor side: no kernel binder, no HIDL, ashmem over memfd, logd without kernel log and audit readers
-# (no CAP_SYSLOG/AUDIT_CONTROL, logd main.cpp:91-106); graphics: buffers from minigbm (memfd + udmabuf;
+# (no CAP_SYSLOG/AUDIT_CONTROL, logd main.cpp:91-106); graphics: buffers from minigbm (vendor/ahl/gralloc;
 # Mesa finds them through its gralloc0 module), GLES over ANGLE, Vulkan from Mesa's Venus over vtest to the process's own
 # render server at /dev/socket/venus (HWUI draws with Vulkan itself, TARGET_USES_VULKAN; Mesa reads VN_DEBUG and VTEST_SOCKET_NAME from debug.mesa.*, os_misc.c, in every process
 # that draws: an app's domain reads debug_prop, not vendor_default_prop's vendor.mesa.*; broker/box.sh hal), composer3 (ranchu)
