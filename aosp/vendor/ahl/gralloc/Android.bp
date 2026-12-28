@@ -1,0 +1,21 @@
+package {
+    default_applicable_licenses: ["vendor_ahl_gralloc_license"],
+}
+
+license {
+    name: "vendor_ahl_gralloc_license",
+    package_name: "AHL gralloc",
+    visibility: [":__subpackages__"],
+    license_kinds: ["SPDX-license-identifier-BSD"], // minigbm's
+    license_text: ["LICENSE"],
+}
+
+// AHL's backend for minigbm (external/minigbm): buffers in shared memory through /dev/udmabuf, compiled into its gralloc modules
+// (patch external/minigbm udmabuf-backend).
+filegroup {
+    name: "ahl_minigbm_srcs",
+    srcs: [
+        "udmabuf.c",
+        "udmabuf_vk.c",
+    ],
+}
