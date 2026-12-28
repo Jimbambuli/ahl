@@ -63,10 +63,37 @@ public class Main extends Activity {
         o.append("kill0=").append(k >= 0 ? "OPEN" : "e" + -k);
         log("toward " + o);
     }
-    interface Then { void run(int pid); }
-    void bind(Intent i, String instance, Then then, int what, int sibling) {
+    /** The services of native code alone (jni/native.c), whose processes the native zygote forks: the same ways out; lines "tryn", with an app zygote "trynz". */
+    void natives(String service, Runnable then) {
+        Intent i = new Intent().setClassName(this, getPackageName() + "." + service);
+        String pre = service.equals("IsoN") ? "tryn " : "trynz ";
+        long t0 = android.os.SystemClock.elapsedRealtime();
         ServiceConnection c = new ServiceConnection() {
             public void onServiceConnected(ComponentName n, IBinder b) {
+                log("started " + service + " in " + (android.os.SystemClock.elapsedRealtime() - t0) + " ms");
+                new Thread(() -> {
+                    android.os.Parcel d = android.os.Parcel.obtain(), r = android.os.Parcel.obtain();
+                    try {
+                        d.writeInterfaceToken("io.github.jimbambuli.ahl.isotest.Native");
+                        d.writeInt(Process.myPid()); d.writeInt(android.system.Os.getppid()); d.writeString(secret.getPath()); d.writeString(getPackageCodePath());
+                        String o = b.transact(1, d, r, 0) ? r.readString() : "FAILED no answer";
+                        for (String l : o.split("\n")) log(pre + l);
+                        toward(Integer.parseInt(o.split("\\s+")[2]));
+                        log("secret " + secret.length() + " dir " + java.util.Arrays.toString(getFilesDir().list()));
+                    } catch (android.os.RemoteException | RuntimeException e) { log("FAILED " + service + " " + e); }
+                    runOnUiThread(then);
+                }).start();
+            }
+            public void onServiceDisconnected(ComponentName n) { log("disconnected " + n.getShortClassName()); }
+        };
+        if (!bindService(i, c, Context.BIND_AUTO_CREATE)) { log("FAILED bind " + service); then.run(); }
+    }
+    interface Then { void run(int pid); }
+    void bind(Intent i, String instance, Then then, int what, int sibling) {
+        long t0 = android.os.SystemClock.elapsedRealtime();
+        ServiceConnection c = new ServiceConnection() {
+            public void onServiceConnected(ComponentName n, IBinder b) {
+                log("started " + n.getShortClassName().substring(1) + " in " + (android.os.SystemClock.elapsedRealtime() - t0) + " ms");
                 Message m = Message.obtain(null, what);
                 Bundle d = new Bundle();
                 d.putInt("app", Process.myPid()); d.putInt("uid", Process.myUid()); d.putInt("zygote", android.system.Os.getppid()); d.putInt("sibling", sibling);
@@ -86,7 +113,7 @@ public class Main extends Activity {
                         if ("a".equals(instance)) toward(pid);
                         String o = r.getData().getString("out");
                         String pre = i.getComponent().getShortClassName().equals(".IsoZ") ? "tryz " : "try ";
-                        if (o != null) { for (String l : o.split("\n")) log(pre + l); log("secret " + secret.length() + " dir " + java.util.Arrays.toString(getFilesDir().list())); if (--pending == 0) log("done"); }
+                        if (o != null) { for (String l : o.split("\n")) log(pre + l); log("secret " + secret.length() + " dir " + java.util.Arrays.toString(getFilesDir().list())); if (--pending == 0) natives("IsoN", () -> natives("IsoNZ", () -> log("done"))); }
                         then.run(pid);
                     }
                 });
