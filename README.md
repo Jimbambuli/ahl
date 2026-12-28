@@ -1,6 +1,6 @@
 # AHL
 
-Android apps on the Linux desktop. AHL is built on AOSP: its own Android framework with a list of small patches, each app in its own
+Android apps on the Linux desktop. AHL is built on AOSP: its own Android framework with a list of patches, each app in its own
 sandbox and its own window. An AppImage, app id `io.github.Jimbambuli.AHL`.
 
 ## Building from source
