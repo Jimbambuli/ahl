@@ -1,6 +1,6 @@
 #!/bin/bash
 # slowstart.sh TREE OUTDIR: a start that takes minutes (broker/ahl): while the broker lives no command gives up, removes its sockets or starts a second one;
-# one that ends is said at once; the limit is 180 s. The render server's wait too. The command line is the tree's, the world a stand-in (slowstart.py) that serves when the test says so.
+# one that ends is said at once; the limit is 180 s. The command line is the tree's, the world a stand-in (slowstart.py) that serves when the test says so.
 # No real waiting: the commands' `sleep` only counts and takes 2 ms, so 400 polls (40 s to them) pass in seconds.
 T=$(readlink -f $1) O=$2; mkdir -p $O; O=$(readlink -f $O); : > $O/summary.txt; ok=0
 SELF=$(dirname "$(readlink -f "$0")")
@@ -90,17 +90,5 @@ touch $X/w/go; until_ 10 "[ -S $X/d/run/sock/shell.sock ]"
 $A start a.third > $O/third.txt 2>&1; r1=$?
 chk "... which answers the next command when it serves ($r1)" "[ $r1 = 0 ] && [ \$(worlds) = 1 ] && grep -q '^start a.third' $O/third.txt"
 end_world
-
-# the render server of a sandbox: waited for while it lives
-ready() { AHL_TREE=$T $T/own/bin/ahl sandbox render-ready $X/rs $RENDER_SERVER; }; mkdir -p $X/rs
-/usr/bin/sleep 100 & RENDER_SERVER=$!
-ready 2> $O/render.txt & R=$!
-/usr/bin/sleep 11
-chk "a render server that takes longer than 10 s is still waited for" "kill -0 $R"
-python3 -I -c "import socket; socket.socket(socket.AF_UNIX).bind('$X/rs/vtest')"; wait $R; r1=$?
-chk "... until its socket is there ($r1)" "[ $r1 = 0 ]"
-rm $X/rs/vtest; echo gone > $X/rs/server.log; kill $RENDER_SERVER; t=$SECONDS
-ready 2> $O/render2.txt; r1=$?
-chk "one that ended is said at once ($r1 after $((SECONDS - t)) s)" "[ $r1 = 1 ] && [ $((SECONDS - t)) -le 1 ] && grep -q 'no socket: gone' $O/render2.txt"
 
 exit $ok

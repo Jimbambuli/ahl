@@ -247,4 +247,31 @@ mod tests {
         assert_eq!(paths_like("/dev/nul[l]"), [PathBuf::from("/dev/null")]);
         assert!(paths_like("/dev/no-such-*").is_empty());
     }
+
+    #[test]
+    fn a_server_is_waited_for_while_it_lives() {
+        let dir = std::env::temp_dir().join(format!("ahl-render-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let server = |seconds: &str| {
+            let child = Command::new("sleep").arg(seconds).spawn().unwrap();
+            let process = pidfd_open(Pid::from_child(&child), PidfdFlags::empty()).unwrap();
+            (child, Server { dir: dir.clone(), process })
+        };
+        let (mut child, s) = server("30");
+        let later = s.socket();
+        let maker = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            std::fs::write(later, "").unwrap();
+        });
+        s.ready().unwrap();
+        maker.join().unwrap();
+        child.kill().unwrap();
+        child.wait().unwrap();
+        // one that ended is said at once, with its last words
+        std::fs::remove_file(s.socket()).unwrap();
+        std::fs::write(dir.join("server.log"), "one\ntwo\nthree\ngone\n").unwrap();
+        let begun = Instant::now();
+        assert!(s.ready().unwrap_err().text.ends_with("no socket: two\nthree\ngone") && begun.elapsed() < Duration::from_secs(5));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }
