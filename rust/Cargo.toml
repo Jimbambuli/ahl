@@ -9,9 +9,9 @@
 # so that the library is loaded in that one alone; the others are crates that helpers makes one program, a process each. A crate more: Cargo.lock names it, appimage/sources.sh fetches it from there; its
 # licence is a line of data/licenses.txt. testtools: the tests' programs, never delivered.
 [workspace]
-members = ["base", "sandbox", "world", "ahl", "nfc", "bluetooth", "storage", "modem", "sensors", "location", "fprint", "desktop", "helpers", "splash", "seat", "check", "testtools", "dl", "pw", "audio", "audio_pipewire", "audio_pulse", "midi", "realtime"]
+members = ["base", "sandbox", "world", "ahl", "nfc", "bluetooth", "storage", "modem", "sensors", "location", "fprint", "desktop", "helpers", "splash", "seat", "check", "testtools", "dl", "pw", "audio", "audio_pipewire", "audio_pulse", "midi", "realtime", "vaapi", "vaapi_codec"]
 # what a desktop gets; the tests' programs are built with --workspace
-default-members = ["ahl", "storage", "helpers", "splash", "seat", "check"]
+default-members = ["ahl", "storage", "helpers", "splash", "seat", "check", "vaapi"]
 resolver = "2"
 
 [workspace.package]
@@ -27,6 +27,7 @@ dl = { path = "dl" }
 pw = { path = "pw" }
 sandbox = { path = "sandbox" }
 world = { path = "world" }
+vaapi = { path = "vaapi" }
 rustix = { version = "1.1.7", features = ["fs", "process", "event", "thread", "stdio", "net", "pipe", "rand"] }
 zbus = { version = "=5.13.2", default-features = false, features = ["async-io"] }
 wayland-client = "0.31"

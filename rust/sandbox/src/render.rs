@@ -190,9 +190,9 @@ pub fn driver(w: &World) -> Result<()> {
     exec(None, a, false)
 }
 
-/// The VA-API helper's codec process (native/vaapi.c), which reads the videos of apps and web pages: the GPU, the system's libraries and
-/// the socket it inherits, no file of the user's or the world's, no network, and of the system calls what an app has.
-pub fn codec(w: &World, args: &[OsString]) -> Result<()> {
+/// The VA-API helper's codec process (rust/vaapi_codec), which reads the videos of apps and web pages: the GPU, the system's libraries and
+/// the socket that is its standard input, no file of the user's or the world's, no network, and of the system calls what an app has.
+pub fn codec(w: &World) -> Result<()> {
     let native = real(&w.native)?;
     let mut a = Args::new();
     a.options("--die-with-parent --unshare-all --cap-drop ALL");
@@ -211,7 +211,6 @@ pub fn codec(w: &World, args: &[OsString]) -> Result<()> {
     vars.sort();
     vars.iter().for_each(|(n, v)| a.set(n, v));
     a.add(&[&native.join("bin/ahl_vaapi_codec")]);
-    a.all(args.iter().cloned());
     exec(None, a, false)
 }
 

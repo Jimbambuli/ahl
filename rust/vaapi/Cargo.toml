@@ -1,0 +1,16 @@
+[package]
+name = "vaapi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ahl_vaapi"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+base.workspace = true

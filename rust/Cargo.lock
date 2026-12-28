@@ -59,6 +59,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ahl_vaapi_codec"
+version = "1.0.0"
+dependencies = [
+ "base",
+ "rustix",
+ "vaapi",
+]
+
+[[package]]
 name = "ash"
 version = "0.38.0+1.3.281"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -968,6 +977,13 @@ dependencies = [
  "js-sys",
  "serde_core",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "vaapi"
+version = "1.0.0"
+dependencies = [
+ "base",
 ]
 
 [[package]]

@@ -1,6 +1,6 @@
 // AHL's Codec2 HAL: a vendor process of the device build (bionic) with AOSP's AIDL ComponentStore
 // unchanged and the c2.ahl.* decoders and encoders, which decode and encode on the GPU through the VA-API helper (glibc,
-// native/vaapi.c; protocol ahl_vaapi.h). Its rc file and VINTF fragment install with it; the codec list ranks its codecs
+// rust/vaapi_codec; protocol ahl_vaapi.h). Its rc file and VINTF fragment install with it; the codec list ranks its codecs
 // before the software ones.
 cc_binary {
     name: "ahl_codec2_hal",

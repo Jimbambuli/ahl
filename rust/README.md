@@ -39,6 +39,7 @@ own (D-Bus) runs in a thread that hands values to an inbox (`base::inbox`) and n
 | FUSE | none | `storage` is the kernel to MediaProvider and the file system to the kernel, and passes most messages on as they are; `fuser` mounts for itself and has the second half alone |
 | PipeWire | none; `pw`, on `dl` | a binding of what is used, the library loaded at run time: a program starts without it, the build needs no headers. The crate `pipewire` links it, needs libclang and 47 crates more, and has no filters (MIDI) |
 | PulseAudio, PC/SC | none; `audio_pulse/src/pulse.rs`, `nfc/src/pcsc.rs` | as PipeWire |
+| FFmpeg, libva | none: `vaapi_codec/build.rs` asks the C compiler | the distributions have four versions of FFmpeg, whose structures differ; a binding crate needs libclang to build, or is for one of them |
 
 Another one only where it saves more code of AHL's than it brings. All have to build with the `rust-version` of `Cargo.toml` (Debian 13's compiler) and come from Cargo.lock:
 `cargo update -p NAME --precise VERSION` where the newest needs a later one. `components/linux.sh` builds without the network; `data/licenses.txt` names the licence of each.

@@ -1,4 +1,4 @@
-# Our own programs outside the AOSP tree. C (native/, Meson): the Codec2 HAL's VA-API helper ahl_vaapi, the camera HAL's camera helper ahl_camera, the Bluetooth helper ahl_bluetooth, the NFC HAL's NFC helper ahl_nfc, the broker's small programs (broker/jni), the splash screen ahl_splash and the test tools; Rust (rust/, Cargo): ahl and the helpers of its README; beside them bwrap/bwrap. The recipe: linux.sh. ccache via Meson.
+# Our own programs outside the AOSP tree. C (native/, Meson): the camera HAL's camera helper ahl_camera, the Bluetooth helper ahl_bluetooth, the NFC HAL's NFC helper ahl_nfc, the broker's small programs (broker/jni), the splash screen ahl_splash and the test tools; Rust (rust/, Cargo): ahl and the helpers of its README; beside them bwrap/bwrap. The recipe: linux.sh. ccache via Meson.
 DEPS=""
 MESON_ARGS=""
 # PipeWire's headers where the machine has none: org.freedesktop.Sdk's (architecture independent)

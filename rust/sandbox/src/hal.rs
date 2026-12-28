@@ -196,7 +196,7 @@ fn helper(w: &World) -> Result<Option<Command>> {
     };
     // Codec2: VA-API. Its codec process, with the GPU, is in another sandbox (render.rs)
     if let Some(mut c) = helper("AHL_HAL_VAAPI", "ahl_vaapi") {
-        c.arg(w.helper("ahl")).args(["sandbox", "codec", "9", "--"]);
+        c.arg(w.helper("ahl")).args(["sandbox", "codec", "--"]);
         return Ok(Some(c));
     }
     // the camera portal's
