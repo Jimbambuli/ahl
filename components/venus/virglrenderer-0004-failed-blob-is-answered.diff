@@ -1,0 +1,75 @@
+vtest: a blob the renderer does not make is answered
+
+A client that asks for a blob gets no answer when the renderer has no memory
+for it, or does not take a buffer the client hands over: the server drops the
+client, which then waits forever. Answer with resource 0 and no fd. The client's
+part is external/mesa3d venus-failed-allocations.
+
+diff --git a/vtest/vtest_renderer.c b/vtest/vtest_renderer.c
+index f39c166f..20617ce5 100644
+--- a/vtest/vtest_renderer.c
++++ b/vtest/vtest_renderer.c
+@@ -1366,6 +1366,21 @@ int vtest_create_resource2(UNUSED uint32_t length_dw)
+    return vtest_create_resource_internal(ctx, VCMD_RESOURCE_CREATE2, &args, shm_size);
+ }
+ 
++/* Answers a blob the renderer does not make with resource 0 (and no fd): the client goes on. */
++static int vtest_refuse_blob(struct vtest_context *ctx, struct vtest_resource *res, uint32_t cmd,
++                             const char *call, int ret)
++{
++   const uint32_t resp_buf[VTEST_HDR_SIZE + 1] = {
++      [VTEST_CMD_LEN] = 1,
++      [VTEST_CMD_ID] = cmd,
++   };
++
++   report_failed_call(call, ret);
++   vtest_unref_resource(res);
++   ret = vtest_block_write(ctx->out_fd, (void *)resp_buf, sizeof(resp_buf));
++   return ret < 0 ? ret : 0;
++}
++
+ int vtest_resource_create_blob(UNUSED uint32_t length_dw)
+ {
+    struct vtest_context *ctx = vtest_get_current_context();
+@@ -1420,23 +1435,22 @@ int vtest_resource_create_blob(UNUSED uint32_t length_dw)
+    if (ret) {
+       if (fd >= 0)
+          close(fd);
+-      vtest_unref_resource(res);
+-      return report_failed_call("virgl_renderer_resource_create_blob", ret);
++      return vtest_refuse_blob(ctx, res, VCMD_RESOURCE_CREATE_BLOB,
++                               "virgl_renderer_resource_create_blob", ret);
+    }
+ 
+    /* export blob */
+    if (args.blob_mem == VIRGL_RENDERER_BLOB_MEM_HOST3D) {
+       uint32_t fd_type;
+       ret = virgl_renderer_resource_export_blob(res->res_id, &fd_type, &fd);
+-      if (ret) {
+-         vtest_unref_resource(res);
+-         return report_failed_call("virgl_renderer_resource_export_blob", ret);
+-      }
++      if (ret)
++         return vtest_refuse_blob(ctx, res, VCMD_RESOURCE_CREATE_BLOB,
++                                  "virgl_renderer_resource_export_blob", ret);
+       if (fd_type != VIRGL_RENDERER_BLOB_FD_TYPE_DMABUF &&
+           fd_type != VIRGL_RENDERER_BLOB_FD_TYPE_SHM) {
+          close(fd);
+-         vtest_unref_resource(res);
+-         return report_failed_call("virgl_renderer_resource_export_blob", -EINVAL);
++         return vtest_refuse_blob(ctx, res, VCMD_RESOURCE_CREATE_BLOB,
++                                  "virgl_renderer_resource_export_blob", -EINVAL);
+       }
+    }
+ 
+@@ -3108,8 +3122,8 @@ int vtest_resource_import_blob(UNUSED uint32_t length_dw)
+    ret = virgl_renderer_resource_import_blob(&args);
+    if (ret) {
+       close(fd);
+-      vtest_unref_resource(res);
+-      return report_failed_call("virgl_renderer_resource_import_blob", ret);
++      return vtest_refuse_blob(ctx, res, VCMD_RESOURCE_IMPORT_BLOB,
++                               "virgl_renderer_resource_import_blob", ret);
+    }
+    virgl_renderer_ctx_attach_resource(ctx->ctx_id, res->res_id);
+ 

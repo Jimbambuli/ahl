@@ -1,0 +1,60 @@
+venus: a failed allocation is an error
+
+Over vtest a client waits forever when the server closes the connection
+(read() returns 0), and the server's answer that it has no such blob (resource
+0) is an assertion. Venus also tells the app of memory for export before the
+renderer has it, and then frees memory there that never was, which ends the
+context. Wait for the renderer's answer where memory is exported, and return
+VK_ERROR_OUT_OF_DEVICE_MEMORY. The server's part is
+components/venus/virglrenderer-0004.
+
+diff --git a/src/virtio/vulkan/vn_device_memory.c b/src/virtio/vulkan/vn_device_memory.c
+--- a/src/virtio/vulkan/vn_device_memory.c
++++ b/src/virtio/vulkan/vn_device_memory.c
+@@ -217,7 +217,11 @@ vn_device_memory_alloc_export(struct vn_device *dev,
+                               struct vn_device_memory *mem,
+                               const VkMemoryAllocateInfo *alloc_info)
+ {
+-   VkResult result = vn_device_memory_alloc_simple(dev, mem, alloc_info);
++   /* Another process gets this memory: the renderer has to have it. */
++   VkDeviceMemory mem_handle = vn_device_memory_to_handle(mem);
++   VkResult result =
++      vn_call_vkAllocateMemory(dev->primary_ring, vn_device_to_handle(dev),
++                               alloc_info, NULL, &mem_handle);
+    if (result != VK_SUCCESS)
+       return result;
+ 
+diff --git a/src/virtio/vulkan/vn_renderer_vtest.c b/src/virtio/vulkan/vn_renderer_vtest.c
+--- a/src/virtio/vulkan/vn_renderer_vtest.c
++++ b/src/virtio/vulkan/vn_renderer_vtest.c
+@@ -110,7 +110,7 @@ vtest_read(struct vtest *vtest, void *buf, size_t size)
+    char *ptr = buf;
+    do {
+       const ssize_t ret = read(vtest->sock_fd, ptr, size);
+-      if (unlikely(ret < 0)) {
++      if (unlikely(ret <= 0)) {
+          vn_log(vtest->instance,
+                 "lost connection to rendering server on %zu read %zi %d",
+                 size, ret, errno);
+@@ -384,7 +384,8 @@ vtest_vcmd_resource_create_blob(struct vtest *vtest,
+    uint32_t res_id;
+    vtest_read(vtest, &res_id, sizeof(res_id));
+ 
+-   *res_fd = vtest_receive_fd(vtest);
++   /* 0: the server has no such blob, and no fd follows */
++   *res_fd = res_id ? vtest_receive_fd(vtest) : -1;
+ 
+    return res_id;
+ }
+@@ -830,8 +831,10 @@ vtest_bo_create_from_device_memory(
+    int res_fd;
+    uint32_t res_id = vtest_vcmd_resource_create_blob(
+       vtest, VCMD_BLOB_TYPE_HOST3D, blob_flags, size, mem_id, &res_fd);
+-   assert(res_id > 0 && res_fd >= 0);
+    mtx_unlock(&vtest->sock_mutex);
++   if (!res_id)
++      return VK_ERROR_OUT_OF_DEVICE_MEMORY;
++   assert(res_fd >= 0);
+ 
+    struct vtest_bo *bo = util_sparse_array_get(&vtest->bo_array, res_id);
+    *bo = (struct vtest_bo){

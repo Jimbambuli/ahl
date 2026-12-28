@@ -55,7 +55,26 @@ diff --git a/src/virtio/vulkan/vn_renderer_vtest.c b/src/virtio/vulkan/vn_render
  };
  
  struct vtest {
-@@ -149,6 +153,33 @@ vtest_receive_fd(struct vtest *vtest)
+@@ -134,13 +138,16 @@ vtest_receive_fd(struct vtest *vtest)
+       .msg_controllen = sizeof(cmsg_buf),
+    };
+ 
+-   if (recvmsg(vtest->sock_fd, &msg, 0) < 0) {
++   if (recvmsg(vtest->sock_fd, &msg, 0) <= 0) {
+       vn_log(vtest->instance, "recvmsg failed: %s", strerror(errno));
+       abort();
+    }
+ 
+    struct cmsghdr *cmsg = CMSG_FIRSTHDR(&msg);
+-   if (!cmsg || cmsg->cmsg_level != SOL_SOCKET ||
++   /* a fence that has signaled may have no sync_file */
++   if (!cmsg)
++      return -1;
++   if (cmsg->cmsg_level != SOL_SOCKET ||
+        cmsg->cmsg_type != SCM_RIGHTS) {
+       vn_log(vtest->instance, "invalid cmsghdr");
+       abort();
+@@ -149,6 +156,33 @@ vtest_receive_fd(struct vtest *vtest)
     return *((int *)CMSG_DATA(cmsg));
  }
  
@@ -89,7 +108,7 @@ diff --git a/src/virtio/vulkan/vn_renderer_vtest.c b/src/virtio/vulkan/vn_render
  static void
  vtest_write(struct vtest *vtest, const void *buf, size_t size)
  {
-@@ -355,6 +386,30 @@ vtest_vcmd_resource_create_blob(struct vtest *vtest,
+@@ -355,6 +389,30 @@ vtest_vcmd_resource_create_blob(struct vtest *vtest,
     return res_id;
  }
  
@@ -120,7 +139,7 @@ diff --git a/src/virtio/vulkan/vn_renderer_vtest.c b/src/virtio/vulkan/vn_render
  static void
  vtest_vcmd_resource_unref(struct vtest *vtest, uint32_t res_id)
  {
-@@ -486,9 +541,11 @@ vtest_vcmd_sync_wait(struct vtest *vtest,
+@@ -486,9 +544,11 @@ vtest_vcmd_sync_wait(struct vtest *vtest,
     return vtest_receive_fd(vtest);
  }
  
@@ -134,7 +153,7 @@ diff --git a/src/virtio/vulkan/vn_renderer_vtest.c b/src/virtio/vulkan/vn_render
  {
     STATIC_ASSERT(!(sizeof(struct vcmd_submit_cmd2_batch) % sizeof(uint32_t)));
     assert(batch->cs_size % sizeof(uint32_t) == 0);
-@@ -499,7 +556,7 @@ vtest_vcmd_submit_cmd2(struct vtest *vtest,
+@@ -499,7 +559,7 @@ vtest_vcmd_submit_cmd2(struct vtest *vtest,
        (sizeof(uint32_t) + sizeof(uint64_t)) * batch->sync_count;
     const size_t total_size = header_size + batch->cs_size + sync_size;
     if (!total_size)
@@ -143,7 +162,7 @@ diff --git a/src/virtio/vulkan/vn_renderer_vtest.c b/src/virtio/vulkan/vn_render
  
     uint32_t vtest_hdr[VTEST_HDR_SIZE];
     vtest_hdr[VTEST_CMD_LEN] = total_size / sizeof(uint32_t);
-@@ -510,9 +567,9 @@ vtest_vcmd_submit_cmd2(struct vtest *vtest,
+@@ -510,9 +570,9 @@ vtest_vcmd_submit_cmd2(struct vtest *vtest,
     const uint32_t batch_count = 1;
     size_t sync_offset = header_size + batch->cs_size;
     vtest_write(vtest, &batch_count, sizeof(batch_count));
@@ -155,7 +174,7 @@ diff --git a/src/virtio/vulkan/vn_renderer_vtest.c b/src/virtio/vulkan/vn_render
        .cmd_offset = header_size / sizeof(uint32_t),
        .cmd_size = batch->cs_size / sizeof(uint32_t),
        .sync_offset = sync_offset / sizeof(uint32_t),
-@@ -537,6 +594,15 @@ vtest_vcmd_submit_cmd2(struct vtest *vtest,
+@@ -537,6 +597,15 @@ vtest_vcmd_submit_cmd2(struct vtest *vtest,
        };
        vtest_write(vtest, sync, sizeof(sync));
     }
@@ -171,7 +190,7 @@ diff --git a/src/virtio/vulkan/vn_renderer_vtest.c b/src/virtio/vulkan/vn_render
  }
  
  static VkResult
-@@ -609,6 +675,42 @@ vtest_sync_create(struct vn_renderer *renderer,
+@@ -609,6 +678,42 @@ vtest_sync_create(struct vn_renderer *renderer,
     return VK_SUCCESS;
  }
  
@@ -214,7 +233,7 @@ diff --git a/src/virtio/vulkan/vn_renderer_vtest.c b/src/virtio/vulkan/vn_render
  static void
  vtest_bo_invalidate(struct vn_renderer *renderer,
                      struct vn_renderer_bo *bo,
-@@ -720,7 +822,7 @@ vtest_bo_create_from_device_memory(
+@@ -720,7 +825,7 @@ vtest_bo_create_from_device_memory(
  
     mtx_lock(&vtest->sock_mutex);
     if (batch)
@@ -223,7 +242,7 @@ diff --git a/src/virtio/vulkan/vn_renderer_vtest.c b/src/virtio/vulkan/vn_render
  
     int res_fd;
     uint32_t res_id = vtest_vcmd_resource_create_blob(
-@@ -744,6 +846,49 @@ vtest_bo_create_from_device_memory(
+@@ -744,6 +849,49 @@ vtest_bo_create_from_device_memory(
     return VK_SUCCESS;
  }
  
@@ -273,7 +292,7 @@ diff --git a/src/virtio/vulkan/vn_renderer_vtest.c b/src/virtio/vulkan/vn_render
  static void
  vtest_shmem_destroy_now(struct vn_renderer *renderer,
                          struct vn_renderer_shmem *_shmem)
-@@ -872,7 +1017,7 @@ vtest_submit(struct vn_renderer *renderer,
+@@ -872,7 +1020,7 @@ vtest_submit(struct vn_renderer *renderer,
     struct vtest *vtest = (struct vtest *)renderer;
  
     mtx_lock(&vtest->sock_mutex);
@@ -282,7 +301,7 @@ diff --git a/src/virtio/vulkan/vn_renderer_vtest.c b/src/virtio/vulkan/vn_render
     mtx_unlock(&vtest->sock_mutex);
  
     return VK_SUCCESS;
-@@ -886,8 +1031,8 @@ vtest_init_renderer_info(struct vtest *vtest)
+@@ -886,8 +1034,8 @@ vtest_init_renderer_info(struct vtest *vtest)
     info->pci.vendor_id = VTEST_PCI_VENDOR_ID;
     info->pci.device_id = VTEST_PCI_DEVICE_ID;
  
@@ -293,7 +312,7 @@ diff --git a/src/virtio/vulkan/vn_renderer_vtest.c b/src/virtio/vulkan/vn_render
     info->has_timeline_sync = !VN_PERF(NO_TIMELINE_SYNC);
     info->has_implicit_fencing = false;
  
-@@ -1032,7 +1177,7 @@ vtest_init(struct vtest *vtest)
+@@ -1032,7 +1180,7 @@ vtest_init(struct vtest *vtest)
  
     vtest->base.bo_ops.create_from_device_memory =
        vtest_bo_create_from_device_memory;
@@ -302,7 +321,7 @@ diff --git a/src/virtio/vulkan/vn_renderer_vtest.c b/src/virtio/vulkan/vn_render
     vtest->base.bo_ops.destroy = vtest_bo_destroy;
     vtest->base.bo_ops.export_dma_buf = vtest_bo_export_dma_buf;
     vtest->base.bo_ops.export_sync_file =
-@@ -1044,7 +1189,7 @@ vtest_init(struct vtest *vtest)
+@@ -1044,7 +1192,7 @@ vtest_init(struct vtest *vtest)
     vtest->base.sync_ops.create = vtest_sync_create;
     vtest->base.sync_ops.create_from_syncobj = NULL;
     vtest->base.sync_ops.destroy = vtest_sync_destroy;

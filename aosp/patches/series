@@ -10,6 +10,8 @@ external/libxkbcommon external-libxkbcommon-0001-visible-to-ahl-s-input.diff inp
 external/mesa3d external-mesa3d-0001-venus-vtest-dmabuf-and-fences.diff graphics
 external/mesa3d external-mesa3d-0002-venus-descriptor-pools-for-ycbcr.diff graphics
 external/mesa3d external-mesa3d-0003-venus-memory-as-dmabuf-on-android.diff graphics
+external/mesa3d external-mesa3d-0004-venus-failed-allocations.diff graphics
+external/mesa3d external-mesa3d-0005-venus-shared-memory-of-a-software-renderer.diff graphics
 external/minigbm external-minigbm-0001-ahl-backend.diff graphics
 external/selinux external-selinux-0001-userspace-policy.diff one-uid
 frameworks/av frameworks-av-0001-camera-client-pid.diff pid-namespaces
