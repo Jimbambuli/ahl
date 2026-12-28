@@ -97,7 +97,7 @@ SANDBOX_PROFILE=/etc/apparmor.d/ahl
 apparmor_profile() { printf 'abi <abi/4.0>,\nprofile %s "%s" flags=(unconfined) {\n  userns,\n}\n' "$1" "${2/%\/bin\/bwrap//\{bin/bwrap,own/bin/storagemount\}}"; }
 fuse_closed() { ! { : <> /dev/fuse; } 2> /dev/null; }
 # setup_sandbox: where the system needs it so the sandboxes run, an AppArmor profile that lets the AppImage's file, or the bwrap of an AHL that is
-# none, make user namespaces (and nothing to anyone else; what it starts keeps the profile). It takes effect at once, without a restart.
+# none, make user namespaces. What it starts keeps the profile, so any program of the user that runs AHL's bwrap has them too, as with every bwrap the system allows. It takes effect at once.
 setup_sandbox() {
   local prof= f=${AHL_CLI:-$(readlink -f $T/bin/bwrap)}
   if sandbox_closed; then

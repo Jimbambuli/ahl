@@ -85,7 +85,9 @@ check_pressure() {
 }
 check_landlock() {
   local n; n=$(sed -n 's/^landlock //p' <<< "$KERNEL")
-  if [ "${n:-0}" -ge $CHECK_LANDLOCK ]; then says good good "" "The additional protection of isolated processes is complete (version $n)."
+  # (below 6 no app's process is kept from the abstract sockets of the network it shares: broker/jni/seal.h, seal_sys_view)
+  if [ "${n:-0}" -lt 6 ]; then says limited open "${n:-0}" "Apps with internet access reach programs of the desktop that listen on abstract sockets, as some X servers do (Landlock version ${n:-0}, 6 is needed: Linux 6.12). Isolated processes, such as web pages, are protected less. All else works. A newer kernel closes this."
+  elif [ "${n:-0}" -ge $CHECK_LANDLOCK ]; then says good good "" "The additional protection of isolated processes is complete (version $n)."
   else says limited less "${n:-0}" "The additional protection of isolated processes, such as web pages, is reduced (version ${n:-0} of $CHECK_LANDLOCK); all else works. A newer kernel brings it."; fi
 }
 check_sound() {

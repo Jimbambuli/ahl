@@ -67,7 +67,8 @@ The Android world runs in a sandbox (`broker/host.sh`), and in it every app in o
 - on D-Bus, through a filter, the services in `data/dbus-names.txt`, which says what each is for, and the desktop portals: documents, files, links, e-mail,
   the Secret for the screen lock's key, location, screen cast, printing and USB devices, each opened after the desktop's dialog
 
-No app reaches the desktop's buses or sockets itself; apps without INTERNET have no network.
+No app reaches the desktop's buses or sockets itself; apps without INTERNET have no network. Those with it share the desktop's network: they reach what listens on
+127.0.0.1, and with a kernel before Linux 6.12 (or without Landlock) also abstract Unix sockets, as some X servers have (`ahl check` says so).
 
 Connections AHL makes by itself, without an app of yours:
 
