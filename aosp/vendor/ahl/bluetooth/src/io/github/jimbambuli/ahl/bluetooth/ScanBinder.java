@@ -28,7 +28,7 @@ import android.os.WorkSource;
 import android.provider.DeviceConfig;
 import android.util.Log;
 
-import com.android.bluetooth.Utils;
+import com.android.bluetooth.PermissionUtil;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -92,7 +92,7 @@ final class ScanBinder extends IBluetoothScan.Stub {
     ScanBinder(StackService service) { mService = service; }
 
     private boolean allowed(AttributionSource source, String method) {
-        return Utils.checkScanPermissionForDataDelivery(mService, source, TAG, method);
+        return PermissionUtil.enforceScanForDataDelivery(mService, source, TAG, method);
     }
 
     /** A scan that makes BlueZ discover runs (an opportunistic one only listens to what others find) */
@@ -136,61 +136,47 @@ final class ScanBinder extends IBluetoothScan.Stub {
     }
 
     /** The caller's scanner; another uid's does not exist for it */
-    private Client mine(int id, int uid) { Client c = mClients.get(id); return c != null && c.uid == uid ? c : null; }
-
-    @Override public void registerScanner(IScannerCallback callback, WorkSource workSource, AttributionSource source) {
-        if (workSource != null) mService.enforceCallingOrSelfPermission(UPDATE_DEVICE_STATS, null);
-        if (!allowed(source, "registerScanner")) return;
-        Objects.requireNonNull(callback);
-        boolean privileged = Utils.checkCallerHasPrivilegedPermission(mService);
-        Client c = new Client(source, callback, null);
-        mService.runForApp(() -> {
-            try {
-                if (!privileged && tooFrequent(c.uid)) {
-                    Log.e(TAG, c.packageName + " is scanning too frequently");
-                    callback.onScannerRegistered(ScanCallback.SCAN_FAILED_SCANNING_TOO_FREQUENTLY, -1);
-                    return;
-                }
-                callback.asBinder().linkToDeath(c, 0);
-                c.id = ++mLastId;
-                mClients.put(c.id, c);
-                callback.onScannerRegistered(ScanCallback.NO_ERROR, c.id);
-            } catch (RemoteException e) { Log.w(TAG, "registerScanner: " + e); }
-        });
-    }
-
-    @Override public void unregisterScanner(int scannerId, AttributionSource source) {
-        if (!allowed(source, "unregisterScanner")) return;
-        int uid = Binder.getCallingUid();
-        mService.runForApp(() -> { Client c = mine(scannerId, uid); if (c != null) remove(c); });
+    private Client mine(IScannerCallback callback, int uid) {
+        for (Client c : mClients.values()) if (c.callback != null && c.uid == uid && c.callback.asBinder() == callback.asBinder()) return c;
+        return null;
     }
 
     /** ScanBinder.enforcePrivilegedPermissionIfNeeded of the Bluetooth app, for the settings and for the filters */
     private void enforcePrivilegedIfNeeded(ScanSettings settings, List<ScanFilter> filters) {
         boolean needed = !mService.isOn();   // a scan while only LE is on
-        if (settings != null) {
-            needed |= settings.getScanMode() == ScanSettings.SCAN_MODE_AMBIENT_DISCOVERY
-                    || settings.getReportDelayMillis() != 0 && settings.getScanResultType() == ScanSettings.SCAN_RESULT_TYPE_ABBREVIATED;
-        }
-        if (filters != null) {
-            for (ScanFilter f : filters) {
-                needed |= f.getDeviceAddress() != null && (f.getAddressType() != BluetoothDevice.ADDRESS_TYPE_PUBLIC || f.getIrk() != null);
-            }
+        needed |= settings.getScanMode() == ScanSettings.SCAN_MODE_AMBIENT_DISCOVERY;
+        for (ScanFilter f : filters) {
+            needed |= f.getDeviceAddress() != null && (f.getAddressType() != BluetoothDevice.ADDRESS_TYPE_PUBLIC || f.getIrk() != null);
         }
         if (needed) mService.enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED, null);
     }
 
+    /** What the Bluetooth app answers without filters and batches in the controller; NO_ERROR: the scan may start */
+    private int refused(ScanSettings settings, List<ScanFilter> filters, int whileOff) {
+        if ((settings.getCallbackType() & (ScanSettings.CALLBACK_TYPE_FIRST_MATCH | ScanSettings.CALLBACK_TYPE_MATCH_LOST)) != 0) {
+            return ScanCallback.SCAN_FAILED_OUT_OF_HARDWARE_RESOURCES;
+        }
+        if (settings.getCallbackType() != ScanSettings.CALLBACK_TYPE_ALL_MATCHES || settings.getReportDelayMillis() != 0) {
+            return ScanCallback.SCAN_FAILED_FEATURE_UNSUPPORTED;
+        }
+        if (!mService.isOn() && !PermissionUtil.callerHasPrivileged(mService)) return whileOff;
+        for (ScanFilter f : filters) {
+            if (f.getTransportBlockFilter() != null) throw new IllegalArgumentException("Transport Discovery Data filter is not supported");
+        }
+        return ScanCallback.NO_ERROR;
+    }
+
     /** ScanController.startScan of the Bluetooth app: what the caller may get, looked at when its scan starts. On the binder thread */
     private void prepare(Client c, ScanSettings settings, List<ScanFilter> filters, AttributionSource source) {
-        c.settings = settings != null ? settings : new ScanSettings.Builder().build();
-        c.filters = filters != null ? filters : List.of();
-        c.disavowedLocation = Utils.hasDisavowedLocationForScan(mService, source, false);
+        c.settings = settings;
+        c.filters = filters;
+        c.disavowedLocation = PermissionUtil.hasDisavowedLocationForScan(mService, source, false);
         if (!c.disavowedLocation) {
-            c.locationPermission = Utils.checkCallerTargetSdk(mService, c.packageName, Build.VERSION_CODES.Q)
-                    ? Utils.checkCallerHasFineLocation(mService, source, c.user) : Utils.checkCallerHasCoarseOrFineLocation(mService, source, c.user);
+            c.locationPermission = PermissionUtil.callerTargetSdk(mService, source, Build.VERSION_CODES.Q)
+                    ? PermissionUtil.callerHasFineLocation(mService, source, c.user) : PermissionUtil.callerHasCoarseOrFineLocation(mService, source, c.user);
         }
-        c.withoutLocation = Utils.checkCallerHasNetworkSettingsPermission(mService) || Utils.checkCallerHasNetworkSetupWizardPermission(mService)
-                || Utils.checkCallerHasScanWithoutLocationPermission(mService);
+        c.withoutLocation = PermissionUtil.callerHasNetworkSettings(mService) || PermissionUtil.callerHasNetworkSetupWizard(mService)
+                || PermissionUtil.callerHasScanWithoutLocation(mService);
         c.associated = associatedDevices(c.packageName);
     }
 
@@ -242,7 +228,7 @@ final class ScanBinder extends IBluetoothScan.Stub {
         startTimeout(c);
         mService.updateSession(ok -> {
             if (!ok && mClients.get(c.id) == c) {
-                try { if (c.callback != null) c.callback.onScanManagerErrorCallback(ScanCallback.SCAN_FAILED_INTERNAL_ERROR); }
+                try { if (c.callback != null) c.callback.onError(ScanCallback.SCAN_FAILED_INTERNAL_ERROR); }
                 catch (RemoteException e) { Log.w(TAG, "startScan: " + e); }
                 c.started = false;
                 mService.cancelOnMain(c.timeout);
@@ -254,25 +240,45 @@ final class ScanBinder extends IBluetoothScan.Stub {
         });
     }
 
-    @Override public void startScan(int scannerId, ScanSettings settings, List<ScanFilter> filters, AttributionSource source) {
-        enforcePrivilegedIfNeeded(settings, filters);
-        if (!allowed(source, "startScan")) return;
-        int uid = Binder.getCallingUid();
-        Client probe = new Client(source, null, null);
-        prepare(probe, settings, filters, source);
-        mService.runForApp(() -> {
-            Client c = mine(scannerId, uid);
-            if (c == null || c.started) return;
-            c.settings = probe.settings; c.filters = probe.filters; c.disavowedLocation = probe.disavowedLocation;
-            c.locationPermission = probe.locationPermission; c.withoutLocation = probe.withoutLocation; c.associated = probe.associated;
-            start(c);
-        });
+    @Override public int startScan(AttributionSource source, IScannerCallback callback, List<ScanFilter> filters, ScanSettings settings) {
+        return startScanFromWorkSource(source, callback, filters, settings, null);
     }
 
-    @Override public void registerPiAndStartScan(PendingIntent intent, ScanSettings settings, List<ScanFilter> filters, AttributionSource source) {
+    @Override public int startScanFromWorkSource(AttributionSource source, IScannerCallback callback, List<ScanFilter> filters, ScanSettings settings,
+            WorkSource workSource) {
+        if (workSource != null) mService.enforceCallingOrSelfPermission(UPDATE_DEVICE_STATS, null);
+        Objects.requireNonNull(callback);
+        int refused = refused(settings, filters, ScanCallback.SCAN_FAILED_INTERNAL_ERROR);
+        if (refused != ScanCallback.NO_ERROR) return refused;
         enforcePrivilegedIfNeeded(settings, filters);
-        if (!allowed(source, "registerPiAndStartScan")) return;
-        Client c = new Client(source, null, Objects.requireNonNull(intent));
+        if (!allowed(source, "startScan")) return ScanCallback.SCAN_FAILED_APPLICATION_REGISTRATION_FAILED;
+        boolean privileged = PermissionUtil.callerHasPrivileged(mService);
+        Client c = new Client(source, callback, null);
+        prepare(c, settings, filters, source);
+        mService.runForApp(() -> {
+            if (mine(callback, c.uid) != null) return;   // it scans already
+            try {
+                if (!privileged && tooFrequent(c.uid)) {
+                    Log.e(TAG, c.packageName + " is scanning too frequently");
+                    callback.onError(ScanCallback.SCAN_FAILED_SCANNING_TOO_FREQUENTLY);
+                    return;
+                }
+                callback.asBinder().linkToDeath(c, 0);
+            } catch (RemoteException e) { Log.w(TAG, "startScan: " + e); return; }
+            c.id = ++mLastId;
+            mClients.put(c.id, c);
+            start(c);
+        });
+        return ScanCallback.NO_ERROR;
+    }
+
+    @Override public int startScanPendingIntent(AttributionSource source, PendingIntent intent, List<ScanFilter> filters, ScanSettings settings) {
+        Objects.requireNonNull(intent);
+        int refused = refused(settings, filters, ScanCallback.SCAN_FAILED_APPLICATION_REGISTRATION_FAILED);
+        if (refused != ScanCallback.NO_ERROR) return refused;
+        enforcePrivilegedIfNeeded(settings, filters);
+        if (!allowed(source, "startScanPendingIntent")) return ScanCallback.NO_ERROR;   // as the Bluetooth app answers
+        Client c = new Client(source, null, intent);
         prepare(c, settings, filters, source);
         mService.runForApp(() -> {
             for (Client other : mClients.values()) if (intent.equals(other.intent)) return;   // the same scan runs already
@@ -280,12 +286,14 @@ final class ScanBinder extends IBluetoothScan.Stub {
             mClients.put(c.id, c);
             start(c);
         });
+        return ScanCallback.NO_ERROR;
     }
 
-    @Override public void stopScan(int scannerId, AttributionSource source) {
+    @Override public void stopScan(IScannerCallback callback, AttributionSource source) {
         if (!allowed(source, "stopScan")) return;
+        Objects.requireNonNull(callback);
         int uid = Binder.getCallingUid();
-        mService.runForApp(() -> { Client c = mine(scannerId, uid); if (c != null) { ended(c); mService.updateSession(ok -> {}); } });
+        mService.runForApp(() -> { Client c = mine(callback, uid); if (c != null) remove(c); });
     }
 
     @Override public void stopScanForIntent(PendingIntent intent, AttributionSource source) {
@@ -298,7 +306,7 @@ final class ScanBinder extends IBluetoothScan.Stub {
     }
 
     /** No batches (IBluetooth.isOffloadedScanBatchingSupported is false) */
-    @Override public void flushPendingBatchResults(int scannerId, AttributionSource source) { allowed(source, "flushPendingBatchResults"); }
+    @Override public void flushPendingBatchResults(IScannerCallback callback, AttributionSource source) { allowed(source, "flushPendingBatchResults"); }
 
     /** Periodic advertising sync is not in BlueZ's D-Bus interface: no sync is established */
     @Override public void registerSync(ScanResult scanResult, int skip, int timeout, IPeriodicAdvertisingCallback callback, AttributionSource source) {
@@ -343,7 +351,7 @@ final class ScanBinder extends IBluetoothScan.Stub {
             if (!c.started) continue;
             // ScanController.hasScanResultPermission: looked at when the scan started, the location setting at every result;
             // without it the devices the app is associated with as a companion app
-            if (!(c.withoutLocation || c.disavowedLocation || c.locationPermission && !Utils.blockedByLocationOff(mService, c.user)
+            if (!(c.withoutLocation || c.disavowedLocation || c.locationPermission && !PermissionUtil.INSTANCE.blockedByLocationOff(mService, c.user)
                     || isAssociated(c, d.address))) continue;
             if (result == null) {
                 // as ScanResult(device, record, rssi, time): a legacy, connectable advertisement on 1M

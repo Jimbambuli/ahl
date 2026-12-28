@@ -1,6 +1,8 @@
 // The release configuration AHL's product adds to AOSP's (PRODUCT_RELEASE_CONFIG_MAPS in product/ahl.mk), as
-// build/release/automotive does for the car products: values of aconfig flags for the desktop device.
-
+// build/release/automotive does for the car products.
+//
+// RELEASE_PLATFORM_SECURITY_PATCH: the last month without an open CVE in aosp/security. Not AOSP's "-05", which is about
+// kernels and vendors' drivers: AHL has none.
 release_config_contributions {
     name: "release_config_contributions-vendor_ahl_release",
     srcs: [

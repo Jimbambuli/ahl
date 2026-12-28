@@ -14,10 +14,10 @@ diff --git a/src/java/com/android/internal/telephony/PhoneFactory.java b/src/jav
  import android.content.SharedPreferences;
  import android.content.pm.PackageManager;
 -import android.net.LocalServerSocket;
+ import android.os.AsyncTask;
  import android.os.Build;
  import android.os.Looper;
- import android.preference.PreferenceManager;
-@@ -57,9 +56,12 @@ import com.android.internal.telephony.util.NotificationChannelController;
+@@ -58,9 +57,12 @@ import com.android.internal.telephony.util.NotificationChannelController;
  import com.android.internal.util.IndentingPrintWriter;
  import com.android.telephony.Rlog;
  
@@ -30,7 +30,7 @@ diff --git a/src/java/com/android/internal/telephony/PhoneFactory.java b/src/jav
  import java.util.HashMap;
  import java.util.Map;
  
-@@ -88,6 +90,8 @@ public class PhoneFactory {
+@@ -89,6 +91,8 @@ public class PhoneFactory {
      private static @Nullable EuiccCardController sEuiccCardController;
      private static SubscriptionManagerService sSubscriptionManagerService;
  
@@ -39,7 +39,7 @@ diff --git a/src/java/com/android/internal/telephony/PhoneFactory.java b/src/jav
      @UnsupportedAppUsage
      static private boolean sMadeDefaults = false;
      @UnsupportedAppUsage
-@@ -132,9 +136,11 @@ public class PhoneFactory {
+@@ -133,9 +137,11 @@ public class PhoneFactory {
                      retryCount ++;
  
                      try {

@@ -15,7 +15,7 @@ import android.hardware.biometrics.BiometricConstants;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
 import android.hardware.biometrics.FallbackOption;
-import android.hardware.biometrics.IBiometricSysuiReceiver;
+import android.hardware.biometrics.IBiometricSysuiCallback;
 import android.hardware.biometrics.PromptContentItem;
 import android.hardware.biometrics.PromptContentItemBulletedText;
 import android.hardware.biometrics.PromptContentItemPlainText;
@@ -68,7 +68,7 @@ import java.util.List;
  * system package as Android's consent to a screen capture. The desktop has no Android status bar: StatusBarManagerService's
  * bar is the broker's DesktopStatusBar, which starts this activity for showAuthenticationDialog and hands on what AuthController
  * gets after it (onBiometricAuthenticated, onBiometricHelp, onBiometricError, hideAuthenticationDialog) as messages; this
- * dialog answers BiometricService on its IBiometricSysuiReceiver as AuthController does. Only the system starts it (not
+ * dialog answers BiometricService on its IBiometricSysuiCallback as AuthController does. Only the system starts it (not
  * exported): the receiver is BiometricService's for this request.
  * <ul>
  * <li>AOSP's text: the app's title, subtitle and description, the app's negative button, else Cancel; "Touch the fingerprint
@@ -107,7 +107,7 @@ public final class DesktopBiometricPrompt extends Activity {
     private static final int AUTHENTICATED_DELAY = 500;   // BiometricViewBinder.onAuthenticationSucceeded: dismissAfterDelay
 
     private final Handler main = new Handler(Looper.getMainLooper());
-    private IBiometricSysuiReceiver receiver;
+    private IBiometricSysuiCallback receiver;
     private PromptInfo info;
     private long requestId;
     private boolean biometric, shown, authenticated, ended, credentialAllowed, credential;
@@ -137,7 +137,7 @@ public final class DesktopBiometricPrompt extends Activity {
         Messenger bar = x == null ? null : x.getParcelable("statusbar", Messenger.class);
         info = x == null ? null : x.getParcelable("prompt", PromptInfo.class);
         if (r == null || bar == null || info == null) { Log.w(DesktopOpen.TAG, "biometric prompt: not started by the system's bar"); ended = true; finish(); return; }
-        receiver = IBiometricSysuiReceiver.Stub.asInterface(r);
+        receiver = IBiometricSysuiCallback.Stub.asInterface(r);
         CharSequence title = info.getTitle();   // the desktop's window title: the app's, else AOSP's default (else the app's label)
         setTaskDescription(new android.app.ActivityManager.TaskDescription(title != null && !title.toString().isBlank() ? title.toString()
                 : getString(com.android.internal.R.string.biometric_dialog_default_title)));
@@ -621,7 +621,7 @@ public final class DesktopBiometricPrompt extends Activity {
         View v = pattern != null ? pattern : password;
         v.setVisibility(View.VISIBLE);
         v.requestFocus();
-        long deadline = lpu.getLockoutAttemptDeadline(user);
+        long deadline = lpu.getLockoutEndTime(user).toMillis();
         if (deadline > 0) countdown(deadline);
         Log.i(DesktopOpen.TAG, "biometric prompt: the device credential's view (request " + requestId + ")");
     }
@@ -706,7 +706,7 @@ public final class DesktopBiometricPrompt extends Activity {
                 long handle = r.getGatekeeperPasswordHandle();
                 hat = lpu.verifyGatekeeperPasswordHandle(handle, operationId, user).getGatekeeperHAT();
                 lpu.removeGatekeeperPasswordHandle(handle);
-            } else if (r.getTimeout() <= 0) lpu.reportFailedPasswordAttempt(user);
+            } else if (!r.hasTimeout()) lpu.reportFailedPasswordAttempt(user);
             final byte[] token = hat;
             main.post(() -> verified(r, token));
         }, "credential").start();
@@ -721,7 +721,7 @@ public final class DesktopBiometricPrompt extends Activity {
         }
         if (password != null) password.setText("");
         if (pattern != null) pattern.setDisplayMode(LockPatternView.DisplayMode.Wrong);
-        if (r.getTimeout() > 0) { countdown(lpu.setLockoutAttemptDeadline(user, r.getTimeout())); return; }
+        if (r.hasTimeout()) { countdown(android.os.SystemClock.elapsedRealtime() + r.getTimeout().toMillis()); return; }
         setCredentialEnabled(true);
         show(getString(wrongLabel()), true);
     }

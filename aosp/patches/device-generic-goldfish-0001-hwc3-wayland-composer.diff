@@ -10,18 +10,17 @@ is shown on. In every other mode the composer is AOSP's.
 diff --git a/hals/hwc3/Android.bp b/hals/hwc3/Android.bp
 --- a/hals/hwc3/Android.bp
 +++ b/hals/hwc3/Android.bp
-@@ -53,6 +53,10 @@ cc_binary {
+@@ -53,6 +53,9 @@ cc_binary {
      static_libs: [
          "libaidlcommonsupport",
          "libyuv_static",
 +        "libwayland_client_static",
-+        "libwayland_extension_client_protocols",
 +        "libahl_wayland_protocols",
 +        "libffi",
      ],
  
      header_libs: [
-@@ -91,7 +95,9 @@ cc_binary {
+@@ -91,7 +94,9 @@ cc_binary {
          "Main.cpp",
          "NoOpFrameComposer.cpp",
          "VsyncThread.cpp",
@@ -57,7 +56,7 @@ diff --git a/hals/hwc3/Device.cpp b/hals/hwc3/Device.cpp
 diff --git a/hals/hwc3/Display.cpp b/hals/hwc3/Display.cpp
 --- a/hals/hwc3/Display.cpp
 +++ b/hals/hwc3/Display.cpp
-@@ -714,6 +714,17 @@ HWC3::Error Display::setReadbackBuffer(const buffer_handle_t buffer,
+@@ -723,6 +723,17 @@ HWC3::Error Display::setReadbackBuffer(const buffer_handle_t buffer,
      return HWC3::Error::Unsupported;
  }
  
@@ -101,7 +100,7 @@ diff --git a/hals/hwc3/DisplayFinder.cpp b/hals/hwc3/DisplayFinder.cpp
  
  namespace aidl::android::hardware::graphics::composer3::impl {
  namespace {
-@@ -218,7 +219,10 @@ HWC3::Error findDrmDisplays(const DrmClient& drm, std::vector<DisplayMultiConfig
+@@ -246,7 +247,10 @@ HWC3::Error findDrmDisplays(const DrmClient& drm, std::vector<DisplayMultiConfig
  
  HWC3::Error findDisplays(const DrmClient* drm, std::vector<DisplayMultiConfigs>* outDisplays) {
      HWC3::Error error = HWC3::Error::None;

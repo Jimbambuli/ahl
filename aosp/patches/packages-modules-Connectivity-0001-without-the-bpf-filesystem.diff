@@ -8,7 +8,7 @@ started, so verify nothing, and block no uid's DNS. With it nothing changes.
 diff --git a/bpf/dns_helper/DnsBpfHelper.cpp b/bpf/dns_helper/DnsBpfHelper.cpp
 --- a/bpf/dns_helper/DnsBpfHelper.cpp
 +++ b/bpf/dns_helper/DnsBpfHelper.cpp
-@@ -32,6 +32,10 @@ namespace net {
+@@ -33,6 +33,10 @@ namespace net {
      }                                                                                              \
    } while (0)
  
@@ -19,7 +19,7 @@ diff --git a/bpf/dns_helper/DnsBpfHelper.cpp b/bpf/dns_helper/DnsBpfHelper.cpp
  // copied from BpfHandler.cpp
  static bool mainlineNetBpfLoadDone() {
    return !access("/sys/fs/bpf/netd_shared/mainline_done", F_OK);
-@@ -76,6 +80,11 @@ base::Result<void> DnsBpfHelper::init() {
+@@ -72,6 +76,11 @@ base::Result<void> DnsBpfHelper::init() {
      return {};
    }
  
@@ -31,7 +31,7 @@ diff --git a/bpf/dns_helper/DnsBpfHelper.cpp b/bpf/dns_helper/DnsBpfHelper.cpp
    RETURN_IF_RESULT_NOT_OK(mConfigurationMap.init(CONFIGURATION_MAP_PATH));
    RETURN_IF_RESULT_NOT_OK(mUidOwnerMap.init(UID_OWNER_MAP_PATH));
    RETURN_IF_RESULT_NOT_OK(mDataSaverEnabledMap.init(DATA_SAVER_ENABLED_MAP_PATH));
-@@ -84,6 +93,7 @@ base::Result<void> DnsBpfHelper::init() {
+@@ -80,6 +89,7 @@ base::Result<void> DnsBpfHelper::init() {
  
  base::Result<bool> DnsBpfHelper::isUidNetworkingBlocked(uid_t uid, bool metered) {
    if (is_system_uid(uid)) return false;
@@ -42,7 +42,7 @@ diff --git a/bpf/dns_helper/DnsBpfHelper.cpp b/bpf/dns_helper/DnsBpfHelper.cpp
 diff --git a/service/jni/com_android_server_connectivity_ClatCoordinator.cpp b/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
 --- a/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
 +++ b/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
-@@ -101,6 +101,9 @@ static void verifyClatPerms() {
+@@ -102,6 +102,9 @@ static void verifyClatPerms() {
      // We might run as part of tests instead of as part of system server
      if (getuid() != AID_SYSTEM) return;
  

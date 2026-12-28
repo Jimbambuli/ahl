@@ -7,7 +7,7 @@ alone, with the optional libraries its manifest names.
 diff --git a/Android.bp b/Android.bp
 --- a/Android.bp
 +++ b/Android.bp
-@@ -60,20 +60,20 @@ webview_app_import {
+@@ -83,16 +83,20 @@ webview_app_import {
                      apk: "%s/arm/webview.apk",
                  },
                  arm64: {
@@ -24,10 +24,10 @@ diff --git a/Android.bp b/Android.bp
              },
          },
      },
-     optional_uses_libs: [
+-    optional_uses_libs: OPTIONAL_USES_LIBS,
++    optional_uses_libs: [
 +        "android.test.base",
-         "androidx.window.extensions",
-         "android.ext.adservices",
--        "com.android.extensions.xr",
-     ],
++        "androidx.window.extensions",
++        "android.ext.adservices",
++    ],
  }

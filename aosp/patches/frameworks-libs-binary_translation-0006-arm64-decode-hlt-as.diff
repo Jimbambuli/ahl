@@ -1,0 +1,80 @@
+arm64: decode HLT as undefined
+
+HLT is UNDEFINED unless an external debugger allows halting (Arm ARM, HLT). Linux answers it
+with SIGILL, not with SIGTRAP as BRK. All tiers share the decoder.
+
+diff --git a/cpu_emulation/decoder/arm64_test/arm64_decoder_undefined_baseline.txt b/cpu_emulation/decoder/arm64_test/arm64_decoder_undefined_baseline.txt
+index 01001e94333e170a40153db36aa74564c7fb14ea..e108dcefc62000c6c2dfefc3830c636e4bc336dd 100644
+--- a/cpu_emulation/decoder/arm64_test/arm64_decoder_undefined_baseline.txt
++++ b/cpu_emulation/decoder/arm64_test/arm64_decoder_undefined_baseline.txt
+@@ -60,6 +60,7 @@ frintn
+ fscale
+ ftmopa
+ fvdot
++hlt
+ hvc
+ ld1b
+ ld1d
+diff --git a/cpu_emulation/decoder/include/berberis/decoder/arm64/decoder.h b/cpu_emulation/decoder/include/berberis/decoder/arm64/decoder.h
+index 705f1fac244a506a04c33378896dbf86928b307a..3a5f658e7618df7d0ce6df184c2cee49bbc659b7 100644
+--- a/cpu_emulation/decoder/include/berberis/decoder/arm64/decoder.h
++++ b/cpu_emulation/decoder/include/berberis/decoder/arm64/decoder.h
+@@ -2342,20 +2342,16 @@ class Decoder {
+       insn_consumer_->Svc(args);
+       return;
+     }
+-    // BRK (opc=001, ll=00) and HLT (opc=010, ll=00) are
+-    // breakpoint-class instructions; both deliver a synchronous SIGTRAP to the
++    // BRK (opc=001, ll=00) delivers a synchronous SIGTRAP to the
+     // guest (so debuggers and sanitizers — HWASan, UBSan trap-on-error — see a
+     // breakpoint at the guest PC rather than an illegal-instruction abort).
+     if (opc == 0b001 && ll == 0b00) {  // BRK
+       insn_consumer_->Brk(imm16);
+       return;
+     }
+-    if (opc == 0b010 && ll == 0b00) {  // HLT — same SIGTRAP path as BRK
+-      insn_consumer_->Brk(imm16);
+-      return;
+-    }
++    // HLT (opc=010, ll=00) is UNDEFINED unless an external debugger allows halting.
+     // HVC (opc=000, ll=10), SMC (opc=000, ll=11) and DCPS1-3 (opc=101) are
+-    // UNDEFINED at EL0 (privileged / debug-state-only). They fall through to
++    // UNDEFINED at EL0 (privileged / debug-state-only). They all fall through to
+     // Undefined(), which delivers SIGILL to the guest — the architecturally
+     // correct result for guest user-space. The translator itself never aborts.
+     Undefined();
+diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translate_region_exec_tests.cc b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translate_region_exec_tests.cc
+index fd918fc56ed2c4f6dd3326862a3d3063987d2ca8..69e0274255950bea6507caef23eda022cde40bf7 100644
+--- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translate_region_exec_tests.cc
++++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translate_region_exec_tests.cc
+@@ -17849,24 +17849,24 @@ TEST_F(Arm64LiteTranslateRegionTest, BrkDeliversSigtrap) {
+   EXPECT_EQ(g_brk_signal, SIGTRAP);
+ }
+ 
+-// HLT is a breakpoint-class exception and shares BRK's synchronous-SIGTRAP
+-// path. HVC/SMC/DCPS1-3 are UNDEFINED at EL0 and deliver SIGILL. Each test
++// HLT without an external debugger and HVC/SMC/DCPS1-3 are UNDEFINED at EL0 and
++// deliver SIGILL. Each test
+ // confirms the opcode decodes and routes to a guest signal (never a translator
+ // abort). All reuse BrkTrapHandler (records the signal, then siglongjmps out).
+-TEST_F(Arm64LiteTranslateRegionTest, HltDeliversSigtrap) {
++TEST_F(Arm64LiteTranslateRegionTest, HltDeliversSigill) {
+   struct sigaction sa = {};
+   struct sigaction old_sa = {};
+   sa.sa_handler = BrkTrapHandler;
+   sigemptyset(&sa.sa_mask);
+-  ASSERT_EQ(sigaction(SIGTRAP, &sa, &old_sa), 0);
++  ASSERT_EQ(sigaction(SIGILL, &sa, &old_sa), 0);
+   static const uint32_t code[] = {0xD4400000u};  // HLT #0
+   state_.cpu.insn_addr = ToGuestAddr(code);
+   g_brk_signal = 0;
+   if (sigsetjmp(g_brk_jmp, 1) == 0) {
+     InterpretInsn(&state_);
+   }
+-  sigaction(SIGTRAP, &old_sa, nullptr);
+-  EXPECT_EQ(g_brk_signal, SIGTRAP);
++  sigaction(SIGILL, &old_sa, nullptr);
++  EXPECT_EQ(g_brk_signal, SIGILL);
+ }
+ 
+ TEST_F(Arm64LiteTranslateRegionTest, HvcDeliversSigill) {

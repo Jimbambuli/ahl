@@ -15,9 +15,9 @@ diff --git a/camera/device/default/ExternalCameraDevice.cpp b/camera/device/defa
  #include <convert.h>
 +#include <dirent.h>
  #include <linux/videodev2.h>
+ #include <map>
  #include <regex>
- #include <set>
-@@ -46,6 +47,43 @@ constexpr int MAX_RETRY = 5;                  // Allow retry v4l2 open failures
+@@ -52,6 +53,43 @@ constexpr int MAX_RETRY = 5;                  // Allow retry v4l2 open failures
  constexpr int OPEN_RETRY_SLEEP_US = 100'000;  // 100ms * MAX_RETRY = 0.5 seconds
  
  const std::regex kDevicePathRE("/dev/video([0-9]+)");
@@ -61,7 +61,7 @@ diff --git a/camera/device/default/ExternalCameraDevice.cpp b/camera/device/defa
  }  // namespace
  
  std::string ExternalCameraDevice::kDeviceVersion = "1.1";
-@@ -91,6 +129,7 @@ ndk::ScopedAStatus ExternalCameraDevice::getResourceCost(CameraResourceCost* _ai
+@@ -97,6 +135,7 @@ ndk::ScopedAStatus ExternalCameraDevice::getResourceCost(CameraResourceCost* _ai
      }
  
      _aidl_return->resourceCost = 100;
@@ -69,7 +69,7 @@ diff --git a/camera/device/default/ExternalCameraDevice.cpp b/camera/device/defa
      return fromStatus(Status::OK);
  }
  
-@@ -583,7 +622,18 @@ status_t ExternalCameraDevice::initDefaultCharsKeys(
+@@ -595,7 +634,18 @@ status_t ExternalCameraDevice::initDefaultCharsKeys(
  }
  
  status_t ExternalCameraDevice::initCameraControlsCharsKeys(

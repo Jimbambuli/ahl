@@ -16,7 +16,8 @@ import android.system.StructCmsghdr;
 import android.system.StructMsghdr;
 import android.util.Log;
 
-import com.android.bluetooth.Utils;
+import com.android.bluetooth.PermissionUtil;
+import com.android.bluetooth.Util;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
@@ -56,7 +57,6 @@ final class SocketBinder extends IBluetoothSocketManager.Stub {
     /** BTA_JV_DEF_RFC_MTU, the packet size the stack names for RFCOMM */
     private static final int PACKET_SIZE = 990;
     private static final int CHANNEL = 1;
-    private static final int INVALID_CID = -1;
     /** socket.h; no constant of android.system.OsConstants */
     private static final int SCM_RIGHTS = 1;
 
@@ -179,7 +179,7 @@ final class SocketBinder extends IBluetoothSocketManager.Stub {
     }
 
     private void enforceActiveUser() {
-        if (!Utils.checkCallerIsSystemOrActiveOrManagedUser(mService, TAG)) throw new SecurityException("Not allowed for non-active user");
+        if (!PermissionUtil.callerIsSystemOrActiveOrManagedUser(mService, TAG)) throw new SecurityException("Not allowed for non-active user");
     }
 
     /** What BlueZ's profiles can be asked for: RFCOMM by a service's UUID, while Bluetooth is on */
@@ -204,8 +204,8 @@ final class SocketBinder extends IBluetoothSocketManager.Stub {
 
     @Override public ParcelFileDescriptor connectSocket(BluetoothDevice device, int type, ParcelUuid uuid, int port, int flag, AttributionSource source) {
         enforceActiveUser();
-        if (!Utils.checkConnectPermissionForPreflight(mService, source)) return null;
-        Log.i(TAG, "connectSocket: device=" + device + ", type=" + type + ", uuid=" + uuid + ", port=" + port + ", from " + Utils.getUidPidString());
+        if (!PermissionUtil.enforceConnectForPreflight(mService, source)) return null;
+        Log.i(TAG, "connectSocket: device=" + device + ", type=" + type + ", uuid=" + uuid + ", port=" + port + ", from " + Util.getUidPidString());
         if (!possible(type, uuid, port)) return null;
         String address = device.getAddress();
         boolean authenticated = (flag & SEC_FLAG_AUTH) != 0;
@@ -237,15 +237,15 @@ final class SocketBinder extends IBluetoothSocketManager.Stub {
     @Override public ParcelFileDescriptor connectSocketWithOffload(BluetoothDevice device, int type, ParcelUuid uuid, int port, int flag, int dataPath,
             String socketName, long hubId, long endpointId, int maximumPacketSize, AttributionSource source) {
         enforceActiveUser();
-        if (!Utils.checkConnectPermissionForPreflight(mService, source)) return null;
+        if (!PermissionUtil.enforceConnectForPreflight(mService, source)) return null;
         enforceNoOffload(dataPath, type);
         return connectSocket(device, type, uuid, port, flag, source);
     }
 
     @Override public ParcelFileDescriptor createSocketChannel(int type, String serviceName, ParcelUuid uuid, int port, int flag, AttributionSource source) {
         enforceActiveUser();
-        if (!Utils.checkConnectPermissionForPreflight(mService, source)) return null;
-        Log.i(TAG, "createSocketChannel: type=" + type + ", serviceName=" + serviceName + ", uuid=" + uuid + ", port=" + port + ", from " + Utils.getUidPidString());
+        if (!PermissionUtil.enforceConnectForPreflight(mService, source)) return null;
+        Log.i(TAG, "createSocketChannel: type=" + type + ", serviceName=" + serviceName + ", uuid=" + uuid + ", port=" + port + ", from " + Util.getUidPidString());
         if (!possible(type, uuid, port)) return null;
         ParcelFileDescriptor[] pair;
         try {
@@ -279,7 +279,7 @@ final class SocketBinder extends IBluetoothSocketManager.Stub {
     @Override public ParcelFileDescriptor createSocketChannelWithOffload(int type, String serviceName, ParcelUuid uuid, int port, int flag, int dataPath,
             String socketName, long hubId, long endpointId, int maximumPacketSize, AttributionSource source) {
         enforceActiveUser();
-        if (!Utils.checkConnectPermissionForPreflight(mService, source)) return null;
+        if (!PermissionUtil.enforceConnectForPreflight(mService, source)) return null;
         enforceNoOffload(dataPath, type);
         return createSocketChannel(type, serviceName, uuid, port, flag, source);
     }
@@ -294,19 +294,7 @@ final class SocketBinder extends IBluetoothSocketManager.Stub {
     /** The data length of an LE link is not in BlueZ's D-Bus interface, and there are no LE sockets */
     @Override public void requestMaximumTxDataLength(BluetoothDevice device, AttributionSource source) {
         enforceActiveUser();
-        Utils.checkConnectPermissionForPreflight(mService, source);
-    }
-
-    /** No L2CAP sockets */
-    @Override public int getL2capLocalChannelId(ParcelUuid connectionUuid, AttributionSource source) { return channelId(source, "getL2capLocalChannelId"); }
-    @Override public int getL2capRemoteChannelId(ParcelUuid connectionUuid, AttributionSource source) { return channelId(source, "getL2capRemoteChannelId"); }
-
-    private int channelId(AttributionSource source, String method) {
-        if (!Utils.callerIsSystemOrActiveOrManagedUser(mService, TAG, method) || !Utils.checkConnectPermissionForDataDelivery(mService, source, TAG, method)) {
-            return INVALID_CID;
-        }
-        mService.enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED, null);
-        return INVALID_CID;
+        PermissionUtil.enforceConnectForPreflight(mService, source);
     }
 
     // ---- the helper's events (StackService, main thread)

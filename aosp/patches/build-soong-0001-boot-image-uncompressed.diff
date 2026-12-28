@@ -8,7 +8,7 @@ The host's boot image stays compressed.
 diff --git a/java/dexpreopt_bootjars.go b/java/dexpreopt_bootjars.go
 --- a/java/dexpreopt_bootjars.go
 +++ b/java/dexpreopt_bootjars.go
-@@ -1325,12 +1325,18 @@ func buildBootImageVariant(ctx android.ModuleContext, image *bootImageVariant, p
+@@ -1371,12 +1371,18 @@ func buildBootImageVariant(ctx android.ModuleContext, image *bootImageVariant, p
  		}
  	}
  

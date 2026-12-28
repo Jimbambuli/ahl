@@ -4,7 +4,7 @@
 #   components/arch.sh); aarch64 is made on an x86_64 machine, each with its own outputs beside each other. setup --arch aarch64 also fetches the
 #   SDK of aarch64, whose libraries the desktop side's code is linked with; package runs that SDK with qemu-user (binfmt_misc)
 #   make-ahl check     the build machine: commands, libraries, free space, memory (nothing is written)
-#   make-ahl setup     check, then the pinned sources and tools: AOSP 16 with repo (aosp/manifest.xml and
+#   make-ahl setup     check, then the pinned sources and tools: AOSP 17 with repo (aosp/manifest.xml and
 #                      aosp/local_manifests), the security fixes and our patches applied (aosp/security, aosp/patches), virglrenderer
 #                      (components/venus.sh), org.freedesktop.Sdk from Flathub (the libraries the desktop side's programs are built with), Gradle and the Android SDK platform for AHL Settings, the
 #                      key AHL Settings is signed with (made once)

@@ -47,7 +47,7 @@ diff --git a/liblog/logd_writer.cpp b/liblog/logd_writer.cpp
  void LogdClose() {
    LogdSocket::BlockingSocket().Close();
    LogdSocket::NonBlockingSocket().Close();
-@@ -162,7 +193,7 @@ int LogdWrite(log_id_t logId, const struct timespec* ts, const struct iovec* vec
+@@ -163,7 +194,7 @@ int LogdWrite(log_id_t logId, const struct timespec* ts, const struct iovec* vec
      newVec[headerLength].iov_base = &buffer;
      newVec[headerLength].iov_len = sizeof(buffer);
  
@@ -56,7 +56,7 @@ diff --git a/liblog/logd_writer.cpp b/liblog/logd_writer.cpp
      if (ret != (ssize_t)(sizeof(header) + sizeof(buffer))) {
        dropped.fetch_add(snapshot, std::memory_order_relaxed);
      }
-@@ -185,11 +216,11 @@ int LogdWrite(log_id_t logId, const struct timespec* ts, const struct iovec* vec
+@@ -186,11 +217,11 @@ int LogdWrite(log_id_t logId, const struct timespec* ts, const struct iovec* vec
  
    // EAGAIN occurs if logd is overloaded, other errors indicate that something went wrong with
    // the connection, so we reset it and try again.

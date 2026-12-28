@@ -47,7 +47,8 @@ ndk::ScopedAStatus ModuleDesktop::setMicMute(bool in_mute) {
 }
 
 // as ModulePrimary
-ndk::ScopedAStatus ModuleDesktop::calculateBufferSizeFrames(const AudioFormatDescription& format, int32_t latencyMs,
+ndk::ScopedAStatus ModuleDesktop::calculateBufferSizeFrames(const AudioFormatDescription& format,
+                                                             const AudioIoFlags& flags, int32_t latencyMs,
                                                              int32_t sampleRateHz, int32_t* bufferSizeFrames) {
     if (format.type != AudioFormatType::PCM && StreamOffloadStub::getSupportedEncodings().count(format.encoding)) {
         *bufferSizeFrames = sampleRateHz / 2;   // 1/2 of a second
@@ -58,7 +59,7 @@ ndk::ScopedAStatus ModuleDesktop::calculateBufferSizeFrames(const AudioFormatDes
         *bufferSizeFrames = (frames + 15) & ~15;
         return ndk::ScopedAStatus::ok();
     }
-    return Module::calculateBufferSizeFrames(format, latencyMs, sampleRateHz, bufferSizeFrames);
+    return Module::calculateBufferSizeFrames(format, flags, latencyMs, sampleRateHz, bufferSizeFrames);
 }
 
 ndk::ScopedAStatus ModuleDesktop::createInputStream(StreamContext&& context, const SinkMetadata& sinkMetadata,

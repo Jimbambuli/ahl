@@ -11,7 +11,7 @@ A fault of AOSP's own, independent of AHL.
 diff --git a/camera/device/default/ExternalCameraDeviceSession.cpp b/camera/device/default/ExternalCameraDeviceSession.cpp
 --- a/camera/device/default/ExternalCameraDeviceSession.cpp
 +++ b/camera/device/default/ExternalCameraDeviceSession.cpp
-@@ -1971,15 +1971,23 @@ int ExternalCameraDeviceSession::BufferRequestThread::requestBufferStart(
+@@ -2218,15 +2218,23 @@ int ExternalCameraDeviceSession::BufferRequestThread::requestBufferStart(
      }
  
      {
@@ -36,7 +36,7 @@ diff --git a/camera/device/default/ExternalCameraDeviceSession.cpp b/camera/devi
      }
      mRequestCond.notify_one();
      return 0;
-@@ -1993,22 +2001,20 @@ int ExternalCameraDeviceSession::BufferRequestThread::waitForBufferRequestDone(
+@@ -2240,22 +2248,20 @@ int ExternalCameraDeviceSession::BufferRequestThread::waitForBufferRequestDone(
          return -1;
      }
  
@@ -71,7 +71,7 @@ diff --git a/camera/device/default/ExternalCameraDeviceSession.cpp b/camera/devi
      *outBufReqs = std::move(mPendingReturnBufferReqs);
      mPendingReturnBufferReqs.clear();
      return 0;
-@@ -2044,6 +2050,55 @@ void ExternalCameraDeviceSession::BufferRequestThread::waitForNextRequest() {
+@@ -2291,6 +2297,55 @@ void ExternalCameraDeviceSession::BufferRequestThread::waitForNextRequest() {
  }
  
  bool ExternalCameraDeviceSession::BufferRequestThread::threadLoop() {
@@ -127,7 +127,7 @@ diff --git a/camera/device/default/ExternalCameraDeviceSession.cpp b/camera/devi
      waitForNextRequest();
      if (exitPending()) {
          mBufferReqs.clear();
-@@ -2786,6 +2841,15 @@ bool ExternalCameraDeviceSession::OutputThread::threadLoop() {
+@@ -3036,6 +3091,15 @@ bool ExternalCameraDeviceSession::OutputThread::threadLoop() {
      }
  
      int res = requestBufferStart(req->buffers);
@@ -146,7 +146,7 @@ diff --git a/camera/device/default/ExternalCameraDeviceSession.cpp b/camera/devi
 diff --git a/camera/device/default/ExternalCameraDeviceSession.h b/camera/device/default/ExternalCameraDeviceSession.h
 --- a/camera/device/default/ExternalCameraDeviceSession.h
 +++ b/camera/device/default/ExternalCameraDeviceSession.h
-@@ -137,12 +137,18 @@ class ExternalCameraDeviceSession : public BnCameraDeviceSession, public OutputT
+@@ -138,12 +138,18 @@ class ExternalCameraDeviceSession : public BnCameraDeviceSession, public OutputT
  
        private:
          void waitForNextRequest();

@@ -280,25 +280,29 @@ public:
     bool hasMscEvent(RawDeviceId id, int mscEvent) const override {
         return evdev(id) && mEvdev->hasMscEvent(id - kEvdev, mscEvent);
     }
-    void setKeyRemapping(RawDeviceId id, const std::map<int32_t, int32_t>& keyRemapping) const override {
+    void setKeyRemapping(RawDeviceId id, const std::unordered_map<int32_t, int32_t>& keyRemapping) override {
         if (evdev(id)) mEvdev->setKeyRemapping(id - kEvdev, keyRemapping);
     }
-    status_t mapKey(RawDeviceId id, int32_t scanCode, int32_t usageCode, int32_t metaState, int32_t* outKeycode,
-                    int32_t* outMetaState, uint32_t* outFlags) const override {
-        if (evdev(id)) return mEvdev->mapKey(id - kEvdev, scanCode, usageCode, metaState, outKeycode, outMetaState, outFlags);
+    void setAxisRemapping(RawDeviceId id, const std::unordered_map<int32_t, int32_t>& axisRemapping) override {
+        if (evdev(id)) mEvdev->setAxisRemapping(id - kEvdev, axisRemapping);
+    }
+    std::optional<MappedKey> mapKey(RawDeviceId id, int32_t scanCode, int32_t usageCode, int32_t metaState) const override {
+        if (evdev(id)) return mEvdev->mapKey(id - kEvdev, scanCode, usageCode, metaState);
         // as EventHub::mapKey: the character map's key (the desktop's layout moves letters: map key), else the key layout's,
         // then the character map's key behavior
         const KeyMap* map = keyMap(id);
-        if (map == nullptr || !map->haveKeyLayout()) return NAME_NOT_FOUND;
+        if (map == nullptr || !map->haveKeyLayout()) return std::nullopt;
+        MappedKey key{.keyCode = 0, .originalKeyCode = KeyCode::UNKNOWN, .metaState = metaState, .flags = {}};
         const std::shared_ptr<KeyCharacterMap> kcm = getKeyCharacterMap(id);
-        if (kcm != nullptr && kcm->mapKey(scanCode, usageCode, outKeycode) == OK) {
-            *outFlags = 0;
-        } else if (map->keyLayoutMap->mapKey(scanCode, usageCode, outKeycode, outFlags) != OK) {
-            return NAME_NOT_FOUND;
+        if ((kcm == nullptr || kcm->mapKey(scanCode, usageCode, &key.keyCode) != OK) &&
+            map->keyLayoutMap->mapKey(scanCode, usageCode, &key.keyCode, &key.flags) != OK) {
+            return std::nullopt;
         }
-        *outMetaState = metaState;
-        if (kcm != nullptr) std::tie(*outKeycode, *outMetaState) = kcm->applyKeyBehavior(*outKeycode, metaState);
-        return OK;
+        if (kcm != nullptr) {
+            key.originalKeyCode = static_cast<KeyCode>(key.keyCode);
+            std::tie(key.keyCode, key.metaState) = kcm->applyKeyBehavior(key.keyCode, metaState);
+        }
+        return key;
     }
     status_t mapAxis(RawDeviceId id, int32_t scanCode, AxisInfo* outAxisInfo) const override {
         return evdev(id) ? mEvdev->mapAxis(id - kEvdev, scanCode, outAxisInfo) : NAME_NOT_FOUND;
@@ -489,6 +493,12 @@ public:
     void cancelVibrate(RawDeviceId id) override {
         if (evdev(id)) mEvdev->cancelVibrate(id - kEvdev);
     }
+    std::optional<int32_t> registerHapticWaveform(RawDeviceId id, int32_t hidUsage, uint16_t intensity) override {
+        return evdev(id) ? mEvdev->registerHapticWaveform(id - kEvdev, hidUsage, intensity) : std::nullopt;
+    }
+    std::optional<int64_t> getKernelWakeupEventCount(RawDeviceId id) const override {
+        return evdev(id) ? mEvdev->getKernelWakeupEventCount(id - kEvdev) : std::nullopt;
+    }
     std::vector<int32_t> getVibratorIds(RawDeviceId id) const override {
         return evdev(id) ? mEvdev->getVibratorIds(id - kEvdev) : std::vector<int32_t>();
     }
@@ -498,7 +508,6 @@ public:
     std::optional<int32_t> getBatteryStatus(RawDeviceId id, int32_t batteryId) const override {
         return evdev(id) ? mEvdev->getBatteryStatus(id - kEvdev, batteryId) : std::nullopt;
     }
-    void requestReopenDevices() override { mEvdev->requestReopenDevices(); }
     void wake() override { uint64_t one = 1; (void)write(mWake.get(), &one, sizeof(one)); }
     void dump(std::string& dump) const override {
         dump += "Event Hub State (AHL Wayland bridge):\n";
@@ -739,14 +748,15 @@ private:
             const xkb_keysym_t first = xkb_keysym_to_lower(syms[0]);
             if (first >= XKB_KEY_KP_Space && first <= XKB_KEY_KP_9) continue;   // the keypad keeps Android's Num Lock
             int32_t keyCode = 0;
-            uint32_t flags = 0;
+            ftl::Flags<PolicyFlag> flags;
             if (mKeyMap.keyLayoutMap->mapKey(e, 0, &keyCode, &flags) != OK) keyCode = AKEYCODE_UNKNOWN;
             int32_t moved = keyCode;   // the key the layout makes of it
             if (first >= XKB_KEY_a && first <= XKB_KEY_z) moved = AKEYCODE_A + static_cast<int32_t>(first - XKB_KEY_a);
             if (first == XKB_KEY_ISO_Level3_Shift) moved = AKEYCODE_ALT_RIGHT;
             if (moved == AKEYCODE_UNKNOWN || done.count(moved)) continue;
-            const char* label = InputEventLookup::getLabelByKeyCode(moved);
-            if (label == nullptr) continue;
+            const std::optional<std::string_view> label = InputEventLookup::getLabelByKeyCode(moved);
+            if (!label) continue;
+            const std::string name(*label);
             char16_t c[6];
             bool differs = moved != keyCode;
             for (int32_t s = 0; s < 6; s++) {
@@ -758,10 +768,10 @@ private:
             if (moved != AKEYCODE_ALT_RIGHT && std::all_of(c, c + 6, [](char16_t x) { return x == 0; })) continue;
             if (!differs) continue;
             done.insert(moved);
-            if (moved != keyCode) maps += base::StringPrintf("map key %d %s\n", e, label);
+            if (moved != keyCode) maps += base::StringPrintf("map key %d %s\n", e, name.c_str());
             if (moved == AKEYCODE_ALT_RIGHT) continue;   // a modifier: no characters
             count++;
-            keys += base::StringPrintf("key %s {\n", label);
+            keys += base::StringPrintf("key %s {\n", name.c_str());
             const char16_t shown = first >= XKB_KEY_a && first <= XKB_KEY_z ? static_cast<char16_t>(u'A' + (first - XKB_KEY_a)) : c[0];
             if (shown != 0) keys += base::StringPrintf("    label: '\\u%04x'\n", shown);
             // Generic.kcm's fallbacks of the key with Alt, Meta and Ctrl (Alt+Space: SEARCH), as the overlay replaces the key
@@ -770,8 +780,9 @@ private:
                                                                        {"ctrl", AMETA_CTRL_ON | AMETA_CTRL_LEFT_ON}};
             for (const auto& [state, meta] : kFallback) {
                 KeyCharacterMap::FallbackAction a;
-                const char* to = (*generic)->getFallbackAction(moved, meta, &a) ? InputEventLookup::getLabelByKeyCode(a.keyCode) : nullptr;
-                if (to != nullptr) keys += base::StringPrintf("    %s: fallback %s\n", state, to);
+                if (!(*generic)->getFallbackAction(moved, meta, &a)) continue;
+                const std::optional<std::string_view> to = InputEventLookup::getLabelByKeyCode(a.keyCode);
+                if (to) keys += base::StringPrintf("    %s: fallback %s\n", state, std::string(*to).c_str());
             }
             for (int32_t s = 0; s < 6; s++)
                 keys += c[s] != 0 ? base::StringPrintf("    %s: '\\u%04x'\n", kState[s], c[s])
@@ -905,6 +916,8 @@ public:
             if (const int32_t id = EventHubSource::pointing(d.getIdentifier().descriptor); id != 0) mSeat[d.getId()] = id;
         mNext.notify(a);
     }
+    void notifyWindowInfos(const NotifyWindowInfosArgs& a) override { mNext.notifyWindowInfos(a); }
+    void notifyDisplayTopology(NotifyDisplayTopologyArgs&& a) override { mNext.notifyDisplayTopology(std::move(a)); }
     void notifyKey(const NotifyKeyArgs& a) override { mNext.notify(a); }
     void notifyMotion(const NotifyMotionArgs& a) override {
         const auto seat = mSeat.find(a.deviceId);
@@ -1029,6 +1042,9 @@ public:
     }
     void setSkipScreenshotFlagForDisplay(ui::LogicalDisplayId) override {}
     void clearSkipScreenshotFlags() override {}
+    void setSkipOnUnsecureMirroredDisplayFlagForDisplay(ui::LogicalDisplayId) override {}
+    void clearSkipOnUnsecureMirroredDisplayFlags() override {}
+    void onDisplayInfosChanged(const std::vector<gui::DisplayInfo>&) override {}
     ui::Transform getDisplayTransform() const override { return {}; }
 
 private:

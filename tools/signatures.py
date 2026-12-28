@@ -51,8 +51,8 @@ def judge(digest, dn, kind, path, own=False):
 
 def signer(f):
     o = run(JAVA, '-jar', TOOLS + '/lib/apksigner.jar', 'verify', '--print-certs', '--min-sdk-version', '35', f)
-    d = re.findall(r'^Signer.* certificate SHA-256 digest: (\w+)', o.stdout, re.M)
-    n = re.findall(r'^Signer.* certificate DN: (.*)', o.stdout, re.M)
+    d = re.findall(r'^(?:V[\d.]+ )?Signer.* certificate SHA-256 digest: (\w+)', o.stdout, re.M)
+    n = re.findall(r'^(?:V[\d.]+ )?Signer.* certificate DN: (.*)', o.stdout, re.M)
     return (d[0], n[0]) if o.returncode == 0 and len(d) == 1 else (None, 'does not verify, or more than one signer')
 
 

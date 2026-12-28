@@ -5,119 +5,32 @@ filegroup {
     srcs: ["WaylandFrameComposer.cpp"],
 }
 
-// Wayland protocols the bridge uses that external/wayland-protocols does not have: cursor-shape-v1 (staging, from
-// wayland-protocols 1.44, MIT; its requests name zwp_tablet_tool_v2 of external/wayland-protocols' tablet-unstable-v2) and
-// xdg-toplevel-icon-v1, alpha-modifier-v1 and color-representation-v1 (staging, from wayland-protocols 1.50, MIT);
-// xdg-session-management-v1 (staging, from wayland-protocols 1.47, MIT) and wlr-layer-shell-unstable-v1 (wlr-protocols, as
-// KWin 6.8 ships it, HPND; its get_popup names xdg_popup of external/wayland-protocols' xdg-shell).
-genrule {
-    name: "ahl_wayland_protocols_client_headers",
-    srcs: ["protocols/cursor-shape-v1.xml"],
-    tools: ["wayland_scanner"],
-    cmd: "$(location wayland_scanner) client-header < $(in) > $(out)",
-    out: ["cursor-shape-v1-client-protocol.h"],
-}
-
-genrule {
+// The Wayland protocols the bridge uses, as the desktops announce them today: of wayland-protocols (1.50 at the latest; AOSP's copy in
+// external/wayland-protocols has older versions of some and lacks others) and wlr-layer-shell-unstable-v1 of wlr-protocols
+// (as KWin 6.8 ships it). Unchanged files, their licences are in them.
+gensrcs {
     name: "ahl_wayland_protocols_code",
-    srcs: ["protocols/cursor-shape-v1.xml"],
+    srcs: ["protocols/*.xml"],
     tools: ["wayland_scanner"],
     cmd: "$(location wayland_scanner) private-code < $(in) > $(out)",
-    out: ["cursor-shape-v1-protocol.c"],
+    output: "$(in:base).c",
 }
 
-genrule {
-    name: "ahl_wayland_protocols_icon_client_header",
-    srcs: ["protocols/xdg-toplevel-icon-v1.xml"],
+gensrcs {
+    name: "ahl_wayland_protocols_client_headers",
+    srcs: ["protocols/*.xml"],
     tools: ["wayland_scanner"],
     cmd: "$(location wayland_scanner) client-header < $(in) > $(out)",
-    out: ["xdg-toplevel-icon-v1-client-protocol.h"],
-}
-
-genrule {
-    name: "ahl_wayland_protocols_icon_code",
-    srcs: ["protocols/xdg-toplevel-icon-v1.xml"],
-    tools: ["wayland_scanner"],
-    cmd: "$(location wayland_scanner) private-code < $(in) > $(out)",
-    out: ["xdg-toplevel-icon-v1-protocol.c"],
-}
-
-genrule {
-    name: "ahl_wayland_protocols_alpha_client_header",
-    srcs: ["protocols/alpha-modifier-v1.xml"],
-    tools: ["wayland_scanner"],
-    cmd: "$(location wayland_scanner) client-header < $(in) > $(out)",
-    out: ["alpha-modifier-v1-client-protocol.h"],
-}
-
-genrule {
-    name: "ahl_wayland_protocols_alpha_code",
-    srcs: ["protocols/alpha-modifier-v1.xml"],
-    tools: ["wayland_scanner"],
-    cmd: "$(location wayland_scanner) private-code < $(in) > $(out)",
-    out: ["alpha-modifier-v1-protocol.c"],
-}
-
-genrule {
-    name: "ahl_wayland_protocols_color_client_header",
-    srcs: ["protocols/color-representation-v1.xml"],
-    tools: ["wayland_scanner"],
-    cmd: "$(location wayland_scanner) client-header < $(in) > $(out)",
-    out: ["color-representation-v1-client-protocol.h"],
-}
-
-genrule {
-    name: "ahl_wayland_protocols_color_code",
-    srcs: ["protocols/color-representation-v1.xml"],
-    tools: ["wayland_scanner"],
-    cmd: "$(location wayland_scanner) private-code < $(in) > $(out)",
-    out: ["color-representation-v1-protocol.c"],
-}
-
-genrule {
-    name: "ahl_wayland_protocols_session_client_header",
-    srcs: ["protocols/xdg-session-management-v1.xml"],
-    tools: ["wayland_scanner"],
-    cmd: "$(location wayland_scanner) client-header < $(in) > $(out)",
-    out: ["xdg-session-management-v1-client-protocol.h"],
-}
-
-genrule {
-    name: "ahl_wayland_protocols_session_code",
-    srcs: ["protocols/xdg-session-management-v1.xml"],
-    tools: ["wayland_scanner"],
-    cmd: "$(location wayland_scanner) private-code < $(in) > $(out)",
-    out: ["xdg-session-management-v1-protocol.c"],
-}
-
-genrule {
-    name: "ahl_wayland_protocols_layer_client_header",
-    srcs: ["protocols/wlr-layer-shell-unstable-v1.xml"],
-    tools: ["wayland_scanner"],
-    cmd: "$(location wayland_scanner) client-header < $(in) > $(out)",
-    out: ["wlr-layer-shell-unstable-v1-client-protocol.h"],
-}
-
-genrule {
-    name: "ahl_wayland_protocols_layer_code",
-    srcs: ["protocols/wlr-layer-shell-unstable-v1.xml"],
-    tools: ["wayland_scanner"],
-    cmd: "$(location wayland_scanner) private-code < $(in) > $(out)",
-    out: ["wlr-layer-shell-unstable-v1-protocol.c"],
+    output: "$(in:base)-client-protocol.h",
 }
 
 cc_library_static {
     name: "libahl_wayland_protocols",
     vendor_available: true,
     cflags: ["-Wall", "-Wextra", "-Werror", "-fvisibility=hidden"],
-    generated_sources: ["ahl_wayland_protocols_code", "ahl_wayland_protocols_icon_code", "ahl_wayland_protocols_alpha_code",
-                         "ahl_wayland_protocols_color_code", "ahl_wayland_protocols_session_code", "ahl_wayland_protocols_layer_code"],
-    generated_headers: ["ahl_wayland_protocols_client_headers", "ahl_wayland_protocols_icon_client_header",
-                        "ahl_wayland_protocols_alpha_client_header", "ahl_wayland_protocols_color_client_header",
-                        "ahl_wayland_protocols_session_client_header", "ahl_wayland_protocols_layer_client_header"],
-    export_generated_headers: ["ahl_wayland_protocols_client_headers", "ahl_wayland_protocols_icon_client_header",
-                               "ahl_wayland_protocols_alpha_client_header", "ahl_wayland_protocols_color_client_header",
-                        "ahl_wayland_protocols_session_client_header", "ahl_wayland_protocols_layer_client_header"],
+    generated_sources: ["ahl_wayland_protocols_code"],
+    generated_headers: ["ahl_wayland_protocols_client_headers"],
+    export_generated_headers: ["ahl_wayland_protocols_client_headers"],
     static_libs: ["libwayland_client_static"],
     compile_multilib: "64",
 }

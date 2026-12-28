@@ -1,0 +1,35 @@
+libbinder: an RPC session that ends within a command aborts nobody
+
+A thread that handles a command can find the session's state just cleared by
+another one, a moment before that shuts the session down. libbinder aborts
+the process then, or reads a node that is gone. End the session instead.
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -978,10 +978,11 @@ status_t RpcState::processCommand(
+             return DEAD_OBJECT;
+     }
+ 
+-    if (result != OK) {
+-        LOG_ALWAYS_FATAL_IF(!session.mShutdownTrigger->isTriggered(),
+-                            "Error during processing command must trigger shutdown! %s",
+-                            statusToString(result).c_str());
++    if (result != OK && !session.mShutdownTrigger->isTriggered()) {
++        // State another thread has just terminated, a moment before it shuts the session down.
++        ALOGE("Error during processing command without shutdown: %s. Terminating!",
++              statusToString(result).c_str());
++        (void)session.shutdownAndWait(false);
+     }
+     return result;
+ }
+@@ -1075,6 +1076,7 @@ processTransactInternalTailCall:
+         } else if (oneway) {
+             RpcMutexUniqueLock _l(mNodeMutex);
+             auto it = mNodeForAddress.find(addr);
++            if (it == mNodeForAddress.end()) return DEAD_OBJECT; // the session has just ended
+             if (const uint64_t series = transaction->asyncNumber >> kAsyncSeriesShift;
+                 series != it->second.asyncNumber >> kAsyncSeriesShift) {
+                 // The sender's node is a new one, whose calls may overtake each other as any.

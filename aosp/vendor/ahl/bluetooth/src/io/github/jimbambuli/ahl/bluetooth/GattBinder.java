@@ -5,13 +5,18 @@ import static android.Manifest.permission.BLUETOOTH_PRIVILEGED;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothGatt;
 import android.bluetooth.BluetoothGattCharacteristic;
+import android.bluetooth.BluetoothGattConnectionSettings;
+import android.bluetooth.BluetoothGattDatabase;
 import android.bluetooth.BluetoothGattDescriptor;
 import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothProfile;
 import android.bluetooth.BluetoothStatusCodes;
+import android.bluetooth.GattOffloadSession;
 import android.bluetooth.IBluetoothGatt;
 import android.bluetooth.IBluetoothGattCallback;
+import android.bluetooth.IBluetoothGattDatabaseCallback;
 import android.bluetooth.IBluetoothGattServerCallback;
+import android.bluetooth.ILeConnectionCallback;
 import android.content.AttributionSource;
 import android.os.Binder;
 import android.os.Build;
@@ -20,7 +25,7 @@ import android.os.ParcelUuid;
 import android.os.RemoteException;
 import android.util.Log;
 
-import com.android.bluetooth.Utils;
+import com.android.bluetooth.PermissionUtil;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -88,6 +93,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
     /** An app's BluetoothGatt */
     private final class Client implements IBinder.DeathRecipient {
         final IBluetoothGattCallback callback;
+        final ILeConnectionCallback connection;
         final int uid;
         String address;
         BluetoothDevice device;
@@ -99,7 +105,9 @@ final class GattBinder extends IBluetoothGatt.Stub {
         final Set<Integer> notify = new HashSet<>();   // the characteristics whose notifications it takes (registerForNotification)
         final Runnable timeout = () -> { if (want && !connected) fail(this, BluetoothGatt.GATT_CONNECTION_TIMEOUT); };
 
-        Client(IBluetoothGattCallback callback, int uid) { this.callback = callback; this.uid = uid; }
+        Client(IBluetoothGattCallback callback, ILeConnectionCallback connection, int uid) {
+            this.callback = callback; this.connection = connection; this.uid = uid;
+        }
         @Override public void binderDied() { mService.runOnMain(() -> unregister(this)); }
     }
 
@@ -152,7 +160,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
     private boolean allowed(AttributionSource source, String method) {
         int state = mService.state();
         if (state != android.bluetooth.BluetoothAdapter.STATE_ON && state != android.bluetooth.BluetoothAdapter.STATE_BLE_ON) return false;
-        return Utils.checkConnectPermissionForDataDelivery(mService, source, TAG, method);
+        return PermissionUtil.enforceConnectForDataDelivery(mService, source, TAG, method);
     }
 
     /** Arguments the call cannot do without: a NullPointerException for the caller */
@@ -162,6 +170,13 @@ final class GattBinder extends IBluetoothGatt.Stub {
     private Client client(IBluetoothGattCallback callback) {
         Client c = callback == null ? null : mClients.get(callback.asBinder());
         return c != null && c.uid == Binder.getCallingUid() ? c : null;
+    }
+
+    /** Whether the callback of a link belongs to a client or a server that is registered */
+    private boolean registered(ILeConnectionCallback callback) {
+        if (callback == null) return false;
+        for (Client c : mClients.values()) if (c.connection.asBinder() == callback.asBinder()) return c.uid == Binder.getCallingUid();
+        return mServers.registered(callback);
     }
 
     /** The world needs a discovery to find a client's device (StackService.updateSession) */
@@ -185,8 +200,9 @@ final class GattBinder extends IBluetoothGatt.Stub {
         return r;
     }
 
-    @Override public void registerClient(ParcelUuid appId, IBluetoothGattCallback callback, boolean eattSupport, int transport, AttributionSource source) {
-        need(callback);
+    @Override public void registerClient(IBluetoothGattCallback callback, ILeConnectionCallback leConnectionCallback, boolean eattSupport, int transport,
+            AttributionSource source) {
+        need(callback, leConnectionCallback);
         if (!allowed(source, "registerClient")) return;
         int uid = Binder.getCallingUid(), count = 0;
         for (Client c : mClients.values()) if (c.uid == uid) count++;
@@ -195,7 +211,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
             tell(() -> callback.onClientRegistered(BluetoothGatt.GATT_FAILURE));
             return;
         }
-        Client c = new Client(callback, uid);
+        Client c = new Client(callback, leConnectionCallback, uid);
         try { callback.asBinder().linkToDeath(c, 0); } catch (RemoteException e) { return; }
         mClients.put(callback.asBinder(), c);
         tell(() -> callback.onClientRegistered(BluetoothGatt.GATT_SUCCESS));
@@ -219,9 +235,10 @@ final class GattBinder extends IBluetoothGatt.Stub {
         leave(c, false);
     }
 
-    @Override public void clientConnect(IBluetoothGattCallback callback, BluetoothDevice device, int addressType, boolean isDirect, int transport,
-            boolean opportunistic, int phy, AttributionSource source) {
-        need(device);
+    @Override public void clientConnect(IBluetoothGattCallback callback, BluetoothDevice device, BluetoothGattConnectionSettings.InnerParcel settings,
+            AttributionSource source) {
+        need(device, settings);
+        boolean isDirect = settings.isDirectConnection(), opportunistic = settings.isOpportunistic();
         if (!allowed(source, "clientConnect")) return;
         Client c = client(callback);
         if (c == null) { Log.w(TAG, "clientConnect: not registered"); return; }
@@ -275,13 +292,13 @@ final class GattBinder extends IBluetoothGatt.Stub {
         if (!c.want || c.connected) return;
         mService.cancelOnMain(c.timeout);
         c.connected = true;
-        tell(() -> c.callback.onClientConnectionState(BluetoothGatt.GATT_SUCCESS, true, c.device));
+        tell(() -> c.connection.onConnectionState(BluetoothGatt.GATT_SUCCESS, true, c.device));
     }
 
     /** A direct connection did not come up */
     private void fail(Client c, int status) {
         leave(c, true);
-        tell(() -> c.callback.onClientConnectionState(status, false, c.device));
+        tell(() -> c.connection.onConnectionState(status, false, c.device));
     }
 
     /** The client uses its device no more. silent: it is told by the caller, or not at all (its app is gone) */
@@ -293,12 +310,12 @@ final class GattBinder extends IBluetoothGatt.Stub {
         c.notify.clear();
         Link link = c.address == null ? null : mLinks.get(c.address);
         if (link == null || !link.users.remove(c)) {
-            if (told && !silent) tell(() -> c.callback.onClientConnectionState(BluetoothGatt.GATT_SUCCESS, false, c.device));
+            if (told && !silent) tell(() -> c.connection.onConnectionState(BluetoothGatt.GATT_SUCCESS, false, c.device));
             return;
         }
         link.reliable.remove(c);
         for (Integer handle : new ArrayList<>(link.subscriptions.keySet())) unsubscribe(link, c, handle, att -> {});
-        Runnable done = () -> { if (!silent) tell(() -> c.callback.onClientConnectionState(BluetoothGatt.GATT_SUCCESS, false, c.device)); };
+        Runnable done = () -> { if (!silent) tell(() -> c.connection.onConnectionState(BluetoothGatt.GATT_SUCCESS, false, c.device)); };
         if (link.used() || link.state == LinkState.IDLE || link.state == LinkState.CLOSING) { done.run(); return; }
         close(link, done);
     }
@@ -313,7 +330,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
     /** The link a server asked for did not come up */
     private void fail(ServerUse u, int status) {
         release(u);
-        tell(() -> u.callback.onServerConnectionState(status, false, u.device));
+        mServers.tellConnection(u.callback, status, false, u.device);
     }
 
     /** The server uses the link no more; the last of the world to let go ends the helper's use of it */
@@ -388,7 +405,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
             boolean was = c.connected;
             c.connected = false; c.notify.clear();
             if (c.direct) { c.want = false; link.users.remove(c); }
-            if (was) tell(() -> c.callback.onClientConnectionState(status, false, c.device));
+            if (was) tell(() -> c.connection.onConnectionState(status, false, c.device));
         }
         if (link.users.isEmpty()) mLinks.remove(link.address, link);
         else mService.runOnMainDelayed(() -> { if (link.state == LinkState.IDLE && !link.users.isEmpty()) ask(link); }, RETRY_MS);
@@ -408,17 +425,8 @@ final class GattBinder extends IBluetoothGatt.Stub {
             boolean was = c.connected;
             mService.cancelOnMain(c.timeout);
             c.want = false; c.connected = false; c.notify.clear();
-            if (was) tell(() -> c.callback.onClientConnectionState(CONN_TERMINATE_LOCAL_HOST, false, c.device));
+            if (was) tell(() -> c.connection.onConnectionState(CONN_TERMINATE_LOCAL_HOST, false, c.device));
         }
-    }
-
-    /** IAdapter.unregAllGattClient, disconnectAll: every client leaves its device */
-    void leaveAll() { for (Client c : new ArrayList<>(mClients.values())) leave(c, false); }
-
-    @Override public void disconnectAll(AttributionSource source) {
-        if (!allowed(source, "disconnectAll")) return;
-        mService.enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED, null);
-        mService.runForApp(this::leaveAll);
     }
 
     // ---- the device's attributes
@@ -569,7 +577,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
     private boolean mayRead(Client c, int handle, AttributionSource source, String method) {
         try { enforcePrivilegedIfRestricted(c, handle); return true; }
         catch (SecurityException e) {
-            if (Utils.checkCallerTargetSdk(mService, source.getPackageName(), Build.VERSION_CODES.TIRAMISU)) throw e;
+            if (PermissionUtil.callerTargetSdk(mService, source, Build.VERSION_CODES.TIRAMISU)) throw e;
             Log.w(TAG, method + ": permission check failed");
             return false;
         }
@@ -606,7 +614,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
         try {
             if (HID_CHARACTERISTICS.contains(uuid.getUuid())) mService.enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED, null);
         } catch (SecurityException e) {
-            if (Utils.checkCallerTargetSdk(mService, source.getPackageName(), Build.VERSION_CODES.TIRAMISU)) throw e;
+            if (PermissionUtil.callerTargetSdk(mService, source, Build.VERSION_CODES.TIRAMISU)) throw e;
             return;
         }
         mService.runForApp(() -> { if (link(c) != null) tell(() -> c.callback.onCharacteristicRead(c.device, BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, 0, new byte[0])); });
@@ -713,13 +721,38 @@ final class GattBinder extends IBluetoothGatt.Stub {
 
     // ---- what BlueZ's D-Bus interface has no counterpart for
 
-    @Override public void clientSetPreferredPhy(IBluetoothGattCallback callback, BluetoothDevice device, int txPhy, int rxPhy, int phyOptions, AttributionSource source) {
-        if (!allowed(source, "clientSetPreferredPhy")) return;
-        if (client(callback) != null) tell(() -> callback.onPhyUpdate(device, BluetoothDevice.PHY_LE_1M, BluetoothDevice.PHY_LE_1M, BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED));
+    @Override public void setPreferredPhy(ILeConnectionCallback callback, BluetoothDevice device, int txPhy, int rxPhy, int phyOptions, AttributionSource source) {
+        if (!allowed(source, "setPreferredPhy")) return;
+        if (registered(callback)) tell(() -> callback.onPhyUpdate(device, BluetoothDevice.PHY_LE_1M, BluetoothDevice.PHY_LE_1M, BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED));
     }
-    @Override public void clientReadPhy(IBluetoothGattCallback callback, BluetoothDevice device, AttributionSource source) {
-        if (!allowed(source, "clientReadPhy")) return;
-        if (client(callback) != null) tell(() -> callback.onPhyRead(device, BluetoothDevice.PHY_LE_1M, BluetoothDevice.PHY_LE_1M, BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED));
+    @Override public void readPhy(ILeConnectionCallback callback, BluetoothDevice device, AttributionSource source) {
+        if (!allowed(source, "readPhy")) return;
+        if (registered(callback)) tell(() -> callback.onPhyRead(device, BluetoothDevice.PHY_LE_1M, BluetoothDevice.PHY_LE_1M, BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED));
+    }
+    /** No controller that serves characteristics by itself */
+    @Override public GattOffloadSession.InnerParcel offloadClientCharacteristics(IBluetoothGattCallback callback, BluetoothDevice device, BluetoothGattService service,
+            List<BluetoothGattCharacteristic> characteristics, long endpointId, long hubId, AttributionSource source) {
+        return noOffload(source, "offloadClientCharacteristics");
+    }
+    @Override public void unoffloadClientCharacteristics(IBluetoothGattCallback callback, BluetoothDevice device, int sessionId, AttributionSource source) {
+        noOffload(source, "unoffloadClientCharacteristics");
+    }
+    @Override public GattOffloadSession.InnerParcel offloadServerCharacteristics(IBluetoothGattServerCallback callback, BluetoothDevice device, BluetoothGattService service,
+            List<BluetoothGattCharacteristic> characteristics, long endpointId, long hubId, AttributionSource source) {
+        return noOffload(source, "offloadServerCharacteristics");
+    }
+    @Override public void unoffloadServerCharacteristics(IBluetoothGattServerCallback callback, BluetoothDevice device, int sessionId, AttributionSource source) {
+        noOffload(source, "unoffloadServerCharacteristics");
+    }
+    private GattOffloadSession.InnerParcel noOffload(AttributionSource source, String method) {
+        if (allowed(source, method)) mService.enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED, null);
+        return new GattOffloadSession.InnerParcel(0, GattOffloadSession.STATUS_SERVICE_UNAVAILABLE);
+    }
+    /** BlueZ keeps its database of a device itself */
+    @Override public void preloadGattDatabase(BluetoothGattDatabase db, IBluetoothGattDatabaseCallback callback, AttributionSource source) {
+        need(db, callback);
+        if (allowed(source, "preloadGattDatabase")) mService.enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED, null);
+        tell(() -> callback.onError(BluetoothGatt.GATT_FAILURE));
     }
     /** BlueZ's cache of a device's attributes is not cleared from outside; the interface has no way to say so */
     @Override public void refreshDevice(IBluetoothGattCallback callback, BluetoothDevice device, AttributionSource source) {
@@ -747,21 +780,22 @@ final class GattBinder extends IBluetoothGatt.Stub {
         });
     }
     /** BlueZ tells a device's RSSI only while it discovers */
-    @Override public void readRemoteRssi(IBluetoothGattCallback callback, BluetoothDevice device, AttributionSource source) {
-        if (!allowed(source, "readRemoteRssi")) return;
-        if (client(callback) != null) tell(() -> callback.onReadRemoteRssi(device, 0, GATT_ERROR));
+    @Override public boolean readRemoteRssi(ILeConnectionCallback callback, BluetoothDevice device, AttributionSource source) {
+        if (!allowed(source, "readRemoteRssi") || !registered(callback)) return false;
+        tell(() -> callback.onReadRemoteRssi(device, 0, GATT_ERROR));
+        return true;
     }
     /** The interface has no way to say that the connection's parameters stay as BlueZ set them */
-    @Override public void connectionParameterUpdate(IBluetoothGattCallback callback, BluetoothDevice device, int connectionPriority, AttributionSource source) {
+    @Override public void connectionParameterUpdate(ILeConnectionCallback callback, BluetoothDevice device, int connectionPriority, AttributionSource source) {
         if (allowed(source, "connectionParameterUpdate")) Log.w(TAG, "connectionParameterUpdate: not supported on BlueZ");
     }
-    @Override public void leConnectionUpdate(IBluetoothGattCallback callback, BluetoothDevice device, int minInterval, int maxInterval, int peripheralLatency,
+    @Override public void leConnectionUpdate(ILeConnectionCallback callback, BluetoothDevice device, int minInterval, int maxInterval, int peripheralLatency,
             int supervisionTimeout, int minConnectionEventLen, int maxConnectionEventLen, AttributionSource source) {
         if (allowed(source, "leConnectionUpdate")) Log.w(TAG, "leConnectionUpdate: not supported on BlueZ");
     }
-    @Override public int subrateModeRequest(IBluetoothGattCallback callback, BluetoothDevice device, int subrateMode, AttributionSource source) {
+    @Override public int subrateModeRequest(ILeConnectionCallback callback, BluetoothDevice device, int subrateMode, AttributionSource source) {
         if (!allowed(source, "subrateModeRequest")) return BluetoothStatusCodes.ERROR_MISSING_BLUETOOTH_CONNECT_PERMISSION;
-        Utils.enforceCdmAssociationIfNotBluetoothPrivileged(mService, mService.getSystemService(android.companion.CompanionDeviceManager.class), source, device);
+        PermissionUtil.enforceCdmAssociationIfNotBluetoothPrivileged(mService, mService.getSystemService(android.companion.CompanionDeviceManager.class), source, device);
         if (subrateMode < BluetoothGatt.SUBRATE_MODE_OFF || subrateMode > BluetoothGatt.SUBRATE_MODE_HIGH) {
             throw new IllegalArgumentException("Subrate Mode not within valid range");
         }
@@ -770,10 +804,11 @@ final class GattBinder extends IBluetoothGatt.Stub {
 
     // ---- GATT servers (GattServers): the callers are checked here
 
-    @Override public void registerServer(ParcelUuid appId, IBluetoothGattServerCallback callback, boolean eattSupport, int transport, AttributionSource source) {
-        need(callback);
+    @Override public void registerServer(IBluetoothGattServerCallback callback, ILeConnectionCallback leConnectionCallback, boolean eattSupport, int transport,
+            AttributionSource source) {
+        need(callback, leConnectionCallback);
         int uid = Binder.getCallingUid();
-        if (allowed(source, "registerServer")) mService.runForApp(() -> mServers.register(callback, uid));
+        if (allowed(source, "registerServer")) mService.runForApp(() -> mServers.register(callback, leConnectionCallback, uid));
     }
     @Override public void unregisterServer(IBluetoothGattServerCallback callback, AttributionSource source) {
         need(callback);
@@ -787,7 +822,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
         mService.runForApp(() -> {
             if (!mServers.registered(callback)) return;
             if (mService.device(device) == null) {   // BlueZ connects no device it has not seen
-                tell(() -> callback.onServerConnectionState(GATT_ERROR, false, device));
+                mServers.tellConnection(callback, GATT_ERROR, false, device);
                 return;
             }
             Link link = mLinks.computeIfAbsent(device.getAddress(), Link::new);
@@ -811,14 +846,6 @@ final class GattBinder extends IBluetoothGatt.Stub {
             ServerUse u = link == null ? null : link.servers.get(callback.asBinder());
             if (u != null) release(u);
         });
-    }
-    @Override public void serverSetPreferredPhy(IBluetoothGattServerCallback callback, BluetoothDevice device, int txPhy, int rxPhy, int phyOptions, AttributionSource source) {
-        if (!allowed(source, "serverSetPreferredPhy")) return;
-        if (mServers.registered(callback)) tell(() -> callback.onPhyUpdate(device, BluetoothDevice.PHY_LE_1M, BluetoothDevice.PHY_LE_1M, BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED));
-    }
-    @Override public void serverReadPhy(IBluetoothGattServerCallback callback, BluetoothDevice device, AttributionSource source) {
-        if (!allowed(source, "serverReadPhy")) return;
-        if (mServers.registered(callback)) tell(() -> callback.onPhyRead(device, BluetoothDevice.PHY_LE_1M, BluetoothDevice.PHY_LE_1M, BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED));
     }
     @Override public void addService(IBluetoothGattServerCallback callback, BluetoothGattService service, AttributionSource source) {
         need(callback, service);

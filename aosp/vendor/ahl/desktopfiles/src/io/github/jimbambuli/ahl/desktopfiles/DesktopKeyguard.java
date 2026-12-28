@@ -251,8 +251,8 @@ public final class DesktopKeyguard extends Service {
         @Override public void onScreenTurningOn(int reason, IKeyguardDrawnCallback cb) {
             try { cb.onDrawn(); } catch (RemoteException e) { /* gone */ }   // nothing of its own to draw
         }
-        @Override public void setOccluded(boolean occluded, boolean animate) {}
-        @Override public void onDreamingStarted() {}
+        @Override public void setOccluded(boolean occluded) {}
+        @Override public void onDreamingStarted(int reason) {}
         @Override public void onDreamingStopped() {}
         @Override public void onStartedGoingToSleep(int reason) { lock("going to sleep"); }
         @Override public void onFinishedGoingToSleep(int reason, boolean gesture) {}
@@ -268,12 +268,18 @@ public final class DesktopKeyguard extends Service {
             boolean awake = getSystemService(PowerManager.class).isInteractive();
             synchronized (DesktopKeyguard.this) { if (awake && showing && relocked) DesktopKeyguard.this.dismiss(null); }
         }
-        @Override public void setSwitchingUser(boolean switching) {}
         @Override public void startKeyguardExitAnimation(long startTime, long fadeoutDuration) {}
         @Override public void onShortPowerPressedGoHome() {}
         @Override public void dismissKeyguardToLaunch(Intent intent) {}
         @Override public void onSystemKeyPressed(int keycode) {}
         @Override public void showDismissibleKeyguard() {}
+        /** what the system knew, for a service that is bound anew: this one asks for it itself */
+        @Override public void restoreKeyguardState(com.android.internal.policy.KeyguardState state, IKeyguardStateCallback cb,
+                IKeyguardDrawnCallback drawn, boolean timeoutRequested, Bundle timeoutOptions) {
+            addStateMonitorCallback(cb);
+            if (drawn != null) onScreenTurningOn(0, drawn);
+            if (timeoutRequested) doKeyguardTimeout(timeoutOptions);
+        }
     };
 
     /** dumpsys activity service DesktopKeyguard: the keyguard's state */

@@ -29,7 +29,8 @@ import android.os.RemoteException;
 import android.os.UserHandle;
 import android.util.Log;
 
-import com.android.bluetooth.Utils;
+import com.android.bluetooth.PermissionUtil;
+import com.android.bluetooth.Util;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -133,11 +134,11 @@ public class StackService extends Service implements Helper.Listener {
         /** AdapterBinder of the Bluetooth app: BLUETOOTH_PRIVILEGED, and the system or the user in front */
         private boolean allowed(String method) {
             enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED, null);
-            return Utils.callerIsSystemOrActiveOrManagedUser(StackService.this, TAG, method);
+            return PermissionUtil.callerIsSystemOrActiveOrManagedUser(StackService.this, TAG, method);
         }
-        @Override public void offToBleOn(boolean quietMode, String hciInstanceName) { if (allowed("offToBleOn")) mHandler.post(StackService.this::offToBleOn); }
+        @Override public void offToBleOn() { if (allowed("offToBleOn")) mHandler.post(StackService.this::offToBleOn); }
         @Override public void onToBleOn() { if (allowed("onToBleOn")) mHandler.post(StackService.this::onToBleOn); }
-        @Override public void bleOnToOn() { if (allowed("bleOnToOn")) mHandler.post(StackService.this::bleOnToOn); }
+        @Override public void bleOnToOn(boolean quietMode) { if (allowed("bleOnToOn")) mHandler.post(StackService.this::bleOnToOn); }
         @Override public void bleOnToOff() { if (allowed("bleOnToOff")) mHandler.post(StackService.this::bleOnToOff); }
         @Override public void registerCallback(IBluetoothCallback callback) {
             if (!allowed("registerCallback")) return;
@@ -145,7 +146,8 @@ public class StackService extends Service implements Helper.Listener {
             try { callback.setAdapterServiceBinder(mBinder); } catch (RemoteException e) { Log.w(TAG, "registerCallback: " + e); }
         }
         @Override public void unregisterCallback(IBluetoothCallback callback) { if (allowed("unregisterCallback")) mCallbacks.unregister(callback); }
-        @Override public void unregAllGattClient() { enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED, null); mHandler.post(mGatt::leaveAll); }
+        /** The adapter's name is the desktop's (tellName) */
+        @Override public void setName(String name) { enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED, null); }
         @Override public void killBluetoothProcess() {
             enforceCallingPermission(BLUETOOTH_PRIVILEGED, null);
             Log.i(TAG, "killBluetoothProcess");
@@ -196,6 +198,9 @@ public class StackService extends Service implements Helper.Listener {
 
     private final Runnable mPowerOnTimeout = () -> { Log.e(TAG, "the desktop's adapter did not come on"); off(); };
 
+    /** BluetoothManagerService keeps the adapter's name and tells the apps of it */
+    private void tellName(Protocol.Adapter a) { getSystemService(BluetoothManager.class).getAdapter().setName(a.alias); }
+
     /** BLE_TURNING_ON with the adapter on: BlueZ's devices, then BLE_ON */
     private void loadDevices() {
         mPoweringOn = false;
@@ -204,7 +209,8 @@ public class StackService extends Service implements Helper.Listener {
             if (mState != BluetoothAdapter.STATE_BLE_TURNING_ON) return;
             if (reply.status != 0) { off(); return; }
             Protocol.Adapter a = mAdapter;
-            toSystemServer(c -> { c.onAdapterNameChange(a.alias); c.onAdapterAddressChange(a.address); });
+            tellName(a);
+            toSystemServer(c -> c.onAdapterAddressChange(a.address));
             setState(BluetoothAdapter.STATE_BLE_ON);
         });
     }
@@ -293,17 +299,11 @@ public class StackService extends Service implements Helper.Listener {
         if (mState == BluetoothAdapter.STATE_OFF || before == null) return;
         if (mPoweringOn) { if (now.usable()) loadDevices(); return; }
         if (!now.usable()) { desktopOff(); return; }
-        if (!now.alias.equals(before.alias)) {
-            toSystemServer(c -> c.onAdapterNameChange(now.alias));
-            if (mState == BluetoothAdapter.STATE_ON) {
-                sendBroadcastAsUser(new Intent(BluetoothAdapter.ACTION_LOCAL_NAME_CHANGED).putExtra(BluetoothAdapter.EXTRA_LOCAL_NAME, now.alias)
-                        .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT), UserHandle.ALL, BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle());
-            }
-        }
+        if (!now.alias.equals(before.alias)) tellName(now);
         if (!now.address.equals(before.address)) toSystemServer(c -> c.onAdapterAddressChange(now.address));
         if (scanMode(now) != scanMode(before) && mState == BluetoothAdapter.STATE_ON) {
             sendBroadcast(new Intent(BluetoothAdapter.ACTION_SCAN_MODE_CHANGED).putExtra(BluetoothAdapter.EXTRA_SCAN_MODE, scanMode(now))
-                    .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT), BLUETOOTH_SCAN, Utils.getTempBroadcastBundle());
+                    .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT), BLUETOOTH_SCAN, Util.getTempBroadcastBundle());
         }
     }
 
@@ -353,22 +353,22 @@ public class StackService extends Service implements Helper.Listener {
             if (!now.name.isEmpty() && !now.name.equals(before.name)) {
                 sendBroadcast(new Intent(BluetoothDevice.ACTION_NAME_CHANGED).putExtra(BluetoothDevice.EXTRA_DEVICE, device)
                         .putExtra(BluetoothDevice.EXTRA_NAME, now.name).addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT),
-                        BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle());
+                        BLUETOOTH_CONNECT, Util.getTempBroadcastBundle());
             }
             if (!now.alias.equals(before.alias)) {
                 sendBroadcast(new Intent(BluetoothDevice.ACTION_ALIAS_CHANGED).putExtra(BluetoothDevice.EXTRA_DEVICE, device)
-                        .putExtra(BluetoothDevice.EXTRA_NAME, now.alias), BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle());
+                        .putExtra(BluetoothDevice.EXTRA_NAME, now.alias), BLUETOOTH_CONNECT, Util.getTempBroadcastBundle());
             }
             if (now.deviceClass != before.deviceClass) {
                 sendBroadcast(new Intent(BluetoothDevice.ACTION_CLASS_CHANGED).putExtra(BluetoothDevice.EXTRA_DEVICE, device)
                         .putExtra(BluetoothDevice.EXTRA_CLASS, new BluetoothClass(now.deviceClass))
-                        .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT), BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle());
+                        .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT), BLUETOOTH_CONNECT, Util.getTempBroadcastBundle());
             }
             if (now.battery != before.battery) {
                 sendBroadcast(new Intent(BluetoothDevice.ACTION_BATTERY_LEVEL_CHANGED).putExtra(BluetoothDevice.EXTRA_DEVICE, device)
                         .putExtra(BluetoothDevice.EXTRA_BATTERY_LEVEL, batteryLevel(now))
                         .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT | Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND),
-                        BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle());
+                        BLUETOOTH_CONNECT, Util.getTempBroadcastBundle());
             }
         }
         if (now.rssi == Protocol.NONE) return;   // not seen by a discovery now
@@ -397,7 +397,7 @@ public class StackService extends Service implements Helper.Listener {
         Intent intent = new Intent(BluetoothDevice.ACTION_BOND_STATE_CHANGED).putExtra(BluetoothDevice.EXTRA_DEVICE, device)
                 .putExtra(BluetoothDevice.EXTRA_BOND_STATE, to).putExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, from);
         if (to == BluetoothDevice.BOND_NONE) intent.putExtra(BluetoothDevice.EXTRA_UNBOND_REASON, reason);
-        sendBroadcastAsUser(intent, UserHandle.ALL, BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle());
+        sendBroadcastAsUser(intent, UserHandle.ALL, BLUETOOTH_CONNECT, Util.getTempBroadcastBundle());
     }
 
     // ---- pairing (BluetoothDevice.createBond): BlueZ's, with the desktop's agent and its dialog
@@ -480,7 +480,7 @@ public class StackService extends Service implements Helper.Listener {
         sendBroadcast(new Intent(connected ? BluetoothDevice.ACTION_ACL_CONNECTED : BluetoothDevice.ACTION_ACL_DISCONNECTED)
                 .putExtra(BluetoothDevice.EXTRA_DEVICE, device).putExtra(BluetoothDevice.EXTRA_TRANSPORT, transport)
                 .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT | Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND),
-                BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle());
+                BLUETOOTH_CONNECT, Util.getTempBroadcastBundle());
         int n = mConnectionCallbacks.beginBroadcast();
         for (int i = 0; i < n; i++) {
             try {
@@ -537,16 +537,16 @@ public class StackService extends Service implements Helper.Listener {
         Protocol.Device d = device(device);
         mHandler.post(() -> sendBroadcast(new Intent(BluetoothDevice.ACTION_UUID).putExtra(BluetoothDevice.EXTRA_DEVICE, device)
                 .putExtra(BluetoothDevice.EXTRA_UUID, d == null || d.uuids.isEmpty() ? null : d.uuids.toArray(new android.os.ParcelUuid[0])),
-                BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle()));
+                BLUETOOTH_CONNECT, Util.getTempBroadcastBundle()));
     }
 
-    // What the Bluetooth app's permission checks (com.android.bluetooth.Utils) ask its AdapterService
+    // What the Bluetooth app's permission checks (com.android.bluetooth.PermissionUtil) ask its AdapterService
 
     public int getRemoteClass(BluetoothDevice device) { Protocol.Device d = device(device); return d == null ? 0 : d.deviceClass; }
     public byte[] getMetadata(BluetoothDevice device, int key) { return mMetadata.get(device, key); }
     /** BlueZ names a device by its identity address */
     public String getIdentityAddress(String address) { return device(address) == null ? null : address; }
-    public byte[] getByteIdentityAddress(BluetoothDevice device) { return device(device) == null ? null : Utils.getByteAddress(device); }
+    public byte[] getByteIdentityAddress(BluetoothDevice device) { return device(device) == null ? null : Util.getByteAddress(device); }
 
     // ---- discovery (BluetoothAdapter.startDiscovery): BR/EDR and LE, for the apps that asked, 12.8 s
 
@@ -555,17 +555,17 @@ public class StackService extends Service implements Helper.Listener {
         UserHandle user = Binder.getCallingUserHandle();
         String pkg = source.getPackageName();
         mAppOps.checkPackage(Binder.getCallingUid(), pkg);
-        boolean isQApp = Utils.checkCallerTargetSdk(this, pkg, Build.VERSION_CODES.Q);
-        boolean disavowed = Utils.hasDisavowedLocationForScan(this, source, false);
+        boolean isQApp = PermissionUtil.callerTargetSdk(this, source, Build.VERSION_CODES.Q);
+        boolean disavowed = PermissionUtil.hasDisavowedLocationForScan(this, source, false);
         String permission = null;
-        if (Utils.checkCallerHasNetworkSettingsPermission(this)) permission = NETWORK_SETTINGS;
-        else if (Utils.checkCallerHasNetworkSetupWizardPermission(this)) permission = NETWORK_SETUP_WIZARD;
+        if (PermissionUtil.callerHasNetworkSettings(this)) permission = NETWORK_SETTINGS;
+        else if (PermissionUtil.callerHasNetworkSetupWizard(this)) permission = NETWORK_SETUP_WIZARD;
         else if (!disavowed) {
             if (isQApp) {
-                if (!Utils.checkCallerHasFineLocation(this, source, user)) return false;
+                if (!PermissionUtil.callerHasFineLocation(this, source, user)) return false;
                 permission = ACCESS_FINE_LOCATION;
             } else {
-                if (!Utils.checkCallerHasCoarseLocation(this, source, user)) return false;
+                if (!PermissionUtil.callerHasCoarseLocation(this, source, user)) return false;
                 permission = ACCESS_COARSE_LOCATION;
             }
         }
@@ -581,7 +581,7 @@ public class StackService extends Service implements Helper.Listener {
                 if (!ok) { mDiscovery = false; mDiscovering.clear(); started.complete(false); return; }
                 mDiscoveryEnd = System.currentTimeMillis() + DISCOVERY_MS;
                 mHandler.postDelayed(mDiscoveryTimeout, DISCOVERY_MS);
-                sendBroadcast(new Intent(BluetoothAdapter.ACTION_DISCOVERY_STARTED), BLUETOOTH_SCAN, Utils.getTempBroadcastBundle());
+                sendBroadcast(new Intent(BluetoothAdapter.ACTION_DISCOVERY_STARTED), BLUETOOTH_SCAN, Util.getTempBroadcastBundle());
                 for (Protocol.Device d : mDevices.values()) if (d.rssi != Protocol.NONE) found(d);   // in range already
                 started.complete(true);
             });
@@ -603,7 +603,7 @@ public class StackService extends Service implements Helper.Listener {
         mDiscovering.clear();
         mDiscoveryEnd = System.currentTimeMillis();
         if (tell) updateSession(ok -> {});
-        android.app.BroadcastOptions options = Utils.getTempBroadcastOptions();
+        android.app.BroadcastOptions options = Util.getTempBroadcastOptions();
         options.setDeliveryGroupPolicy(android.app.BroadcastOptions.DELIVERY_GROUP_POLICY_MOST_RECENT);
         options.setDeferralPolicy(android.app.BroadcastOptions.DEFERRAL_POLICY_UNTIL_ACTIVE);
         sendBroadcast(new Intent(BluetoothAdapter.ACTION_DISCOVERY_FINISHED), BLUETOOTH_SCAN, options.toBundle());
@@ -622,9 +622,9 @@ public class StackService extends Service implements Helper.Listener {
             if (who.disavowedLocation() && beacon) continue;
             intent.setPackage(who.packageName());
             if (who.permission() != null) {
-                sendBroadcastMultiplePermissions(intent, new String[] {BLUETOOTH_SCAN, who.permission()}, Utils.getTempBroadcastOptions());
+                sendBroadcastMultiplePermissions(intent, new String[] {BLUETOOTH_SCAN, who.permission()}, Util.getTempBroadcastOptions());
             } else {
-                sendBroadcast(intent, BLUETOOTH_SCAN, Utils.getTempBroadcastBundle());
+                sendBroadcast(intent, BLUETOOTH_SCAN, Util.getTempBroadcastBundle());
             }
         }
     }

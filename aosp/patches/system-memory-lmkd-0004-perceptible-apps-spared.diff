@@ -8,7 +8,7 @@ swap and nothing left to kill, poll at the long interval.
 diff --git a/lmkd.cpp b/lmkd.cpp
 --- a/lmkd.cpp
 +++ b/lmkd.cpp
-@@ -223,6 +223,7 @@
+@@ -220,6 +220,7 @@ static int swap_compression_ratio;
  static int swap_compression_ratio_div;
  static bool relaxed_available_memory;
  static int lowmem_min_oom_score;
@@ -16,16 +16,16 @@ diff --git a/lmkd.cpp b/lmkd.cpp
  static struct psi_threshold psi_thresholds[VMPRESS_LEVEL_COUNT] = {
      { PSI_SOME, 70 },    /* 70ms out of 1sec for partial stall */
      { PSI_SOME, 100 },   /* 100ms out of 1sec for partial stall */
-@@ -2568,6 +2569,8 @@
-     int killed_size = 0;
+@@ -2506,6 +2507,8 @@ static int find_and_kill_process(int min_score_adj, struct kill_info *ki, union
      bool choose_heaviest_task = kill_heaviest_task;
+     static int last_miss_min_score = -1;
  
 +    min_score_adj = std::max(min_score_adj, kill_min_score);
 +
      for (i = OOM_SCORE_ADJ_MAX; i >= min_score_adj; i--) {
          struct proc *procp;
  
-@@ -2778,6 +2781,7 @@
+@@ -2732,6 +2735,7 @@ static void __mp_event_psi(enum event_source source, union psi_event_data data,
      enum zone_watermark wmark = WMARK_NONE;
      char kill_desc[LINE_MAX];
      bool cut_thrashing_limit = false;
@@ -33,7 +33,7 @@ diff --git a/lmkd.cpp b/lmkd.cpp
      int min_score_adj = 0;
      int swap_util = 0;
      int64_t swap_low_threshold;
-@@ -3133,6 +3137,8 @@
+@@ -3087,6 +3091,8 @@ update_watermarks:
                   */
                  thrashing_limit = (thrashing_limit * (100 - thrashing_limit_decay_pct)) / 100;
              }
@@ -42,7 +42,7 @@ diff --git a/lmkd.cpp b/lmkd.cpp
          }
      }
  
-@@ -3155,8 +3161,8 @@
+@@ -3109,8 +3115,8 @@ no_kill:
      }
  
      /* Decide the polling interval */
@@ -53,7 +53,7 @@ diff --git a/lmkd.cpp b/lmkd.cpp
          poll_params->polling_interval_ms = PSI_POLL_PERIOD_SHORT_MS;
      } else {
          /* By default use long intervals */
-@@ -4227,6 +4233,7 @@
+@@ -4051,6 +4057,7 @@ static bool update_props() {
      lowmem_min_oom_score =
              std::max(PERCEPTIBLE_APP_ADJ + 1,
                       GET_LMK_PROPERTY(int32, "lowmem_min_oom_score", DEF_LOWMEM_MIN_SCORE));

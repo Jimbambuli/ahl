@@ -1,0 +1,136 @@
+arm64: complete the auxiliary vector and answer the prctls of the tagged address ABI
+
+The auxiliary vector lacked AT_PLATFORM ("aarch64"), AT_FLAGS and AT_HWCAP2. Linux passes them to
+every arm64 program; the last two are 0 here.
+
+PR_GET_TAGGED_ADDR_CTRL and PR_SET_TAGGED_ADDR_CTRL gave x86's EINVAL where arm64 answers 0. The
+tagged address ABI stays off: turning it on is still refused, as with abi.tagged_addr_disabled.
+
+diff --git a/guest_loader/arm64/guest_loader_arch.cc b/guest_loader/arm64/guest_loader_arch.cc
+index 55ffde0b5105645b9f71a483f635be87c1de94e6..ff576676543594918e5817a6ede0ad7837686cca 100644
+--- a/guest_loader/arm64/guest_loader_arch.cc
++++ b/guest_loader/arm64/guest_loader_arch.cc
+@@ -65,22 +65,25 @@ GuestAddr InitKernelArgs(GuestAddr guest_sp,
+   // executable path here matches what the kernel would set on a real exec().
+   const char* execfn = (argc > 0 && argv[0] != nullptr) ? argv[0] : "<guest>";
+   const uint64_t auxv[] = {
+-      AT_HWCAP,      kArm64ValueHwcap,
+-      AT_RANDOM,     ToGuestAddr(random_bytes),
+-      AT_SECURE,     false,
+-      AT_BASE,       linker_base_addr,
+-      AT_PHDR,       phdr,
+-      AT_PHENT,      sizeof(Elf64_Phdr),
+-      AT_PHNUM,      phdr_count,
+-      AT_ENTRY,      main_executable_entry_point,
+-      AT_PAGESZ,     static_cast<uint64_t>(sysconf(_SC_PAGESIZE)),
+-      AT_CLKTCK,     static_cast<uint64_t>(sysconf(_SC_CLK_TCK)),
++      AT_HWCAP,        kArm64ValueHwcap,
++      AT_RANDOM,       ToGuestAddr(random_bytes),
++      AT_SECURE,       false,
++      AT_BASE,         linker_base_addr,
++      AT_PHDR,         phdr,
++      AT_PHENT,        sizeof(Elf64_Phdr),
++      AT_PHNUM,        phdr_count,
++      AT_ENTRY,        main_executable_entry_point,
++      AT_PAGESZ,       static_cast<uint64_t>(sysconf(_SC_PAGESIZE)),
++      AT_CLKTCK,       static_cast<uint64_t>(sysconf(_SC_CLK_TCK)),
++      AT_PLATFORM,     reinterpret_cast<uint64_t>("aarch64"),
+       AT_SYSINFO_EHDR, ehdr_vdso,
+-      AT_UID,        getuid(),
+-      AT_EUID,       geteuid(),
+-      AT_GID,        getgid(),
+-      AT_EGID,       getegid(),
+-      AT_EXECFN,     reinterpret_cast<uint64_t>(execfn),
++      AT_UID,          getuid(),
++      AT_EUID,         geteuid(),
++      AT_GID,          getgid(),
++      AT_EGID,         getegid(),
++      AT_FLAGS,        0,
++      AT_HWCAP2,       0,
++      AT_EXECFN,       reinterpret_cast<uint64_t>(execfn),
+       AT_NULL,
+   };
+ 
+diff --git a/guest_loader/arm64/guest_loader_arch_test.cc b/guest_loader/arm64/guest_loader_arch_test.cc
+index 5b707b81d8dce8fc0d2f508e8ac38cdf64cbfe10..9fff4ea35f88c9c9b43aff9b3129f8032cb024c9 100644
+--- a/guest_loader/arm64/guest_loader_arch_test.cc
++++ b/guest_loader/arm64/guest_loader_arch_test.cc
+@@ -88,6 +88,10 @@ TEST(GuestLoaderArchArm64Test, PopulatesArgvEnvpAndAuxvWithAtPhentAndHwcapCpuid)
+   EXPECT_EQ(auxv[AT_EGID], getegid());
+   ASSERT_TRUE(auxv.count(AT_EXECFN));
+   EXPECT_STREQ(reinterpret_cast<const char*>(auxv[AT_EXECFN]), "/system/bin/test_app");
++  ASSERT_TRUE(auxv.count(AT_PLATFORM));
++  EXPECT_STREQ(reinterpret_cast<const char*>(auxv[AT_PLATFORM]), "aarch64");
++  EXPECT_EQ(auxv.count(AT_FLAGS), 1u);
++  EXPECT_EQ(auxv.count(AT_HWCAP2), 1u);
+ 
+   constexpr uint64_t kExpectedHwcap = (1UL << 0) |   // HWCAP_FP
+                                       (1UL << 1) |   // HWCAP_ASIMD
+diff --git a/kernel_api/arm64/syscall_abi_test.cc b/kernel_api/arm64/syscall_abi_test.cc
+index c222714c35f718567f5548db79498d5d32e053ce..86b1d337b1fb2addb70a9302c6f1c6ffd8bd2994 100644
+--- a/kernel_api/arm64/syscall_abi_test.cc
++++ b/kernel_api/arm64/syscall_abi_test.cc
+@@ -19,6 +19,7 @@
+ #include <sys/syscall.h>
+ #include <unistd.h>
+ 
++#include <cerrno>
+ #include <cstdint>
+ #include <memory>
+ 
+@@ -30,14 +31,17 @@ namespace berberis {
+ 
+ namespace {
+ 
++constexpr uint64_t kArm64NrPrctl = 167;
+ constexpr uint64_t kArm64NrGettid = 178;
+ 
+-int64_t Syscall(uint64_t x8) {
++int64_t Syscall(uint64_t x8, uint64_t arg0 = 0, uint64_t arg1 = 0) {
+   ThreadState state{};
+   std::unique_ptr<GuestThread, decltype(&GuestThread::Destroy)> guest_thread(
+       GuestThread::CreateForTest(&state), GuestThread::Destroy);
+   state.thread = guest_thread.get();
+   state.cpu.x[8] = x8;
++  state.cpu.x[0] = arg0;
++  state.cpu.x[1] = arg1;
+   RunGuestSyscall(&state);
+   return static_cast<int64_t>(state.cpu.x[0]);
+ }
+@@ -48,6 +52,14 @@ TEST(Arm64SyscallAbiTest, NumberIsW8) {
+   EXPECT_EQ(Syscall(0xdeadbeef'00000000 | kArm64NrGettid), syscall(SYS_gettid));
+ }
+ 
++TEST(Arm64SyscallAbiTest, TaggedAddressAbiStaysOff) {
++  constexpr uint64_t kSetTaggedAddrCtrl = 55;
++  constexpr uint64_t kGetTaggedAddrCtrl = 56;
++  EXPECT_EQ(Syscall(kArm64NrPrctl, kGetTaggedAddrCtrl), 0);
++  EXPECT_EQ(Syscall(kArm64NrPrctl, kSetTaggedAddrCtrl, 0), 0);
++  EXPECT_EQ(Syscall(kArm64NrPrctl, kSetTaggedAddrCtrl, 1), -EINVAL);
++}
++
+ }  // namespace
+ 
+ }  // namespace berberis
+diff --git a/kernel_api/sys_prctl_emulation.cc b/kernel_api/sys_prctl_emulation.cc
+index 84e6001043987109c412163980649017b54056a3..b702b5e1eaa0be9a9dba0bb25b3e545862d50dde 100644
+--- a/kernel_api/sys_prctl_emulation.cc
++++ b/kernel_api/sys_prctl_emulation.cc
+@@ -54,6 +54,17 @@ int PrctlForGuest(int option,
+     }
+   }
+ 
++  // region digitalis
++#if defined(NATIVE_BRIDGE_GUEST_ARCH_ARM64)
++  // x86 has no such options. The tagged address ABI stays off: arm64 says so (0), lets it be turned
++  // off, and refuses to turn it on (EINVAL, as with abi.tagged_addr_disabled).
++  if ((option == PR_GET_TAGGED_ADDR_CTRL || option == PR_SET_TAGGED_ADDR_CTRL) &&
++      (arg2 | arg3 | arg4 | arg5) == 0) {
++    return 0;
++  }
++#endif
++  // endregion
++
+   return prctl(option, arg2, arg3, arg4, arg5);
+ }
+ 

@@ -1,0 +1,128 @@
+arm64: add the ESR record to the signal frame of a memory fault
+
+Linux appends an esr_context record for SIGSEGV and SIGBUS. Handlers, such as those of garbage
+collectors and sanitizers, read from it whether the access was a write. Take that from the page
+fault error code of the x86-64 host and add the exception class and a permission or translation
+fault status (Arm ARM, ESR_EL1).
+
+diff --git a/guest_os_primitives/arm64/guest_context_arch.h b/guest_os_primitives/arm64/guest_context_arch.h
+index c080417f4705c1c71145d76a8a6d0f31b6c885ea..a365affc240045ca627e286d80a1cca70b0efb44 100644
+--- a/guest_os_primitives/arm64/guest_context_arch.h
++++ b/guest_os_primitives/arm64/guest_context_arch.h
+@@ -106,11 +106,25 @@ class GuestContext {
+   // The address of a memory access the kernel refused (sigcontext's fault_address).
+   void SetFaultAddress(uint64_t address) { ctx_.uc_mcontext.fault_address = address; }
+ 
++  // Appends the esr_context record that Linux adds for a memory fault: an instruction or data abort
++  // from EL0, whether it was a write, and a permission or translation fault (level 3).
++  void SetEsr(bool is_fetch, bool is_write, bool is_permission) {
++    struct {
++      Guest_aarch64_ctx head;
++      uint64_t esr;
++    } record = {{ESR_MAGIC, 16}, 0};
++    record.esr = (uint64_t{is_fetch ? 0x20u : 0x24u} << 26) | (uint64_t{1} << 25) |
++                 (!is_fetch && is_write ? 1u << 6 : 0u) | (is_permission ? 0x0fu : 0x07u);
++    static_assert(sizeof(record) == 16);
++    memcpy(ctx_.uc_mcontext.__reserved + sizeof(Guest_fpsimd_context), &record, sizeof(record));
++  }
++
+   void* ptr() { return &ctx_; }
+   size_t size() const { return sizeof(ctx_); }
+ 
+  private:
+   static constexpr uint32_t FPSIMD_MAGIC = 0x46508001;
++  static constexpr uint32_t ESR_MAGIC = 0x45535201;
+ 
+   // See bionic/libc/kernel/uapi/asm-arm64/asm/sigcontext.h
+   struct Guest_sigcontext {
+diff --git a/guest_os_primitives/arm64/ucontext_layout_test.cc b/guest_os_primitives/arm64/ucontext_layout_test.cc
+index 61be1bcffb150cf15fc719e4beee72e9cb901ae9..2046b431e4f34a50b504c86ad71c9e64f5d1ee6f 100644
+--- a/guest_os_primitives/arm64/ucontext_layout_test.cc
++++ b/guest_os_primitives/arm64/ucontext_layout_test.cc
+@@ -152,6 +152,24 @@ TEST(UContextLayout, FpsimdEmbeddedInReservedWithBionicMagic) {
+       << "missing NULL terminator size after FPSIMD block";
+ }
+ 
++TEST(UContextLayout, EsrRecordFollowsFpsimd) {
++  GuestContext ctx;
++  CPUState cpu{};
++  FillCpuState(&cpu);
++  ctx.Save(&cpu);
++  ctx.SetFaultAddress(0x1238);
++  ctx.SetEsr(/*is_fetch=*/false, /*is_write=*/true, /*is_permission=*/true);
++
++  const uint8_t* mctx = static_cast<const uint8_t*>(ctx.ptr()) + kUcMcontextOff;
++  EXPECT_EQ(ReadAt<uint64_t>(mctx, kFaultAddressOff), 0x1238u);
++  const uint8_t* record = mctx + kReservedOff + kFpsimdContextSize;
++  EXPECT_EQ(ReadAt<uint32_t>(record, 0), 0x45535201u);
++  EXPECT_EQ(ReadAt<uint32_t>(record, 4), 16u);
++  EXPECT_EQ(ReadAt<uint64_t>(record, 8), 0x9200004Fu);  // data abort from EL0, write, permission
++  EXPECT_EQ(ReadAt<uint32_t>(record, 16), 0u);
++  EXPECT_EQ(ReadAt<uint32_t>(record, 20), 0u);
++}
++
+ TEST(UContextLayout, RestoreRoundTrip) {
+   GuestContext ctx;
+   CPUState orig{};
+diff --git a/guest_os_primitives/guest_signal_handling.cc b/guest_os_primitives/guest_signal_handling.cc
+index d635a68213a86da8981edaac130f90546d65fd37..0436abe012623de38d03c3c1ecb838978aedb086 100644
+--- a/guest_os_primitives/guest_signal_handling.cc
++++ b/guest_os_primitives/guest_signal_handling.cc
+@@ -185,6 +185,13 @@ void HandleHostSignal(int sig, siginfo_t* info, void* context) {
+   // and for this signal now. While running the handlers, enable nested signals
+   // to be pending.
+   bool prev_pending_signals_enabled = thread->TestAndEnablePendingSignals();
++  // region digitalis
++#if defined(__x86_64__)
++  if (sig == SIGSEGV || sig == SIGBUS) {
++    thread->set_last_fault_is_write(ucontext->uc_mcontext.gregs[REG_ERR] & 2);
++  }
++#endif
++  // endregion
+   thread->EnqueueSignalFromHost(*info, ucontext);
+   if (!prev_pending_signals_enabled) {
+     CHECK_EQ(GetResidence(*thread->state()), kOutsideGeneratedCode);
+diff --git a/guest_os_primitives/guest_signal_handling_arch.cc b/guest_os_primitives/guest_signal_handling_arch.cc
+index 9b87b1255a2868ea4ebe41abff133b8533638a28..5d06518e6c1542288fae9a239d88ee727a10ffa7 100644
+--- a/guest_os_primitives/guest_signal_handling_arch.cc
++++ b/guest_os_primitives/guest_signal_handling_arch.cc
+@@ -61,6 +61,12 @@ void ProcessGuestSignal(GuestThread* thread, const Guest_sigaction* sa, Guest_si
+ #if defined(NATIVE_BRIDGE_GUEST_ARCH_ARM64)
+   if (info->si_signo == SIGSEGV || info->si_signo == SIGBUS) {
+     ctx.SetFaultAddress(reinterpret_cast<uintptr_t>(info->si_addr));
++    // Sent by the kernel or by berberis_HandleNoExec, whose address is the pc.
++    if (info->si_code > 0) {
++      ctx.SetEsr(ToGuestAddr(info->si_addr) == GetInsnAddr(state->cpu),
++                 thread->last_fault_is_write(),
++                 info->si_signo == SIGSEGV && info->si_code == SEGV_ACCERR);
++    }
+   }
+ #endif
+   // endregion
+diff --git a/guest_os_primitives/include/berberis/guest_os_primitives/guest_thread.h b/guest_os_primitives/include/berberis/guest_os_primitives/guest_thread.h
+index ab0301750e2c75a7964556007a37678da213ee6b..1172fd9426dee405c9a42a93eda156a2326b6fd2 100644
+--- a/guest_os_primitives/include/berberis/guest_os_primitives/guest_thread.h
++++ b/guest_os_primitives/include/berberis/guest_os_primitives/guest_thread.h
+@@ -125,6 +125,11 @@ class GuestThread {
+   // Use to unshare signal handlers for CLONE_VM without CLONE_SIGHAND.
+   void CloneSignalActionsTableFrom(GuestSignalActionsTable* from_table);
+ 
++  // region digitalis
++  [[nodiscard]] bool last_fault_is_write() const { return last_fault_is_write_; }
++  void set_last_fault_is_write(bool value) { last_fault_is_write_ = value; }
++  // endregion
++
+  private:
+   GuestThread() = default;
+   static GuestThread* Create();
+@@ -164,6 +169,10 @@ class GuestThread {
+   ThreadState* state_ = nullptr;
+ 
+   SignalQueue pending_signals_;
++  // region digitalis
++  // Whether the access of the last synchronous SIGSEGV or SIGBUS was a write.
++  bool last_fault_is_write_ = false;
++  // endregion
+   // When created with CreateClone guest threads either share or fork signal handlers
+   // from the parent. We implement this using shared_ptr semantics.
+   // When created with CreatePthread guest threads use the default global handlers,

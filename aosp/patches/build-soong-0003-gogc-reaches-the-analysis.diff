@@ -1,0 +1,20 @@
+soong_ui: GOGC reaches the analysis
+
+soong_build starts with an empty environment, so Go's garbage collector lets
+its heap grow to twice what is in use: more than 40 GB for this tree. Pass GOGC
+on. Without the variable nothing changes.
+
+diff --git a/ui/build/soong.go b/ui/build/soong.go
+--- a/ui/build/soong.go
++++ b/ui/build/soong.go
+@@ -324,6 +324,10 @@ func (pb PrimaryBuilderFactory) primaryBuilderInvocation(config Config) bootstra
+ 
+ 	commonArgs = append(commonArgs, "-l", filepath.Join(pb.config.FileListDir(), "Android.bp.list"))
+ 	invocationEnv := make(map[string]string)
++	// how much memory the analysis may leave to its garbage collector
++	if gogc := os.Getenv("GOGC"); gogc != "" {
++		invocationEnv["GOGC"] = gogc
++	}
+ 	if pb.debugPort != "" {
+ 		//debug mode
+ 		commonArgs = append(commonArgs, "--delve_listen", pb.debugPort,

@@ -3,6 +3,6 @@
      (device/google/cuttlefish/shared/config/previous_manifest.xml). The HALs are those of the vendor fragments the world
      installs (their modules' vintf_fragments, AHL's audio HALs: data/ahl_audio_hal.xml, data/ahl_audio_effect_hal.xml);
      assemble_vintf adds the SELinux policy version (BOARD_SEPOLICY_VERS). target-level: the framework compatibility
-     matrix level of this tree's release (202504, as BOARD_SEPOLICY_VERS). -->
-<manifest version="1.0" type="device" target-level="202504">
+     matrix level of this tree's release (202604, as BOARD_SEPOLICY_VERS). -->
+<manifest version="1.0" type="device" target-level="202604">
 </manifest>

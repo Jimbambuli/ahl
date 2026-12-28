@@ -1,0 +1,29 @@
+guest_os_primitives: keep errno in the host signal handler
+
+HandleHostSignal() may change errno. The interrupted host code then reads the handler's value:
+a futex wait in host code was seen to fail with EINVAL after a signal. Restore errno on return.
+
+diff --git a/guest_os_primitives/guest_signal_handling.cc b/guest_os_primitives/guest_signal_handling.cc
+index a6a923d4ced38b8a74c9ea0308fdb063038fa402..fb4d89fa029932ced37dded6e28c710ba7fcfb03 100644
+--- a/guest_os_primitives/guest_signal_handling.cc
++++ b/guest_os_primitives/guest_signal_handling.cc
+@@ -33,6 +33,9 @@
+ #include "berberis/base/checks.h"
+ #include "berberis/base/config_globals.h"
+ #include "berberis/base/forever_alloc.h"
++// region digitalis
++#include "berberis/base/scoped_errno.h"
++// endregion
+ #include "berberis/base/tracing.h"
+ #include "berberis/guest_os_primitives/guest_signal.h"
+ #include "berberis/guest_os_primitives/guest_thread.h"
+@@ -153,6 +156,9 @@ static thread_local int g_handle_host_signal_depth = 0;
+ 
+ // Can be interrupted by another HandleHostSignal!
+ void HandleHostSignal(int sig, siginfo_t* info, void* context) {
++  // region digitalis
++  ScopedErrno scoped_errno;
++  // endregion
+   ucontext_t* ucontext = std::bit_cast<ucontext_t*>(context);
+   // region digitalis
+   ++g_handle_host_signal_depth;

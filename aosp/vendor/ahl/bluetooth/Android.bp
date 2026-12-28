@@ -18,8 +18,14 @@ java_library {
         "framework-configinfrastructure.stubs.module_lib",
         "framework-connectivity.stubs.module_lib",
         "framework-location.stubs.module_lib",
+        "modules-utils-build",
     ],
-    static_libs: ["ahl.bluetooth-java"],
+    static_libs: [
+        "ahl.bluetooth-java",
+        "android.bluetooth.platform.flags-aconfig-java-export",
+        "bluetooth_flags_java_lib",
+        "kotlin-stdlib",
+    ],
     sdk_version: "module_current",
     installable: false,
 }
