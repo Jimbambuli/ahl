@@ -134,5 +134,4 @@ nosource prebuilts/sdk             delivered: AndroidX, Apache License 2.0; the 
 nosource prebuilts/tools           delivered: Guava's ListenableFuture, Apache License 2.0; the rest are annotation processors and tools of the build
 
 # generated from the protocols of another directory
-with vendor/ahl/composer3   external/wayland-protocols
 with vendor/ahl/desktop     external/wayland-protocols
