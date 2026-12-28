@@ -10,7 +10,7 @@ EventHub's. Without NodeOps nothing changes.
 diff --git a/services/inputflinger/reader/EventHub.cpp b/services/inputflinger/reader/EventHub.cpp
 --- a/services/inputflinger/reader/EventHub.cpp
 +++ b/services/inputflinger/reader/EventHub.cpp
-@@ -78,6 +78,25 @@ namespace input_flags = com::android::input::flags;
+@@ -78,6 +78,26 @@ namespace input_flags = com::android::input::flags;
  using namespace ftl::flag_operators;
  
  static const char* DEVICE_INPUT_PATH = "/dev/input";
@@ -27,7 +27,8 @@ diff --git a/services/inputflinger/reader/EventHub.cpp b/services/inputflinger/r
 +    return fd >= 0 ? fd : ::open(path, flags);
 +}
 +
-+static int ioctl(int fd, unsigned int request, void* arg) {
++template <typename Request>
++static int ioctl(int fd, Request request, void* arg) {
 +    int result;
 +    if (gNodeOps.ioctl != nullptr && gNodeOps.ioctl(fd, request, arg, &result)) return result;
 +    return ::ioctl(fd, request, arg);
@@ -36,7 +37,7 @@ diff --git a/services/inputflinger/reader/EventHub.cpp b/services/inputflinger/r
  // v4l2 devices go directly into /dev
  static const char* DEVICE_PATH = "/dev";
  
-@@ -2923,6 +2942,32 @@ void EventHub::openDeviceLocked(const std::string& devicePath) {
+@@ -2923,6 +2943,32 @@ void EventHub::openDeviceLocked(const std::string& devicePath) {
      addDeviceLocked(std::move(device));
  }
  

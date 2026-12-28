@@ -29,7 +29,7 @@ diff --git a/libs/binder/IPCThreadState.cpp b/libs/binder/IPCThreadState.cpp
  
 +int64_t IPCThreadState::setRpcCallingIdentity(uid_t uid, pid_t pid, const char* sid,
 +                                              const char** origSid) {
-+    int64_t token = packCallingIdentity(mHasExplicitIdentity, mCallingUid, mCallingPid);
++    int64_t token = packCallingIdentity(mHasExplicitIdentity, mCallingUid.value_or(getuid()), mCallingPid);
 +    *origSid = mCallingSid;
 +    mCallingUid = uid;
 +    mCallingSid = sid;

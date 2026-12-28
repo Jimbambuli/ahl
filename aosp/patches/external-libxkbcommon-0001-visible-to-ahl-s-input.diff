@@ -1,0 +1,19 @@
+libxkbcommon: visible to AHL's input
+
+AHL's source of input events reads the desktop's keymap, which Wayland gives
+in xkb's text form. The library is visible to a single module.
+
+diff --git a/Android.bp b/Android.bp
+--- a/Android.bp
++++ b/Android.bp
+@@ -108,6 +108,9 @@ cc_library_static {
+     ota_recovery_ramdisk_available: true,
+     host_supported: true,
+     name: "libxkbcommon",
+-    visibility: ["//external/rust/android-crates-io/crates/xkbcommon"],
++    visibility: [
++        "//external/rust/android-crates-io/crates/xkbcommon",
++        "//vendor:__subpackages__",
++    ],
+     apex_available: ["com.android.virt"],
+ }

@@ -61,7 +61,7 @@ diff --git a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp b/servic
 +    auto attributes = curves.getAttributes();
 +    if (!attributes.empty() && attributes.front() != defaultAttr) {
 +        engineDevices = mEngine->getOutputDevicesForAttributes(
-+                attributes.front(), nullptr, false /*fromCache*/).types();
++                attributes.front(), 0 /* uid */, nullptr, false /*fromCache*/).types();
 +    } else if (!curves.getStreamTypes().empty()) {
 +        engineDevices = mEngine->getOutputDevicesForStream(
 +                curves.getStreamTypes().front(), false /*fromCache*/).types();

@@ -47,7 +47,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 +                    ALOGE("%zu bytes of oneway calls wait for earlier ones. Terminating!",
 +                          mOnewayHeldBytes);
 +                    _l.unlock();
-+                    (void)session->shutdownAndWait(false);
++                    (void)session.shutdownAndWait(false);
 +                    return FAILED_TRANSACTION;
 +                }
  

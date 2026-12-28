@@ -27,7 +27,7 @@ diff --git a/services/inputflinger/InputManager.cpp b/services/inputflinger/Inpu
  #include <inputflinger_bootstrap.rs.h>
  #include <jni.h>
  #include <log/log.h>
-@@ -116,6 +117,81 @@ std::shared_ptr<IInputFlingerRust> createInputFlingerRust() {
+@@ -116,6 +117,83 @@ std::shared_ptr<IInputFlingerRust> createInputFlingerRust() {
      return service;
  }
  
@@ -61,10 +61,12 @@ diff --git a/services/inputflinger/InputManager.cpp b/services/inputflinger/Inpu
 +    PointerPolicyOfEventHubLibrary(PointerChoreographerPolicyInterface& policy, Create create)
 +          : mPolicy(policy), mCreate(create) {}
 +    std::shared_ptr<PointerControllerInterface> createPointerController(
-+            PointerControllerInterface::ControllerType type) override {
++            PointerControllerInterface::ControllerType type,
++            const std::vector<gui::DisplayInfo>& initialDisplayInfos) override {
 +        std::shared_ptr<PointerControllerInterface> controller;
 +        mCreate(type, &controller);
-+        return controller != nullptr ? controller : mPolicy.createPointerController(type);
++        return controller != nullptr ? controller
++                                     : mPolicy.createPointerController(type, initialDisplayInfos);
 +    }
 +    void notifyPointerDisplayIdChanged(ui::LogicalDisplayId displayId,
 +                                       const vec2& position) override {
@@ -109,7 +111,7 @@ diff --git a/services/inputflinger/InputManager.cpp b/services/inputflinger/Inpu
  } // namespace
  
  /**
-@@ -174,8 +250,11 @@ InputManager::InputManager(const sp<InputReaderPolicyInterface>& readerPolicy,
+@@ -174,8 +252,11 @@ InputManager::InputManager(const sp<InputReaderPolicyInterface>& readerPolicy,
      mTracingStages.emplace_back(
              std::make_unique<TracedInputListener>("InputProcessor", *mProcessor));
  
@@ -122,7 +124,7 @@ diff --git a/services/inputflinger/InputManager.cpp b/services/inputflinger/Inpu
      mTracingStages.emplace_back(
              std::make_unique<TracedInputListener>("PointerChoreographer", *mChoreographer));
  
-@@ -183,8 +262,12 @@ InputManager::InputManager(const sp<InputReaderPolicyInterface>& readerPolicy,
+@@ -183,8 +264,12 @@ InputManager::InputManager(const sp<InputReaderPolicyInterface>& readerPolicy,
      mTracingStages.emplace_back(
              std::make_unique<TracedInputListener>("UnwantedInteractionBlocker", *mBlocker));
  

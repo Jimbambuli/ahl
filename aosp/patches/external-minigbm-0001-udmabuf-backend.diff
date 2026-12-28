@@ -58,7 +58,7 @@ diff --git a/cros_gralloc/cros_gralloc_driver.cc b/cros_gralloc/cros_gralloc_dri
  	const std::string reserved_region_name = buffer_name + " reserved region";
  
 -	int reserved_region_fd = memfd_create_wrapper(reserved_region_name.c_str(), FD_CLOEXEC);
-+	int reserved_region_fd = 
++	int reserved_region_fd =
 +	    memfd_create_wrapper(reserved_region_name.c_str(), MFD_CLOEXEC | MFD_ALLOW_SEALING);
  	if (reserved_region_fd == -1)
  		return -errno;

@@ -9,14 +9,17 @@ vendor code.
 diff --git a/android/app/Android.bp b/android/app/Android.bp
 --- a/android/app/Android.bp
 +++ b/android/app/Android.bp
-@@ -148,6 +148,13 @@ cc_library_shared {
+@@ -148,6 +148,16 @@ cc_library_shared {
      min_sdk_version: "36",
  }
  
 +// The Bluetooth app's permission checks, for a product's own stack app.
 +filegroup {
 +    name: "BluetoothPermissionUtils",
-+    srcs: ["src/com/android/bluetooth/Utils.java"],
++    srcs: [
++        "src/com/android/bluetooth/PermissionUtil.kt",
++        "src/com/android/bluetooth/Util.kt",
++    ],
 +    visibility: ["//vendor:__subpackages__"],
 +}
 +
