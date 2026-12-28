@@ -19,7 +19,7 @@ import android.os.ParcelUuid;
 import android.os.RemoteException;
 import android.util.Log;
 
-import com.android.bluetooth.Utils;
+import com.android.bluetooth.PermissionUtil;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
@@ -76,7 +76,7 @@ final class AdvertiseBinder extends IBluetoothAdvertise.Stub {
     private void run(AttributionSource source, String method, Runnable r) {
         int state = mService.state();
         if (state != BluetoothAdapter.STATE_ON && state != BluetoothAdapter.STATE_BLE_ON) return;
-        if (Utils.checkAdvertisePermissionForDataDelivery(mService, source, TAG + "." + method + "()")) mService.runForApp(r);
+        if (PermissionUtil.enforceAdvertiseForDataDelivery(mService, source, TAG + "." + method + "()")) mService.runForApp(r);
     }
 
     private Set set(int advertiserId) {
@@ -200,7 +200,7 @@ final class AdvertiseBinder extends IBluetoothAdvertise.Stub {
             if (mSets.containsKey(binder)) return;
             if (unsupported(parameters) || gattServerCallback != null || periodicParameters != null || maxExtAdvEvents != 0) {
                 Log.w(TAG, "advertise: a set BlueZ has no counterpart for (own address, directed, anonymous, periodic, a GATT server of its own, a number of events)");
-                tell(() -> callback.onAdvertisingSetStarted(this, 0, 0, AdvertiseCallback.ADVERTISE_FAILED_FEATURE_UNSUPPORTED));
+                tell(() -> callback.onAdvertisingSetStarted(0, 0, AdvertiseCallback.ADVERTISE_FAILED_FEATURE_UNSUPPORTED));
                 return;
             }
             Set s = new Set(callback);
@@ -209,7 +209,7 @@ final class AdvertiseBinder extends IBluetoothAdvertise.Stub {
             mSets.put(binder, s);
             advertise(s, status -> {
                 if (status != SUCCESS && mSets.remove(binder, s)) binder.unlinkToDeath(s, 0);
-                tell(() -> callback.onAdvertisingSetStarted(this, s.id, parameters.getTxPowerLevel(), status));
+                tell(() -> callback.onAdvertisingSetStarted(s.id, parameters.getTxPowerLevel(), status));
             });
         });
     }

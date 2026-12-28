@@ -24,7 +24,8 @@ import android.media.BluetoothProfileConnectionInfo;
 import android.os.IBinder;
 import android.util.Log;
 
-import com.android.bluetooth.Utils;
+import com.android.bluetooth.PermissionUtil;
+import com.android.bluetooth.Util;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -104,7 +105,7 @@ final class AudioProfiles {
             mService.sendBroadcast(new Intent(BluetoothA2dp.ACTION_PLAYING_STATE_CHANGED).putExtra(BluetoothDevice.EXTRA_DEVICE, device)
                     .putExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, playing(before) ? BluetoothA2dp.STATE_PLAYING : BluetoothA2dp.STATE_NOT_PLAYING)
                     .putExtra(BluetoothProfile.EXTRA_STATE, playing(now) ? BluetoothA2dp.STATE_PLAYING : BluetoothA2dp.STATE_NOT_PLAYING)
-                    .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT), BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle());
+                    .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT), BLUETOOTH_CONNECT, Util.getTempBroadcastBundle());
         }
         if (headset(before) != headset(now)) profileChanged(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED, device, headset(now));
     }
@@ -115,7 +116,7 @@ final class AudioProfiles {
         mService.sendBroadcast(new Intent(action).putExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, state(!connected))
                 .putExtra(BluetoothProfile.EXTRA_STATE, state(connected)).putExtra(BluetoothDevice.EXTRA_DEVICE, device)
                 .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT | Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND),
-                BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle());
+                BLUETOOTH_CONNECT, Util.getTempBroadcastBundle());
     }
 
     /** The active A2DP device changes: AudioService is told as A2dpService tells it, apps by the broadcast */
@@ -128,7 +129,7 @@ final class AudioProfiles {
         mService.getSystemService(AudioManager.class).handleBluetoothActiveDeviceChanged(now, was, BluetoothProfileConnectionInfo.createA2dpInfo(false, -1));
         mService.sendBroadcast(new Intent(BluetoothA2dp.ACTION_ACTIVE_DEVICE_CHANGED).putExtra(BluetoothDevice.EXTRA_DEVICE, now)
                 .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT | Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND),
-                BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle());
+                BLUETOOTH_CONNECT, Util.getTempBroadcastBundle());
     }
 
     /** StackService: Android's Bluetooth is on. A headset the desktop had connected before is AudioService's from now. */
@@ -142,7 +143,7 @@ final class AudioProfiles {
     void off() { mActive = null; }
 
     private boolean allowed(AttributionSource source, String method) {
-        return Utils.callerIsSystemOrActiveOrManagedUser(mService, TAG, method) && Utils.checkConnectPermissionForDataDelivery(mService, source, TAG, method);
+        return PermissionUtil.callerIsSystemOrActiveOrManagedUser(mService, TAG, method) && PermissionUtil.enforceConnectForDataDelivery(mService, source, TAG, method);
     }
     private void privileged() { mService.enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED, null); }
     private boolean privileged(AttributionSource source, String method) {
@@ -336,8 +337,10 @@ final class AudioProfiles {
         @Override public boolean getAudioRouteAllowed(AttributionSource source) {
             return privileged(source, "Headset.getAudioRouteAllowed") && mRouteAllowed;
         }
-        @Override public void setForceScoAudio(boolean forced, AttributionSource source) {
-            if (allowed(source, "Headset.setForceScoAudio")) desktops("Headset.setForceScoAudio");
+        /** The codec of a call is PipeWire's to choose */
+        @Override public int getCodecType(BluetoothDevice device, AttributionSource source) {
+            allowed(source, "Headset.getCodecType");
+            return BluetoothHeadset.CODEC_TYPE_UNSUPPORTED;
         }
         @Override public boolean startScoUsingVirtualVoiceCall(AttributionSource source) {
             if (!allowed(source, "Headset.startScoUsingVirtualVoiceCall")) return false;
