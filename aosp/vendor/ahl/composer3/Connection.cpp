@@ -116,6 +116,8 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
         wl_shm_add_listener(st->shm, &kShm, st);
     } else if (!strcmp(iface, zxdg_decoration_manager_v1_interface.name)) {
         st->decorations = static_cast<zxdg_decoration_manager_v1*>(bind(&zxdg_decoration_manager_v1_interface, 1));
+    } else if (!strcmp(iface, xdg_wm_dialog_v1_interface.name)) {
+        st->wmDialog = static_cast<xdg_wm_dialog_v1*>(bind(&xdg_wm_dialog_v1_interface, 1));
     } else if (!strcmp(iface, xdg_activation_v1_interface.name)) {
         st->activation = static_cast<xdg_activation_v1*>(bind(&xdg_activation_v1_interface, 1));
     } else if (!strcmp(iface, zxdg_exporter_v2_interface.name)) {
