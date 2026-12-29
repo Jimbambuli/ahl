@@ -3,6 +3,7 @@
 filegroup {
     name: "ahl_hwc3_wayland_srcs",
     srcs: [
+        "BrokerLines.cpp",
         "BufferReader.cpp",
         "Buffers.cpp",
         "DataDevice.cpp",
