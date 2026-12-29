@@ -20,5 +20,6 @@ run() {   # MODE ABI (empty: the kernel's)
   applog $P | sed -n 's/.*System.err: \(ISO .*\)/\1/p' > $O/$m-iso.txt; cp $O/broker.log $O/$m-broker.log; cp $O/logcat.txt $O/$m-logcat.txt
   if [ $m = abi0open ]; then iso_dumpable $m 1 OPEN; else iso_check $m "$abi"; fi
 }
-for m in ${ISO_MODES:-kernel abi5 abi0 arm64 open abi1 abi0open}; do case $m in kernel|arm64|open) run $m "";; abi0open) run $m 0;; abi*) run $m ${m#abi};; esac; done
+[ $(uname -m) = aarch64 ] && bridge= || bridge=arm64   # an arm64 machine has no bridge: its kernel run is arm64 code already
+for m in ${ISO_MODES:-kernel abi5 abi0 $bridge open abi1 abi0open}; do case $m in kernel|arm64|open) run $m "";; abi0open) run $m 0;; abi*) run $m ${m#abi};; esac; done
 world_end

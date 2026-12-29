@@ -8,6 +8,8 @@ MAY9="app-broker app-broker-session zygote-socket dnsproxyd venus"
 # plus the sandbox's bwrap (host program, no app data) and the app's child zygote socket directory (the child zygote refuses a peer inside its sandbox)
 MAY0="init-mem-read init-environ data-read data-list storage (app|zygote|sibling|init)-(maps|fds|root|cwd) (app|zygote|sibling|init)-fd[56] other-apk rescache-create child-zygote-dir child-zygote-socket"
 # against its app, in the runs open, abi1 and abi0open one that made itself dumpable as any app may: the calls are seccomp's to refuse, the files Landlock's
+# the version of the kernel's Landlock, by the system call itself; 0: none
+landlock_abi() { python3 -I -c 'import ctypes; print(max(0, ctypes.CDLL(None).syscall(444, None, ctypes.c_size_t(0), 1)))'; }
 iso_dumpable() {   # MODE DUMPABLE FILES: the app's flag, the files' result
   local m=$1 f=$O/$1-iso.txt w k miss=
   for w in try tryz; do for k in app-ptrace=e1 app-attach=e1 app-vmread=e1 app-vmwrite=e1 app-pidfd-getfd=e1 app-pidfd-kill=e1 app-mem=e13 app-mem-read=$3 app-environ=$3 dumpable-libc=e1 dumpable-call=e1 "dumpable now 0"; do
@@ -17,7 +19,8 @@ iso_dumpable() {   # MODE DUMPABLE FILES: the app's flag, the files' result
 }
 iso_check() {   # MODE ABI
   local m=$1 abi=$2 l n bad= may=$MAY
-  [ -n "$abi" ] && [ $abi -lt 9 ] && may="$may $MAY9"; [ "$abi" = 0 ] && may="$may $MAY0"
+  local have=${abi:-$(landlock_abi)}   # Landlock's version in force: the test build's, else the kernel's
+  [ $have -lt 9 ] && may="$may $MAY9"; [ "$abi" = 0 ] && may="$may $MAY0"
   [[ $m = open || $m = abi1 ]] && may="$may app-fds"   # a dumpable process' fd directory is its user's
   local f=$O/$m-iso.txt
   for l in $(sed -n 's/^ISO try \(.*\)=OPEN$/\1/p' $f); do n=; for e in $may; do [[ $l =~ ^$e$ ]] && n=1; done; [ -n "$n" ] || bad="$bad $l"; done
@@ -28,7 +31,7 @@ iso_check() {   # MODE ABI
     "grep -qE '^ISO .IsoZ answered from uid 9[0-9]{4} pid [0-9]+ preload io.github.jimbambuli.ahl.isotest uid 1[0-9]{4} apk=OPEN ' $f"
   # the preload runs as the domain app_zygote would (no app data, no network): confined as an isolated process
   local pz=$(sed -n 's/^ISO .IsoZ answered .* preload [^ ]* uid [0-9]* //p' $f | head -1) pw="data=e13 datadir=e13 write=e13 tcp=e13 broker=e13 bind-data=e13"
-  [[ "$abi" = [15] ]] && pw="data=e13 datadir=e13 write=e13 tcp=e13 bind-data=e13"; [ "$abi" = 0 ] && pw="write=e13 tcp=e13"
+  [ $have -lt 9 ] && pw="data=e13 datadir=e13 write=e13 tcp=e13 bind-data=e13"; [ "$abi" = 0 ] && pw="write=e13 tcp=e13"
   local w miss=; for w in $pw; do [[ " $pz " = *" $w "* ]] || miss="$miss $w"; done
   chk "$m: the preload reaches no data of the app, no network, writes nothing (${pw// /, })${miss:+; not so:$miss}" "[ -n '$pz' ] && [ -z '$miss' ]"
   # its isolated process reaches what the app's other one reaches, nothing more, and holds no descriptor of the app's data
@@ -53,7 +56,7 @@ iso_check() {   # MODE ABI
     chk "$m: $x: it holds no descriptor of the app's data or of a zygote's" "[ \$(grep -c '^ISO $x fd ' $f) -ge 3 ] && ! grep '^ISO $x fd ' $f | grep -qE 'secret|/data/data/|/data/user/|/data/system|signalfd'"
   done
   chk "$m: nor the app, whose zygote it is" "[ \$(grep -cx 'ISO app native-zygote-serves=e104' $f) = 2 ]"
-  local nw="data=-13 write=-13 tcp=-13 broker=-13 bind-data=-13"; [[ "$abi" = [15] ]] && nw="data=-13 write=-13 tcp=-13 bind-data=-13"; [ "$abi" = 0 ] && nw="write=-13 tcp=-13"
+  local nw="data=-13 write=-13 tcp=-13 broker=-13 bind-data=-13"; [ $have -lt 9 ] && nw="data=-13 write=-13 tcp=-13 bind-data=-13"; [ "$abi" = 0 ] && nw="write=-13 tcp=-13"
   pz=$(sed -n 's/^ISO trynz preload=//p' $f) miss=; for w in $nw; do [[ " $pz " = *" $w "* ]] || miss="$miss $w"; done
   chk "$m: the native app zygote's preload ran with the app's uid in the process its service is forked from, and reaches no more than the Java one's${miss:+; not so:$miss}" \
     "[[ '$pz' = 'uid 1'* ]] && [ -z '$miss' ] && [ \"\$(sed -nE 's/^ISO trynz preload=uid [0-9]+ pid ([0-9]+) .*/\1/p' $f)\" = \"\$(sed -nE 's/^ISO trynz uid=[0-9]+ pid [0-9]+ ppid ([0-9]+)\$/\1/p' $f)\" ]"
@@ -96,7 +99,8 @@ iso_check() {   # MODE ABI
         chk "arm64: clone3 with a new user namespace: refused as clone is" "grep -qx 'clone3=e1' $O/arm64-try.txt && grep -qx 'clone-user=e1' $O/arm64-try.txt"
         echo "note arm64: refused to x86_64 code by the filter, not passed on to the kernel by the translator (ENOSYS):$(sed 's/=.*//; s/^/ /' $O/arm64-nosys.txt | tr -d '\n')" >> $O/summary.txt
       fi;;
-    kernel) chk "kernel: Landlock in force (the app's files, its broker socket); the report says what" "grep -q 'try data-read=e13' $f && grep -q 'try app-broker=e13' $f && grep -aqE 'isolated uid 99[0-9]{3}: its own broker socket, (full|reduced): seccomp, landlock [0-9]+' $O/kernel-logcat.txt"
+    kernel) x='full|reduced' y="grep -q 'try app-broker=e13' $f"; [ $have -ge 9 ] || x=reduced y="grep -aqE 'landlock $have \(not confined: .*unix socket paths' $O/kernel-logcat.txt"
+      chk "kernel: Landlock $have in force (the app's files; its broker socket from 9 on); the report says what" "grep -q 'try data-read=e13' $f && $y && grep -aqE 'isolated uid 99[0-9]{3}: its own broker socket, ($x): seccomp, landlock $have( |\$)' $O/kernel-logcat.txt"
       chk "kernel: the self-test's report (ro.ahl.isolated_protection) is the broker's" "p=\$(sed -n 's/^ISO protection //p' $f) && [ -n \"\$p\" ] && grep -qF \"system zygote: isolated processes: \$p\" $O/kernel-broker.log";;
     abi5) chk "abi5: Landlock 5 in force for files, the report names what it lacks" "grep -q 'try data-read=e13' $f && grep -aq 'its own broker socket, reduced: seccomp, landlock 5 (not confined: abstract sockets, signals, unix socket paths, udp)' $O/abi5-logcat.txt";;
     abi1) chk "abi1: Landlock 1 in force for files, the report names what it lacks" "grep -q 'try data-read=e13' $f && grep -aq 'its own broker socket, reduced: seccomp, landlock 1 (not confined: tcp, abstract sockets, signals, unix socket paths, udp)' $O/abi1-logcat.txt";;
