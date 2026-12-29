@@ -4,7 +4,8 @@
     android:versionCode="1" android:versionName="1.0">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
     <application android:label="Envtest" android:hasCode="true" android:extractNativeLibs="true">
-        <activity android:name=".Main" android:exported="true">
+        <!-- (one report a process: a phone's desktop maximizes the window, which would create the activity again) -->
+        <activity android:name=".Main" android:exported="true" android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|density">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
