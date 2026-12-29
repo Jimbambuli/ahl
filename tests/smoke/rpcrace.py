@@ -1,5 +1,5 @@
 # rpcrace.py SOCKET ROUNDS [WAY]: test helper, a client of the broker's RPC server that breaks its session setup or the reference-count protocol (libbinder's RPC wire format spoken by hand). Each round must end with a fresh session getting its id ("... served"); exit 0 if every round did.
-# WAYs: gone, killed, heldgone, heldclosed, heldjoined (client vanishes mid-setup); zero, pending (a release of nothing, a release while a oneway call waits), unheld (a call on a binder it released); hoard, hoardfds (oneway calls that wait for one never sent); other, full (session id misuse, connection limit 16 + 4); late, window (against ahl_rpcbinder serve, part devhal); callerpid NAME PID (the caller a forwarded oneway call names); replace NAME... (adds a service of each name, at the socket of a native service's uid); dial K (timing measurement only).
+# WAYs: gone, killed, heldgone, heldclosed, heldjoined (client vanishes mid-setup); zero, pending (a release of nothing, a release while a oneway call waits), unheld (a call on a binder it released); hoard, hoardfds (oneway calls that wait for one never sent); other, full (session id misuse, connection limit 16 + 4); late, window, unread (the releases of binders the server let go of are not read) (against ahl_rpcbinder serve, part devhal); callerpid NAME PID (the caller a forwarded oneway call names); replace NAME... (adds a service of each name, at the socket of a native service's uid); dial K (timing measurement only).
 import array, errno, os, select, signal, socket, struct, sys, threading, time
 
 VERSION, UNIX_FDS, INCOMING = 2, 1, 1   # RPC_WIRE_PROTOCOL_VERSION, FileDescriptorTransportMode::UNIX, RPC_CONNECTION_OPTION_INCOMING
@@ -7,7 +7,7 @@ TRANSACT, REPLY, DEC_STRONG = 0, 1, 2   # RPC_COMMAND_*
 GET_ROOT, GET_MAX_THREADS, GET_SESSION_ID = 0, 1, 2   # RPC_SPECIAL_TRANSACT_*
 PING, ONEWAY = 0x5f504e47, 1   # IBinder::PING_TRANSACTION, FLAG_ONEWAY
 path, rounds = sys.argv[1], int(sys.argv[2]); ways = sys.argv[3:] or ["gone", "killed", "zero", "pending", "unheld", "other", "full", "heldgone", "heldclosed", "heldjoined", "hoard", "hoardfds"]
-S_WAIT, S_LET, S_WAITING, S_OTHER = 1, 2, 3, 4   # ahl_rpcbinder serve: its root object's calls (IBinder::FIRST_CALL_TRANSACTION on)
+S_WAIT, S_LET, S_WAITING, S_OTHER, S_TAKE = 1, 2, 3, 4, 6   # ahl_rpcbinder serve: its root object's calls (IBinder::FIRST_CALL_TRANSACTION on)
 CHECK_SERVICE, ADD_SERVICE = 3, 5   # IServiceManager.aidl: the third and the fifth method
 
 def connect():
@@ -157,6 +157,25 @@ def window():   # the session's last binder is released on two connections at on
     t = threading.Thread(target=send, args=(second,)); t.start(); send(s); t.join()
     r = ended(second)
     return r if r != "session ended" else ended(s)
+def give(s, a, stability, first, n, number=None):   # n binders of this side's, from number first on; number: as a oneway call, that one of the session's
+    data = b"".join(struct.pack("<iQ", 1, 1 | (first + i) << 32) + stability for i in range(n))
+    body = struct.pack("<QIIQI12x", a, S_TAKE, 0 if number is None else ONEWAY, number or 0, len(data)) + data + struct.pack(f"<{n}I", *range(0, len(data), len(data) // n))
+    s.sendall(struct.pack("<II8x", TRANSACT, len(body)) + body)
+def unread():
+    s, sid = session(); transact(s, 0, GET_ROOT); status, parcel = reply(s); a = binder(parcel); stability = parcel[12:16]
+    inc = connect(); inc.sendall(header(sid, INCOMING)); read(inc, 8); some, each = 20, 1000
+    for i in range(some): give(s, a, stability, i * each, each, i)
+    transact(s, a, PING); own = set(1 | i << 32 for i in range(some * each)); inc.settimeout(10); s.settimeout(10)
+    for c in (s, inc):   # late, but it reads: every release is there, those before the answer on the call's own connection
+        while own:
+            command, size = struct.unpack("<II8x", read(c, 16)); body = read(c, size)
+            if command == REPLY and c is s: break
+            if command != DEC_STRONG: raise ValueError(f"command {command} of {size} bytes")
+            own.discard(struct.unpack_from("<Q", body)[0])
+    try:
+        for i in range(some, 10 * some): give(s, a, stability, i * each, each, i)
+    except ConnectionError: pass   # the session ended
+    return f"{some * each} releases read late, then not: {ended(s)}"
 def callerpid(name, own):
     uid, gid = os.getuid(), os.getgid(); os.unshare(os.CLONE_NEWUSER | os.CLONE_NEWPID)
     for f, v in (("setgroups", "deny"), ("uid_map", f"{uid} {uid} 1"), ("gid_map", f"{gid} {gid} 1")):
@@ -229,7 +248,7 @@ bad = 0
 for i in range(1, rounds + 1):
     for way in ways:
         try:
-            r = gone() if way == "gone" else killed() if way == "killed" else other() if way == "other" else full() if way == "full" else unheld() if way == "unheld" else late(2 * i) if way == "late" else window() if way == "window" else hoard(way == "hoardfds") if way.startswith("hoard") else held(way) if way.startswith("held") else refcount(way)
+            r = gone() if way == "gone" else killed() if way == "killed" else other() if way == "other" else full() if way == "full" else unheld() if way == "unheld" else late(2 * i) if way == "late" else window() if way == "window" else unread() if way == "unread" else hoard(way == "hoardfds") if way.startswith("hoard") else held(way) if way.startswith("held") else refcount(way)
             session()[0].close(); r += " served"
         except (OSError, EOFError, ValueError) as e: r = f"FAILED {type(e).__name__} {e}"; bad = 1
         print(f"{way} {i}: {r}", flush=True)

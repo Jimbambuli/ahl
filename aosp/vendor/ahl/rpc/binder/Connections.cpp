@@ -33,6 +33,10 @@ using android::binder::unique_fd;
 static constexpr size_t kOnewaySpaceBytes = (1024 * 1024 - 2 * 4096) / 2;
 static constexpr size_t kOnewayBytesPerFd = 4096;
 
+// All that may wait here for a peer that does not read: releases and obituaries have no other bound. Far more than the space
+// for oneway calls, as the session ends beyond it.
+static constexpr size_t kWaitingBytes = 4 * binder::kRpcTransactionLimitBytes;
+
 // exclusiveTid of a connection a writer has (writeOn): no thread's
 static constexpr uint64_t kWriterTid = std::numeric_limits<uint64_t>::max();
 
@@ -171,6 +175,10 @@ status_t RpcExtension::sendWithoutReply(Connection& connection, RpcSession& sess
     RpcMutexLockGuard _l(session.mMutex);
     if (session.mShutdownTrigger->isTriggered()) return DEAD_OBJECT;
     x.waitingBytes += command.size();
+    if (const size_t all = x.waitingBytes + x.waitingCommands.size() * sizeof(WaitingCommand); all > kWaitingBytes) {
+        ALOGE("%zu bytes wait for a peer that does not read. Terminating!", all);
+        return DEAD_OBJECT;
+    }
     if (rest != size) {
         writeOn(session, sp<Connection>::fromExisting(&connection), std::move(command)); // its end comes next on this connection
     } else {

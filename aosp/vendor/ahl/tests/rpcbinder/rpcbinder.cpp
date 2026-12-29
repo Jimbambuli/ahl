@@ -94,7 +94,7 @@
  * exit 0 if all of that holds; one line per case on stdout.
  *
  * ahl_rpcbinder serve PATH: a server at PATH until its standard input ends, for a peer that breaks the protocol on purpose
- * (tests/smoke/rpcrace.py, ways late and window): its handlers wait until the peer lets them go on, so the peer's commands
+ * (tests/smoke/rpcrace.py, ways late, window and unread): its handlers wait until the peer lets them go on, so the peer's commands
  * reach the server at moments that are otherwise a matter of timing. And the server of the case death (S_END).
  */
 #include <binder/Binder.h>
@@ -1306,11 +1306,12 @@ struct Latches {
 };
 Latches gLatches;
 
-enum : uint32_t { S_WAIT = IBinder::FIRST_CALL_TRANSACTION, S_LET, S_WAITING, S_OTHER, S_END };
+enum : uint32_t { S_WAIT = IBinder::FIRST_CALL_TRANSACTION, S_LET, S_WAITING, S_OTHER, S_END, S_TAKE };
 constexpr auto kEndAfter = 500ms;   // S_END: the server's process ends that long after the callback's call began
 
 // S_WAIT key: returns when the peer lets key go on (S_LET key); S_WAITING n: returns when n handlers wait;
 // S_OTHER: another binder like this one, which this one holds;
+// S_TAKE binders: takes all there are in the call and lets go of them; the reply: how many had died before;
 // S_END callback: calls the callback's C_BLOCK (with a reply) on another thread, then the process ends without a reply
 class Stage : public BBinder {
   public:
@@ -1329,6 +1330,15 @@ class Stage : public BBinder {
                 return reply->writeInt32(gLatches.reached(data.readInt32()));
             case S_OTHER:
                 return reply->writeStrongBinder(other);
+            case S_TAKE: {
+                int32_t dead = 0;
+                while (data.dataAvail() > 0) {
+                    const sp<IBinder> b = data.readStrongBinder();
+                    if (b == nullptr) return BAD_VALUE;
+                    dead += b->isBinderAlive() ? 0 : 1;
+                }
+                return reply == nullptr ? OK : reply->writeInt32(dead);
+            }
             case S_END: {
                 std::thread([callback = data.readStrongBinder()] { send(callback, C_BLOCK, 0, 0); }).detach();
                 std::this_thread::sleep_for(kEndAfter);

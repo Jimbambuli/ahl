@@ -87,6 +87,7 @@ RS=$O/rpcserve.sock; rm -f $RS $O/rpcserve.in; mkfifo $O/rpcserve.in
 timeout 120 "${RB[@]}" serve $RS < $O/rpcserve.in > $O/rpcserve.txt 2> $O/rpcserve.err & RP=$!
 exec 8> $O/rpcserve.in; for i in $(seq 100); do grep -qx serving $O/rpcserve.txt && break; sleep 0.1; done
 timeout 100 python3 -I $(dirname $0)/rpcrace.py $RS 25 late window > $O/rpcpeer.txt 2>&1; echo "python $?" >> $O/rpcpeer.txt
+timeout 100 python3 -I $(dirname $0)/rpcrace.py $RS 3 unread >> $O/rpcpeer.txt 2>&1; echo "python $?" >> $O/rpcpeer.txt
 exec 8>&-; wait $RP; echo "rc $?" >> $O/rpcserve.txt; rm -f $O/rpcserve.in
 chk "RPC binder: calls with a reply are answered while a oneway call is handled, the oneway calls arrive in order" "grep -q '^rpcbinder oneway: .* (held throughout: yes); 64 of 64 notes, in order' $O/rpcbinder.txt"
 chk "RPC binder: ... the same while the session adds connections" "grep -q '^rpcbinder oneway while the session grows: .* (held throughout: yes); 64 of 64 notes, in order' $O/rpcbinder.txt"
@@ -112,7 +113,9 @@ chk "RPC binder: 25 times a binder released between the ends of two calls on it 
   "[ \$(grep -c '^late [0-9]*: answered 0 0, the root answered, then session ended served\$' $O/rpcpeer.txt) = 25 ]"
 chk "RPC binder: 25 times the last binder released on two connections at once with more commands behind: the session ended, the server served the next one; some commands met the state just ended ($(grep -c 'Error during processing command without shutdown' $O/rpcserve.err))" \
   "[ \$(grep -c '^window [0-9]*: session ended served\$' $O/rpcpeer.txt) = 25 ] && grep -q 'Error during processing command without shutdown' $O/rpcserve.err"
-chk "... the peer's rounds all went through, the server ended by itself afterwards (no abort)" "grep -qx 'python 0' $O/rpcpeer.txt && grep -qx served $O/rpcserve.txt && grep -qx 'rc 0' $O/rpcserve.txt"
+chk "RPC binder: 3 times a peer that reads the releases of its binders late has them all; one that reads none any more: its session ended, the server served the next one" \
+  "[ \$(grep -c '^unread [0-9]*: 20000 releases read late, then not: session ended served\$' $O/rpcpeer.txt) = 3 ]"
+chk "... the peer's rounds all went through, the server ended by itself afterwards (no abort)" "[ \$(grep -cx 'python 0' $O/rpcpeer.txt) = 2 ] && grep -qx served $O/rpcserve.txt && grep -qx 'rc 0' $O/rpcserve.txt"
 chk "RPC binder: a process takes further calls while a thread of it is in a callback that calls back (one incoming thread would not)" \
   "grep -q '^rpcbinder nested: 20 incoming .*: further calls taken at once' $O/rpcbinder.txt && grep -q '^rpcbinder nested: 1 incoming .*waiting there.*: further calls not taken' $O/rpcbinder.txt && grep -qx 'rc 0' $O/rpcbinder.txt"
 chk "RPC binder: a hand-written proxy's Parcel (no target named) arrives as written when it was made for the process's session or for another one (binders, file descriptor), or has the kernel's format without objects" \
