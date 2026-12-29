@@ -30,10 +30,17 @@ state upright 1080x2400 100 600
 turn left; state across 2400x1080 700 200
 turn none; state back 1080x2400 300 700
 turn left; turn none; turn left; state quick 2400x1080 700 300
+now=left next=none   # twelve times three turns in a row, the later ones while Android still takes the first
+for gap in 0 0.01 0.02 0.03 0.05 0.08 0 0.01 0.02 0.03 0.05 0.08; do
+  turn $next $gap; turn $now $gap; turn $next; x=$now; now=$next next=$x
+  n=2400x1080; [ $now = left ] || n=1080x2400
+  if await 5 shaped $n; then note "row $gap ok"; else note "row $gap $(shape), not $n"; fi
+done
+state many 2400x1080 700 300
 drive $G fullscreen:1; sleep 1; state full 2400x1080 750 340
 turn none; state fullback 1080x2400 340 750
 P2=$(pidnow); kill $FH; world_stop
-for x in "upright 1080 2400" "across 2400 1080" "back 1080 2400" "quick 2400 1080" "full 2400 1080" "fullback 1080 2400"; do set -- $x
+for x in "upright 1080 2400" "across 2400 1080" "back 1080 2400" "quick 2400 1080" "many 2400 1080" "full 2400 1080" "fullback 1080 2400"; do set -- $x
   l=$(grep "^$1 display" $O/steps.txt)
   chk "$1: Android's display is $2x$3, the window fills the screen (${l#* })" "[[ '$l' == '$1 display $2x$3 '*' drawn $2 $3 0 0 $2 $3' ]]"
   l=$(sed -n "s/^$1 touch //p" $O/steps.txt)
@@ -41,5 +48,6 @@ for x in "upright 1080 2400" "across 2400 1080" "back 1080 2400" "quick 2400 108
   chk "$1: a finger arrives where it touches ($l)" "python3 -I -c 'import re, sys
 n = [float(x) for x in re.findall(r\"[0-9]+(?:\\.[0-9]+)?\", sys.argv[1])]; sys.exit(not any(abs(n[i] - n[0]) <= 3 and abs(n[i + 1] + int(sys.argv[2]) - n[1]) <= 3 for i in range(2, len(n) - 1)))' '$l' $b"
 done
+chk "turned three times in a row, Android's display ends as the output does ($(grep -c '^row .* ok$' $O/steps.txt) of 12)" "[ $(grep -c '^row .* ok$' $O/steps.txt) = 12 ]"
 chk "the app's process is the same all the time ($P1, $P2), no ANR, no crash" "[ -n '$P1' ] && [ '$P1' = '$P2' ] && ! grep -aqE 'ANR in|FATAL EXCEPTION' $L"
 world_end
