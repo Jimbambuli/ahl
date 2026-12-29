@@ -11,12 +11,22 @@ CONN_CLASSES=$A_OUT/soong/.intermediates/packages/modules/Connectivity/framework
 CONNT_CLASSES=$A_OUT/soong/.intermediates/packages/modules/Connectivity/framework-t/framework-connectivity-t.impl/android_common_apex31/jarjar/framework-connectivity-t.jar
 WIFI_CLASSES=$A_OUT/soong/.intermediates/packages/modules/Wifi/framework/framework-wifi.impl/android_common_apex31/jarjar/framework-wifi.jar
 TARGETS="$FRAMEWORK_CLASSES $SERVICES_CLASSES $CONN_CLASSES $CONNT_CLASSES $WIFI_CLASSES"
-# jobs of an m: one per CPU but no more than the free memory bears (about 3 GB a job, 8 GB for ninja itself, and AHL_KEEP_GB for the rest of the
-# machine, default 0), so the kernel's OOM killer does not end the m
+# jobs of an m: one per CPU but no more than the free memory bears (about 3 GB a job, 10 GB for ninja itself), so the kernel's OOM killer does not end
+# the m. Free is what the machine has without AHL_KEEP_GB (for the rest of it, default 0), or less where a cgroup of this process has a limit
 aosp_jobs() {   # AHL_AOSP_JOBS: this many
   [ -z "${AHL_AOSP_JOBS:-}" ] || { echo $AHL_AOSP_JOBS; return; }
-  local a; a=$(awk -v k=${AHL_KEEP_GB:-0} '/^MemAvailable:/ {print int(($2 / 1048576 - 8 - k) / 3)}' /proc/meminfo)
-  [ "${a:-0}" -lt 2 ] && a=2; [ "$a" -gt "$(nproc)" ] && a=$(nproc); echo $a
+  local free c max used a
+  free=$(awk -v k=${AHL_KEEP_GB:-0} '/^MemAvailable:/ {print int($2 / 1024 - k * 1024)}' /proc/meminfo)   # MB
+  c=/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup)
+  while [ "$c" != /sys/fs/cgroup ] && [ "$c" != / ] && [ -n "$c" ]; do
+    max=$(cat $c/memory.max 2> /dev/null || echo max)
+    if [ "$max" != max ]; then   # the page cache of files makes room
+      used=$(awk '$1 == "file" {f = $2} $1 == "shmem" {f -= $2} FILENAME ~ /current$/ {u = $1} END {print int(u - f)}' $c/memory.stat $c/memory.current)
+      a=$(((max - used) / 1048576)); [ $a -ge $free ] || free=$a
+    fi
+    c=${c%/*}
+  done
+  a=$(((free / 1024 - 10) / 3)); [ $a -ge 2 ] || a=2; [ $a -le "$(nproc)" ] || a=$(nproc); echo $a
 }
 # the environment of every m in the tree (FORCE_BUILD_LLVM_COMPONENTS: see build; CC_WRAPPER: ccache, if present)
 aosp_env() {

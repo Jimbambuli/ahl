@@ -6,7 +6,7 @@
  * reports; or, for an encoder, copies the dma-buf of an input block by the video processor into a picture of the encoder
  * and hands back its bitstream.
  *
- * The helper starts the HAL (box.sh hal: `ahl_vaapi FD PROGRAM ARG...`) and hands it one end of a socket pair at fd
+ * The helper starts the HAL (ahl sandbox hal: `ahl_vaapi FD PROGRAM ARG...`) and hands it one end of a socket pair at fd
  * AHL_VAAPI_FD, the control socket; it ends with the HAL. The helper's codec process serves the sockets; it runs only
  * while a codec is in use (rust/vaapi), which the HAL does not see: a message waits for it. Each component opens a session socket of its own over the
  * control socket. All sockets are SOCK_SEQPACKET: one ahl_vaapi_msg per message, a file descriptor in SCM_RIGHTS where

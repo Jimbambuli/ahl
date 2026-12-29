@@ -2,7 +2,7 @@
 //
 // On a device the product sets ro.opengles.version for its GPU (goldfish and cuttlefish from what the host's GPU offers at
 // boot). The world's GLES is ANGLE (ro.hardware.egl) on Vulkan from Mesa's Venus and the process's render server: what it
-// offers is the desktop's GPU, known only when the world starts. broker/device-world.sh runs this program in the world, with
+// offers is the desktop's GPU, known only when the world starts. ahl world runs this program in the world, with
 // the render server of the broker, before system_server reads the property (ActivityManagerService's reqGlEsVersion, the
 // PackageManager's feature list), as it asks ahl_vulkan_features (report what the world has).
 //

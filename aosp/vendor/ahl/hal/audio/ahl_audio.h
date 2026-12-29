@@ -2,7 +2,7 @@
  * The protocol between AHL's audio HAL (DesktopAudio.cpp in the HAL's process, bionic) and its audio helper (rust/audio_pipewire or rust/audio_pulse, glibc:
  * the desktop's sound server).
  *
- * The helper starts the HAL (box.sh hal: `ahl_audio_pipewire` or `ahl_audio_pulse FD PROGRAM ARG...`) and hands it one end of a socket pair at fd
+ * The helper starts the HAL (ahl sandbox hal: `ahl_audio_pipewire` or `ahl_audio_pulse FD PROGRAM ARG...`) and hands it one end of a socket pair at fd
  * AHL_AUDIO_FD; each ends with the other. The socket is SOCK_SEQPACKET: one struct per message, a request of the HAL
  * (ahl_audio_msg) is answered with REPLY of the same id; DEVICES comes on its own.
  *

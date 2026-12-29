@@ -1,5 +1,5 @@
 /* The names of the machine for the device world's processes (part of libahl_d_prio): init.rc's "hostname localhost" and "domainname localdomain", never the desktop's.
- * The sandboxes have a UTS namespace with that host name as well (host.sh, ahl sandbox), without the domain name; the apps' have both (storagemount.c). */
+ * The sandboxes have a UTS namespace with that host name as well (host.sh, ahl sandbox), without the domain name; the apps' have both (rust/storage). */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <string.h>

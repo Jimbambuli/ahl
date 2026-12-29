@@ -276,7 +276,7 @@ const char* takeSmaps(pid_t pid, android::base::unique_fd f, uint32_t sandbox) {
     return nullptr;
 }
 
-// one datagram socket per app sandbox (box.sh appzygote): no sender waits and one sandbox's messages fill its own queue only;
+// one datagram socket per app sandbox (ahl sandbox appzygote): no sender waits and one sandbox's messages fill its own queue only;
 // one thread serves the ready sockets in turn, so a sandbox that sends without end delays no other
 std::mutex gSmapsSocketsMutex;
 std::map<std::string, std::pair<int, uint32_t>> gSmapsSockets;   // with gSmapsSocketsMutex: path -> its socket, its number
@@ -537,7 +537,7 @@ pid_t forwardedPid(pid_t callerPid, pid_t receiverPid) {
 
 // RpcSession::setFileDescriptorFilter: a read-only regular file going to an app's process of another uid group stays read only
 // there, as all processes of the world have one kernel uid and /proc/self/fd/N would reopen it writable. In this order:
-// unchanged (read-only mount or sealed memfd), the reader's descriptor (box.sh reader), a sealed private copy (memfd or file).
+// unchanged (read-only mount or sealed memfd), the reader's descriptor (ahl sandbox reader), a sealed private copy (memfd or file).
 constexpr off_t kCopyMax = 64 << 20;
 // broker/jni/storage.h: the ioctl of a file open at a shared storage mount: the lower file, zeros if MediaProvider changes what is read. No other file has it
 struct StorageFile { uint64_t dev, ino; };

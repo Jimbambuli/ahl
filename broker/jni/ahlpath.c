@@ -156,7 +156,7 @@ int readdir_r(DIR* d, struct dirent* e, struct dirent** r) { if (next_readdir_r 
 int readdir64_r(DIR* d, struct dirent64* e, struct dirent64** r) { return readdir_r(d, (struct dirent*)e, (struct dirent**)r); }
 #endif
 
-/* is the link p, below a mount point, what has that very name on a device (/product/X, a link to /system/product/X: device-world.sh)? */
+/* is the link p, below a mount point, what has that very name on a device (/product/X, a link to /system/product/X: ahl world)? */
 static int32_t is_view_link(const char* p) {
     char r[PATH_MAX];
     int32_t i = 0;

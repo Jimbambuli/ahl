@@ -26,7 +26,7 @@
          AHL Settings' (the overlay's config_networkLocationProviderPackageName), with the desktop's location (GeoClue through
          the location portal) or a place set by hand, as the user chose in AHL Settings; without either it is there and gives
          no location. The GPS feature
-         (android.hardware.location.gps) is not fixed: device-world.sh declares it with the GNSS HAL (hal/README.md) -->
+         (android.hardware.location.gps) is not fixed: ahl world declares it with the GNSS HAL (hal/README.md) -->
     <feature name="android.hardware.location" />
     <feature name="android.hardware.location.network" />
     <!-- no IPsec: the kernel's XFRM needs CAP_NET_ADMIN, which no sandbox has; SystemConfig gives both features to every
