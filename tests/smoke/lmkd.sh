@@ -41,8 +41,9 @@ if [ "$mode" = in ]; then
   grep -a 'ahl_property_area: \(permission denied\|invalid permissions\)' $AHL_LOG/device.log > $O/props-denied.txt
   # LowMemDetector's level after a process ended that it did not end itself: four system processes killed 3 s apart, level 0.6 s after each (0: normal) against the machine's stall growth
   tot() { sed -n 's/^some .*total=//p' /proc/pressure/memory; }; T0=$(tot); LV=
-  for k in 1 2 3 4; do p=$(dumpsys activity processes | grep -oE 'ProcessRecord\{[0-9a-f]+ [0-9]+:[^/ ]+/u0a[0-9]+' | sed 's/.* \([0-9]*\):.*/\1/' | head -1)
-    [ -n "$p" ] && kill -KILL $p; sleep 0.6
+  # (one that is still being started has the number 0 there: to kill that would be to kill this script and the world with it)
+  for k in 1 2 3 4; do for i in $(seq 50); do p=$(dumpsys activity processes | grep -oE 'ProcessRecord\{[0-9a-f]+ [1-9][0-9]*:[^/ ]+/u0a[0-9]+' | sed 's/.* \([0-9]*\):.*/\1/' | head -1); [ -n "$p" ] && break; sleep 0.1; done
+    kill -KILL ${p:?no process of an app}; sleep 0.6
     LV="$LV$(dumpsys activity -a processes | sed -n 's/.* mLastMemoryLevel=\([0-9]*\) .*/\1/p' | head -1)"; sleep 2.4; done
   echo "levels: after-kills ${LV:-none} stall-us $(( $(tot) - T0 ))" >> $O/lmkd.txt
   dumpsys activity lmk > $O/lmk-1.txt 2>&1
