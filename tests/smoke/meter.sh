@@ -8,18 +8,18 @@ toggle() { drive fake:key,42,1,sleep,60,key,88,1,sleep,60,key,88,0,sleep,60,key,
 conf() { timeout 60 $T/own/bin/ahl sandbox am config $1 $P "${@:2}" 2>> $O/drive.txt; }
 sizes() { grep -aoE 'overlay [0-9]+x[0-9]+' $L | tail -1 | cut -d' ' -f2; }
 seen() { grep -acE "hwc3-wayland: task [0-9]+: $1" $L; }
-dark() {   # NAME: how much of the window's picture (its left upper part below the bar) is the overlay's dark ground, %
+dark() {   # NAME: how much of the window's picture (its left upper part below the bar) is the overlay's ground, darker than all the app draws, %
   screenshot $O/full-$1.png; python3 -I - $O/full-$1.png $O/shot-$1.png <<'P'
 import sys
 from PIL import Image
 im = Image.open(sys.argv[1]).convert('RGB'); im = im.crop(im.getbbox()); im.save(sys.argv[2])
 part = im.crop((20, 150, 140, 200)); px = list(part.getdata())
-print(round(100 * sum(max(p) < 90 for p in px) / len(px)))
+print(round(100 * sum(max(p) < 27 for p in px) / len(px)))
 P
 }
 world_pipewire
 WORLD_MAX_S=200 world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0; install_apks $B/perftest.apk
-start gl $P/.Main --ez gl true --ei work 20; drive move:100,100; sleep 3
+start app $P/.Main; drive move:100,100; sleep 3
 echo "off $(dark off) made $(seen 'overlay ')" >> $O/steps.txt
 toggle; sleep 4; echo "on $(dark on) size $(sizes) setting $(conf get | grep '^overlay=')" >> $O/steps.txt
 n=$(applog $P | grep -c 'perftest: mark'); drive move:100,100 fake:at,60,120,sleep,100,btn,272,1,sleep,40,btn,272,0,sleep,500   # on the overlay
