@@ -573,6 +573,8 @@
     <string name="life_alarm">Alarma o temporizador: %1$s (%2$s)</string>
     <string name="life_always">Configurado para seguir siempre en ejecución</string>
     <string name="life_none">Solo está abierto AHL Settings</string>
+    <string name="reserve">Iniciar las aplicaciones más rápido</string>
+    <string name="reserve_hint">Mantiene lista una sandbox vacía para la próxima aplicación. Ocupa unos 50 MB de memoria mientras AHL está en ejecución. Si la memoria escasea, AHL la libera.</string>
     <string name="tray">Icono en la bandeja del sistema</string>
     <string name="tray_hint">Visible mientras AHL está en ejecución. Su menú muestra las aplicaciones abiertas, las usadas recientemente y «Cerrar AHL».</string>
     <string name="tray_starting">AHL se está iniciando</string>

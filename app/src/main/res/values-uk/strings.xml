@@ -575,6 +575,8 @@
     <string name="life_alarm">Будильник або таймер: %1$s (%2$s)</string>
     <string name="life_always">Налаштовано: працює завжди</string>
     <string name="life_none">Відкрито лише AHL Settings</string>
+    <string name="reserve">Швидше запускати застосунки</string>
+    <string name="reserve_hint">Тримає напоготові порожню пісочницю для наступного застосунку. Займає близько 50 МБ пам’яті, поки AHL працює. Якщо пам’яті бракує, AHL звільняє її.</string>
     <string name="tray">Значок у системному лотку</string>
     <string name="tray_hint">Видно, поки AHL працює. У меню: відкриті та нещодавні застосунки й «Завершити AHL».</string>
     <string name="tray_starting">AHL запускається</string>

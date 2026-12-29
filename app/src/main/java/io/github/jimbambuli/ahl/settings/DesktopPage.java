@@ -116,6 +116,7 @@ final class DesktopPage extends Page {
             for (Apps.App x : apps) each.add(a.settings.get(x.pkg()));
             String background = a.settings.background(a.getPackageName());
             Boolean trayOn = a.settings.tray(a.getPackageName());
+            Boolean reserveOn = a.settings.reserve(a.getPackageName());
             Bundle life = a.settings.life(a.getPackageName());
             Boolean splashOn = a.settings.splash(a.getPackageName());
             Boolean onBoot = a.settings.boot(a.getPackageName());
@@ -170,6 +171,11 @@ final class DesktopPage extends Page {
                 if (why != null) {
                     whyNow = Ui.fact(start, a.getString(R.string.life_title), why);
                     whyNow.setId(R.id.running_why);
+                }
+                if (reserveOn != null) {
+                    ((View) Ui.toggle(start, a.getString(R.string.reserve), a.getString(R.string.reserve_hint), reserveOn,
+                            on -> MainActivity.config.execute(() -> a.settings.reserve(a.getPackageName(), on)))
+                            .getParent()).setId(R.id.reserve);
                 }
                 if (trayOn != null) {
                     ((View) Ui.toggle(start, a.getString(R.string.tray), a.getString(R.string.tray_hint), trayOn,

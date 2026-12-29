@@ -326,6 +326,16 @@ final class AppSettingsStore {
         put(starter, "tray", on ? null : "off");
     }
 
+    /** A sandbox kept ready for the next app's start; null: not here. */
+    Boolean reserve(String starter) {
+        Bundle b = call("get", starter, null);
+        return b == null || !b.containsKey("reserve") ? null : (Boolean) "on".equals(b.getString("reserve"));
+    }
+
+    void reserve(String starter, boolean on) {
+        put(starter, "reserve", on ? "on" : "off");
+    }
+
     /** The place for the location (only this app may ask); null: not here. */
     LocationState location() {
         Bundle r = call("location", "get", null);

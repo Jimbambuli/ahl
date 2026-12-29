@@ -575,6 +575,8 @@
     <string name="life_alarm">Budík nebo časovač: %1$s (%2$s)</string>
     <string name="life_always">Nastaveno: běží vždy</string>
     <string name="life_none">Otevřené je jen Nastavení AHL</string>
+    <string name="reserve">Rychlejší spouštění aplikací</string>
+    <string name="reserve_hint">Udržuje připravený prázdný sandbox pro další aplikaci. Zabírá asi 50 MB paměti, dokud AHL běží. Při nedostatku paměti ji AHL uvolní.</string>
     <string name="tray">Ikona v systémové liště</string>
     <string name="tray_hint">Zobrazuje se, dokud AHL běží. Nabídka obsahuje otevřené a naposledy použité aplikace a „Ukončit AHL“.</string>
     <string name="tray_starting">AHL se spouští</string>
