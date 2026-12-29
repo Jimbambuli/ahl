@@ -351,27 +351,33 @@ void State::takeTurns(const std::vector<std::pair<int32_t, Layer*>>& layers, con
         turns.clear();
         return;
     }
-    const auto meet = [](const auto& a, const auto& b) { return a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]; };
-    std::set<int32_t> mixed;   // windows with others' layers below their own
-    for (int32_t id : clientTasks) {
+    // two windows by themselves: one of a third over both would hide that they are mixed
+    std::set<std::pair<int32_t, int32_t>> mixed;
+    const auto over = [&](int32_t id, int32_t under) {
         const auto& b = bounds.at(id);
         const int32_t w = b[2] - b[0], h = b[3] - b[1];
         std::vector<Cells::Layer> in;
         bool others = false, own = false;
         for (const ClientLayer& c : clientLayers) {
+            if (c.window != id && c.window != under) continue;
             const common::Rect f{std::clamp(c.frame.left - b[0], 0, w), std::clamp(c.frame.top - b[1], 0, h), std::clamp(c.frame.right - b[0], 0, w), std::clamp(c.frame.bottom - b[1], 0, h)};
             if (f.left >= f.right || f.top >= f.bottom) continue;
             in.push_back({f.left, f.top, f.right, f.bottom, c.window == id, c.opaque});
-            others |= c.window != id && c.window != 0;
-            own |= others && c.window == id;   // (above one of another window)
+            others |= c.window == under;
+            own |= others && c.window == id;   // (above one of the other window)
         }
-        if (own && Cells(in, w, h).mixed()) mixed.insert(id);
-    }
+        return own && Cells(in, w, h).mixed();
+    };
+    for (auto a = clientTasks.begin(); a != clientTasks.end(); ++a)
+        for (auto b = std::next(a); b != clientTasks.end(); ++b) {
+            const auto &pa = bounds.at(*a), &pb = bounds.at(*b);
+            if (pa[0] < pb[2] && pb[0] < pa[2] && pa[1] < pb[3] && pb[1] < pa[3] && (over(*a, *b) || over(*b, *a))) mixed.insert({*a, *b});
+        }
     if (mixed.empty()) {
         turns.clear();
         return;
     }
-    const auto apart = [&](int32_t a, int32_t b) { return (mixed.count(a) == 0 && mixed.count(b) == 0) || !meet(bounds.at(a), bounds.at(b)); };
+    const auto apart = [&](int32_t a, int32_t b) { return mixed.count(std::minmax(a, b)) == 0; };
     std::set<int32_t> always;
     std::map<int32_t, size_t> now;
     for (const auto& [id, layer] : layers) {
