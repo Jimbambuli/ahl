@@ -15,6 +15,7 @@ filegroup {
         "TextInput.cpp",
         "Touch.cpp",
         "WaylandFrameComposer.cpp",
+        "Window.cpp",
     ],
 }
 
