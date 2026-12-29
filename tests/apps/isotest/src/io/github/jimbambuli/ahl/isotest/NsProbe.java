@@ -13,7 +13,7 @@ import java.nio.file.Files;
 
 /**
  * Process-view probe of an app (tests/smoke/pidns.sh), started by `am start-activity -n PKG/...NsProbe --es step NAME` with NAME one of
- * mark, net, netof, probe, listen, steal, share, reach, look, walk, keys, smaps, flood, fds, reopen, paths, shell, medialink, swap, swapped, bounds, privs (tests/smoke/newprivs.sh), links (tests/smoke/links.sh; extras per step in the code).
+ * mark, net, netof, probe, listen, steal, share, reach, look, walk, keys, smaps, flood, fds, reopen, paths, shell, medialink, swap, swapped, bounds, inside (tests/smoke/inside.sh), away, orphans (tests/smoke/reserve.sh), privs (tests/smoke/newprivs.sh), links (tests/smoke/links.sh; extras per step in the code).
  * One stderr line each: "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
@@ -62,6 +62,9 @@ public class NsProbe extends Activity {
             else if ("medialink".equals(step)) medialink(i.getStringExtra("other"));
             else if ("links".equals(step)) Links.step(this, i);
             else if ("privs".equals(step)) Privs.step(this);
+            else if ("inside".equals(step)) inside();
+            else if ("away".equals(step)) Away.step(i.getIntExtra("port", 0), i.getStringExtra("abstract"));
+            else if ("orphans".equals(step)) Away.orphans();
             else if ("bounds".equals(step)) Bounds.step(this, i);
             else if ("swap".equals(step)) swap(i.getStringExtra("host"));
             else if ("swapped".equals(step)) for (String p : new String[] {"/data/data/" + pkg, "/data/user_de/0/" + pkg, "/data/data/" + pkg + "/code_cache"}) open("swapped", "read", p + "/files/ns-marker", RD);
@@ -450,6 +453,23 @@ public class NsProbe extends Activity {
             @Override public void onServiceDisconnected(android.content.ComponentName n) { }
         }, BIND_AUTO_CREATE);
         if (!b) log("FAILED no isolated service");
+    }
+
+    /** Inside of this process and of an isolated one of the app, if it has that service: files/inside-app, files/inside-isolated */
+    void inside() throws Exception {
+        final int NEW = android.os.ParcelFileDescriptor.MODE_CREATE | android.os.ParcelFileDescriptor.MODE_TRUNCATE | android.os.ParcelFileDescriptor.MODE_WRITE_ONLY;
+        final String apk = getApplicationInfo().sourceDir;
+        Inside.write(android.os.ParcelFileDescriptor.open(new File(getFilesDir(), "inside-app"), NEW), apk);
+        android.os.ParcelFileDescriptor to = android.os.ParcelFileDescriptor.open(new File(getFilesDir(), "inside-isolated"), NEW);
+        boolean b = bindService(new android.content.Intent(this, Iso.class), new android.content.ServiceConnection() {
+            @Override public void onServiceConnected(android.content.ComponentName n, android.os.IBinder s) {
+                android.os.Message m = android.os.Message.obtain(null, 3);
+                Bundle d = new Bundle(); d.putParcelable("to", to); d.putString("apk", apk); m.setData(d);
+                try { new android.os.Messenger(s).send(m); to.close(); } catch (android.os.RemoteException | java.io.IOException e) { log("FAILED " + e); }
+            }
+            @Override public void onServiceDisconnected(android.content.ComponentName n) { }
+        }, BIND_AUTO_CREATE);
+        if (!b) to.close();
     }
 
     static long listening = -1;

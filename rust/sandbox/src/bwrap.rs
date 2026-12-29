@@ -113,7 +113,7 @@ impl Args {
     /// No link leads a sandbox out of the data directory, whoever made it: where each path below it that is mounted really is (or in the
     /// device tree: /product's).
     pub fn inside(&self, w: &World) -> Result<()> {
-        const BINDS: [&str; 4] = ["--bind", "--ro-bind", "--bind-try", "--ro-bind-try"];
+        const BINDS: [&str; 6] = ["--bind", "--ro-bind", "--bind-try", "--ro-bind-try", "--replace", "--cache"];
         let mut args = self.list.iter();
         while let Some(option) = args.next() {
             if !BINDS.iter().any(|b| option == b) {

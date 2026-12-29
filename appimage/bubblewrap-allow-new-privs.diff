@@ -18,7 +18,7 @@ index a36adcc..995fc49 100644
             "    --disable-userns             Disable further use of user namespaces inside sandbox\n"
             "    --assert-userns-disabled     Fail unless further use of user namespace inside sandbox is disabled\n"
             "    --pidns FD                   Use this pid namespace (as parent namespace if using --unshare-pid)\n"
-@@ -611,7 +613,8 @@ do_init (int event_fd, pid_t initial_pid)
+@@ -611,7 +613,8 @@ do_init (int event_fd, pid_t initial_pid
    /* Optionally bind our lifecycle to that of the caller */
    handle_die_with_parent ();
  
@@ -81,7 +81,37 @@ index a36adcc..995fc49 100644
    if (opt_userns_block_fd != -1 && !opt_unshare_user)
      die ("--userns-block-fd requires --unshare-user");
  
-@@ -3425,6 +3445,9 @@ main (int    argc,
+@@ -3150,6 +3170,14 @@ main (int    argc,
+ 
+       if (opt_userns2_fd != -1 && setns (opt_userns2_fd, CLONE_NEWUSER) != 0)
+         die_with_error ("Setting userns2 failed");
++      if (opt_userns2_fd != -1)
++        {
++          const uint32_t no_caps[2] = {0, 0};
++
++          /* As in the sandbox below: a user namespace gives the bounding set back. */
++          drop_cap_bounding_set (true);
++          check_cap_bounding_set (no_caps);
++        }
+ 
+       /* We don't need any privileges in the launcher, drop them immediately. */
+       drop_privs (false);
+@@ -3375,6 +3403,14 @@ main (int    argc,
+ 
+   if (opt_userns2_fd != -1 && setns (opt_userns2_fd, CLONE_NEWUSER) != 0)
+     die_with_error ("Setting userns2 failed");
++  if (opt_userns2_fd != -1)
++    {
++      /* As below: a user namespace gives the bounding set back. And the sandbox gets no way to the one outside. */
++      drop_cap_bounding_set (false);
++      close (opt_userns2_fd);
++      if (opt_userns_fd != -1)
++        close (opt_userns_fd);
++    }
+ 
+   if (opt_unshare_user && opt_userns_block_fd == -1 &&
+       (ns_uid != opt_sandbox_uid || ns_gid != opt_sandbox_gid ||
+@@ -3425,6 +3461,9 @@ main (int    argc,
          die ("creation of new user namespaces was not disabled as requested");
      }
  
@@ -91,7 +121,7 @@ index a36adcc..995fc49 100644
    /* All privileged ops are done now, so drop caps we don't need */
    drop_privs (true);
  
-@@ -3490,6 +3513,15 @@ main (int    argc,
+@@ -3490,6 +3529,15 @@ main (int    argc,
  
        if (pid != 0)
          {

@@ -47,7 +47,8 @@ pub enum Message {
     /// session with it
     Session { user: Vec<u8>, end: OwnedFd },
     /// /dev/fuse's descriptor of a new mount; OWN: the packages with directories of their own mounted within
-    Mount { owner: Owner, device: OwnedFd, own: Vec<Vec<u8>> },
+    /// SANDBOX: the process whose sandbox it is; 0: the sender, which becomes its bwrap
+    Mount { owner: Owner, device: OwnedFd, sandbox: i32, own: Vec<Vec<u8>> },
     /// its calls at the mounts of Owner::Processes are its uid's; an isolated one's are refused at every mount
     Process(Named),
     /// asks for a text: what there is
@@ -82,9 +83,9 @@ impl Message {
             (SESSION, Some(end), [user]) if !user.is_empty() && user.len() < 16 && user.iter().all(u8::is_ascii_digit) => {
                 Ok(Message::Session { user: user.clone(), end })
             }
-            (MOUNT, Some(device), _) => {
+            (MOUNT, Some(device), _) if pid >= 0 => {
                 let owner = if uid == BY_PROCESS { Owner::Processes } else { Owner::App(uid) };
-                Ok(Message::Mount { owner, device, own: names })
+                Ok(Message::Mount { owner, device, sandbox: pid, own: names })
             }
             (PROCESS | RECEIVER, pidfd, _) if pid > 0 => {
                 let inner = match &names[..] {
@@ -101,12 +102,12 @@ impl Message {
     }
 
     /// The bytes of a Message::Mount; its descriptor goes beside them.
-    pub fn mount(owner: Owner, own: &[&[u8]]) -> Vec<u8> {
+    pub fn mount(owner: Owner, sandbox: i32, own: &[&[u8]]) -> Vec<u8> {
         let uid = match owner {
             Owner::App(uid) => uid,
             Owner::Processes => BY_PROCESS,
         };
-        let mut b: Vec<u8> = [MOUNT, uid, 0].iter().flat_map(|n| n.to_ne_bytes()).collect();
+        let mut b: Vec<u8> = [MOUNT, uid, sandbox as u32].iter().flat_map(|n| n.to_ne_bytes()).collect();
         for name in own {
             b.extend_from_slice(name);
             b.push(0);
@@ -151,10 +152,10 @@ mod tests {
 
     #[test]
     fn what_a_mount_sends_is_read() {
-        let b = Message::mount(Owner::App(10101), &[b"a.b", b"c"]);
-        let Some(Ok(Message::Mount { owner, own, .. })) = Message::read(&b, vec![fd()]) else { panic!() };
+        let b = Message::mount(Owner::App(10101), 7, &[b"a.b", b"c"]);
+        let Some(Ok(Message::Mount { owner, sandbox: 7, own, .. })) = Message::read(&b, vec![fd()]) else { panic!() };
         assert_eq!((owner, own), (Owner::App(10101), vec![b"a.b".to_vec(), b"c".to_vec()]));
-        let b = Message::mount(Owner::Processes, &[]);
+        let b = Message::mount(Owner::Processes, 0, &[]);
         let Some(Ok(Message::Mount { owner: Owner::Processes, own, .. })) = Message::read(&b, vec![fd()]) else { panic!() };
         assert!(own.is_empty());
     }
