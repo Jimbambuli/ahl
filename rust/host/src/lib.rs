@@ -5,7 +5,7 @@ pub mod autostart;
 mod buses;
 pub mod data;
 pub mod gpu;
-mod kernel;
+pub mod kernel;
 pub mod menu;
 pub mod need;
 pub mod root;

@@ -16,6 +16,7 @@ use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 pub fn run(next: bool) -> Result<()> {
+    host::kernel::keep_inherited();
     let _ = rustix::process::setsid(); // (it is one already where it was not started by a command)
     let ahl = crate::find()?;
     crate::commands::prepare(&ahl)?;
