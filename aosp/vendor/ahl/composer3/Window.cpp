@@ -827,6 +827,7 @@ void State::destroyToplevel(Task* t) {
     if (t->decoration) zxdg_toplevel_decoration_v1_destroy(t->decoration);
     wp_viewport_destroy(t->targetViewport);
     wl_subsurface_destroy(t->targetSub);
+    surfaceGone(t->target, &t->targetSync);
     wl_surface_destroy(t->target);
     dropShadow(t);
     dropMeter(t);
