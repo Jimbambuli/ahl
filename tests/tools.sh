@@ -27,9 +27,9 @@ ahl() { env -i PATH=$W/bin:$PATH HOME=$W/home DBUS_SESSION_BUS_ADDRESS=unix:path
 mkdir -p $W/bin $W/tmp $W/home "$W/a b"; ln -s $R "$W/a b/tree"
 chk "a data directory with a space" '! ahl XDG_DATA_HOME="$W/a b/data" $P list 2> $W/e && grep -q "path with a space" $W/e && [ ! -e "$W/a b/data" ] && [ ! -e $W/a ]'
 chk "a tree with a space (an AppImage of such a name)" '! ahl AHL_TREE="$W/a b/tree" AHL_CLI="/x/My AHL.AppImage" $P list 2> $W/e && grep -q "without one: My AHL.AppImage" $W/e'
-# --setup-auth: root gets a file it may read
-printf '#!/bin/bash\n[ "$1 $2 $3" = "install -m 644" ] || exit 9\n[[ $4 != %s/* ]] || exit 8\n[ $5 = /etc/polkit-1/actions/io.github.Jimbambuli.AHL.policy ] || exit 7\ncp "$4" %s/installed\n' "$R" $W > $W/bin/pkexec; chmod 755 $W/bin/pkexec
-chk "--setup-auth: root is given a copy, not the file in the AppImage, which goes" 'ahl TMPDIR=$W/tmp $P --setup-auth < /dev/null && cmp $W/installed $R/data/io.github.Jimbambuli.AHL.policy && [ -z "$(ls $W/tmp)" ]'
+# --setup-auth: root gets the text itself, no file that somebody could change while the password is asked for (a file of the user among its arguments: 8)
+printf '#!/bin/bash\n[ "$1 $2 $4" = "sh -c sh" ] || exit 9\nfor a in "${@:3}"; do [ ! -O "$a" ] || exit 8; done\n[ "$6" = /etc/polkit-1/actions/io.github.Jimbambuli.AHL.policy ] || exit 7\nexec sh -c "$3" sh "$5" %s/installed\n' $W > $W/bin/pkexec; chmod 755 $W/bin/pkexec
+chk "--setup-auth: root writes what it is given, no file of the user is among it" 'ahl TMPDIR=$W/tmp $P --setup-auth < /dev/null && cmp $W/installed $R/data/io.github.Jimbambuli.AHL.policy && [ -z "$(ls $W/tmp)" ]'
 
 # AHL's own menu entry, and what --uninstall removes: a tree as in the AppImage, no broker
 ID=io.github.Jimbambuli.AHL M=$W/home/.local/share; mkdir -p $W/app/ahl; ln -s $R/data $W/app/ahl/; mkdir -p $W/app/ahl/own $W/app/ahl/broker/icons/hicolor/symbolic/apps; ln -s $R/broker/* $W/app/ahl/broker/; cp $R/data/desktop/$ID-symbolic.svg $W/app/ahl/broker/icons/hicolor/symbolic/apps/; printf '#!/bin/bash\nexit 1\n' > $W/bin/pkexec; chmod 755 $W/bin/pkexec; cp $R/data/desktop/$ID.desktop $R/data/desktop/$ID.svg $W/app/; : > $W/AHL.AppImage
