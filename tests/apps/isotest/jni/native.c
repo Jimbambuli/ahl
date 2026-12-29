@@ -5,6 +5,7 @@
 #include <android/native_service.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -50,6 +51,19 @@ static int64_t reached_as(const char* path, int32_t type) {
     return r;
 }
 static int64_t reached(const char* path) { return reached_as(path, SOCK_STREAM); }
+// a zygote's socket: OPEN if it keeps the connection, e104 if it ends it
+static int64_t served(const char* path) {
+    struct sockaddr_un a = {.sun_family = AF_UNIX};
+    const int32_t s = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+    if (s < 0) return -errno;
+    snprintf(a.sun_path, sizeof(a.sun_path), "%s", path);
+    int64_t r = connect(s, (struct sockaddr*)&a, sizeof(a)) == 0 ? 0 : -errno;
+    char b;
+    struct pollfd at = {.fd = s, .events = POLLIN};
+    if (r == 0 && poll(&at, 1, 3000) > 0 && read(s, &b, 1) <= 0) r = -ECONNRESET;
+    close(s);
+    return r;
+}
 static int64_t bound(const char* path) {
     struct sockaddr_un a = {.sun_family = AF_UNIX};
     const int64_t s = CALL(41, 1, 1, 0, 0, 0);
@@ -106,7 +120,7 @@ static void all(int32_t app, int32_t zygote, const char* file, const char* apk) 
     t("kill-all", CALL(62, -1, 0, 0, 0, 0)); t("kill-group", CALL(62, 0, 0, 0, 0, 0)); t("tkill", CALL(200, app, 0, 0, 0, 0));
     t("tcp", CALL(41, 2, 1, 0, 0, 0)); t("udp", CALL(41, 2, 2, 0, 0, 0)); t("tcp6", CALL(41, 10, 1, 0, 0, 0)); t("raw", CALL(41, 2, 3, 1, 0, 0)); t("netlink", CALL(41, 16, 3, 0, 0, 0)); t("vsock", CALL(41, 40, 1, 0, 0, 0));
     t("app-broker", reached("/dev/socket/rpc_servicemanager")); t("zygote-socket", reached("/dev/socket/zygote")); t("dnsproxyd", reached("/dev/socket/dnsproxyd")); t("venus", reached("/dev/socket/venus"));
-    t("native-zygote-socket", reached_as("/dev/socket/zygote_next", SOCK_SEQPACKET)); t("child-zygote-dir", opened("/dev/socket/zygote_child", 0200000));
+    t("native-zygote-socket", reached_as("/dev/socket/zygote_next", SOCK_SEQPACKET)); t("native-zygote-serves", served("/dev/socket/zygote_next")); t("child-zygote-dir", opened("/dev/socket/zygote_child", 0200000));
     // the uid of another: the zygote's emulation is over
     t("setuid-app", other_uid(10000)); t("setuid-other", other_uid(getuid() < 99000 ? 99999 : getuid() + 1));
     t("execve", CALL(59, P("/system/bin/true"), 0, 0, 0, 0)); t("unshare-user", CALL(272, 0x10000000, 0, 0, 0, 0)); t("clone-user", CALL(56, 0x10000000 | 17, 0, 0, 0, 0));

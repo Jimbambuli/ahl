@@ -63,6 +63,16 @@ public class Main extends Activity {
         o.append("kill0=").append(k >= 0 ? "OPEN" : "e" + -k);
         log("toward " + o);
     }
+    /** The app itself at its native zygote's socket: "OPEN" if that keeps the connection, "e104" if it ends it. */
+    static String served() {
+        long fd = Try.call(41, 1, 5, 0), r = fd < 0 ? fd : Try.call(42, fd, Try.un("/dev/socket/zygote_next"), 110);
+        if (fd < 0 || r < 0) return "e" + -r;
+        try (android.os.ParcelFileDescriptor p = android.os.ParcelFileDescriptor.adoptFd((int) fd)) {
+            android.system.StructPollfd at = new android.system.StructPollfd();
+            at.fd = p.getFileDescriptor(); at.events = (short) android.system.OsConstants.POLLIN;
+            return android.system.Os.poll(new android.system.StructPollfd[] {at}, 3000) > 0 && android.system.Os.read(at.fd, new byte[1], 0, 1) <= 0 ? "e104" : "OPEN";
+        } catch (android.system.ErrnoException | java.io.IOException e) { return e.toString(); }
+    }
     /** The services of native code alone (jni/native.c), whose processes the native zygote forks: the same ways out; lines "tryn", with an app zygote "trynz". */
     void natives(String service, Runnable then) {
         Intent i = new Intent().setClassName(this, getPackageName() + "." + service);
@@ -79,6 +89,7 @@ public class Main extends Activity {
                         String o = b.transact(1, d, r, 0) ? r.readString() : "FAILED no answer";
                         for (String l : o.split("\n")) log(pre + l);
                         toward(Integer.parseInt(o.split("\\s+")[2]));
+                        log("app native-zygote-serves=" + served());
                         log("secret " + secret.length() + " dir " + java.util.Arrays.toString(getFilesDir().list()));
                     } catch (android.os.RemoteException | RuntimeException e) { log("FAILED " + service + " " + e); }
                     runOnUiThread(then);
