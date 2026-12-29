@@ -70,6 +70,7 @@ its pinned source with the rest of the Android world (no prebuilt part).
 
 What is ours and works inside an AOSP library stays outside of its patch where it can: `frameworks/native rpc-hooks` has the calls,
 `aosp/vendor/ahl/rpc/binder` the code, which libbinder compiles into itself (under the licence of libbinder, Apache 2.0).
+So do `bootimage` (ART), `selinux` (libselinux), `wifi` (the Wi-Fi service) and `gralloc` (minigbm).
 
 Each patch has one purpose and says in its head what AOSP does, why that does not fit here and what stays as it was; the ones
 marked as a fault of AOSP's own do not depend on AHL. The third column of `series` is the patch's group: what several patches,
