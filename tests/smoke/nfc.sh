@@ -52,7 +52,8 @@ done
 sh activity force-stop $P; for i in $(seq 100); do grep 'nfc: .*window is shown' $O/broker.log | tail -1 | grep -q "no app's" && break; sleep 0.1; done; sleep 0.5
 c tag ntag; sleep 1; alone alone-after 00000000
 c hold 1; mark; run nfcreaderall; step held-app 'DEV done nfcreaderall'; sleep 2; since | grep -q 'nfc reader tag' || note held-none
-c hold 0; step held-freed 'nfc reader tag' 5; gone
+c hold 0; step held-freed 'nfc reader tag' 5
+c lock 1; sleep 7; mark; c lock 0; step lock-freed 'nfc reader tag' 10; gone   # the stack's presence checks have no answer meanwhile
 sh nfc disable-nfc >> $O/drive.txt 2>&1; adapter disabled; c tag ntag; sleep 2; alone off-alone 00000000
 mark; run nfcstate; step off 'nfc enabled = false'
 sh nfc enable-nfc >> $O/drive.txt 2>&1; adapter enabled; gone; stop; mark; run nfcreaderall; step on-app 'DEV done nfcreaderall'; c tag ntag; step on 'nfc reader tag' 15; gone
@@ -96,6 +97,7 @@ chk "TECH_DISCOVERED (IsoDep), TAG_DISCOVERED (any)" "grep -q 'TECH_DISCOVERED' 
 chk "a tag that left cannot be read" "grep -qE 'nfc again = (TagLost|IOException|SecurityException)' $O/a-again.txt"
 chk "no app's window: the card is free for another program alone; with one it is shared" "stepped alone-before && stepped shared && stepped alone-after"
 chk "a card another program holds alone: none for Android, there once it is free" "stepped held-none && stepped held-freed"
+chk "a card another program is in a transaction with for longer than a card takes: given up, there again once it is free" "grep -q 'ahl_nfc: no answer for 5 s: the card is given up' $O/a-log/vendor.nfc-ahl.log && stepped lock-freed"
 chk "NFC off: the reader is left alone; on again: tags" "stepped off && stepped off-alone && stepped on"
 chk "pcscd and its readers gone and back: tags again" "stepped pcscd-back"
 chk "nothing sent to the contact reader's card" "! grep -q '^apdu contact' $O/fake1.log $O/fake2.log"

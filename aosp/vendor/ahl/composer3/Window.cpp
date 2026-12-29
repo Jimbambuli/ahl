@@ -346,12 +346,12 @@ void State::resize(Task* t) {
     // the window has it, unless another size told is still to come
     if (t->askedW == logical(t->w) && t->askedH == logical(t->h) && (t->toldW == 0 || (t->toldW == t->w && t->toldH == t->h))) return;
     if (askedPixels.first > 0 && askedPixels != outputPixels) return;
-    const long w = std::lround(t->askedW * scale), h = std::lround(t->askedH * scale);
+    const auto w = static_cast<int32_t>(std::lround(t->askedW * scale)), h = static_cast<int32_t>(std::lround(t->askedH * scale));
     if (w == t->toldW && h == t->toldH) return;
     t->resizing = true;
     t->fromW = t->w, t->fromH = t->h;
     t->toldW = w, t->toldH = h;
-    tell("resize %d %ld %ld", t->id, w, h);
+    tell("resize %d %d %d", t->id, w, h);
 }
 
 // A window keeps what the app asks of its shape where the desktop leaves its size to it (not maximized, tiled or fullscreen:

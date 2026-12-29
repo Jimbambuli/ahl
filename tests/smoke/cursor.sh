@@ -71,7 +71,7 @@ seen() { tail -n +$((M + 1)) $L | grep -E 'hwc3-wayland: pointer ([a-z_]+|own bi
 go() { input abs $1 $2 sleep 300; }
 step() {   # NAME X Y PATTERN: the pointer to X Y, the bridge's pointer lines after it (NAME.seen), whether PATTERN came
   mark; go $2 $3; after "$4" 3; echo "$(seen)" > $O/$1.seen; tail -n +$((M + 1)) $L | grep -qE "$4"; }
-r_label=1 r_edit=1 r_button=1 r_hand=1 r_own=1 r_large=1 r_e=1 r_s=1 r_se=1 r_back=1 r_foreign=1
+r_label=1 r_edit=1 r_button=1 r_hand=1 r_own=1 r_large=1 r_huge=1 r_e=1 r_s=1 r_se=1 r_back=1 r_foreign=1
 if [ -n "$DH" ] && [ -n "$Hh" ] && [ -n "$TH" ]; then
   go $((DX + DW / 2)) $((DY + DH / 2))
   step label $(view vk 80) "pointer default on task $T1" && r_label=0
@@ -80,6 +80,8 @@ if [ -n "$DH" ] && [ -n "$Hh" ] && [ -n "$TH" ]; then
   step hand $(view note) "pointer pointer on task $T1" && r_hand=0
   step own $(view vk) "pointer own bitmap 24x24 hot spot 2,2 on task $T1" && r_own=0
   step large $(view gl) "pointer own bitmap 512x512" || { grep -q 'pointer default on task' $O/large.seen && r_large=0; }
+  go $(view vk 80); sh activity broadcast -a $P.HUGE_POINTER -p $P > $O/huge.txt 2>&1; waitfor "HELLO huge pointer task $T1" 10
+  step huge $(view gl) "pointer own bitmap 2048x2048" || { grep -q 'pointer default on task' $O/huge.seen && r_huge=0; }
   step e $((X + W + 6)) $((Y + Hh / 2)) "pointer e_resize on task $T1" && r_e=0
   step s $((X + W / 2)) $((Y + Hh + 6)) "pointer s_resize on task $T1" && r_s=0
   step se $((X + W + 6)) $((Y + Hh + 6)) "pointer se_resize on task $T1" && r_se=0
@@ -118,6 +120,8 @@ chk "... a button: the default arrow, as AOSP 16 has it (enableArrowIconOnHoverW
 chk "... the button Notify, which chose the hand (TYPE_HAND): cursor-shape pointer ($(s hand))" "[ $r_hand = 0 ]"
 chk "... the Vulkan button: the app's own bitmap 24x24, hot spot 2,2, on the pointer's surface ($(s own))" "[ $r_own = 0 ]"
 chk "... the GL button: the app's 512x512 pointer is not shown, it would lie over the desktop: the default ($(s large))" "[ $r_large = 0 ]"
+chk "... then a 2048x2048 one: refused before its pixels are copied, the default ($(s huge))" \
+  "[ $r_huge = 0 ] && grep -q \"desktop pointer: an app's icon 2048x2048 too large\" $L && ! grep -q \"an app's pointer 2048x2048\" $L"
 chk "... the compositor's connection holds (the pixels' pool is the compositor's to map)" "[ $r_own = 0 ] && ! grep -q \"hwc3-wayland: the compositor's connection broke\" $L"
 chk "the band right of the window: e_resize ($(s e))" "[ $r_e = 0 ]"
 chk "... below it: s_resize ($(s s)); the corner: se_resize ($(s se))" "[ $r_s = 0 ] && [ $r_se = 0 ]"

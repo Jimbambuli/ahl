@@ -118,6 +118,8 @@ struct WirePointer {
     int32_t width, height, hotX, hotY;
 };
 constexpr int32_t kHidden = 0, kDefault = 1, kOwnBitmap = -1;
+// The bridge shows none above 128 logical pixels: at no desktop's scale (up to 4) one above this
+constexpr uint32_t kLargestBitmap = 512;
 // ... or Pointer Capture's state (shape kCapture, width the reader's PointerCaptureMode: 0 none, else captured)
 constexpr int32_t kCapture = -2;
 
@@ -1006,6 +1008,11 @@ public:
         if (from == nullptr || (!rgba && info.format != ANDROID_BITMAP_FORMAT_BGRA_8888)) {
             LOG(WARNING) << "desktop pointer: an app's icon not in RGBA_8888 or BGRA_8888 (format " << info.format
                          << "): the default pointer";
+            sendLocked();
+            return;
+        }
+        if (info.width > kLargestBitmap || info.height > kLargestBitmap) {   // before any of it is read or copied
+            LOG(WARNING) << "desktop pointer: an app's icon " << info.width << "x" << info.height << " too large: the default pointer";
             sendLocked();
             return;
         }

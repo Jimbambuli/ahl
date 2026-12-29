@@ -153,6 +153,7 @@ include!(concat!(env!("OUT_DIR"), "/headers.rs"));
 
 extern "C" {
     pub fn syscall(number: i64, ...) -> i64;
+    pub fn alarm(seconds: u32) -> u32;
     pub fn dlsym(handle: *mut c_void, name: *const c_char) -> *mut c_void;
 
     pub fn av_hwdevice_ctx_create(device: *mut *mut AVBufferRef, kind: i32, name: *const c_char, options: *mut c_void, flags: i32) -> i32;

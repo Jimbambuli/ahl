@@ -103,7 +103,7 @@ impl Codecs {
                 Err(e) if e.kind() == ErrorKind::InvalidData => (0, Request::Unknown),
                 Err(e) => return Err(e).about("the HAL"),
             };
-            if !self.answer(tag, request) {
+            if !ffi::within(ffi::LIMIT, || self.answer(tag, request)) {
                 return Ok(());
             }
         }

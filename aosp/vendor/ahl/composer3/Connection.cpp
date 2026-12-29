@@ -337,10 +337,10 @@ void State::loop() {
             const ssize_t n = recvmsg(tasksFd, &m, MSG_CMSG_CLOEXEC);
             for (cmsghdr* c = n > 0 ? CMSG_FIRSTHDR(&m) : nullptr; c != nullptr; c = CMSG_NXTHDR(&m, c)) {
                 if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) continue;
-                const size_t k = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
+                const size_t k = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int32_t);
                 for (size_t i = 0; i < k; i++) {
-                    int fd;
-                    memcpy(&fd, CMSG_DATA(c) + i * sizeof(int), sizeof(fd));
+                    int32_t fd;
+                    memcpy(&fd, CMSG_DATA(c) + i * sizeof(fd), sizeof(fd));
                     received.emplace_back(fd);
                 }
             }

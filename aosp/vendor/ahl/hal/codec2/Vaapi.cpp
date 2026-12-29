@@ -9,12 +9,16 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <chrono>
 #include <thread>
 #include <vector>
 
 namespace ahl::codec2 {
 
 namespace {
+
+// An answer that takes longer does not come: the GPU's driver hangs. The codec process has time to start and to end itself (rust/vaapi_codec, LIMIT).
+constexpr int32_t kControlLimitMs = 20000, kSessionLimitMs = 10000;
 
 int32_t sendMsg(int32_t s, const ahl_vaapi_msg& m, int32_t fd) {
     iovec io = {const_cast<ahl_vaapi_msg*>(&m), sizeof m};
@@ -34,7 +38,18 @@ int32_t sendMsg(int32_t s, const ahl_vaapi_msg& m, int32_t fd) {
     return sendmsg(s, &h, MSG_NOSIGNAL) == static_cast<ssize_t>(sizeof m) ? 0 : -EPIPE;
 }
 
-int32_t recvMsg(int32_t s, ahl_vaapi_msg* m, int32_t* fd) {
+// -ETIMEDOUT: none came within limitMs
+int32_t recvMsg(int32_t s, ahl_vaapi_msg* m, int32_t* fd, int32_t limitMs) {
+    if (fd != nullptr) *fd = -1;
+    pollfd p = {.fd = s, .events = POLLIN, .revents = 0};
+    const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(limitMs);
+    for (int32_t left = limitMs;;) {
+        const int32_t n = poll(&p, 1, left);
+        if (n > 0) break;
+        if (n < 0 && errno != EINTR) return -EPIPE;
+        left = static_cast<int32_t>(std::chrono::ceil<std::chrono::milliseconds>(end - std::chrono::steady_clock::now()).count());
+        if (left <= 0) return -ETIMEDOUT;
+    }
     iovec io = {m, sizeof *m};
     union { char buf[CMSG_SPACE(sizeof(int32_t))]; cmsghdr align; } c;
     msghdr h = {};
@@ -42,7 +57,6 @@ int32_t recvMsg(int32_t s, ahl_vaapi_msg* m, int32_t* fd) {
     h.msg_iovlen = 1;
     h.msg_control = c.buf;
     h.msg_controllen = sizeof c.buf;
-    if (fd != nullptr) *fd = -1;
     const ssize_t n = recvmsg(s, &h, MSG_CMSG_CLOEXEC);
     for (cmsghdr* cm = CMSG_FIRSTHDR(&h); cm != nullptr; cm = CMSG_NXTHDR(&h, cm)) {
         if (cm->cmsg_level != SOL_SOCKET || cm->cmsg_type != SCM_RIGHTS) continue;
@@ -87,10 +101,14 @@ int32_t VaapiControl::ask(ahl_vaapi_msg* m, int32_t* fd) {
         *m = request;
         m->tag = ++mTag;
         int32_t r = sendMsg(AHL_VAAPI_FD, *m, -1);
-        while (r == 0 && (r = recvMsg(AHL_VAAPI_FD, m, fd)) == 0) {
+        while (r == 0 && (r = recvMsg(AHL_VAAPI_FD, m, fd, kControlLimitMs)) == 0) {
             if (m->type == AHL_VAAPI_LOST) break;
             if (m->type == AHL_VAAPI_DONE && m->tag == mTag) return 0;
             if (fd != nullptr && *fd >= 0) close(*fd);
+        }
+        if (r == -ETIMEDOUT) {
+            ALOGE("the codec process does not answer");
+            return r;
         }
         if (r != 0) {
             // the helper is gone after it offered codecs: this process, too; the broker starts both again
@@ -164,6 +182,15 @@ VaapiSession::~VaapiSession() {
     }
 }
 
+int32_t VaapiSession::receive(ahl_vaapi_msg* m, int32_t* fd) {
+    const int32_t r = recvMsg(mSock, m, fd, kSessionLimitMs);
+    if (r == -ETIMEDOUT) {
+        ALOGE("the %s does not answer: its session ends", mEncoder ? "encoder" : "decoder");
+        shutdown(mSock, SHUT_RDWR);   // a late answer would be the next request's
+    }
+    return r;
+}
+
 int32_t VaapiSession::ensureInput(uint32_t size) {
     if (size <= mInputSize) return 0;
     const uint32_t capacity = (size + (1u << 20) - 1u) & ~((1u << 20) - 1u);   // whole MiB
@@ -199,7 +226,7 @@ int32_t VaapiSession::decode(const uint8_t* data, uint32_t size, uint64_t tag, b
     m.flags = eos ? AHL_VAAPI_FLAG_EOS : 0u;
     if (int32_t r = sendMsg(mSock, m, -1); r != 0) return r;
     for (;;) {
-        if (int32_t r = recvMsg(mSock, &m, nullptr); r != 0) return r;
+        if (int32_t r = receive(&m, nullptr); r != 0) return r;
         if (m.type == AHL_VAAPI_DONE) return m.status;
         if (m.type != AHL_VAAPI_FRAME) return -EPROTO;
         out->push_back({m.id, m.width, m.height, m.tag, (m.flags & AHL_VAAPI_FLAG_FRAME_10BIT) != 0u,
@@ -220,7 +247,7 @@ int32_t VaapiSession::output(const Picture& p, int32_t fd, const uint32_t offset
         m.pitch[i] = pitch[i];
     }
     if (int32_t r = sendMsg(mSock, m, fd); r != 0) return r;
-    if (int32_t r = recvMsg(mSock, &m, nullptr); r != 0) return r;
+    if (int32_t r = receive(&m, nullptr); r != 0) return r;
     return m.type == AHL_VAAPI_DONE ? m.status : -EPROTO;
 }
 
@@ -237,7 +264,7 @@ int32_t VaapiSession::flush() {
     ahl_vaapi_msg m = {};
     m.type = AHL_VAAPI_FLUSH;
     if (int32_t r = sendMsg(mSock, m, -1); r != 0) return r;
-    if (int32_t r = recvMsg(mSock, &m, nullptr); r != 0) return r;
+    if (int32_t r = receive(&m, nullptr); r != 0) return r;
     return m.type == AHL_VAAPI_DONE ? m.status : -EPROTO;
 }
 
@@ -271,7 +298,7 @@ int32_t VaapiSession::encode(const Input* in, uint64_t tag, uint32_t flags, std:
     if (int32_t r = sendMsg(mSock, m, in != nullptr ? in->fd : -1); r != 0) return r;
     for (;;) {
         int32_t fd = -1;
-        if (int32_t r = recvMsg(mSock, &m, &fd); r != 0) return r;
+        if (int32_t r = receive(&m, &fd); r != 0) return r;
         if (m.type == AHL_VAAPI_DONE) return m.status;
         if (m.type != AHL_VAAPI_PACKET || fd < 0) {
             if (fd >= 0) close(fd);

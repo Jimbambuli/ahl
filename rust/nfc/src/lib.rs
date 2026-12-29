@@ -5,12 +5,13 @@
 //!   ahl_nfc serve   serves the HAL at the other end of its standard input, until that is closed
 //!
 //! The reader stays the desktop's: only while the HAL wants tags is there a connection to pcscd and, with a tag on the reader, one to the
-//! card, always shared; a card another program holds alone is tried again later.
+//! card, always shared; a card another program holds alone, or is in a transaction with for too long, is tried again later.
 
 mod card;
 mod pcsc;
 mod protocol;
 mod watch;
+mod work;
 
 use base::inbox::{inbox, Inbox, Post};
 use base::{helper, message, wait, About, Failed, Result};
@@ -21,6 +22,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use watch::{Seen, Watch};
+use work::{News, No, Work, LIMIT};
 
 /// After it a card that another program held alone is tried again.
 const AGAIN: Duration = Duration::from_millis(500);
@@ -92,20 +94,17 @@ impl Link for Shared {
 
 /// What is on the readers.
 enum Field {
+    /// nothing, or a card that is of no use
     Empty,
-    /// a card that is no tag for Android, or that did not answer
-    Other,
-    /// a card another program holds alone; tried again then
-    Held(Seen, Instant),
-    /// the HAL knows of it
-    Tag(Box<Card<Shared>>),
+    /// a card to look at: from then on, and when the card's thread before has ended
+    Next(Seen, Instant),
+    Card(Seen, Work),
 }
 
-/// While the HAL wants tags. (The fields end in this order: the card before its connection, both when nobody watches any more.)
+/// While the HAL wants tags.
 struct Polling {
     _watch: Watch,
     field: Field,
-    context: Option<Arc<Context>>,
 }
 
 struct Helper {
@@ -114,23 +113,29 @@ struct Helper {
     news: Inbox<Option<Seen>>,
     post: Post<Option<Seen>>,
     polling: Option<Polling>,
+    /// of the card's thread; there is one at a time, and one whose call does not return outlasts the card
+    work: Inbox<News>,
+    work_post: Post<News>,
+    working: bool,
 }
 
 impl Helper {
     fn new(hal: OwnedFd) -> Result<Helper> {
         let library = Library::load().map_err(|e| eprintln!("ahl_nfc: no PC/SC: {e}")).ok().map(Arc::new);
         let (post, news) = inbox().about("the watch's inbox")?;
-        Ok(Helper { hal, library, news, post, polling: None })
+        let (work_post, work) = inbox().about("the card's inbox")?;
+        Ok(Helper { hal, library, news, post, polling: None, work, work_post, working: false })
     }
 
     fn serve(mut self) -> Result<()> {
         let mut buffer = [0; protocol::MAX];
         loop {
-            let again = match &self.polling {
-                Some(Polling { field: Field::Held(_, at), .. }) => Some(*at),
+            let until = match &self.polling {
+                Some(Polling { field: Field::Next(_, at), .. }) if !self.working => Some(*at),
+                Some(Polling { field: Field::Card(_, work), .. }) => work.asked().map(|a| a.1),
                 _ => None,
             };
-            let ready = wait::any(&[self.hal.as_fd(), self.news.as_fd()], again).about("waiting")?;
+            let ready = wait::any(&[self.hal.as_fd(), self.news.as_fd(), self.work.as_fd()], until).about("waiting")?;
             self.look();
             if !ready[0].input {
                 continue;
@@ -147,11 +152,13 @@ impl Helper {
             match Request::try_from(&buffer[..n]) {
                 Ok(Request::Poll(on)) => self.poll(on),
                 Ok(Request::Exchange { seq, frame }) => {
-                    let reply = match &mut self.polling {
-                        Some(Polling { field: Field::Tag(card), .. }) => card.exchange(frame),
-                        _ => Reply::Timeout,
+                    let asked = match &mut self.polling {
+                        Some(Polling { field: Field::Card(_, work), .. }) => work.ask(seq, frame, LIMIT),
+                        _ => false,
                     };
-                    tell(&self.hal, &reply.message(seq));
+                    if !asked {
+                        tell(&self.hal, &Reply::Timeout.message(seq));
+                    }
                 }
                 Err(e) => eprintln!("ahl_nfc: the HAL: {e}"),
             }
@@ -166,68 +173,94 @@ impl Helper {
         eprintln!("ahl_nfc: {}", if on { "looks for tags" } else { "leaves the reader alone" });
         if on {
             match Watch::start(library, self.post.clone()) {
-                Ok(w) => self.polling = Some(Polling { _watch: w, field: Field::Empty, context: None }),
+                Ok(w) => self.polling = Some(Polling { _watch: w, field: Field::Empty }),
                 Err(e) => eprintln!("ahl_nfc: no watch: {e}"),
             }
             return;
         }
-        let known = matches!(self.polling.take(), Some(Polling { field: Field::Tag(_), .. }));
+        if let Some(p) = self.polling.take() {
+            leave(&self.hal, p.field);
+        }
         self.news.take(); // (of the watch that has ended)
-        if known {
-            tell(&self.hal, &protocol::gone());
+    }
+
+    /// What the watch has seen and the card's thread has done since, and what is due.
+    fn look(&mut self) {
+        for news in self.work.take() {
+            self.worked(news);
+        }
+        let seen = self.news.take().pop();
+        let (Some(p), Some(library)) = (&mut self.polling, &self.library) else { return };
+        if let Some(seen) = seen {
+            let field = seen.map_or(Field::Empty, |s| Field::Next(s, Instant::now()));
+            leave(&self.hal, std::mem::replace(&mut p.field, field));
+        }
+        if let Field::Card(seen, work) = &p.field {
+            if let Some((seq, _)) = work.asked().filter(|a| a.1 <= Instant::now()) {
+                eprintln!("ahl_nfc: no answer for {} s: the card is given up", LIMIT.as_secs());
+                tell(&self.hal, &Reply::Timeout.message(seq));
+                let next = Field::Next(seen.clone(), Instant::now());
+                leave(&self.hal, std::mem::replace(&mut p.field, next));
+            }
+        }
+        if let Field::Next(seen, at) = &p.field {
+            if !self.working && *at <= Instant::now() {
+                let (library, seen, of) = (library.clone(), seen.clone(), seen.clone());
+                p.field = match Work::start(self.work_post.clone(), move || open(&library, &of)) {
+                    Ok(work) => Field::Card(seen, work),
+                    Err(e) => (eprintln!("ahl_nfc: no thread for the card: {e}"), Field::Empty).1,
+                };
+                self.working = matches!(p.field, Field::Card(..));
+            }
         }
     }
 
-    /// What the watch has seen since, or again the card that another program held.
-    fn look(&mut self) {
-        let (Some(p), Some(library)) = (&mut self.polling, &self.library) else { return };
-        let seen = match (self.news.take().pop(), &p.field) {
-            (Some(news), _) => news,
-            (None, Field::Held(seen, at)) if *at <= Instant::now() => Some(seen.clone()),
-            _ => return,
-        };
-        if matches!(std::mem::replace(&mut p.field, Field::Empty), Field::Tag(_)) {
-            tell(&self.hal, &protocol::gone());
+    fn worked(&mut self, news: News) {
+        if news == News::Ended {
+            self.working = false;
+            return;
         }
-        let Some(seen) = seen else { return };
-        p.field = p.connect(library, seen);
-        if let Field::Tag(card) = &p.field {
-            tell(&self.hal, &card.tag().message());
+        // (of a card that was given up: nobody asks any more)
+        let Some(Polling { field, .. }) = &mut self.polling else { return };
+        let Field::Card(seen, work) = field else { return };
+        match news {
+            News::Tag(tag) => {
+                work.known = true;
+                tell(&self.hal, &tag.message());
+            }
+            News::Reply(seq, reply) if work.answered(seq) => tell(&self.hal, &reply.message(seq)),
+            News::No(No::Held) => *field = Field::Next(seen.clone(), Instant::now() + AGAIN),
+            News::No(No::Tag) => *field = Field::Empty,
+            News::Reply(..) | News::Ended => {}
         }
     }
 }
 
-impl Polling {
-    fn connect(&mut self, library: &Arc<Library>, seen: Seen) -> Field {
-        let mut card = Err(Error::NO_READERS);
-        // twice: a connection from before pcscd started anew is of no use
-        for _ in 0..2 {
-            card = match &self.context {
-                Some(c) => c.connect(&seen.reader),
-                None => Context::new(library).and_then(|c| self.context.insert(Arc::new(c)).connect(&seen.reader)),
-            };
-            if matches!(card, Ok(_) | Err(Error::SHARING)) {
-                break;
-            }
-            self.context = None;
-        }
-        let reader = seen.reader.to_string_lossy();
-        match card {
-            Ok(card) => match Card::identify(Shared(card), &reader, &seen.atr) {
-                Some(card) => {
-                    eprintln!("ahl_nfc: tag of kind {} on \"{reader}\"", card.tag().kind as u8); // never its UID
-                    return Field::Tag(Box::new(card));
-                }
-                None => eprintln!("ahl_nfc: card on \"{reader}\": no kind of tag for Android"),
-            },
-            Err(Error::SHARING) => {
-                eprintln!("ahl_nfc: card on \"{reader}\": another program has it alone");
-                return Field::Held(seen, Instant::now() + AGAIN);
-            }
-            Err(e) => eprintln!("ahl_nfc: card on \"{reader}\": no connection ({e})"),
-        }
-        Field::Other
+/// The card is not this HAL's any more.
+fn leave(hal: &OwnedFd, field: Field) {
+    if matches!(field, Field::Card(_, Work { known: true, .. })) {
+        tell(hal, &protocol::gone());
     }
+}
+
+/// The card on a reader, with a connection to pcscd of its own.
+fn open(library: &Arc<Library>, seen: &Seen) -> std::result::Result<Card<Shared>, No> {
+    let reader = seen.reader.to_string_lossy();
+    match Context::new(library).and_then(|c| Arc::new(c).connect(&seen.reader)) {
+        Ok(card) => match Card::identify(Shared(card), &reader, &seen.atr) {
+            Some(card) => {
+                eprintln!("ahl_nfc: tag of kind {} on \"{reader}\"", card.tag().kind as u8); // never its UID
+                return Ok(card);
+            }
+            None => eprintln!("ahl_nfc: card on \"{reader}\": no kind of tag for Android"),
+        },
+        Err(Error::SHARING) => {
+            eprintln!("ahl_nfc: card on \"{reader}\": another program has it alone");
+            return Err(No::Held);
+        }
+        Err(e) => eprintln!("ahl_nfc: card on \"{reader}\": no connection ({e})"),
+    }
+    Err(No::Tag)
 }
 
 /// (A HAL that is no more is noticed at the next receive.)

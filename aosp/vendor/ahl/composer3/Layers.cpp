@@ -1,4 +1,5 @@
 // Which layer is in which window and how: planes, overlays, the client target's part, a window's commit.
+#include "Cells.h"
 #include "WaylandState.h"
 
 #include <drm_fourcc.h>
@@ -346,15 +347,13 @@ void State::separate(Task* t, Buffer* target, Buffer* before) {
         return common::Rect{std::clamp(f.left - t->x, 0, t->w), std::clamp(f.top - t->y, 0, t->h),
                             std::clamp(f.right - t->x, 0, t->w), std::clamp(f.bottom - t->y, 0, t->h)};
     };
-    std::vector<ClientLayer> in;
-    std::vector<int32_t> xs{0, t->w}, ys{0, t->h};
+    std::vector<Cells::Layer> in;
     bool others = false;
     for (const ClientLayer& c : clientLayers) {
         const common::Rect f = clip(c.frame);
         if (f.left >= f.right || f.top >= f.bottom) continue;
-        in.push_back({c.window, f, c.opaque});
+        in.push_back({f.left, f.top, f.right, f.bottom, c.window == t->id, c.opaque});
         others |= c.window != t->id;
-        xs.insert(xs.end(), {f.left, f.right}), ys.insert(ys.end(), {f.top, f.bottom});
     }
     BufferReader::Source* from = others ? readable(target) : nullptr;
     if (from == nullptr) {
@@ -362,19 +361,8 @@ void State::separate(Task* t, Buffer* target, Buffer* before) {
             dropSheets(t);
         return;
     }
-    // whose each cell between the layers' edges is
-    enum Cell : uint8_t { kFree, kOwn, kCovered, kOther };
-    for (auto* v : {&xs, &ys}) std::sort(v->begin(), v->end()), v->erase(std::unique(v->begin(), v->end()), v->end());
-    const size_t columns = xs.size() - 1, rows = ys.size() - 1;
-    std::vector<Cell> cells(columns * rows, kFree);
-    const auto at = [](const std::vector<int32_t>& v, int32_t x) { return static_cast<size_t>(std::lower_bound(v.begin(), v.end(), x) - v.begin()); };
-    for (const ClientLayer& c : in)
-        for (size_t y = at(ys, c.frame.top), y1 = at(ys, c.frame.bottom); y < y1; y++)
-            for (size_t x = at(xs, c.frame.left), x1 = at(xs, c.frame.right); x < x1; x++) {
-                Cell& cell = cells[y * columns + x];
-                if (c.window != t->id) cell = cell == kOwn || cell == kCovered ? kCovered : kOther;
-                else if (cell != kCovered || c.opaque) cell = kOwn;
-            }
+    const Cells cells(in, t->w, t->h);
+    const auto shows = [](Cells::Cell c) { return c == Cells::kFree || c == Cells::kOwn; };   // what the client target has there
     std::unique_ptr<Sheets> old;   // of another size: its pixels are the last ones still
     if (t->sheets != nullptr && (t->sheets->w != t->w || t->sheets->h != t->h)) old = std::move(t->sheets);
     if (t->sheets == nullptr) {
@@ -443,14 +431,16 @@ void State::separate(Task* t, Buffer* target, Buffer* before) {
             }
         }
         uint32_t* to = s.px + next * s.size;
-        for (size_t row = 0; row < rows; row++)
-            for (int32_t y = ys[row]; y < ys[row + 1]; y++)
-                for (size_t column = 0; column < columns; column++) {
-                    const int32_t x = xs[column], n = xs[column + 1] - x;
+        for (size_t row = 0; row + 1 < cells.ys.size(); row++)
+            for (int32_t y = cells.ys[row]; y < cells.ys[row + 1]; y++)
+                for (size_t column = 0, end; column < cells.columns; column = end) {
+                    const Cells::Cell* of = &cells.cells[row * cells.columns];
+                    const Cells::Cell cell = of[column];
+                    for (end = column + 1; end < cells.columns && (of[end] == cell || (shows(of[end]) && shows(cell)));) end++;
+                    const int32_t x = cells.xs[column], n = cells.xs[end] - x;
                     uint32_t* px = to + static_cast<size_t>(y) * static_cast<size_t>(t->w) + x;
-                    const Cell cell = cells[row * columns + column];
                     int32_t got = 0;
-                    if (cell == kFree || cell == kOwn) {   // (free: transparent there, or a shadow of the window's layers)
+                    if (shows(cell)) {   // (free: transparent there, or a shadow of the window's layers)
                         const int32_t dx = t->x + x, dy = t->y + y;
                         const int32_t skip = std::clamp(-dx, 0, n);
                         if (skip > 0) memset(px, 0, static_cast<size_t>(skip) * 4);
@@ -461,7 +451,7 @@ void State::separate(Task* t, Buffer* target, Buffer* before) {
                                 copyPixels(px + skip, part.px + static_cast<size_t>(dy - partY) * part.stride + (dx + skip - partX), static_cast<size_t>(most), swapped(target));
                             got += most;
                         }
-                    } else if (cell == kCovered && kept != nullptr && y < keptH && x < keptW) {
+                    } else if (cell == Cells::kCovered && kept != nullptr && y < keptH && x < keptW) {
                         got = std::min(n, keptW - x);
                         copyPixels(px, kept + static_cast<size_t>(y) * keptStride + x, static_cast<size_t>(got), swap);
                     }

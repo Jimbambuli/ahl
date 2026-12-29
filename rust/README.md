@@ -76,4 +76,4 @@ Another one only where it saves more code of AHL's than it brings. All have to b
 
 `testtools`: the tests' programs, built with `--workspace` only.
 
-`cargo test` (needs `dbus-daemon`); `cargo clippy --all-targets` and `cargo fmt --check` have nothing to say. `tests/sandbox-args.sh compare REV`: what a change does to the sandboxes.
+`cargo test` (needs `dbus-daemon` and PipeWire, no server); `cargo clippy --all-targets` and `cargo fmt --check` have nothing to say. `tests/sandbox-args.sh compare REV`: what a change does to the sandboxes.

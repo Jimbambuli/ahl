@@ -94,7 +94,7 @@
  * exit 0 if all of that holds; one line per case on stdout.
  *
  * ahl_rpcbinder serve PATH: a server at PATH until its standard input ends, for a peer that breaks the protocol on purpose
- * (tests/smoke/rpcrace.py, ways late and window): its handlers wait until the peer lets them go on, so the peer's commands
+ * (tests/smoke/rpcrace.py, ways late, window, unread and orphans): its handlers wait until the peer lets them go on, so the peer's commands
  * reach the server at moments that are otherwise a matter of timing. And the server of the case death (S_END).
  */
 #include <binder/Binder.h>
@@ -124,6 +124,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <inttypes.h>
+#include <malloc.h>
 #include <mutex>
 #include <set>
 #include <string>
@@ -1279,6 +1281,83 @@ bool callers(const std::string& dir) {
     return direct == middle && far == original && oneway == original && none == "1001 -" && untrusted == middle;
 }
 
+// binders the server's process holds, all in one reply
+class Shelf : public BBinder {
+  public:
+    explicit Shelf(std::vector<sp<IBinder>> binders) : mBinders(std::move(binders)) {}
+
+  private:
+    status_t onTransact(uint32_t, const Parcel&, Parcel* reply, uint32_t) override {
+        for (const sp<IBinder>& b : mBinders)
+            if (status_t st = reply->writeStrongBinder(b); st != OK) return st;
+        return OK;
+    }
+    const std::vector<sp<IBinder>> mBinders;
+};
+
+// a client that took all binders of the Shelf at path
+struct Taken {
+    sp<RpcSession> session = RpcSession::make();
+    std::vector<sp<IBinder>> binders;
+
+    explicit Taken(const std::string& path) {
+        session->setMaxIncomingThreads(1);
+        session->setMaxOutgoingConnections(1);
+        session->setFileDescriptorTransportMode(RpcSession::FileDescriptorTransportMode::UNIX);
+        if (session->setupUnixDomainClient(path.c_str()) != OK) return;
+        const sp<IBinder> shelf = session->getRootObject();
+        Parcel data, reply;
+        data.markForBinder(shelf);
+        if (shelf->transact(IBinder::FIRST_CALL_TRANSACTION, data, &reply) != OK) return;
+        while (reply.dataAvail() > 0) binders.push_back(reply.readStrongBinder());
+    }
+    ~Taken() {
+        binders.clear();
+        (void)session->shutdownAndWait(true);
+    }
+};
+
+sp<RpcServer> shelfAt(const std::string& path, std::vector<sp<IBinder>> binders) {
+    const sp<RpcServer> server = RpcServer::make();
+    server->setRootObject(sp<Shelf>::make(std::move(binders)));
+    server->setMaxThreads(1);
+    server->setSupportedFileDescriptorTransportModes({RpcSession::FileDescriptorTransportMode::UNIX});
+    if (server->setupUnixDomainServer(path.c_str()) == OK) server->start();
+    return server;
+}
+
+// forwarders one session holds throughout, sent to many others that end: nothing of those stays with them
+bool sessionsGone(const std::string& dir) {
+    constexpr size_t kBinders = 200, kSessions = 200;
+    const std::string far = dir + "/far", near = dir + "/near";
+    ahl::setForwardForeignBinders(true);
+    std::vector<sp<IBinder>> own;
+    for (size_t i = 0; i < kBinders; ++i) own.push_back(sp<BBinder>::make());
+    const sp<RpcServer> first = shelfAt(far, std::move(own));
+    size_t taken = 0;
+    int64_t bytes = 0;
+    {
+        const Taken middle(far);
+        const sp<RpcServer> second = shelfAt(near, middle.binders);
+        const Taken holds(near);
+        taken = holds.binders.size();
+        const auto more = [&] {
+            for (size_t i = 0; i < kSessions; ++i) taken = std::min(taken, Taken(near).binders.size());
+            return static_cast<int64_t>(mallinfo().uordblks);
+        };
+        const int64_t before = more();   // the process has what it keeps for itself then
+        bytes = more() - before;
+        (void)second->shutdown();
+    }
+    (void)first->shutdown();
+    unlink(far.c_str()), unlink(near.c_str());
+    ahl::setForwardForeignBinders(false);
+    const bool ok = taken == kBinders && bytes < static_cast<int64_t>(kBinders * kSessions * 8);   // less than a pointer for each
+    printf("rpcbinder sessions gone: %zu binders over a forwarding process to %zu more sessions that ended: %zu taken, nothing kept (%s, %" PRId64 " KB)\n",
+           kBinders, kSessions, taken, ok ? "yes" : "no", bytes / 1024);
+    return ok;
+}
+
 // serve (above): what the peer lets go on, by number
 struct Latches {
     void wait(int32_t key) {
@@ -1306,11 +1385,12 @@ struct Latches {
 };
 Latches gLatches;
 
-enum : uint32_t { S_WAIT = IBinder::FIRST_CALL_TRANSACTION, S_LET, S_WAITING, S_OTHER, S_END };
+enum : uint32_t { S_WAIT = IBinder::FIRST_CALL_TRANSACTION, S_LET, S_WAITING, S_OTHER, S_END, S_TAKE };
 constexpr auto kEndAfter = 500ms;   // S_END: the server's process ends that long after the callback's call began
 
 // S_WAIT key: returns when the peer lets key go on (S_LET key); S_WAITING n: returns when n handlers wait;
 // S_OTHER: another binder like this one, which this one holds;
+// S_TAKE binders: takes all there are in the call and lets go of them; the reply: how many had died before;
 // S_END callback: calls the callback's C_BLOCK (with a reply) on another thread, then the process ends without a reply
 class Stage : public BBinder {
   public:
@@ -1329,6 +1409,15 @@ class Stage : public BBinder {
                 return reply->writeInt32(gLatches.reached(data.readInt32()));
             case S_OTHER:
                 return reply->writeStrongBinder(other);
+            case S_TAKE: {
+                int32_t dead = 0;
+                while (data.dataAvail() > 0) {
+                    const sp<IBinder> b = data.readStrongBinder();
+                    if (b == nullptr) return BAD_VALUE;
+                    dead += b->isBinderAlive() ? 0 : 1;
+                }
+                return reply == nullptr ? OK : reply->writeInt32(dead);
+            }
             case S_END: {
                 std::thread([callback = data.readStrongBinder()] { send(callback, C_BLOCK, 0, 0); }).detach();
                 std::this_thread::sleep_for(kEndAfter);
@@ -1344,7 +1433,10 @@ int serve(const char* path) {
     const sp<Stage> stage = sp<Stage>::make();
     stage->other = sp<Stage>::make();
     const sp<RpcServer> server = RpcServer::make();
-    server->setRootObject(stage);
+    server->setPerSessionRootObject([stage](wp<RpcSession> session, const void*, size_t) -> sp<IBinder> {
+        ahl::setTrustForwardedCaller(session.promote(), true);   // its peer may send obituaries
+        return stage;
+    });
     server->setMaxThreads(ahl::kConnections);
     server->setSupportedFileDescriptorTransportModes({RpcSession::FileDescriptorTransportMode::UNIX});
     if (server->setupUnixDomainServer(path) != OK) return 1;
@@ -1489,6 +1581,7 @@ int main(int argc, char** argv) {
     const bool againOk = sentAgain(dir);
     const bool callersOk = callers(dir);
     const bool renewedOk = renewed(dir, false) && renewed(dir, true) && renewedAtOnce(dir);
+    const bool goneOk = sessionsGone(dir);
     rmdir(dir);
-    return onewayOk && onDemandOk && nestedOk && !single && handWrittenOk && withoutSessionOk && largeOk && objectsOk && rootOk && deathOk && againOk && callersOk && renewedOk ? 0 : 1;
+    return goneOk && onewayOk && onDemandOk && nestedOk && !single && handWrittenOk && withoutSessionOk && largeOk && objectsOk && rootOk && deathOk && againOk && callersOk && renewedOk ? 0 : 1;
 }
