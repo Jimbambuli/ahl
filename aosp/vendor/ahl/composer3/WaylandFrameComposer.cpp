@@ -189,14 +189,12 @@ HWC3::Error WaylandFrameComposer::validateDisplay(Display* display, DisplayChang
     std::map<int32_t, std::vector<common::Rect>> client;   // the frames of a task's layers in the client target so far
     std::map<int32_t, size_t> subsurfaces;   // of a window
     std::map<int64_t, const char*> why;
+    std::vector<std::pair<int32_t, Layer*>> composed;   // SurfaceFlinger's, with their windows, bottom to top
     for (Layer* layer : display->getOrderedLayers()) {
         const int32_t id = s.windowOf(layer);
         const auto task = bounds.find(id);
-        const auto drawn = [&s, layer](int32_t window) {
-            s.clientLayers.push_back({window, layer->getDisplayFrame(), layer->getBlendMode() == common::BlendMode::NONE && layer->getPlaneAlpha() >= 1.0f});
-        };
         if (task == bounds.end()) {
-            if (layer->getCompositionType() == Composition::CLIENT) drawn(0);
+            if (layer->getCompositionType() == Composition::CLIENT) composed.emplace_back(0, layer);
             continue;
         }
         const char* reason = s.clientReason(layer, task->second, client[id]);
@@ -211,11 +209,13 @@ HWC3::Error WaylandFrameComposer::validateDisplay(Display* display, DisplayChang
             continue;
         }
         client[id].push_back(layer->getDisplayFrame());
-        drawn(id);
+        composed.emplace_back(id, layer);
         s.clientTasks.insert(id);
-        if (layer->getCompositionType() != Composition::CLIENT)
-            outChanges->addLayerCompositionChange(display->getId(), layer->getId(), Composition::CLIENT);
     }
+    s.takeTurns(composed, bounds);
+    for (auto& [id, layer] : composed)   // (one that waits stays as it was asked for: nothing of it is drawn)
+        if (id != 0 && s.waiting.count(id) == 0 && layer->getCompositionType() != Composition::CLIENT)
+            outChanges->addLayerCompositionChange(display->getId(), layer->getId(), Composition::CLIENT);
     s.why = std::move(why);
     std::erase_if(s.refused, [&s](const auto& r) { return s.why.count(r.first) == 0; });   // layers that are gone
     return HWC3::Error::None;
@@ -289,10 +289,12 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
     s.last = target;
     uint32_t shown = 0;
     for (auto& [id, t] : s.tasks) {
-        const bool client = s.clientTasks.count(id) != 0;
+        const bool waits = s.waiting.count(id) != 0;
+        bool client = s.clientTasks.count(id) != 0;
         if (client != t->client || client) t->dirty = true;   // the client target is new with every frame that has one
-        if (client && target != nullptr) s.separate(t.get(), target, t->client ? prev : nullptr);
+        if (client && target != nullptr) s.separate(t.get(), target, t->client ? prev : nullptr, waits);
         else t->separated = false;
+        if (waits && !t->separated) client = false;   // no picture of its own to show: none, not the others'
         t->client = client;
     }
     // the window whose frame tells the display's vsyncs: the one with the keyboard, else the first one shown, when this

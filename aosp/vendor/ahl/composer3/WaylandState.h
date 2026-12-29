@@ -453,6 +453,18 @@ struct WaylandFrameComposer::State {
         bool opaque;
     };
     std::vector<ClientLayer> clientLayers;   // what the client target is composed of, bottom to top
+    // Windows whose layers would be mixed in the client target, one's not opaque over the other's: they are in it in turns, as no
+    // picture of both can be taken apart. Who waits keeps its last picture and is in the next frame, which is asked for
+    struct Turn {
+        uint64_t drew = 0;     // the frame (validated) that had its layers last
+        bool owed = true;      // something of it may have changed since
+        size_t layers = 0;     // its layers as they were then (their buffers, places)
+    };
+    std::map<int32_t, Turn> turns;   // of the windows that are mixed now
+    std::set<int32_t> waiting;       // not in this frame's client target
+    uint64_t turn = 0;
+    bool turnAsked = false;          // the next frame is the one asked for here, not one of a change
+    void takeTurns(const std::vector<std::pair<int32_t, Layer*>>& layers, const std::map<int32_t, std::array<int32_t, 5>>& bounds);
     std::map<int64_t, const char*> why;
     std::set<int32_t> removed;   // tasks the broker removed or named home: their layers make no (new) window
     // app id and title of the tasks the broker told as apps, until it removes them or names them home: a task whose layers
@@ -1010,7 +1022,7 @@ struct WaylandFrameComposer::State {
     void dropBuffer(Buffer* b);
     void dropBuffers(Plane* p);
     void dropUnused(std::map<BufferKey, std::unique_ptr<Buffer>>* cache, const Buffer* use, const Buffer* attached);
-    void separate(Task* t, Buffer* target, Buffer* before);
+    void separate(Task* t, Buffer* target, Buffer* before, bool waits);
     BufferReader::Source* readable(Buffer* b);
     void importShm(Buffer* b);
     void exchange(Buffer* b);

@@ -335,12 +335,99 @@ void State::dropSheets(Task* t) {
     t->sheets = nullptr, t->separated = false;
 }
 
+// Which windows' layers this frame's client target has (validateDisplay; mu held): all, unless one's that are not opaque lie over
+// another's. The one that waited longest goes first, of the same the upper one; with it who is not mixed with it. A window
+// SurfaceFlinger composes a layer of itself is in every frame. bounds: the windows' places
+void State::takeTurns(const std::vector<std::pair<int32_t, Layer*>>& layers, const std::map<int32_t, std::array<int32_t, 5>>& bounds) {
+    waiting.clear();
+    const bool asked = std::exchange(turnAsked, false);
+    const auto drawn = [&] {
+        for (const auto& [id, layer] : layers)
+            if (waiting.count(id) == 0)
+                clientLayers.push_back({id, layer->getDisplayFrame(), layer->getBlendMode() == common::BlendMode::NONE && layer->getPlaneAlpha() >= 1.0f});
+    };
+    drawn();
+    if (clientTasks.size() < 2) {
+        turns.clear();
+        return;
+    }
+    const auto meet = [](const auto& a, const auto& b) { return a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]; };
+    std::set<int32_t> mixed;   // windows with others' layers below their own
+    for (int32_t id : clientTasks) {
+        const auto& b = bounds.at(id);
+        const int32_t w = b[2] - b[0], h = b[3] - b[1];
+        std::vector<Cells::Layer> in;
+        bool others = false, own = false;
+        for (const ClientLayer& c : clientLayers) {
+            const common::Rect f{std::clamp(c.frame.left - b[0], 0, w), std::clamp(c.frame.top - b[1], 0, h), std::clamp(c.frame.right - b[0], 0, w), std::clamp(c.frame.bottom - b[1], 0, h)};
+            if (f.left >= f.right || f.top >= f.bottom) continue;
+            in.push_back({f.left, f.top, f.right, f.bottom, c.window == id, c.opaque});
+            others |= c.window != id && c.window != 0;
+            own |= others && c.window == id;   // (above one of another window)
+        }
+        if (own && Cells(in, w, h).mixed()) mixed.insert(id);
+    }
+    if (mixed.empty()) {
+        turns.clear();
+        return;
+    }
+    const auto apart = [&](int32_t a, int32_t b) { return (mixed.count(a) == 0 && mixed.count(b) == 0) || !meet(bounds.at(a), bounds.at(b)); };
+    std::set<int32_t> always;
+    std::map<int32_t, size_t> now;
+    for (const auto& [id, layer] : layers) {
+        if (layer->getCompositionType() == Composition::CLIENT) always.insert(id);
+        const common::Rect f = layer->getDisplayFrame();
+        const common::FRect c = layer->getSourceCrop();
+        size_t& sum = now[id];
+        const auto add = [&sum](auto v) { sum = sum * 1000003 + std::hash<decltype(v)>{}(v); };
+        add(layer->getId()), add(static_cast<const void*>(layer->getBuffer().getBuffer())), add(layer->getZOrder()), add(layer->getPlaneAlpha());
+        add(f.left), add(f.top), add(f.right), add(f.bottom), add(c.left), add(c.top), add(c.right), add(c.bottom), add(static_cast<int32_t>(layer->getTransform()));
+    }
+    std::vector<int32_t> order;
+    for (int32_t id : clientTasks) {
+        if (std::none_of(clientTasks.begin(), clientTasks.end(), [&](int32_t o) { return o != id && !apart(id, o); })) {
+            turns.erase(id);
+            continue;
+        }
+        Turn& t = turns[id];
+        if (!asked || t.layers != now[id]) t.owed = true;
+        t.layers = now[id];
+        order.push_back(id);
+    }
+    std::erase_if(turns, [this](const auto& t) { return clientTasks.count(t.first) == 0; });
+    std::sort(order.begin(), order.end(), [&](int32_t a, int32_t b) {
+        const Turn &ta = turns[a], &tb = turns[b];
+        const auto key = [&](int32_t id, const Turn& t) { return std::tuple(always.count(id) == 0, !t.owed, t.drew, -bounds.at(id)[4]); };
+        return key(a, ta) < key(b, tb);
+    });
+    std::vector<int32_t> in;
+    ++turn;
+    for (int32_t id : order) {
+        if (always.count(id) == 0 && std::any_of(in.begin(), in.end(), [&](int32_t o) { return !apart(id, o); })) {
+            waiting.insert(id);
+            continue;
+        }
+        in.push_back(id);
+        turns[id].drew = turn, turns[id].owed = false;
+    }
+    if (std::any_of(waiting.begin(), waiting.end(), [&](int32_t id) {
+            return turns[id].owed && std::none_of(always.begin(), always.end(), [&](int32_t o) { return o != 0 && !apart(id, o); });
+        })) {
+        turnAsked = true;
+        display->refresh();
+    }
+    clientLayers.clear();
+    drawn();
+}
+
 // SurfaceFlinger has one client target for the display, where Android's tasks lie over each other while the desktop shows
 // their windows side by side. Where a layer of another window is in this window's part of it (mu held), the window gets a copy
 // without it: transparent where the window has no such layer itself, and the last pixels it had where the other one covers its
-// own layer (NAMED LIMIT: that part stands still until it is uncovered). before: the client target it showed until now
-void State::separate(Task* t, Buffer* target, Buffer* before) {
+// own layer (NAMED LIMIT: that part stands still until it is uncovered) or is mixed with it for want of turns (takeTurns). before: the
+// client target it showed until now. waits: nothing of the window is in this one, it keeps its picture
+void State::separate(Task* t, Buffer* target, Buffer* before, bool waits) {
     const bool was = t->separated;
+    if (waits && was && t->sheets != nullptr && t->sheets->w == t->w && t->sheets->h == t->h) return;
     t->separated = false;
     if (t->surface == nullptr || t->w <= 0 || t->h <= 0) return;
     const auto clip = [t](const common::Rect& f) {
@@ -348,8 +435,10 @@ void State::separate(Task* t, Buffer* target, Buffer* before) {
                             std::clamp(f.right - t->x, 0, t->w), std::clamp(f.bottom - t->y, 0, t->h)};
     };
     std::vector<Cells::Layer> in;
-    bool others = false;
+    bool others = waits;
+    if (waits) in = {{0, 0, t->w, t->h, true, false}, {0, 0, t->w, t->h, false, true}};
     for (const ClientLayer& c : clientLayers) {
+        if (waits) break;
         const common::Rect f = clip(c.frame);
         if (f.left >= f.right || f.top >= f.bottom) continue;
         in.push_back({f.left, f.top, f.right, f.bottom, c.window == t->id, c.opaque});
@@ -451,7 +540,7 @@ void State::separate(Task* t, Buffer* target, Buffer* before) {
                                 copyPixels(px + skip, part.px + static_cast<size_t>(dy - partY) * part.stride + (dx + skip - partX), static_cast<size_t>(most), swapped(target));
                             got += most;
                         }
-                    } else if (cell == Cells::kCovered && kept != nullptr && y < keptH && x < keptW) {
+                    } else if ((cell == Cells::kCovered || cell == Cells::kMixed) && kept != nullptr && y < keptH && x < keptW) {
                         got = std::min(n, keptW - x);
                         copyPixels(px, kept + static_cast<size_t>(y) * keptStride + x, static_cast<size_t>(got), swap);
                     }

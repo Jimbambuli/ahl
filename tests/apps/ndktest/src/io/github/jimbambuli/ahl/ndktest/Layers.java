@@ -36,7 +36,7 @@ final class Layers {
             }
             if ("pipsoon".equals(what)) return;
             SurfaceView v = new SurfaceView(a);
-            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(256, 160);
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams("manylater".equals(what) ? 400 : 256, 160);
             p.topMargin = 200;
             v.setZOrderOnTop(true);
             v.getHolder().addCallback(new SurfaceHolder.Callback() {

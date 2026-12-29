@@ -12,8 +12,8 @@ static std::vector<Cells::Cell> plain(const Cells& c, const std::vector<Cells::L
             for (size_t x = 0; x < c.columns; x++) {
                 if (c.xs[x] < l.left || c.xs[x] >= l.right || c.ys[y] < l.top || c.ys[y] >= l.bottom) continue;
                 Cells::Cell& cell = cells[y * c.columns + x];
-                if (!l.own) cell = cell == Cells::kOwn || cell == Cells::kCovered ? Cells::kCovered : Cells::kOther;
-                else if (cell != Cells::kCovered || l.opaque) cell = Cells::kOwn;
+                if (!l.own) cell = cell == Cells::kFree || cell == Cells::kOther ? Cells::kOther : Cells::kCovered;
+                else cell = l.opaque || cell == Cells::kFree || cell == Cells::kOwn ? Cells::kOwn : Cells::kMixed;
             }
     return cells;
 }

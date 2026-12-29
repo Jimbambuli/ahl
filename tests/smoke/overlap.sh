@@ -19,16 +19,31 @@ for i, (r, g, b) in enumerate(im.getdata()):
 print(*n)
 P
 }
+# green NAME SIDE: the pixels of the later colour left (0) or right (1) of that edge
+green() { python3 -I - $O/shot-$1.png $WORLD_SCALE $2 <<'P'
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB"); w, h = im.size; edge = round(440 * w * float(sys.argv[2]) / 1600)
+print(sum((i % w >= edge) == (sys.argv[3] == "1") and r in range(24, 45) and g > 190 and b in range(40, 62) for i, (r, g, b) in enumerate(im.getdata())))
+P
+}
 many() { sh activity start-activity -W -f 0x18000000 -n $N/.Main --es url layers --es what $1 > $O/start-$1.txt 2>&1; waitfor 'NDKT layers' 30 $2; }
 sh package install --abi x86_64 -S $(stat -c %s $B/ndktest.apk) < $B/ndktest.apk >> $O/install.txt 2>&1
 many many 1; drive $N move:0,0; sleep 1; read -r A0 _ < <(colours alone)
 many manyblue 2; drive $N move:440,0; sleep 1; drive $N "resize:900,800"; sleep 1; drive $N move:440,0; sleep 2
 read -r OL BL OR BR < <(colours both)
 grep -oE 'task [0-9]+ at [0-9]+,[0-9]+ [0-9]+x[0-9]+' $L | tail -4 >> $O/tasks.txt
+# the right one's layers are transparent but for a part, over the left one's, which change meanwhile
+GL=0; GG=0; if [ -n "$OL" ]; then
+  sh activity force-stop $N > /dev/null 2>&1; sleep 1
+  sh activity start-activity -W -f 0x18000000 -n $N/.Main --es url layers --es what manylater > $O/start-manylater.txt 2>&1; sleep 3; drive $N move:0,0; many manyglass 3; drive $N move:440,0; sleep 1; drive $N "resize:900,800"; sleep 1; drive $N move:440,0; sleep 1.5
+  read -r GL _ GR GB < <(colours glass); waitfor 'NDKT layers manylater' 20; sleep 1.5; read -r _ _ HR _ < <(colours later); GG=$(green later 0); GX=$(green later 1); fi
 world_stop
 chk "the tasks lie over each other in the client target (scale $WORLD_SCALE)" "grep -q 'layers in its part of the client target, shown without them' $L"
 chk "the left window has none of the right one's layers ($BL pixels), the right none of the left's ($OR)" "[ $BL = 0 ] && [ $OR = 0 ]"
 chk "the left window has its own as before ($A0, then $OL), the right its own ($BR)" "[ $A0 -gt 1000 ] && [ $((OL * 100)) -ge $((A0 * 98)) ] && [ $((OL * 98)) -le $((A0 * 100)) ] && [ $BR -gt 1000 ]"
+chk "layers that are transparent show nothing of the other window below them ($GR and $GX pixels of it, $GB of their own)" "[ '$GR' = 0 ] && [ '$HR' = 0 ] && [ '$GX' = 0 ] && [ '${GB:-0}' -gt 200 ]"
+chk "... and that window goes on beside them ($GL pixels, then $GG in its next colour)" "[ '${GL:-0}' -gt 1000 ] && [ '$GG' -gt 1000 ]"
 # llvmpipe: no GPU, shared memory
 grep -aqE 'minigbm:.*opened in' $L && ! grep -aqE 'minigbm:.*llvmpipe.*opened in' $L &&
   chk "the windows' buffers and the client target lie in the GPU's memory, in a layout of its own the desktop takes" "grep -aqE 'client target buffer .* modifier [1-9a-f]' $L"
