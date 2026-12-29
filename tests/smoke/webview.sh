@@ -31,11 +31,11 @@ sh activity start-activity -W -n io.github.jimbambuli.ahl.web/.Main --ez debug t
 # the app's lines: System.err of a device-ART app goes to logd
 for i in $(seq 600); do grep -rqs 'WEB pixels' $H/log $O/logcat.txt && break; sleep 0.1; done
 grep -rhos 'WEB .*' $H/log $O/logcat.txt > $O/web.txt
-# the WebView library's relro file: mapped by the app and its renderer; their PSS and private dirty pages of webview.apk's mappings
+# the WebView library's relro file: mapped by the app and its renderer; their PSS and private dirty pages of AhlWebView.apk's mappings
 desc() { local c; echo $1; for c in $(pgrep -P $1); do desc $c; done; }   # (an app's sandbox is a session of its own)
 for p in $(desc $BW); do n=$(tr '\0' ' ' 2> /dev/null < /proc/$p/cmdline | cut -d' ' -f1)
   case $n in io.github.jimbambuli.ahl.web|io.github.jimbambuli.ahl.web:com.android.webview:sandboxed_process*) ;; *) continue;; esac   # (an external service's process: the caller's name first)
-  echo "${n%%:org*} relro $(grep -c shared_relro /proc/$p/maps) pss_kb $(awk '/^Pss:/ {print $2}' /proc/$p/smaps_rollup) apk_private_dirty_kb $(awk '/^[0-9a-f]+-/ {f = /webview\.apk/} f && /^Private_Dirty:/ {s += $2} END {print s + 0}' /proc/$p/smaps)"
+  echo "${n%%:org*} relro $(grep -c shared_relro /proc/$p/maps) pss_kb $(awk '/^Pss:/ {print $2}' /proc/$p/smaps_rollup) apk_private_dirty_kb $(awk '/^[0-9a-f]+-/ {f = /AhlWebView\.apk/} f && /^Private_Dirty:/ {s += $2} END {print s + 0}' /proc/$p/smaps)"
 done > $O/relro.txt 2>&1
 # what the kernel holds the app and its renderer to, from outside the world
 for p in $(desc $BW); do n=$(tr '\0' ' ' 2> /dev/null < /proc/$p/cmdline | cut -d' ' -f1)
@@ -62,7 +62,7 @@ zc() { python3 -I -c 'import socket, sys; s = socket.socket(socket.AF_UNIX); s.s
 ZC1=$(zc); sleep 0.5; ZC2=$(zc); sleep 0.5; ZC3=$(zc)
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 chk "the broker serves in the device ART after the list's steps" "grep -q 'system services: [0-9]* steps after' $O/broker.log && ! grep -q 'system services: step [a-z_]* FAILED' $O/broker.log"
-chk "the provider is the WebView of /product, prepared by WebViewUpdateService" "grep -qx 'package:/product/app/webview/webview.apk=com.android.webview' $O/provider.txt && grep -q 'Current WebView package (name, version): (com.android.webview, ' $O/update.txt && grep -qE 'Number of relros finished: [1-9]' $O/update.txt && ! grep -q 'error preparing webview provider' $O/logcat.txt"
+chk "the provider is the WebView of /product, prepared by WebViewUpdateService" "grep -qx 'package:/product/app/AhlWebView/AhlWebView.apk=com.android.webview' $O/provider.txt && grep -q 'Current WebView package (name, version): (com.android.webview, ' $O/update.txt && grep -qE 'Number of relros finished: [1-9]' $O/update.txt && ! grep -q 'error preparing webview provider' $O/logcat.txt"
 chk "the shell installs the app through PackageManagerService" "grep -q '^Success' $O/install.txt"
 chk "the app's WebView uses the provider" "grep -q 'WEB new WebView .* provider com.android.webview' $O/web.txt"
 chk "the local page loads (onPageFinished, its title)" "grep -q 'WEB page_finished file:///android_asset/test.html title=WebView test page' $O/web.txt"

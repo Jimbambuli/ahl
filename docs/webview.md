@@ -67,8 +67,8 @@ checked as a file and has not run yet: before a release for arm64 the tests belo
 1. `fetch`, `gen`, `compile`, `pack` as above. The build has a memory limit and ends by itself when the machine needs the memory, to go on later.
 2. Copy the APK from `release/` to `work/src/webview/` below `AHL_BASE`. Put the lines `pack` prints into `components/webview.sh` and
    `data/webview-sources.txt`.
-3. If Soong's check of the `uses-library` list ends the AOSP build, bring `optional_uses_libs` in the patch
-   `external-chromium-webview-0001-apk-of-ahl.diff` up to date.
+3. If Soong's check of the `uses-library` list ends the AOSP build, bring `optional_uses_libs` in
+   `aosp/vendor/ahl/webview/Android.bp` up to date.
 4. `./build --parts web,webmedia,webview,print`, then `CtsWebkitTestCases` (tests/cts), then `tests/probes/webview/net.sh TREE OUTDIR`: the WebView
    has to ask for nothing on its own.
 5. Look in the credits for new parts under the LGPL or MPL (`data/webview-sources.txt` says which are left out and why).

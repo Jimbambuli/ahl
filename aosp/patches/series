@@ -6,7 +6,6 @@ build/soong build-soong-0001-boot-image-uncompressed.diff app-zygotes
 build/soong build-soong-0002-dexpreopt-apps-of-an-apex.diff app-zygotes
 build/soong build-soong-0003-gogc-reaches-the-analysis.diff build
 device/generic/goldfish device-generic-goldfish-0001-hwc3-wayland-composer.diff graphics
-external/chromium-webview external-chromium-webview-0001-apk-of-ahl.diff desktop-services
 external/libxkbcommon external-libxkbcommon-0001-visible-to-ahl-s-input.diff input
 external/mesa3d external-mesa3d-0001-venus-vtest-dmabuf-and-fences.diff graphics
 external/mesa3d external-mesa3d-0002-venus-descriptor-pools-for-ycbcr.diff graphics
