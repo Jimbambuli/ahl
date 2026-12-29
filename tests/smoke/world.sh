@@ -78,6 +78,7 @@ world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin);
   H=${WH:-$(mktemp -d /tmp/ahl-world.XXXXXX)}   # short: its sockets' paths have at most 108 bytes; WH: the data of a world before (a restart)
   WDIR=$H
   mkdir -p $H.outside/log; : >> $H.outside/cmd.lock
+  HELD=
   if [ $WMODE = desktop ]; then
     # its log with KWin's decisions (activation, focus), as window.sh's
     if [ "$AHL_TEST_COMPOSITOR" = mutter ]; then   # GNOME's compositor, its seat over a remote desktop session (world_seat)
@@ -122,11 +123,19 @@ world_seat() {   # Mutter's seat and screenshots (mutterseat.py) over a private 
 }
 # input STEPS: abs X Y, btn CODE 1|0, key CODE 1|0, sleep MS, on the test desktop's seat (screenshot pixels, scale 1)
 input() {
-  [ "$AHL_TEST_COMPOSITOR" = mutter ] || { $T/own/bin/fakein "$@"; return; }
+  [ "$AHL_TEST_COMPOSITOR" = mutter ] || { seat_held; $T/own/bin/fakein "$@"; return; }
   local a=() n=$(grep -c '^done' $O/seat.txt)
   while [ $# -gt 0 ]; do case $1 in sleep) a+=("sleep $2"); shift 2;; *) a+=("$1 $2 $3"); shift 3;; esac; done
   printf '%s\n' "${a[@]}" >&7; await 60 seat_done $((n + ${#a[@]}))
 }
+# KWin's seat has a pointer, a keyboard and touch only while a device is there: one stays until KWin ends, as a desktop's mouse does. Else each input
+# comes with a pointer of its own, and what KWin sends before the bridge has taken that (late on a busy machine) is lost
+seat_held() {
+  [ -z "$HELD" ] || return 0; HELD=yes
+  local n=$(grep -c 'hwc3-wayland: the seat has touch' $L); only_std $T/own/bin/fakein hold > $O/fakein-hold.txt 2>&1 &
+  await 10 taken $((n + 1))
+}
+taken() { [ $(grep -c 'hwc3-wayland: the seat has touch' $L) -ge $1 ]; }
 seat_done() { [ $(grep -c '^done' $O/seat.txt) -ge $1 ]; }
 # screenshot FILE of the test desktop
 screenshot() {
