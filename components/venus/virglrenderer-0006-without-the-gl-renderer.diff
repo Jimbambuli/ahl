@@ -39,7 +39,6 @@ functions the rest calls, for a renderer that does not start.
 +  value : 'true',
 +  description : 'the GL renderer; without it (and with VIRGL_RENDERER_NO_VIRGL only) no OpenGL and no libepoxy'
 +)
-Binary files a/src/gallium/auxiliary/util/__pycache__/u_format_parse.cpython-313.pyc and b/src/gallium/auxiliary/util/__pycache__/u_format_parse.cpython-313.pyc differ
 --- a/src/meson.build
 +++ b/src/meson.build
 @@ -179,7 +179,7 @@
