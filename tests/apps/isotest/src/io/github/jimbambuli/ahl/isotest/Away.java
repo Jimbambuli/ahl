@@ -20,6 +20,7 @@ final class Away {
             for (int i = 0; fd >= 0 && i < 256; i++) if (Try.call(438, fd, i, 0) >= 0) got++;
             NsProbe.log("away " + who + " attach " + r(Try.call(101, 0x4206, Integer.parseInt(p), 0, 0)) + " descriptors " + got + " joinpid " + (fd < 0 ? "-" : r(Try.call(308, fd, 0x40000000))));
         }
+        sockets();
         NsProbe.log("away self unshare " + r(Try.call(272, 0x40000000L)) + " unshare-user " + r(Try.call(272, 0x50000000L)));
         byte[] a = new byte[16];
         a[0] = 2; a[2] = (byte) (port >> 8); a[3] = (byte) port; a[4] = 127; a[7] = 1;
@@ -29,6 +30,24 @@ final class Away {
         s = Try.call(41, 1, 1, 0);
         byte[] u = NsProbe.abstractName(name);
         NsProbe.log("away machine abstract " + r(Try.call(42, s, u, u.length)));
+    }
+    /** Its own sockets that were made in another network than its: a connected pair of messages is one the system handed it (input channels), any other came from the zygote. */
+    private static void sockets() {
+        long s = Try.call(41, 1, 1, 0), own = option(s, 71);   // SO_NETNS_COOKIE
+        Try.call(3, s);
+        int inherited = 0;
+        for (int fd = 3; fd < 1024; fd++) {
+            long c = option(fd, 71);
+            if (c == -1 || c == own) continue;
+            long type = option(fd, 3), listens = option(fd, 30);   // SO_TYPE, SO_ACCEPTCONN
+            if (type == 5 && listens == 0) NsProbe.log("away handed " + fd); else { inherited++; NsProbe.log("away came " + fd + " type " + type + " listens " + listens); }
+        }
+        NsProbe.log("away inherited " + inherited + (own == -1 ? " no cookies" : ""));
+    }
+    private static long option(long fd, int name) {
+        byte[] v = new byte[8], n = {8, 0, 0, 0};
+        if (Try.call(55, fd, 1, name, v, n) < 0) return -1;
+        return java.nio.ByteBuffer.wrap(v).order(java.nio.ByteOrder.LITTLE_ENDIAN).getLong();
     }
     private static void devices(String who, String file) {
         StringBuilder b = new StringBuilder();

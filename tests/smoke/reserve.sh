@@ -20,6 +20,19 @@ while time.time() < end:
     time.sleep(0.1)
 PY
 MACHINE=$!; await 20 test -e $O/machine; read -r PORT ABS < $O/machine
+# --- the program that makes and assigns them (storagemount), where it cannot: it says so and ends, and leaves no process
+SM=$T/own/bin/storagemount; mkdir -p $O/sm/{mnt,gpu,cache}
+timeout -k 2 15 unshare -Ur bash -c "echo 2 > /proc/sys/user/max_user_namespaces; $SM neutral -- /usr/bin/true" > $O/sm/users.txt 2>&1; echo "rc $?" >> $O/sm/users.txt
+cat > $O/sm/gone.py <<'PY'
+import os, socket, sys
+os.chdir(os.path.dirname(sys.argv[1])); s = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET); s.bind(os.path.basename(sys.argv[1])); s.listen(1); c, _ = s.accept(); c.recv(4096)
+PY
+SK=$(mktemp -d /tmp/ahl-sm.XXXXXX); BO=(--die-with-parent --as-pid-1 --unshare-pid --ro-bind / / --dev /dev --proc /proc)
+( cd $O/sm; exec $SM neutral -- $T/bin/bwrap "${BO[@]}" --unshare-ipc --userns 97 --userns2 98 /usr/bin/sleep 41 ) 2> /dev/null & S1=$!
+( cd $O/sm; exec $T/bin/bwrap "${BO[@]}" --unshare-user --bind $O/sm/cache $O/sm/cache /usr/bin/sleep 41 ) 2> /dev/null & S2=$!
+await 5 eval "pgrep -P $S1 && pgrep -P $S2" > /dev/null; python3 -I $O/sm/gone.py $SK/s & sleep 0.5
+( cd $O/sm; exec timeout 20 $SM $SK/s 10123 $O/sm/mnt a.b --into $S1 $(pgrep -P $S1) -- --cache $O/sm/gpu $O/sm/cache $(pgrep -P $S2) --own a.b ) > $O/sm/gone.txt 2>&1; echo "rc $?" >> $O/sm/gone.txt
+kill $S1 $S2; sleep 1; for p in $(pgrep -x storagemount); do [ "$(readlink /proc/$p/cwd)" != $O/sm ] || { echo $p; kill -KILL $p; }; done > $O/sm/left.txt; rm -r $SK
 WORLD_MAX_S=500 world_start
 install_apks $B/hello.apk $B/isoapp.apk $B/isoapp2.apk $B/isoshare.apk $B/isoaside.apk
 BL=$O/broker.log; said() { [ $(grep -cE "$1" $BL) -gt ${2:-0} ]; }; count() { grep -cE "$1" $BL; }
@@ -86,7 +99,11 @@ sh activity force-stop $Q; sh package uninstall $QS > $O/uninstall.txt 2>&1; run
 # --- a directory of the app's that leads elsewhere: no sandbox can be made, neither at once nor again
 sh activity force-stop $A2; E=$(count "zygote of uid $(uidof $A2) ended"); await 30 said "zygote of uid $(uidof $A2) ended" $((E - 1)); sleep 12
 mv $AHL_APPS/$A2/de $AHL_APPS/$A2/de.kept; ln -s ../$P/ce $AHL_APPS/$A2/de; run $A2 > $O/start-stray.txt 2>&1; STRAY=$(apps $A2)
-TWICE=$(grep -c "become the app's: .*did not become that of $A2 " $BL); rm $AHL_APPS/$A2/de; mv $AHL_APPS/$A2/de.kept $AHL_APPS/$A2/de; run $A2 --es step mark > $O/start-mended.txt 2>&1
+# ... the same where another waits for that sandbox too: the thread that makes the one kept ahead, held up meanwhile
+AGAINST=$(grep -c "become the app's: .*did not become that of $A2 " $BL); sh activity force-stop $P; await 60 have; kill -KILL $KP1; sh activity start-activity -W -n $P/.Main > /dev/null 2>&1; F0=$(count "no sandbox for $A2")
+for i in $(seq 1000); do HELD=$(world_pids 'ahl sandbox neutral n[0-9]*$|storagemount neutral' | head -1); [ -n "$HELD" ] && kill -STOP $HELD && break; sleep 0.01; done; ! grep -qz '^bwrap' /proc/$HELD/cmdline || HELD=
+( run $A2 > $O/start-stray2.txt 2>&1 ) & W=$!; sleep 2; kill -CONT ${HELD:-$$}; wait $W; sleep 3; BOTH=$(( $(grep -c "become the app's: .*did not become that of $A2 " $BL) - AGAINST )); SAID=$(( $(count "no sandbox for $A2") - F0 ))
+rm $AHL_APPS/$A2/de; mv $AHL_APPS/$A2/de.kept $AHL_APPS/$A2/de; run $A2 --es step mark > $O/start-mended.txt 2>&1
 # --- memory is short, as ActivityManagerService says it, and is not any more
 await 60 have; E=$(count "$ENDED: none is kept"); sh activity memory-factor set CRITICAL > $O/memory.txt 2>&1; await 50 said "$ENDED: none is kept" $E; SHORT=$?; have && STILL=yes
 sh activity memory-factor reset >> $O/memory.txt 2>&1; sh activity stop-app $P; sh activity start-activity -W -n $P/.Main > /dev/null 2>&1; await 60 have; ENOUGH=$?
@@ -120,8 +137,12 @@ chk "... and the next start has another" "[ \$(cat $O/start-request.txt $O/start
 chk "an assigner that fails half way ends the sandbox" "grep -q '^rc [1-9]' $O/half.txt && grep -q '^ended' $O/half.txt"
 chk "an app sees nothing of another's after the assignment" "[ \$(grep -c '=e2' $O/look.txt) = 4 ] && grep 'look:own' $O/look.txt | grep -q OPEN"
 chk "an app whose uid has lost INTERNET: its sandbox ends, the next is without the network" "grep -qE 'zygote of uid $UQ ended: its app has other (rights|code)' $O/broker-1.log && grep -q '^Status: ok' $O/start-q2.txt && [ '$NQ1' = '${NET%% *}' ] && [ -n '$NQ2' ] && [ '$NQ2' != '$NQ1' ]"
-chk "a sandbox that cannot be made: two tries, then the log says so ($(grep -oE 'no sandbox for [^)]*\)' $O/broker-1.log | head -1)); mended the app starts" "[ '$TWICE' = 2 ] && grep -q 'no sandbox for $A2' $O/broker-1.log && [ -z '$STRAY' ] && grep -q '^Status: ok' $O/start-mended.txt"
+chk "a sandbox that cannot be made: two tries, then the log says so ($(grep -oE 'no sandbox for [^)]*\)' $O/broker-1.log | head -1)); mended the app starts" "[ '$AGAINST' = 2 ] && grep -q 'no sandbox for $A2' $O/broker-1.log && [ -z '$STRAY' ] && grep -q '^Status: ok' $O/start-mended.txt"
 chk "while memory is short none is kept, afterwards again" "[ $SHORT = 0 ] && [ -z '$STILL' ] && [ $ENOUGH = 0 ]"
+chk "... the same where another waits for it as well ($BOTH tries, said $SAID times)" "[ -n '$HELD' ] && [ '$BOTH' = 2 ] && [ $SAID -ge 1 ]"
+chk "storagemount without a second user namespace: says so and ends ($(tail -1 $O/sm/users.txt))" "grep -q '^rc 71' $O/sm/users.txt"
+chk "... an assignment that fails before the render server's cache leaves no process ($(tail -1 $O/sm/gone.txt), left $(wc -l < $O/sm/left.txt))" "grep -q '^rc 1$' $O/sm/gone.txt && [ ! -s $O/sm/left.txt ]"
+chk "no socket an app has open before its own is of the machine's network, but those handed to it: $(grep -c '^away handed' $O/away-none.txt)" "grep -q '^away inherited 0' $O/away-none.txt"
 chk "switched off none is kept, an app starts the same way" "[ $OFF = 0 ] && [ $NONE != 0 ] && grep -q '^Status: ok' $O/start-off.txt"
 chk "a machine below the threshold: none by itself ($SMALL), one when the user wants it ($CHOSEN), none when that is taken back ($BACK)" "grep -qx 1 $O/small.txt && [ '$SMALL $CHOSEN $BACK' = 'none one none' ] && grep -q '^Status: ok' $O/start-small.txt"
 world_end

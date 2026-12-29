@@ -68,7 +68,7 @@ rm -r $O/root/user_de $O/root/misc; ln -s /etc $O/root/misc; ln -s ../../a.all $
 app old-again a.old 10105
 rmdir $O/de; ln -s ../a.all/ce $O/de; app stray a.old 10105
 printf 'com.android.one\ncom.android.two\n' > /shared; mkdir -p $AHL_APPS/sys
-mkdir -p $AHL_APPS/sys/root/system $AHL_APPS/sys/root/root/system; role app-system AHL_APP_SHARED=/shared AHL_APP_DIR=$AHL_APPS/sys/root AHL_APPS=$AHL_APPS/sys/pkg AHL_APP_NET=1 box appzygote sys 1000 $S/sys.uid
+mkdir -p $AHL_APPS/sys/root/system $AHL_APPS/sys/root/root/system; role app-system AHL_APP_SHARED=/shared AHL_APP_NET=1 box appzygote sys 1000 $S/sys.uid
 role app-system-folderless AHL_APP_SHARED=/shared AHL_FOLDERS= box appzygote sys 1000 $S/sys.uid
 
 unset AHL_APP_INTO
