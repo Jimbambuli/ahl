@@ -105,6 +105,9 @@ runtime/make-ahl build --arch aarch64
 runtime/make-ahl package --arch aarch64    # out/ahl-aarch64.AppImage; needs qemu-user in binfmt_misc (Fedora: qemu-user-static), installed once as root
 ```
 
+The programs in Rust need Rust's standard library for `aarch64-unknown-linux-gnu` (Fedora: `rust-std-static-aarch64-unknown-linux-gnu`, or `rustup target add`);
+`AHL_CARGO` names the cargo of a Rust that has it.
+
 `make-ahl build --only native,venus` works for either architecture. The names of the architectures
 are in `components/arch.sh`, the products in `aosp/vendor/ahl/product`: `ahl.mk` has what they share. arm64 has no translation of foreign code.
 
