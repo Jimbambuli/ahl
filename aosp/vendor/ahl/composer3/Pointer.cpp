@@ -38,6 +38,7 @@ int32_t bandShape(uint32_t edges) {
 // as GTK's gtk_window_begin_resize_drag)
 void pointerEnter(void* data, wl_pointer*, uint32_t serial, wl_surface* s, wl_fixed_t x, wl_fixed_t y) {
     auto* st = static_cast<State*>(data);
+    st->fingerLast = false;
     st->enterSerial = serial;   // the pointer's look is set with it, until the next enter
     st->pointerTask = st->taskOf(s);
     st->px = wl_fixed_to_double(x);
@@ -69,6 +70,7 @@ void pointerMotion(void* data, wl_pointer*, uint32_t, wl_fixed_t x, wl_fixed_t y
     st->px = wl_fixed_to_double(x);
     st->py = wl_fixed_to_double(y);
     if (st->two.on) st->fingersEnd("the pointer moved");   // (a touchpad's pinch moves no pointer)
+    if (!st->fingerOn) st->fingerLast = false;
     if (st->pointerTask == nullptr || st->captureLocked) return;
     // a pressed button keeps the pointer where the press was (the window or the band), as the compositor's implicit grab
     const uint32_t band = st->buttons != 0 ? st->band : st->bandEdges(st->pointerTask, st->px, st->py);
@@ -320,7 +322,8 @@ void State::pointerFromAndroid() {
         return;
     }
     if (n != static_cast<ssize_t>(sizeof(w)) || pointerTask == nullptr || band != 0) return;
-    if (fingerOn && w.shape == kPointerHidden) return;   // (AOSP hides a mouse's pointer at a touch; here the pointer is the finger)
+    // AOSP and apps hide the mouse's pointer at a touch, apps until they see the mouse move; here the pointer is the finger
+    if (fingerLast && lockedPointer == nullptr && w.shape == kPointerHidden) return;
     if (w.shape == kPointerOwnBitmap) {
         showOwnBitmap(pixels.get(), w);
     } else {
@@ -360,7 +363,7 @@ void State::fingerPut() {
     }
     pointerAt(kGestures, ABS_MT_POSITION_X, ABS_MT_POSITION_Y);
     sync(kGestures);
-    fingerOn = true;
+    fingerOn = fingerLast = true;
     buttons |= kLeft;
 }
 void State::fingerUp() {

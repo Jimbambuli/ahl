@@ -517,6 +517,7 @@ struct WaylandFrameComposer::State {
     std::set<int32_t> fingers;
     bool finger() const { return pointerTask != nullptr && fingers.count(pointerTask->id) != 0; }
     bool fingerOn = false;   // the left button (kLeft of buttons) is down as that finger
+    bool fingerLast = false;   // no motion of the mouse since that finger: an app that hides the pointer meanwhile does so for a touch
     void contactPut(int32_t device, int64_t when, int32_t major, int32_t minor) {
         inputAt(when, device, EV_ABS, ABS_MT_TOUCH_MAJOR, major);
         inputAt(when, device, EV_ABS, ABS_MT_TOUCH_MINOR, minor);
