@@ -309,6 +309,7 @@
     <string name="folders_next_desktop">Od příštího spuštění Androidu: složka plochy</string>
     <string name="folders_next_own">Od příštího spuštění Androidu: vlastní složka Androidu</string>
     <string name="folders_none">Plocha takovou složku nemá.</string>
+    <string name="folders_refused">Není sdílena s Androidem: obsahuje vaši domovskou složku nebo data AHL. Zvolte na ploše jinou složku.</string>
     <string name="folders_next_start">Změna platí od příštího spuštění Androidu.</string>
     <string name="folders_text">Složky Download, Documents, Pictures, Music a Movies Androidu mohou být složkami plochy (Stažené soubory, Dokumenty, Obrázky, Hudba, Videa). Aplikace k souborům přistupují jen s oprávněními Androidu, přes jeho úložiště médií a výběr souborů. Po vypnutí zůstanou soubory ve složce plochy a Android má opět vlastní složku.</string>
     <string name="desktop_notifications_text">Oznámení aplikací se zobrazují jako oznámení pracovní plochy.</string>

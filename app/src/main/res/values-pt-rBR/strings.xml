@@ -307,6 +307,7 @@
     <string name="folders_next_desktop">A partir da próxima inicialização do Android: a pasta da área de trabalho</string>
     <string name="folders_next_own">A partir da próxima inicialização do Android: a pasta própria do Android</string>
     <string name="folders_none">A área de trabalho não tem essa pasta.</string>
+    <string name="folders_refused">Não é compartilhada com o Android: contém sua pasta pessoal ou os dados do AHL. Escolha outra pasta na área de trabalho.</string>
     <string name="folders_next_start">A mudança vale a partir da próxima inicialização do Android.</string>
     <string name="folders_text">As pastas Download, Documents, Pictures, Music e Movies do Android podem ser as da área de trabalho (Downloads, Documentos, Imagens, Músicas, Vídeos). Os apps só acessam os arquivos com as permissões do Android, pelo armazenamento de mídia e pelo seletor de arquivos. Desativado, os arquivos ficam na pasta da área de trabalho e o Android volta a ter a própria pasta.</string>
     <string name="desktop_notifications_text">As notificações dos apps aparecem como notificações da área de trabalho.</string>

@@ -150,7 +150,8 @@ final class AppSettingsStore {
         final boolean on;        // the desktop's folder from the next start of Android
         final String shown;      // the desktop's folder Android shows now; null: its own
         final String desktop;    // the desktop's folder at Android's start; null: none
-        Folder(String key, boolean on, String shown, String desktop) { this.key = key; this.on = on; this.shown = shown; this.desktop = desktop; }
+        final boolean refused;   // the desktop's is not shared, whatever the setting: the home or AHL's data are in it
+        Folder(String key, boolean on, String shown, String desktop, boolean refused) { this.key = key; this.on = on; this.shown = shown; this.desktop = desktop; this.refused = refused; }
     }
 
     /** The folders the runtime offers (an older one only Download and Documents); null: not known (not here). */
@@ -160,7 +161,7 @@ final class AppSettingsStore {
         String[] keys = b.containsKey("videos") ? new String[] {"downloads", "documents", "pictures", "music", "videos"} : new String[] {"downloads", "documents"};
         Folder[] f = new Folder[keys.length];
         for (int i = 0; i < keys.length; i++)
-            f[i] = new Folder(keys[i], b.getString(keys[i]) == null, b.getString("shown_" + keys[i]), b.getString("desktop_" + keys[i]));
+            f[i] = new Folder(keys[i], b.getString(keys[i]) == null, b.getString("shown_" + keys[i]), b.getString("desktop_" + keys[i]), b.getBoolean("refused_" + keys[i]));
         return f;
     }
 

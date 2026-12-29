@@ -307,6 +307,7 @@
     <string name="folders_next_desktop">Au prochain démarrage d\'Android : le dossier du bureau</string>
     <string name="folders_next_own">Au prochain démarrage d\'Android : le dossier propre d\'Android</string>
     <string name="folders_none">Le bureau n\'a pas ce dossier.</string>
+    <string name="folders_refused">Non partagé avec Android : il contient votre dossier personnel ou les données d\'AHL. Choisissez un autre dossier sur le bureau.</string>
     <string name="folders_next_start">Le changement prend effet au prochain démarrage d\'Android.</string>
     <string name="folders_text">Les dossiers Download, Documents, Pictures, Music et Movies d\'Android peuvent être ceux du bureau (Téléchargements, Documents, Images, Musique, Vidéos). Les applis n\'accèdent aux fichiers qu\'avec les autorisations d\'Android, via son stockage multimédia et le sélecteur de fichiers. Désactivé, les fichiers restent dans le dossier du bureau et Android retrouve son propre dossier.</string>
     <string name="desktop_notifications_text">Les notifications des applis s\'affichent comme des notifications du bureau.</string>

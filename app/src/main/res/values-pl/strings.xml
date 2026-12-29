@@ -309,6 +309,7 @@
     <string name="folders_next_desktop">Od następnego uruchomienia Androida: folder pulpitu</string>
     <string name="folders_next_own">Od następnego uruchomienia Androida: własny folder Androida</string>
     <string name="folders_none">Pulpit nie ma takiego folderu.</string>
+    <string name="folders_refused">Nie jest udostępniany Androidowi: zawiera folder domowy lub dane AHL. Wybierz na pulpicie inny folder.</string>
     <string name="folders_next_start">Zmiana obowiązuje od następnego uruchomienia Androida.</string>
     <string name="folders_text">Foldery Download, Documents, Pictures, Music i Movies Androida mogą być folderami pulpitu (Pobrane, Dokumenty, Obrazy, Muzyka, Filmy). Aplikacje docierają do plików tylko z uprawnieniami Androida, przez jego magazyn multimediów i selektor plików. Po wyłączeniu pliki zostają w folderze pulpitu, a Android znów ma własny folder.</string>
     <string name="desktop_notifications_text">Powiadomienia aplikacji pojawiają się jako powiadomienia pulpitu.</string>

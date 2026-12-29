@@ -307,6 +307,7 @@
     <string name="folders_next_desktop">Dal prossimo avvio di Android: la cartella del desktop</string>
     <string name="folders_next_own">Dal prossimo avvio di Android: la cartella propria di Android</string>
     <string name="folders_none">Il desktop non ha questa cartella.</string>
+    <string name="folders_refused">Non condivisa con Android: contiene la tua cartella home o i dati di AHL. Scegli un\'altra cartella sul desktop.</string>
     <string name="folders_next_start">La modifica ha effetto al prossimo avvio di Android.</string>
     <string name="folders_text">Le cartelle Download, Documents, Pictures, Music e Movies di Android possono essere quelle del desktop (Download, Documenti, Immagini, Musica, Video). Le app raggiungono i file solo con le autorizzazioni di Android, tramite il suo archivio multimediale e il selettore di file. Se disattivato, i file restano nella cartella del desktop e Android ha di nuovo la sua cartella.</string>
     <string name="desktop_notifications_text">Le notifiche delle app compaiono come notifiche del desktop.</string>

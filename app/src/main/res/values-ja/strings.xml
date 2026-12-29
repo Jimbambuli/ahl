@@ -303,6 +303,7 @@
     <string name="folders_next_desktop">次回の Android 起動から：デスクトップのフォルダー</string>
     <string name="folders_next_own">次回の Android 起動から：Android 独自のフォルダー</string>
     <string name="folders_none">デスクトップにこのフォルダーはありません。</string>
+    <string name="folders_refused">Android と共有されません。ホームフォルダーまたは AHL のデータが含まれています。デスクトップで別のフォルダーを選んでください。</string>
     <string name="folders_next_start">変更は次回の Android 起動時に有効になります。</string>
     <string name="folders_text">Android の Download、Documents、Pictures、Music、Movies フォルダーをデスクトップのフォルダー（ダウンロード、ドキュメント、画像、音楽、動画）にできます。アプリはそこにあるファイルに Android の権限がある場合のみ、メディアストレージとファイル選択ツールを通じてアクセスできます。オフにすると、ファイルはデスクトップのフォルダーに残り、Android は再び独自のフォルダーを使います。</string>
     <string name="desktop_notifications_text">アプリの通知はデスクトップの通知として表示されます。</string>

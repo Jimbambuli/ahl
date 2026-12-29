@@ -186,7 +186,7 @@ final class DesktopPage extends Page {
             String now = f.shown != null ? a.getString(R.string.folders_now_desktop, f.shown) : a.getString(R.string.folders_now_own);
             boolean change = f.on != (f.shown != null) && (f.desktop != null || f.shown != null);
             if (change) now += "\n" + a.getString(f.on ? R.string.folders_next_desktop : R.string.folders_next_own);
-            if (f.desktop == null && f.shown == null) now += "\n" + a.getString(R.string.folders_none);
+            if (f.desktop == null && f.shown == null) now += "\n" + a.getString(f.refused ? R.string.folders_refused : R.string.folders_none);
             MaterialSwitch sw = Ui.toggle(folders, a.getString(folderLabel(f.key)), now, f.on,
                     on -> MainActivity.config.execute(() -> {
                         a.settings.folder(a.getPackageName(), f.key, on);
