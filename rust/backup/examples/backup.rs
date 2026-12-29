@@ -1,11 +1,13 @@
 //! backup make FILE yes|no | restore FILE | asked | settle | delete NAME: the work without `ahl`, of the data directory AHL_HOME (tests).
 
-use backup::Backup;
+use backup::{Backup, Window};
 use base::{ended, env, Failed, Result};
 use rustix::process::Signal;
+use std::ffi::OsStr;
 use std::os::fd::AsFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
+use std::process::Command;
 
 fn run() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
@@ -20,10 +22,18 @@ fn run() -> Result<()> {
         version: &version,
         layout: "AHL 0.9.9 device world",
         starter: "io.github.jimbambuli.ahl.settings",
-        splash: env("SPLASH").map(Into::into),
+        window: env("WINDOW").map(|program| {
+            let of = move |word: &str, about: &OsStr| {
+                let mut c = Command::new(&program);
+                c.arg(word).arg(about);
+                c
+            };
+            let shows = of.clone();
+            Window { shows: Box::new(move |file| shows("shows", file.as_os_str())), cancels: Box::new(move |what| of("cancels", what.as_ref())) }
+        }),
         stop: Some(stop.as_fd()),
     };
-    let file = |f: &[u8]| Path::new(std::ffi::OsStr::from_bytes(f)).to_path_buf();
+    let file = |f: &[u8]| Path::new(OsStr::from_bytes(f)).to_path_buf();
     let mut gone = |names: &std::collections::HashSet<String>| println!("packages {}", names.len());
     let done = match &args[..] {
         [b"make", f, data] => b.make(&backup::file_of(&file(f))?, *data == b"yes")?,

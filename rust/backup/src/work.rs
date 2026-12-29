@@ -1,7 +1,7 @@
 //! The part of the work that touches the apps' files or somebody's file, in a sandbox of its own: no network, no process, of the user's files only the one directory.
 //! As that sandbox's root: an app's files may be closed to their owner too.
 
-use crate::{Backup, CANCELLED};
+use crate::{Backup, CANCELLED, CANCELS};
 use base::child::Child;
 use base::{wait, About, Failed, Result};
 use rustix::process::Signal;
@@ -20,8 +20,6 @@ const INSIDE: &str = "/data";
 /// Names of what was left out that are told; the number is of all.
 const TOLD: usize = 10000;
 const LONGEST_REPORT: u64 = 1 << 24;
-/// The splash screen's button (rust/splash/src/main.rs)
-const BUTTON: i32 = 10;
 
 /// What the sandbox said, a line each on its standard error.
 #[derive(Default, Debug, PartialEq, Eq)]
@@ -113,7 +111,7 @@ impl Backup<'_> {
         Ok(c)
     }
 
-    /// ARGS in the sandbox; the place in the file says how far it is of SIZE bytes, in a window with a button to cancel or at the terminal, for the work WHAT.
+    /// ARGS in the sandbox; the place in the file says how far it is of SIZE bytes, in a window beside a notification with the button to cancel, or at the terminal, for the work WHAT.
     pub(crate) fn work(&self, what: &str, data: Shared, file: Of, size: u64, args: &[&[u8]]) -> Result<std::result::Result<Report, Report>> {
         let mut c = self.command(data, args)?;
         let file = match file {
@@ -135,13 +133,13 @@ impl Backup<'_> {
         loop {
             let mut fds: Vec<BorrowedFd> = vec![from.as_fd()];
             fds.extend(self.stop);
-            fds.extend(shown.window.as_ref().map(|w| w.as_fd()));
+            fds.extend(shown.cancels.as_ref().map(|c| c.as_fd()));
             let ready = wait::any(&fds, Some(Instant::now() + Duration::from_millis(200))).about("waiting")?;
-            let button = shown.window.as_mut().and_then(Child::ended);
+            let button = shown.cancels.as_mut().and_then(Child::ended);
             if button.is_some() {
-                shown.window = None;
+                shown.cancels = None;
             }
-            if !cancelled && ((self.stop.is_some() && ready[1].input) || button == Some(BUTTON)) {
+            if !cancelled && ((self.stop.is_some() && ready[1].input) || button == Some(CANCELS)) {
                 cancelled = true;
                 child.signal(Signal::KILL); // (and with it all in the sandbox)
             }
@@ -186,23 +184,24 @@ impl<R: Read> ReadSome for std::io::Take<R> {
 struct Shown {
     terminal: bool,
     window: Option<Child>,
+    cancels: Option<Child>,
     file: Option<(File, std::path::PathBuf)>,
     last: Option<u64>,
 }
 
 impl Shown {
     fn new(b: &Backup, what: &str, shown: bool) -> Shown {
-        let mut s = Shown { terminal: shown && std::io::stderr().is_terminal(), window: None, file: None, last: None };
+        let mut s = Shown { terminal: shown && std::io::stderr().is_terminal(), window: None, cancels: None, file: None, last: None };
         if !shown || s.terminal {
             return s;
         }
         let path = b.at.run.join("work");
-        let Some(program) = &b.splash else { return s };
+        let Some(window) = &b.window else { return s };
         if std::fs::write(&path, format!("{what}\n")).is_ok() {
             if let (Ok(to), Ok(from)) = (File::options().append(true).open(&path), File::open(&path)) {
-                let mut c = Command::new(program);
-                c.arg(&path).arg(b.version).stdin(from).stdout(Stdio::null()).stderr(Stdio::null());
-                s.window = Child::start(&mut c).ok();
+                let mut c = (window.shows)(&path);
+                s.window = Child::start(c.stdin(from).stdout(Stdio::null()).stderr(Stdio::null())).ok();
+                s.cancels = Child::start(&mut (window.cancels)(what)).ok();
                 s.file = Some((to, path));
             }
         }
@@ -228,7 +227,7 @@ impl Drop for Shown {
         if self.terminal && self.last.is_some() {
             eprint!("\r            \r");
         }
-        if let Some(w) = &mut self.window {
+        for w in [&mut self.window, &mut self.cancels].into_iter().flatten() {
             w.signal(Signal::TERM);
             let _ = w.wait();
         }

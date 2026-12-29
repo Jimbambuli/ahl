@@ -1,5 +1,5 @@
 //! The status file: a line for each thing that happens, written by AHL's start, the broker and the backup. A file that grows, read to its end
-//! whenever the kernel says it did. Its lines are other programs' (an app's name is in them): what is no message is left out.
+//! whenever the kernel says it did. What of it is no message for the window is left out.
 
 use base::{About, Result};
 use rustix::fs::inotify;
@@ -7,78 +7,81 @@ use std::fs::File;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::fs::FileExt;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub enum Status {
-    /// `start`: the world starts, its broker first
-    Start,
     /// `services I N NAME`: the world's step
-    Services(Step),
-    /// `app`: the world serves
-    Serves,
-    /// `app LABEL`: this app starts
-    App(String),
+    Services(f32),
     /// `appstep I N NAME`: the app's step (task, sandbox, process)
-    AppStep(Step),
+    AppStep(f32),
+    /// `first`: this start does what later ones need not
+    First,
     /// `done`: the app's first window is there, or none comes while the desktop is idle
     Done,
-    /// `first`: AHL's first start
-    First,
-    /// `error TEXT`: the start failed
-    Error(String),
-    /// `need KEY [VALUE]`: the system lacks what AHL needs, by the key of its text
-    Need { key: String, value: String },
-    /// `removed FILE`: AHL is removed, its FILE is left
-    Removed(String),
-    /// `backup`: the backup is written
-    Backup,
-    /// `restore`: it is read
-    Restore,
-    /// `percent N`: how much of it is done
-    Percent(u8),
-}
-
-/// Step AT (from 1) of OF.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Step {
-    pub at: u32,
-    pub of: u32,
-    pub name: String,
+    /// `error`: a start failed, and the desktop shows no notifications
+    Error,
+    /// `percent N`: how much of a backup or restore is done
+    Percent(f32),
 }
 
 impl Status {
+    /// None: a line that changes nothing here (`start`, `app LABEL`, a later AHL's).
     pub fn read(line: &str) -> Option<Status> {
-        // (a label shows no control characters)
-        let line: String = line.chars().filter(|c| !c.is_control()).collect();
-        let (word, rest) = line.split_once(' ').unwrap_or((&line, ""));
-        let text = || (!rest.is_empty()).then(|| rest.to_owned());
+        let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
         Some(match (word, rest) {
-            ("start", "") => Status::Start,
-            ("app", "") => Status::Serves,
             ("done", "") => Status::Done,
             ("first", "") => Status::First,
-            ("backup", "") => Status::Backup,
-            ("restore", "") => Status::Restore,
-            ("app", _) => Status::App(text()?),
-            ("error", _) => Status::Error(text()?),
-            ("removed", _) => Status::Removed(text()?),
-            ("services", _) => Status::Services(Step::read(rest)?),
-            ("appstep", _) => Status::AppStep(Step::read(rest)?),
-            ("percent", _) => Status::Percent(rest.parse().ok().filter(|p| *p <= 100)?),
-            ("need", _) => {
-                let (key, value) = rest.split_once(' ').unwrap_or((rest, ""));
-                Status::Need { key: key.to_owned(), value: value.to_owned() }
-            }
+            ("error", "") => Status::Error,
+            ("services", _) => Status::Services(step(rest)?),
+            ("appstep", _) => Status::AppStep(step(rest)?),
+            ("percent", _) => Status::Percent(rest.parse().ok().filter(|p: &u8| *p <= 100).map(|p| f32::from(p) / 100.0)?),
             _ => return None,
         })
     }
 }
 
-impl Step {
-    fn read(text: &str) -> Option<Step> {
-        let mut parts = text.splitn(3, ' ');
-        let mut number = || parts.next()?.parse::<u32>().ok();
-        let (at, of) = (number()?, number()?);
-        (1..=of).contains(&at).then(|| Step { at, of, name: parts.next().unwrap_or_default().to_owned() })
+/// How much was done before the step I (from 1) of N.
+fn step(text: &str) -> Option<f32> {
+    let mut numbers = text.split(' ').map(|n| n.parse::<u16>().ok());
+    let (at, of) = (numbers.next()??, numbers.next()??);
+    (1..=of).contains(&at).then(|| f32::from(at - 1) / f32::from(of))
+}
+
+/// What is to be seen.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Shown {
+    /// the logo in motion; with a bar, if it takes longer than usual
+    Going { share: f32, bar: bool },
+    /// a mark that it failed; to be closed
+    Failed,
+    /// it is done: the window goes
+    Gone,
+}
+
+/// The world's services have this part of the bar, the app the rest.
+const WORLD: f32 = 0.9;
+
+impl Shown {
+    pub const BEGIN: Shown = Shown::Going { share: 0.0, bar: false };
+
+    pub fn after(self, status: Status) -> Shown {
+        let Shown::Going { share: before, bar } = self else { return self };
+        let going = |share: f32, bar| Shown::Going { share: share.max(before), bar }; // (steps run beside each other: the bar never goes back)
+        match status {
+            Status::Done => Shown::Gone,
+            Status::Error => Shown::Failed,
+            Status::First => going(before, true),
+            Status::Services(share) => going(share * WORLD, bar),
+            Status::AppStep(share) => going(WORLD + share * (1.0 - WORLD), bar),
+            Status::Percent(share) => going(share, true),
+        }
+    }
+
+    /// It takes long.
+    pub fn slow(self) -> Shown {
+        match self {
+            Shown::Going { share, .. } => Shown::Going { share, bar: true },
+            other => other,
+        }
     }
 }
 
@@ -144,22 +147,17 @@ mod tests {
 
     #[test]
     fn lines_that_are_messages() {
-        let step = |at, of, name: &str| Step { at, of, name: name.into() };
         for (line, want) in [
-            ("start", Some(Status::Start)),
-            ("services 3 64 power", Some(Status::Services(step(3, 64, "power")))),
-            ("appstep 2 3 app sandbox", Some(Status::AppStep(step(2, 3, "app sandbox")))),
-            ("app", Some(Status::Serves)),
-            ("app Mein  Spiel", Some(Status::App("Mein  Spiel".into()))),
-            ("app a\u{7}\u{0}b", Some(Status::App("ab".into()))),
-            ("error no, sorry", Some(Status::Error("no, sorry".into()))),
-            ("need glibc 2.39", Some(Status::Need { key: "glibc".into(), value: "2.39".into() })),
-            ("need allow", Some(Status::Need { key: "allow".into(), value: String::new() })),
-            ("percent 100", Some(Status::Percent(100))),
+            ("services 3 64 power", Some(Status::Services(2.0 / 64.0))),
+            ("appstep 2 3 app sandbox", Some(Status::AppStep(1.0 / 3.0))),
+            ("percent 100", Some(Status::Percent(1.0))),
+            ("first", Some(Status::First)),
+            ("error", Some(Status::Error)),
             ("done", Some(Status::Done)),
+            ("start", None),
+            ("app Hello", None),
             ("", None),
             ("done now", None),
-            ("error", None),
             ("percent 101", None),
             ("percent -1", None),
             ("services 0 4 a", None),
@@ -170,6 +168,17 @@ mod tests {
         ] {
             assert_eq!(Status::read(line), want, "{line}");
         }
+    }
+
+    #[test]
+    fn a_start() {
+        let after = |lines: &[&str]| lines.iter().filter_map(|l| Status::read(l)).fold(Shown::BEGIN, Shown::after);
+        assert_eq!(after(&["start", "services 3 4 c", "services 2 4 b"]), Shown::Going { share: 0.45, bar: false });
+        assert_eq!(after(&["services 3 4 c", "app Hello", "appstep 1 3 task", "services 4 4 d"]), Shown::Going { share: 0.9, bar: false });
+        assert_eq!(after(&["first", "services 3 4 c"]), Shown::Going { share: 0.45, bar: true });
+        assert_eq!(after(&["services 3 4 c"]).slow(), Shown::Going { share: 0.45, bar: true });
+        assert_eq!(after(&["backup", "percent 40"]), Shown::Going { share: 0.4, bar: true });
+        assert_eq!((after(&["error", "done"]), after(&["done", "error"]).slow()), (Shown::Failed, Shown::Gone));
     }
 
     #[test]

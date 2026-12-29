@@ -8,11 +8,13 @@ mod entries;
 pub mod gpu;
 pub mod kernel;
 pub mod menu;
+pub mod message;
 pub mod need;
 pub mod png;
 pub mod root;
 mod scope;
 pub mod sound;
+mod texts;
 pub mod view;
 pub mod window;
 pub mod world;
@@ -158,17 +160,6 @@ impl Install {
         c.arg("ask").arg(seconds.to_string()).args(question).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
         c
     }
-
-    /// A notification of the desktop's.
-    pub fn notify(&self, text: &str) {
-        notify(&self.tree, text);
-    }
-}
-
-/// For who has no terminal, also before there is an Install.
-pub fn notify(tree: &Path, text: &str) {
-    let mut c = Command::new(tree.join("own/bin/ahl_desktop"));
-    let _ = c.args(["ask", "5", "notify", text]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
 }
 
 /// $NAME, else HOME/DEFAULT.

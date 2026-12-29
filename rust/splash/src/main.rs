@@ -1,101 +1,177 @@
-//! ahl_splash STATUS VERSION [ICON]: AHL's window of the desktop: its splash screen while the world starts, until the app's first window; the progress of a
-//! backup; a message to be read, and a question. It shows icon, name, version and what the file STATUS, open as its standard input, tells (status.rs).
-//! Without ICON, an app's, it shows the logo, which moves unless the desktop switched animations off.
-//! Exit status: 0 the start is done, or the window was closed; 10 its button was pressed (Cancel, or what a message asks); 1 there is no window
-//! (no GTK 3, no display). It ends with its parent.
+//! ahl_splash STATUS TEXT: AHL's window of the desktop while the world starts, until the app's first window, and while a backup is written or read: the logo in motion,
+//! below it AHL's name and version, which are the picture TEXT (tools/logo-text.py); no other text, what is to be told is a notification (host::message). The file STATUS, open as its standard input, tells how far it is
+//! (status.rs): a bar shows it where it takes longer than usual.
+//! Exit status: 0 it is done, or the window was closed; 1 there is no window (no compositor). It ends with its parent.
 
-mod gtk;
+#![forbid(unsafe_code)]
+
+mod canvas;
 mod logo;
-mod screen;
+mod scene;
 mod status;
-mod texts;
 mod window;
 
 use base::helper::with_parent;
-use base::{ended, Failed, Result};
-use gtk::{Gtk, Timer};
-use screen::{Screen, Then};
-use status::{Status, StatusFile};
-use std::cell::Cell;
-use std::process::ExitCode;
-use std::rc::Rc;
-use std::time::Duration;
-use window::{Pressed, Window};
+use base::{ended, wait, About, Failed, Result};
+use canvas::Grey;
+use scene::{Look, Picture, Scene, SIZE};
+use status::{Shown, Status, StatusFile};
+use std::io::Read;
+use std::os::fd::{AsFd, BorrowedFd};
+use std::process::{Child, Command, ExitCode, Stdio};
+use std::time::{Duration, Instant};
+use window::Window;
 
 /// AHL's desktop entry and icon.
 const ID: &str = "io.github.Jimbambuli.AHL";
-/// The exit status for a button that was pressed.
-const ACT: u8 = 10;
-/// How long the settings portal may take.
-const PORTAL: Duration = Duration::from_millis(200);
+/// How long the first picture waits for the desktop's answer whether it is dark.
+const LOOK: Duration = Duration::from_millis(100);
+/// Between two pictures of the motion, at least.
+const FRAME: Duration = Duration::from_millis(33);
+/// A start that takes longer than this has a bar.
+const SLOW: Duration = Duration::from_secs(6);
+/// How long the window takes to vanish.
+const FADE: Duration = Duration::from_millis(160);
+/// A window that nothing happens in is not left on the screen; nor one that says that it failed.
+const LONG: Duration = Duration::from_secs(600);
+const SHORT: Duration = Duration::from_secs(60);
 
 fn main() -> ExitCode {
-    let result = run();
-    if let Ok(Pressed::Act) = result {
-        return ACT.into();
-    }
-    ended("ahl_splash", result.map(|_| ()))
+    ended("ahl_splash", run())
 }
 
-fn run() -> Result<Pressed> {
-    let mut args = std::env::args_os().skip(2); // (STATUS is for who looks at the processes)
-    let version = args.next().ok_or_else(|| Failed { status: 2, text: "usage: ahl_splash STATUS VERSION [ICON]".into() })?;
-    let icon = args.next().map(Into::into);
+fn run() -> Result<()> {
+    // (STATUS is for who looks at the processes)
+    let text = std::env::args_os().nth(2).ok_or_else(|| Failed { status: 2, text: "usage: ahl_splash STATUS TEXT".into() })?;
     with_parent()?;
-    // the launcher's activation token is the app window's (ahl passes it to the broker), not this one's
-    std::env::remove_var("XDG_ACTIVATION_TOKEN");
-    std::env::remove_var("DESKTOP_STARTUP_ID");
-
-    let texts = texts::of_desktop();
+    let begun = Instant::now();
+    let mut desktop = Desktop::ask();
     let mut file = StatusFile::of_input()?;
-    let mut screen = Screen::new(texts);
-    if tell(&mut screen, &mut file)? == Then::Ends {
-        return Ok(Pressed::Close); // (done before it was shown)
+    let mut shown = told(Shown::BEGIN, &mut file)?;
+    if shown == Shown::Gone {
+        return Ok(()); // (done before it was shown)
     }
-    let gtk = Gtk::new(ID)?;
-    // GTK 3 does not follow the desktop's light or dark by itself; 1 dark, 2 light, else the theme's own
-    match gtk.portal_number("org.freedesktop.appearance", "color-scheme", PORTAL) {
-        Some(1) => gtk.prefer_dark(true),
-        Some(2) => gtk.prefer_dark(false),
-        _ => {}
-    }
-    let end = Rc::new(Cell::new(Pressed::Close));
-    let pressed = end.clone();
-    let mut window = Window::new(gtk, &texts, &version.to_string_lossy(), icon, move |what| {
-        pressed.set(what);
-        gtk.quit();
-    });
-    window.show(&screen.shown);
-    let mut timer = closes_after(gtk, screen.stays);
-    gtk.when_ready(file, move |file| {
-        // (a file that cannot be read any more: nothing new comes)
-        let then = tell(&mut screen, file).unwrap_or(Then::Ends);
-        if then == Then::Ends {
-            gtk.quit();
-            return false;
+    let connection = base::wayland::connect()?;
+    let (mut window, mut queue) = Window::open(&connection, SIZE, "AHL", ID)?;
+    let mut scene = Scene::new(std::fs::read(text).ok().and_then(|t| Grey::read(&t)).unwrap_or_default());
+    let mut heard = begun;
+    let mut reads = true;
+    // the first picture, the last one, the begin of the end
+    let (mut first, mut last, mut fading) = (None::<Instant>, None::<Instant>, None::<Instant>);
+    loop {
+        queue.dispatch_pending(&mut window).about("the compositor")?;
+        let now = Instant::now();
+        if window.closed || shown == Shown::Failed && window.touched || now >= heard + if shown == Shown::Failed { SHORT } else { LONG } {
+            return Ok(());
         }
-        window.show(&screen.shown);
-        gtk.cancel(std::mem::replace(&mut timer, closes_after(gtk, screen.stays)));
-        !screen.shown.message()
-    });
-    gtk.run();
-    Ok(end.get())
+        window.touched = false; // (what was before the mark was not meant for it)
+        if now >= begun + SLOW {
+            shown = shown.slow();
+        }
+        if shown == Shown::Gone {
+            let since = *fading.get_or_insert(now);
+            if first.is_none() || !desktop.moves || now >= since + FADE {
+                return Ok(());
+            }
+        }
+
+        let known = desktop.answer.is_none() || now >= begun + LOOK;
+        let moves = desktop.moves && shown != Shown::Failed;
+        let due = last.map_or(now, |l| l + FRAME);
+        if let (Some(size), true, true) = (window.size, window.ready && known, now >= due) {
+            let since = *first.get_or_insert(now);
+            let picture = Picture {
+                size,
+                free: size == SIZE,
+                scale: window.scale(),
+                look: Look { dark: desktop.dark },
+                pose: scene.logo().pose(moves.then(|| now - since)),
+                shown,
+            };
+            let mut rows = scene.draw(picture);
+            let (width, height) = (scene.canvas.width, scene.canvas.height);
+            let opaque = fading.map_or(255, |f| 255 - ((now - f).as_millis() * 255 / FADE.as_millis()).min(255) as u32);
+            if fading.is_some() {
+                rows = std::iter::once(0..height).collect();
+            }
+            let pixels = |r: std::ops::Range<usize>| {
+                let part = &scene.canvas.pixels[r.start * width..r.end * width];
+                match opaque {
+                    255 => part.iter().flat_map(|p| p.to_le_bytes()).collect(),
+                    _ => canvas::faded(part, opaque).flat_map(u32::to_le_bytes).collect(),
+                }
+            };
+            if (!rows.is_empty() || window.behind()) && window.show(pixels, (width, height), rows)? {
+                last = Some(now);
+            }
+        }
+
+        queue.flush().about("the compositor")?;
+        let Some(reading) = queue.prepare_read() else { continue }; // (events are there already)
+        let mut end = heard + if shown == Shown::Failed { SHORT } else { LONG };
+        if begun + SLOW > now {
+            end = end.min(begun + SLOW);
+        }
+        if let Some(f) = fading {
+            end = end.min(f + FADE);
+        }
+        if first.is_none() && !known {
+            end = end.min(begun + LOOK);
+        }
+        if first.is_some() && window.ready && (moves || due > now) {
+            end = end.min(due);
+        }
+        let compositor = reading.connection_fd();
+        let mut fds: Vec<BorrowedFd> = vec![compositor.as_fd()];
+        fds.extend(reads.then_some(file.as_fd()));
+        fds.extend(desktop.fd());
+        let ready = wait::any(&fds, Some(end)).about("waiting")?;
+        if reads && ready[1].input {
+            heard = Instant::now();
+            // (a file that cannot be read any more: nothing new comes)
+            shown = told(shown, &mut file).unwrap_or(Shown::Gone);
+            reads = !matches!(shown, Shown::Failed | Shown::Gone);
+        } else if desktop.answer.is_some() && ready[ready.len() - 1].input {
+            desktop.read();
+        }
+        if ready[0].input {
+            reading.read().about("the compositor")?;
+        }
+    }
 }
 
-/// What the file tells now.
-fn tell(screen: &mut Screen, file: &mut StatusFile) -> Result<Then> {
-    for line in file.lines()? {
-        if Status::read(&line).is_some_and(|s| screen.tell(s) == Then::Ends) {
-            return Ok(Then::Ends);
-        }
-    }
-    Ok(Then::GoesOn)
+/// What is to be seen after all the file tells now.
+fn told(shown: Shown, file: &mut StatusFile) -> Result<Shown> {
+    Ok(file.lines()?.iter().filter_map(|l| Status::read(l)).fold(shown, Shown::after))
 }
 
-/// A window that nothing happens in is not left on the screen.
-fn closes_after(gtk: Gtk, time: Duration) -> Timer {
-    gtk.after(time, move || {
-        gtk.quit();
-        false
-    })
+/// What the desktop's user has set, asked beside the window: ahl_desktop is the one that speaks with the bus.
+struct Desktop {
+    /// it has not said it yet
+    answer: Option<Child>,
+    dark: bool,
+    moves: bool,
+}
+
+impl Desktop {
+    fn ask() -> Desktop {
+        let program = std::env::current_exe().unwrap_or_default().with_file_name("ahl_desktop");
+        let mut c = Command::new(program);
+        c.args(["ask", "3", "look"]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+        Desktop { answer: c.spawn().ok(), dark: false, moves: true }
+    }
+
+    fn fd(&self) -> Option<BorrowedFd<'_>> {
+        self.answer.as_ref()?.stdout.as_ref().map(|o| o.as_fd())
+    }
+
+    /// The whole answer: it writes it at once and ends.
+    fn read(&mut self) {
+        let Some(mut child) = self.answer.take() else { return };
+        let mut said = String::new();
+        let _ = child.stdout.take().map(|o| o.take(1 << 10).read_to_string(&mut said));
+        let _ = child.wait();
+        self.dark = said.lines().any(|l| l == "dark");
+        self.moves = !said.lines().any(|l| l == "still");
+    }
 }

@@ -37,7 +37,7 @@ One thread waits in `base::wait::any` for every descriptor the program serves (t
 Wayland, PipeWire's loop, FUSE and AHL's own sockets are descriptors already, a runtime would be a second loop around them and far more code than AHL's. A library with a loop of its
 own (D-Bus) runs in a thread that hands values to an inbox (`base::inbox`) and no state. A program with a descriptor per app may wait with epoll instead (`storage`), and give what waits for a disk to threads that know a file and no state.
 
-- `splash` has GTK's loop instead of `wait::any`: the same shape, one thread that owns all state; `window` shows what `screen` says, which knows no GTK.
+- `splash` shows a picture and no more: the logo drawn from `data/logo.txt`, below it a picture of name and version that `build` makes (`tools/logo-text.py`). What there is to say or to ask is a notification (`host::message`), which every desktop shows, reads aloud and keeps; so AHL needs no toolkit and no fonts.
 - A helper of a HAL is in a sandbox of its own (`sandbox/src/helper.rs`), with the one way to the desktop it is there for; `ahl_desktop` is not: it is the broker's own way to both buses, and the broker knows it by its process.
 - The AppImage has `ahl` and `ahl_desktop` static, with musl: where the system's glibc is too old for the others they say so (`host/src/need.rs`).
 - A helper starts with `base::helper`, its messages go through `base::message`; `base/examples/echo.rs` has the whole shape.
@@ -62,7 +62,7 @@ Libraries that `ahl` calls; none needs a program of the desktop but bwrap, and t
 | system calls | `rustix` | no libc crate, no `unsafe` |
 | D-Bus | `zbus` 5 with `async-io` | in a thread (`base::bus`); no GLib |
 | Wayland | `wayland-client`, `wayland-protocols` | its Rust backend, no libwayland |
-| GTK 3, Vulkan's loader | none; `ash` | loaded, not linked: AHL is built and starts without them. GTK for `splash` alone: the desktop's fonts, theme, X11, keyboard and screen reader in Rust are almost 90 crates and up to 0.7 s for the first look at the fonts |
+| Vulkan's loader | `ash` | loaded, not linked: AHL is built and starts without it |
 | the local date | `tz-rs` | no dependencies, no `unsafe`; the rules of the time zone's file are longer than all that needs them |
 | tar | none | the crate `tar` has no sparse files of the pax format, which every backup has, and unpacks by paths |
 | FUSE | none | `storage` is the kernel to MediaProvider and the file system to the kernel, and passes most messages on as they are; `fuser` mounts for itself and has the second half alone |

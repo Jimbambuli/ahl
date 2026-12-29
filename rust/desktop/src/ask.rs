@@ -3,13 +3,17 @@
 //!   usb                          the USB devices of the desktop's portal, one id per line
 //!   documents                    where the document portal has its files
 //!   scope UNIT DESCRIPTION PID...  these processes in a scope of their own of the user's systemd; done when systemd has taken it on
-//!   notify TEXT                  a notification of AHL
+//!   message urgent|normal TITLE TEXT [BUTTON]
+//!                                a notification of AHL; urgent: it stays until it is closed. With BUTTON it is a question, done when it is pressed (exit status 10), closed, or
+//!                                SECONDS are over, which closes it
+//!   look                         how the desktop looks: "dark", "still" (no animations), a line each; only from a portal that runs already
 //!   icons                        tells KDE's programs that icons have changed
 //! Exit status 0: answered (what the desktop has not is not printed); 1: no, or nobody to ask; 124: no answer in SECONDS (as timeout says it).
 
 use base::bus::zvariant::{OwnedObjectPath, OwnedValue, Value};
-use base::bus::{body, Bus, Call, CallError, Event, Which};
+use base::bus::{body, Bus, Call, CallError, Event, Rule, Which};
 use base::{wait, About, Failed, Result};
+use rustix::process::Signal;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io::Write;
@@ -22,6 +26,11 @@ const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 const DOCUMENTS: &str = "org.freedesktop.portal.Documents";
 const SYSTEMD: &str = "org.freedesktop.systemd1";
 const NOTIFICATIONS: &str = "org.freedesktop.Notifications";
+const NOTIFICATIONS_PATH: &str = "/org/freedesktop/Notifications";
+/// How long a service may take to show a notification.
+const SHOWS: Duration = Duration::from_secs(5);
+/// The exit status for a button that was pressed (host::message).
+const PRESSED: u8 = 10;
 const LATE: u8 = 124;
 
 fn failed(e: &CallError) -> Failed {
@@ -29,8 +38,11 @@ fn failed(e: &CallError) -> Failed {
 }
 
 pub fn run(args: &[String]) -> Result<()> {
-    let usage =
-        || Failed { status: 2, text: "usage: ask SECONDS portal NAME... | usb | documents | scope UNIT DESCRIPTION PID... | notify TEXT | icons".into() };
+    let usage = || Failed {
+        status: 2,
+        text: "usage: ask SECONDS portal NAME... | usb | documents | scope UNIT DESCRIPTION PID... | message urgent|normal TITLE TEXT [BUTTON] | look | icons"
+            .into(),
+    };
     let args: Vec<&str> = args.iter().map(|a| &**a).collect();
     let [seconds, question, rest @ ..] = &args[..] else { return Err(usage()) };
     let limit = seconds.parse().ok().and_then(|s| Duration::try_from_secs_f64(s).ok()).ok_or_else(usage)?;
@@ -62,13 +74,10 @@ pub fn run(args: &[String]) -> Result<()> {
             let pids = pids.iter().map(|p| p.parse::<u32>().ok()).collect::<Option<Vec<_>>>().filter(|p| !p.is_empty()).ok_or_else(usage)?;
             scope(&mut bus, unit, description, &pids, limit)
         }
-        ("notify", [text]) => {
-            let call = Call::new(NOTIFICATIONS, "/org/freedesktop/Notifications", NOTIFICATIONS, "Notify").within(limit);
-            // (the text is no markup)
-            let text = text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-            let body = ("AHL", 0u32, "io.github.Jimbambuli.AHL", "AHL", text, Vec::<&str>::new(), HashMap::<&str, Value>::new(), -1i32);
-            bus.ask(call, &body).map(|_| ()).map_err(|e| failed(&e))
+        ("message", [urgent @ ("urgent" | "normal"), title, text, button @ ..]) if button.len() < 2 => {
+            message(&mut bus, *urgent == "urgent", title, text, button.first().copied(), end)
         }
+        ("look", []) => out.write_all(look(&mut bus, limit)?.as_bytes()).about("the output"),
         ("icons", []) => {
             bus.emit("/KIconLoader", "org.kde.KIconLoader", "iconChanged", &(0i32,)).map_err(|e| failed(&e))?;
             // (it is out when the bus has answered something after it)
@@ -77,6 +86,72 @@ pub fn run(args: &[String]) -> Result<()> {
         }
         _ => Err(usage()),
     }
+}
+
+fn message(bus: &mut Bus<usize>, urgent: bool, title: &str, text: &str, button: Option<&str>, end: Instant) -> Result<()> {
+    const SIGNAL: usize = 0;
+    const SERVICE: usize = 1;
+    // (who asked ends, or needs no answer any more: a button that does nothing does not stay)
+    let stop = base::signals::arrive(&[Signal::TERM, Signal::INT])?;
+    base::helper::with_parent()?;
+    let call = |method| Call::new(NOTIFICATIONS, NOTIFICATIONS_PATH, NOTIFICATIONS, method).within(SHOWS);
+    let has = bus.ask(call("GetCapabilities"), &()).and_then(|m| body::<Vec<String>>(&m)).map_err(|e| Failed::new(e.to_string()))?;
+    let button = button.filter(|_| has.iter().any(|c| c == "actions"));
+    let text = match has.iter().any(|c| c == "body-markup") {
+        true => text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;"),
+        false => text.into(),
+    };
+    if button.is_some() {
+        bus.listen(SIGNAL, &Rule { sender: Some(NOTIFICATIONS), interface: Some(NOTIFICATIONS), ..Rule::default() })?;
+        bus.watch(SERVICE, NOTIFICATIONS)?;
+    }
+    // (no hint desktop-entry: GNOME Shell closes the notifications of an app it knows once the program that sent them has ended)
+    let actions: Vec<&str> = button.map(|b| vec!["do", b]).unwrap_or_default();
+    let hints = HashMap::from([("urgency", Value::from(if urgent { 2u8 } else { 1u8 }))]);
+    let stays = if urgent || button.is_some() { 0i32 } else { -1 };
+    let body_ = ("AHL", 0u32, "io.github.Jimbambuli.AHL", title, text, actions, hints, stays);
+    let id = bus.ask(call("Notify"), &body_).and_then(|m| body::<u32>(&m)).map_err(|e| Failed::new(e.to_string()))?;
+    if button.is_none() {
+        return Ok(());
+    }
+    loop {
+        for event in bus.events() {
+            match event {
+                Event::Signal(SIGNAL, m) => match m.header().member().map(|n| n.as_str()) {
+                    Some("ActionInvoked") if body::<(u32, String)>(&m) == Ok((id, "do".into())) => {
+                        return Err(Failed { status: PRESSED, text: String::new() });
+                    }
+                    Some("NotificationClosed") if body::<(u32, u32)>(&m).is_ok_and(|(closed, _)| closed == id) => return Ok(()),
+                    _ => {}
+                },
+                Event::Owner(SERVICE, None) | Event::Closed => return Ok(()),
+                _ => {}
+            }
+        }
+        let until = bus.end().map_or(end, |e| e.min(end));
+        let ready = wait::any(&[bus.as_fd(), stop.as_fd()], Some(until)).about("waiting")?;
+        if ready[1].input || Instant::now() >= end {
+            let _ = bus.ask(call("CloseNotification"), &(id,));
+            return Ok(());
+        }
+    }
+}
+
+/// Dark, by the portal; still, by whichever of the desktops' settings says so.
+fn look(bus: &mut Bus<usize>, limit: Duration) -> Result<String> {
+    const LOOK: &str = "org.freedesktop.appearance";
+    const GNOME: &str = "org.gnome.desktop.interface";
+    const KDE: &str = "org.kde.kdeglobals.KDE";
+    let call = Call::new(PORTAL, PORTAL_PATH, "org.freedesktop.portal.Settings", "ReadAll").no_start().within(limit);
+    let all =
+        bus.ask(call, &([LOOK, GNOME, KDE].as_slice(),)).and_then(|m| body::<HashMap<String, HashMap<String, OwnedValue>>>(&m)).map_err(|e| failed(&e))?;
+    let value = |space: &str, key: &str| all.get(space)?.get(key).map(|v| &**v);
+    let number = |space, key| value(space, key).and_then(|v| u32::try_from(v).ok());
+    let still = number(LOOK, "reduced-motion") == Some(1)
+        || value(GNOME, "enable-animations").and_then(|v| bool::try_from(v).ok()) == Some(false)
+        || value(KDE, "AnimationDurationFactor").and_then(|v| <&str>::try_from(v).ok()?.parse::<f32>().ok()) == Some(0.0);
+    let dark = number(LOOK, "color-scheme") == Some(1);
+    Ok([(dark, "dark\n"), (still, "still\n")].into_iter().filter_map(|(is, line)| is.then_some(line)).collect())
 }
 
 /// Those of NAMES the desktop's portal has, with their versions, all asked at once.

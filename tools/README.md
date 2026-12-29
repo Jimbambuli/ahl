@@ -17,4 +17,5 @@ Programs of the build and of a release. Each says at its top how it is used; peo
 | `rmtree` | removes directories without touching what is mounted below them |
 | `buildqueue.sh`, `slotq.sh` | `build`: several builds on one machine at the same time |
 | `smoke.sh`, `wd.sh`, `appscope.sh` | `build`: the run of the smoke parts, the watchdog that ends what hangs, a test in a systemd scope of its own |
+| `logo-text.py` | `build`: the picture of AHL's name and version below the logo at the start |
 | `test-pcscd.sh` | builds the card reader daemon of the smoke part `nfc` |

@@ -5,9 +5,9 @@ use crate::ask::{self, With};
 use crate::parts;
 use crate::start::{await_serving, World};
 use base::{wait, About, Failed, Result};
-use host::window::Answer;
+use host::message::Message;
 use host::world::Outside;
-use host::{data, root, window, Install, Kind, STARTER};
+use host::{data, root, Install, Kind, STARTER};
 use rustix::fs::FlockOperation;
 use rustix::process::Signal;
 use std::fs::File;
@@ -172,11 +172,9 @@ fn removal(ahl: &Install, lock: OwnedFd) -> Result<()> {
         _ => return Ok(()),
     };
     let file = root::uninstall(ahl, purge, parts::replaced(ahl))?;
-    drop(lock); // (AHL has ended, whether the window is still open or not)
+    drop(lock);
     if let Some(file) = file {
-        if window::show(ahl, &format!("removed {}", file.display())) == Answer::None {
-            ahl.notify(&format!("AHL is removed. You can now delete the file {}", file.display()));
-        }
+        Message::removed(&file).show(ahl);
     }
     Ok(())
 }

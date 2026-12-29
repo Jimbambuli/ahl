@@ -12,7 +12,7 @@ const GLIBC: (u32, u32) = (2, 39);
 /// What is missing.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Lack {
-    /// the key of the text in AHL's window (splash/src/screen.rs), with its value; none: it has none for this
+    /// the key of its text in the desktop's language (message.rs), with its value; none: it has none
     pub key: Option<String>,
     pub text: String,
     /// the exit status
@@ -37,7 +37,7 @@ pub fn all(ahl: &Install) -> Result<(), Lack> {
     Err(lack(
         "allow",
         format!(
-            "AHL needs a one-time setup that asks for your password (AppArmor keeps AHL from its sandboxes). Press Allow in the window, or run in a terminal: {command} --setup-sandbox"
+            "AHL needs a one-time setup that asks for your password (AppArmor keeps AHL from its sandboxes). Press Allow in the notification, or run in a terminal: {command} --setup-sandbox"
         ),
     ))
 }

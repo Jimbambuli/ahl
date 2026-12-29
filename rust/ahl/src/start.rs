@@ -2,9 +2,9 @@
 
 use crate::ask::{self, With, ENDED, NO_BROKER};
 use base::{wait, About, Failed, Result};
+use host::message::{Answer, Message};
 use host::need::{self, Lack};
-use host::window::{self, Answer};
-use host::{data, root, Install, Kind};
+use host::{data, root, window, Install, Kind};
 use rustix::fs::{inotify, FlockOperation};
 use rustix::process::{kill_process, pidfd_open, pidfd_send_signal, Pid, PidfdFlags, Signal};
 use std::ffi::OsString;
@@ -29,7 +29,7 @@ const LOOK: Duration = Duration::from_millis(10);
 
 /// Why a command ends.
 pub enum End {
-    /// what is missing or went wrong: at the terminal, or in a window to who started AHL from the desktop
+    /// what is missing or went wrong: at the terminal, or by a notification to who started AHL from the desktop
     Failed(Lack),
     /// the user has seen it, or it is the exit status of what was run
     Quiet(u8),
@@ -91,7 +91,7 @@ struct Starting {
 struct Splash {
     child: Child,
     process: OwnedFd,
-    /// each start has its own file run/splash: one that failed may still show its message
+    /// each start has its own file run/splash
     file: u64,
 }
 
@@ -271,16 +271,12 @@ impl<'a> Command<'a> {
         self.holds = None; // (nobody waits for the answer)
         if !self.for_desktop || std::io::stderr().is_terminal() {
             if !std::io::stderr().is_terminal() {
-                self.ahl.notify(TEXT);
+                Message::note(TEXT).show(self.ahl);
             }
             return failed(1, TEXT);
         }
-        let answer = window::show(self.ahl, "need updated");
-        if answer != Answer::Pressed {
-            eprintln!("ahl: {TEXT}");
-            if answer == Answer::None {
-                self.ahl.notify(TEXT);
-            }
+        eprintln!("ahl: {TEXT}");
+        if Message::updated().show(self.ahl) != Answer::Pressed {
             return Err(End::Quiet(1));
         }
         let lock = self.start_lock()?;
@@ -304,13 +300,13 @@ impl<'a> Command<'a> {
         }
     }
 
-    /// The system lacks something: said at the terminal, or in a window, there with the way to allow the sandboxes.
+    /// The system lacks something: said at the terminal, or by a notification, there with the way to allow the sandboxes.
     fn missing(&self, lack: Lack) -> Done<()> {
         if !self.for_desktop || std::io::stderr().is_terminal() {
             return Err(End::Failed(Lack { key: None, ..lack }));
         }
-        let answer = lack.key.as_ref().map_or(Answer::None, |k| window::show(self.ahl, &format!("need {k}")));
-        if answer == Answer::Pressed && lack.key.as_deref() == Some("allow") {
+        eprintln!("ahl: {}", lack.text);
+        if Message::lack(&lack).show(self.ahl) == Answer::Pressed {
             eprintln!("ahl: {}", root::setup_sandbox(self.ahl)?);
             const ALLOWED: &str = "AHL_ALLOWED";
             if base::env(ALLOWED).is_none() {
@@ -319,10 +315,6 @@ impl<'a> Command<'a> {
                 return failed(1, format!("{}: {e}", self.ahl.itself().display()));
             }
             return failed(1, lack.text);
-        }
-        eprintln!("ahl: {}", lack.text);
-        if answer == Answer::None {
-            self.ahl.notify(&lack.text); // (a system without GTK)
         }
         Err(End::Quiet(lack.status))
     }
@@ -336,7 +328,7 @@ impl<'a> Command<'a> {
         let text = format!("AHL is here twice: as a package of the system and as the AppImage {f}. Both have the same apps and data, and the menu starts the AppImage. To keep only the package: {f} --uninstall (the apps and their data stay), then delete the file. To keep only the AppImage: remove the package.");
         eprintln!("ahl: {text}");
         if !std::io::stderr().is_terminal() {
-            self.ahl.notify(&text);
+            Message::note(&text).show(self.ahl);
         }
     }
 
@@ -366,9 +358,9 @@ impl<'a> Command<'a> {
         }
     }
 
-    /// The command ends after its splash screen: at the app's first window, or its message once it is closed; after LIMIT anyway.
-    fn end_splash(&mut self, limit: Duration) -> bool {
-        let Some(mut s) = self.splash.take() else { return false };
+    /// The command ends after its splash screen: at the app's first window; after LIMIT anyway.
+    fn end_splash(&mut self, limit: Duration) {
+        let Some(mut s) = self.splash.take() else { return };
         let _ = wait::any(&[s.process.as_fd()], Some(Instant::now() + limit));
         let status = self.ahl.at.run.join("splash");
         if status.metadata().is_ok_and(|m| m.ino() == s.file) {
@@ -376,7 +368,6 @@ impl<'a> Command<'a> {
         }
         let _ = pidfd_send_signal(&s.process, Signal::TERM);
         let _ = s.child.wait();
-        true
     }
 
     /// The command's end: its exit status.
@@ -401,13 +392,12 @@ impl<'a> Command<'a> {
             Err(End::Failed(lack)) => lack,
         };
         eprintln!("ahl: {}", lack.text);
-        let line = lack.key.as_ref().map_or_else(|| format!("error {}", lack.text), |k| format!("need {k}"));
-        self.tell(&line);
-        // the next start does not wait for the message, which stands until it is closed
+        let shows = self.splash.is_some();
+        self.end_splash(Duration::ZERO);
+        // (the next start does not wait for the message)
         (self.starting, self.holds) = (None, None);
-        let shown = self.end_splash(Duration::from_secs(60));
-        if self.for_desktop && !shown && !std::io::stderr().is_terminal() && window::show(self.ahl, &line) == Answer::None {
-            self.ahl.notify(&lack.text);
+        if self.for_desktop && (shows || !std::io::stderr().is_terminal()) {
+            Message::lack(&lack).show(self.ahl);
         }
         lack.status
     }

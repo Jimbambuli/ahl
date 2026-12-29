@@ -22,13 +22,13 @@ $CLI > $O/back.txt 2>&1 < /dev/null; chk "started again: the entries are back" "
 # a start that fails
 $CLI stop > /dev/null 2>&1; mv $K/dalvik-cache $K/dc; echo x > $K/dalvik-cache
 Q=$(sed -n 's/^Exec=//p' $D/applications/$ID.desktop); (eval "${Q/\%u /}" > $O/fail.txt 2>&1 < /dev/null; echo "rc $?" >> $O/fail.txt) & F=$!
-until_ 60 "grep -q '^error' $K/run/splash 2> /dev/null"; sleep 1; spectacle -b -n -f -o $O/shot-fail.png > /dev/null 2>&1; pgrep -fa ahl_splash > $O/failwin.txt; grep '^error' $K/run/splash >> $O/failwin.txt
-chk "the services do not start: the window says it and stays" "grep -q ahl_splash $O/failwin.txt && grep -q '^error the Android services did not start' $O/failwin.txt"
-pkill -f ahl_splash; wait $F; tail -5 $K/log/broker.log > $O/fail-broker.txt; rm $K/dalvik-cache; mv $K/dc $K/dalvik-cache
-# without the splash screen (switched off): a window all the same
+told() { grep -c '^NOTIFY .*|the Android services did not start.*urgency=2' $O/notify.log; }
+wait $F; chk "the services do not start: a notification says it and stays" "[ \$(told) = 1 ] && grep -qx 'rc 1' $O/fail.txt"
+tail -5 $K/log/broker.log > $O/fail-broker.txt; rm $K/dalvik-cache; mv $K/dc $K/dalvik-cache
+# without the splash screen (switched off): all the same
 echo "io.github.jimbambuli.ahl.settings splash off" >> $K/broker/system/app-config; mv $K/dalvik-cache $K/dc; echo x > $K/dalvik-cache
 (eval "${Q/\%u /}" > $O/fail2.txt 2>&1 < /dev/null) & F=$!
-until_ 60 "pgrep -f ahl_splash > /dev/null"; sleep 1; pgrep -fa ahl_splash > $O/failwin2.txt; chk "... also with the splash screen switched off" "[ -s $O/failwin2.txt ]"; pkill -f ahl_splash; wait $F; rm $K/dalvik-cache; mv $K/dc $K/dalvik-cache
+wait $F; chk "... also with the splash screen switched off" "[ \$(told) = 2 ]"; rm $K/dalvik-cache; mv $K/dc $K/dalvik-cache
 # the data directory moved: the links in it named the old place
 sed -i '/splash off/d' $K/broker/system/app-config; ln -sfn /nonexistent/reg $K/broker/app; ln -sfn /nonexistent/storage $K/broker/media
 $CLI list > $O/moved.txt 2>&1; chk "links of a data directory that was moved are set anew" "grep -q $P $O/moved.txt && [ -d $K/broker/app ] && [ -d $K/broker/media ]"

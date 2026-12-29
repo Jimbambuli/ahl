@@ -32,6 +32,7 @@ use std::os::fd::BorrowedFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::UNIX_EPOCH;
 use work::{Of, Shared};
 
@@ -53,11 +54,21 @@ pub struct Backup<'a> {
     pub layout: &'a str,
     /// AHL Settings' package: its data are settings
     pub starter: &'a str,
-    /// the program of the window; None: no window (no display, or a terminal)
-    pub splash: Option<PathBuf>,
+    /// None: no window (no display, or a terminal)
+    pub window: Option<Window<'a>>,
     /// has something to read once it is to be cancelled: Ctrl+C, the session's end
     pub stop: Option<BorrowedFd<'a>>,
 }
+
+/// The desktop's programs that show the work. (The caller's: they are asked for AHL's start too.)
+pub struct Window<'a> {
+    /// how far it is, by the file, which is its standard input too
+    pub shows: Box<dyn Fn(&Path) -> Command + 'a>,
+    /// the way to stop the work of this name: its exit status is CANCELS then
+    pub cancels: Box<dyn Fn(&str) -> Command + 'a>,
+}
+/// host::message::PRESSED
+pub const CANCELS: i32 = 10;
 
 /// What came of it, for the command line.
 pub struct Done {

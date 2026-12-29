@@ -3,6 +3,7 @@
 use base::signals::arrive;
 use base::{Failed, Result};
 use checks::{Checks, Host};
+use host::message::Message;
 use host::need::{self, Lack};
 use host::world::Ended;
 use host::{data, gpu, menu, view, window, Install, Kind, STARTER};
@@ -117,8 +118,15 @@ pub fn closed(ahl: &Install) -> Option<Lack> {
 
 fn backup_of<'a>(ahl: &'a Install, stop: Option<BorrowedFd<'a>>) -> backup::Backup<'a> {
     let shown = window::possible() && !std::io::stderr().is_terminal();
-    let splash = shown.then(|| ahl.native.join("bin/ahl_splash"));
-    backup::Backup { at: &ahl.at, version: &ahl.version, layout: data::LAYOUT, starter: STARTER, splash, stop }
+    let window = shown.then(|| backup::Window {
+        shows: Box::new(|file| {
+            let mut c = ahl.program("ahl_splash");
+            c.arg(file).arg(ahl.tree.join(window::TEXT));
+            c
+        }),
+        cancels: Box::new(|what| Message::work(what).command(&ahl.tree)),
+    });
+    backup::Backup { at: &ahl.at, version: &ahl.version, layout: data::LAYOUT, starter: STARTER, window, stop }
 }
 
 /// Goes on with an interrupted restore.

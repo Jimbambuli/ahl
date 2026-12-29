@@ -62,12 +62,12 @@ for x in "half.tar file damaged" "headonly.tar file damaged" "foreign.tar file n
   chk "refused, nothing changed: $x" "no $x"; done
 chk "no such directory, no right to write: said" '! run one make $D/none/x.tar yes && [ "$(val one why)" = write ] && mkdir closed && chmod 500 closed && ! run one make $D/closed/x.tar yes && [ "$(val one why)" = write ]'
 
-# cancelled: by Ctrl+C, by the button of the window
+# cancelled: by Ctrl+C, by the button of the notification
 head -c 1500000000 /dev/zero > one/storage/0/big; cp $F kept.tar; cp $F again.tar
 part() { local i; for i in $(seq 1000); do [ ! -e $1 ] || return 0; sleep 0.01; done; return 1; }
 chk "a cancelled backup leaves the file that was there and no other" 'AHL_HOME=$D/one python3 -I -c "import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execv(sys.argv[1], sys.argv[1:])" $P make $D/again.tar yes & p=$!; part again.tar.part && sleep 0.1; kill -INT $p; wait $p; [ $? = 130 ] && [ "$(val one state)" = cancelled ] && cmp again.tar kept.tar && [ ! -e again.tar.part ]'
-printf '#!/bin/sh\ncp "$1" %s/work; grep -q "^percent" "$1" && exit 10; sleep 0.3; exit 10\n' $D > window; chmod 755 window
-chk "... by the window's button" 'SPLASH=$D/window run one make $D/again.tar yes; [ $? = 130 ] && head -1 work | grep -qx backup && [ ! -e one/run/work ] && cmp again.tar kept.tar'
+printf '#!/bin/sh\n[ $1 != shows ] || { cp "$2" %s/work; exec sleep 9; }\n[ "$2" = backup ] && sleep 0.1; exit 10\n' $D > window; chmod 755 window
+chk "... by the notification's button" 'WINDOW=$D/window run one make $D/again.tar yes; [ $? = 130 ] && head -1 work | grep -qx backup && [ ! -e one/run/work ] && cmp again.tar kept.tar'
 run one make $D/large.tar yes > /dev/null
 chk "a cancelled restore changes nothing" 'AHL_HOME=$D/two python3 -I -c "import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execv(sys.argv[1], sys.argv[1:])" $P restore $D/large.tar & p=$!; part two/restore/storage/0/big; kill -INT $p; wait $p; [ $? = 130 ] && [ ! -e two/restore ] && list two && diff one.list two.list'
 chk "no process of it is left" '! pgrep -f "backup-box.*$D"'

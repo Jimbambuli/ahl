@@ -6,10 +6,6 @@ shot() { spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; }
 mkdir -p $O/bin; for x in pkexec sudo; do printf '#!/bin/bash\necho "%s $*" >> %s/root.txt; exit 1\n' $x $O > $O/bin/$x; chmod 755 $O/bin/$x; done; export PATH=$O/bin:$PATH   # never the machine's
 until_() { local i; for i in $(seq $(($1 * 5))); do eval "$2" && return 0; sleep 0.2; done; return 1; }
 cp $CLI $O/AHL.AppImage; A=$O/AHL.AppImage
-# the windows for what a system lacks: shown, the button's answer
-for n in allow vulkan "glibc 2.39" "programs unzip"; do f=$O/need.txt; echo "need $n" > $f; $T/own/bin/ahl_splash $f 1.0 < $f > /dev/null 2>&1 & W=$!; sleep 2; shot "need-${n%% *}"
-  if [ "$n" = allow ]; then echo "windows $(python3 -I $T/broker/appdrive.py $O /dev/null $O $(readlink -f $T/own)/bin/fakein $ID geo: 2>&1 | tail -3 | tr '\n' ' ')" >> $O/steps.txt; fi
-  kill $W; wait $W 2> /dev/null; done
 $A > $O/start.txt 2>&1 < /dev/null & S=$!
 until_ 20 "grep -q '^services' $K/run/splash 2> /dev/null"; sleep 0.3; shot first; head -3 $K/run/splash > $O/splash.txt; wait $S; r=$?; sleep 3; shot settings
 chk "a double click starts AHL ($r), the splash screen says it is the first time" "[ $r = 0 ] && grep -qx first $O/splash.txt"
@@ -19,8 +15,8 @@ x=$(sed -n 's/^Exec=//p' $E); x=${x/\%u /}; eval "$x" > $O/entry.txt 2>&1 < /dev
 $K.AppImage --install $T/broker/hello.apk > $O/install.txt 2>&1; chk "an app installed: its entry" "until_ 10 '[ -f $D/applications/$ID.$P.desktop ]'"
 mv $A $O/moved.AppImage; A=$O/moved.AppImage; $A list > /dev/null 2>&1; chk "moved, started once: link and entry follow" "[ \$(readlink $K.AppImage) = $A ] && grep -qF '$K.AppImage' $E"
 # AHL Settings' removal: what ahl.AppConfig leaves for the command that started the world
-echo keep > $K/run/uninstall; timeout 60 $A stop > $O/stop.txt 2>&1; until_ 20 "[ ! -e $E ]"; sleep 2; shot removed; pgrep -f ahl_splash > $O/removed.txt; pkill -f ahl_splash
-chk "removed, the data kept: entries, link gone; a window names the file" "[ -s $O/removed.txt ] && [ ! -e $E ] && [ ! -e $D/applications/$ID.$P.desktop ] && [ ! -L $K.AppImage ] && [ -d $K/reg ] && [ -f $A ]"
+echo keep > $K/run/uninstall; timeout 60 $A stop > $O/stop.txt 2>&1; until_ 20 "[ ! -e $E ]"; sleep 2; shot removed
+chk "removed, the data kept: entries, link gone; a notification names the file" "grep -qF \"$A|io.github.Jimbambuli.AHL|\" $O/notify.log && [ ! -e $E ] && [ ! -e $D/applications/$ID.$P.desktop ] && [ ! -L $K.AppImage ] && [ -d $K/reg ] && [ -f $A ]"
 $A list > $O/list.txt 2>&1; chk "started again: the app is still there" "grep -q $P $O/list.txt"
 $A --uninstall --purge > $O/purge.txt 2>&1 < /dev/null; r=$?
 chk "--uninstall --purge: nothing left but the file ($r; $(ls -A $D | tr '\n' ' '))" "[ $r = 0 ] && [ ! -e $K ] && [ ! -e $E ] && [ -f $A ]"
