@@ -236,7 +236,6 @@ struct WaylandFrameComposer::State {
         // picture-in-picture (above the windows); at Android's place on the display (its margins), Android's size
         zwlr_layer_surface_v1* layer = nullptr;
         int32_t layerX = INT32_MIN, layerY = 0, layerW = 0, layerH = 0;   // its margins and size as committed last (logical)
-        uint32_t layerSerial = 0;   // its configure not yet acknowledged
         xdg_toplevel_session_v1* session = nullptr;   // its place in its app's session of the desktop (xdg-session-management)
         std::string sessionName;   // its name there; empty: it is in none
         std::string sessionApp;    // the app id it joined with (appSessions)
