@@ -35,10 +35,10 @@ already there and current is kept (a build after a change rebuilds only what the
 - Network: about 35 GB to download the first time (AOSP 30 GB with depth 1, org.freedesktop.Sdk, Gradle, the
   Android SDK, AHL Settings' libraries); later `setup` runs only check
 - Packages (`make-ahl check` names the missing ones with the command that installs them, from `data/packages.txt`):
-  - Fedora: `git curl python3 python3-mako rsync unzip zip xz gcc cargo clang binutils meson ninja-build pkgconf-pkg-config
+  - Fedora: `git curl python3 python3-mako python3-pyyaml rsync unzip zip xz gcc cargo clang binutils meson ninja-build pkgconf-pkg-config
     util-linux vulkan-loader-devel libcap-devel flatpak squashfs-tools patch zstd`, recommended `ccache`; optional `libva-devel libavcodec-free-devel`
     (without them the video codecs' program is only built for the package)
-  - Debian/Ubuntu: `git curl python3 python3-mako rsync unzip zip xz-utils gcc cargo clang binutils meson ninja-build pkgconf
+  - Debian/Ubuntu: `git curl python3 python3-mako python3-yaml rsync unzip zip xz-utils gcc cargo clang binutils meson ninja-build pkgconf
     util-linux libvulkan-dev libcap-dev flatpak
     squashfs-tools patch zstd ccache`, optional `libva-dev libavcodec-dev libavutil-dev`
 - Rust 1.85 or newer (`rust-version` in `rust/Cargo.toml`; Debian 13 has it). Where the system's `cargo` is older the build takes a newer one that is

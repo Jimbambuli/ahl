@@ -10,6 +10,7 @@
 world_init() {   # TREE OUTDIR [desktop] -- ARGS (the script's, for its new start in the test session)
   T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; WMODE=${3:-plain}; [ "$3" = -- ] && WMODE=plain
   WORLD_OUTPUT=${WORLD_OUTPUT:-1600x1400}
+  [[ $PATH = $T/bin:* ]] || export PATH=$T/bin:$PATH   # the tree's bwrap before the system's, as ahl does
   if [ $WMODE = desktop ] && [ -z "$AHL_WORLD_SESSION" ]; then   # the test session's bus (no service activation: nothing outlives it)
     while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done; shift
     rm -rf $O/xdg; mkdir -p $O/xdg $O/home; chmod 700 $O/xdg
@@ -98,6 +99,7 @@ world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin);
   local SB=($T/bin/bwrap --allow-new-privs --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
     --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
     --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --bind $H.outside $H.outside --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
+    --setenv PATH /app/ahl/bin:/usr/bin:/bin
     --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as ahl's world_sandbox; the starter app: its stand-in
   for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
   SB+=("$@")   # after the tree: a part's own binds may lie over a file of it

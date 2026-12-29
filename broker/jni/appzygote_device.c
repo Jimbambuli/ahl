@@ -771,7 +771,8 @@ static void leave_network(void) {
     close(s);
 }
 // For every process the zygote forks, before anything else in it. EPERM for unshare(CLONE_NEWNET), which the sandbox' filter (ahl world) lets pass for the zygote alone, and for a
-// signal to the zygote, the sandbox' first process: on a device it is another user's. The kernel keeps from it only those it has no handler for, and AOSP's has some, for a crash's report
+// signal to the zygote, the sandbox' first process: on a device it is another user's. The kernel keeps from it only those it has no handler for, and AOSP's has some, for a crash's report.
+// By the number alone: one to another thread of the zygote, to the own group (kill(0)) or by a pidfd still arrives, and ends no more than the app's own sandbox
 static void close_calls(void) {
     static int32_t closed;   // (a child zygote's: it has it already)
     if (closed) return;

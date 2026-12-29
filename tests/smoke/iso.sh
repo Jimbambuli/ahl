@@ -10,13 +10,16 @@ P=io.github.jimbambuli.ahl.isotest
 run() {   # MODE ABI (empty: the kernel's)
   local m=$1 abi=$2 x=()
   [ -n "$abi" ] && x=(--ro-bind $B/appzygote-abi$abi.so /app/ahl/device/system/lib64/libahl_d_appzygote.so --ro-bind $B/appzygote-abi$abi.so $(readlink -f $T/device)/system/lib64/libahl_d_appzygote.so)
+  rm -rf --one-file-system "$O/log"   # (the world's before)
   world_start "${x[@]}"
   INSTALL_ARGS=$([ $m = arm64 ] && echo "--abi arm64-v8a") install_apks $B/isotest.apk
   start $m $P/.Main $([[ $m = open || $m = abi1 || $m = abi0open ]] && echo "--ez dumpable true")
-  waitfor 'System.err: ISO done' 120 || echo "$m: no end in 120 s" >> $O/drive.txt
+  waitfor 'System.err: ISO done' 120
   world_stop
+  chk "$m: the app's checks came to their end" "applog $P | grep -q 'System.err: ISO done'"
   applog $P | sed -n 's/.*System.err: \(ISO .*\)/\1/p' > $O/$m-iso.txt; cp $O/broker.log $O/$m-broker.log; cp $O/logcat.txt $O/$m-logcat.txt
   if [ $m = abi0open ]; then iso_dumpable $m 1 OPEN; else iso_check $m "$abi"; fi
 }
-for m in ${ISO_MODES:-kernel abi5 abi0 arm64 open abi1 abi0open}; do case $m in kernel|arm64|open) run $m "";; abi0open) run $m 0;; abi*) run $m ${m#abi};; esac; done
+[ $(uname -m) = aarch64 ] && bridge= || bridge=arm64   # an arm64 machine has no bridge: its kernel run is arm64 code already
+for m in ${ISO_MODES:-kernel abi5 abi0 $bridge open abi1 abi0open}; do case $m in kernel|arm64|open) run $m "";; abi0open) run $m 0;; abi*) run $m ${m#abi};; esac; done
 world_end

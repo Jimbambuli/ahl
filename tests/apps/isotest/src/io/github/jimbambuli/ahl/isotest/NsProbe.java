@@ -347,7 +347,7 @@ public class NsProbe extends Activity {
 
     /** The world's global dalvik-cache: every app reads it and changes nothing (app.te dalvikcache_data_file). "dalvik-cache PKG N FILE": file count and first .vdex, then read, append, chmod, setxattr of it and a new file. */
     void dalvikCache() {
-        String dc = "/data/dalvik-cache/x86_64";
+        String dc = "/data/dalvik-cache/" + (android.os.Build.SUPPORTED_ABIS[0].startsWith("arm64") ? "arm64" : "x86_64");
         String[] l = new File(dc).list();
         String a = null;
         if (l != null) for (String f : l) if (f.endsWith("@classes.vdex")) { a = dc + "/" + f; break; }
