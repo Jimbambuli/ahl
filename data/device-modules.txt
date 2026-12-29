@@ -211,7 +211,7 @@ surfaceflinger audioserver mediametrics keystore2 gatekeeperd gpuservice cameras
 com.android.hardware.gatekeeper.nonsecure
 # the key layouts, character maps and input device configurations of a device (frameworks/base/data/keyboards/keyboards.mk):
 # the input reader's keyboards, Virtual.kcm of the virtual keyboard (KeyCharacterMap.load(VIRTUAL_KEYBOARD))
-keylayout_data keychars_data idc_data
+keylayout_data keychars_data idc_data ahl_keylayouts
 # GLES over ANGLE; Vulkan from Mesa's Venus, which Soong does not build: components/device.sh mesa_venus
 libEGL_angle libGLESv1_CM_angle libGLESv2_angle
 # the Vulkan hardware features of the world, asked at its start (ahl world)

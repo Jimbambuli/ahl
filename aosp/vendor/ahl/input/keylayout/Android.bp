@@ -1,0 +1,12 @@
+// AOSP's key layouts of the DualSense controllers without "requires_kernel_config": libinput ends the process that asks for it where the
+// kernel's configuration cannot be read, as on many desktops (no /proc/config.gz). The driver is in today's kernels.
+// /vendor/usr/keylayout comes before /system/usr/keylayout (libinput's InputDevice.cpp).
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+prebuilt_usr_keylayout {
+    name: "ahl_keylayouts",
+    vendor: true,
+    srcs: ["*.kl"],
+}
