@@ -592,9 +592,11 @@ struct WaylandFrameComposer::State {
     int64_t wheelTimeout(int64_t now) const;
     // a touchpad's pinch: its task, where it began (display pixels), its centre's motion (logical) and its turn (radians). The
     // fingers go down once it says which way it goes
-    bool padPinch = false;
-    int32_t padTask = 0;
-    double padX = 0, padY = 0, padDx = 0, padDy = 0, padTurn = 0;
+    struct PadPinch {
+        bool on = false;
+        int32_t task = 0;
+        double x = 0, y = 0, dx = 0, dy = 0, turn = 0;
+    } pad;
     // The desktop's touch screen (wl_touch; Waydroid's hwcomposer was the idea): while the seat has touch the source has
     // a touch screen of kTouchSlots slots (kTouchScreen), and each point of the desktop on a window of Android's is a slot of it
     // at its place on the display, stamped with the compositor's time (eventNs), each wl_touch.frame one report. A point stays

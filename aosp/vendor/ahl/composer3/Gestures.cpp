@@ -157,13 +157,13 @@ void State::fingersEnd(const char* why) {
     const int32_t task = two.task;
     two.on = false;
     wheelGesture.on = false;
-    padPinch = false;
+    pad.on = false;
     if (pointerTask != nullptr && pointerTask->id == task && band == 0 && !coveredAt(pointerTask, px, py)) pointerIn();
 }
 // Ctrl (+ Shift) + wheel over a window whose app takes the shortcuts: a pinch (a turn) of two fingers around the pointer
 // (wheel down: zoom out, turn clockwise); true: the wheel's motion is the fingers'
 bool State::wheelShortcut(int32_t v120) {
-    if (pointerTask == nullptr || noShortcuts.count(pointerTask->id) != 0 || buttons != 0 || padPinch) return false;
+    if (pointerTask == nullptr || noShortcuts.count(pointerTask->id) != 0 || buttons != 0 || pad.on) return false;
     if (!(modifiers & kModControl) || (modifiers & (kModAlt | kModSuper))) return false;
     const bool turn = (modifiers & kModShift) != 0;
     const int64_t now = nowNs();
@@ -223,38 +223,38 @@ void pinchBegin(void* data, zwp_pointer_gesture_pinch_v1*, uint32_t, uint32_t, w
         ALOGI("hwc3-wayland: touchpad pinch of %u fingers not on a window of Android's", fingers);
         return;
     }
-    st->padX = t->x + (st->px - t->margin) * st->scale, st->padY = t->y + (st->py - t->margin) * st->scale;
-    st->padDx = st->padDy = st->padTurn = 0;
-    st->padTask = t->id;
-    st->padPinch = true;
+    st->pad.x = t->x + (st->px - t->margin) * st->scale, st->pad.y = t->y + (st->py - t->margin) * st->scale;
+    st->pad.dx = st->pad.dy = st->pad.turn = 0;
+    st->pad.task = t->id;
+    st->pad.on = true;
     ALOGI("hwc3-wayland: touchpad pinch of %u fingers on task %d", fingers, t->id);
 }
 void pinchUpdate(void* data, zwp_pointer_gesture_pinch_v1*, uint32_t, wl_fixed_t dx, wl_fixed_t dy, wl_fixed_t scale,
                  wl_fixed_t rotation) {
     auto* st = static_cast<State*>(data);
-    if (!st->padPinch) return;
-    st->padDx += wl_fixed_to_double(dx), st->padDy += wl_fixed_to_double(dy);
+    if (!st->pad.on) return;
+    st->pad.dx += wl_fixed_to_double(dx), st->pad.dy += wl_fixed_to_double(dy);
     const double z = wl_fixed_to_double(scale), turn = wl_fixed_to_double(rotation) * M_PI / 180;
     ALOGI("hwc3-wayland: touchpad pinch scale %.4f rotation %+.2f moved %+.1f,%+.1f", z, wl_fixed_to_double(rotation),
-          st->padDx, st->padDy);
-    st->padTurn += turn;
-    const double cx = st->padX + st->padDx * st->scale, cy = st->padY + st->padDy * st->scale;
+          st->pad.dx, st->pad.dy);
+    st->pad.turn += turn;
+    const double cx = st->pad.x + st->pad.dx * st->scale, cy = st->pad.y + st->pad.dy * st->scale;
     if (!st->two.on) {
-        if (st->pointerTask == nullptr || st->pointerTask->id != st->padTask || st->buttons != 0) {
-            st->padPinch = false;
+        if (st->pointerTask == nullptr || st->pointerTask->id != st->pad.task || st->buttons != 0) {
+            st->pad.on = false;
             return;
         }
         const bool zooms = std::fabs(z - 1) >= 0.01;
-        if (!zooms && std::fabs(st->padTurn) < M_PI / 180) return;
+        if (!zooms && std::fabs(st->pad.turn) < M_PI / 180) return;
         st->fingersStart(cx, cy, !zooms ? 0 : z > 1 ? 1 : -1);
         if (!st->two.on) return;
     }
-    st->fingersTo(cx, cy, z, st->padTurn);
+    st->fingersTo(cx, cy, z, st->pad.turn);
 }
 void pinchEnd(void* data, zwp_pointer_gesture_pinch_v1*, uint32_t, uint32_t, int32_t cancelled) {
     auto* st = static_cast<State*>(data);
-    if (!st->padPinch) return;
-    st->padPinch = false;
+    if (!st->pad.on) return;
+    st->pad.on = false;
     if (cancelled) st->fingersEnd("the touchpad's pinch cancelled"); else st->two.ending = "the touchpad's pinch ended";
 }
 const zwp_pointer_gesture_pinch_v1_listener kPinch = {pinchBegin, pinchUpdate, pinchEnd};
