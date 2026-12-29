@@ -1,0 +1,5 @@
+aconfig_values {
+    name: "aconfig-values-vendor_ahl_release-cp4a-android.webkit-all",
+    package: "android.webkit",
+    srcs: ["*_flag_values.textproto"],
+}
