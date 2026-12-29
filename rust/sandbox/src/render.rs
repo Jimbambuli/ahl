@@ -44,8 +44,16 @@ fn server_sandbox(w: &World, cache: &Path) -> Result<(Args, PathBuf)> {
     Ok((a, venus))
 }
 
+/// Whose server it is. The composer's alone also makes DRM syncobjs, for the desktop's explicit synchronization: every command more
+/// of a server is one more that an app reaches.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Of {
+    Composer,
+    Other,
+}
+
 /// The server with its socket DIR/vtest and its cache in CACHE; both made here, DIR anew.
-fn server(w: &World, dir: &Path, cache: &Path) -> Result<Args> {
+fn server(w: &World, dir: &Path, cache: &Path, of: Of) -> Result<Args> {
     match std::fs::remove_dir_all(dir) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e).about(dir.display()),
         _ => {}
@@ -57,6 +65,9 @@ fn server(w: &World, dir: &Path, cache: &Path) -> Result<Args> {
     a.rw(cache, cache);
     a.add(&[&"--chdir", &dir, &venus.join("bin/virgl_test_server")]);
     a.options("--venus --no-virgl --socket-path=vtest");
+    if of == Of::Composer {
+        a.options("--sync-objects");
+    }
     Ok(a)
 }
 
@@ -71,8 +82,8 @@ pub struct Server {
 }
 
 impl Server {
-    pub fn start(w: &World, dir: PathBuf, cache: &Path) -> Result<Server> {
-        let (args, _held) = server(w, &dir, cache)?.into_list();
+    pub fn start(w: &World, dir: PathBuf, cache: &Path, of: Of) -> Result<Server> {
+        let (args, _held) = server(w, &dir, cache, of)?.into_list();
         let log = log(&dir)?;
         let mut c = Command::new("bwrap");
         c.args(args).stderr(log.try_clone().about("server.log")?).stdout(log);

@@ -4,7 +4,7 @@
 
 use crate::bwrap::{exec, Args, DEVICE_PATH};
 use crate::helper::{beside, Helper, FD};
-use crate::render::{other_filter, Server};
+use crate::render::{other_filter, Of, Server};
 use crate::{is_socket, lines, mkdir, pair, World};
 use base::{env, About, Failed, Result};
 use std::ffi::{OsStr, OsString};
@@ -24,8 +24,9 @@ pub fn run(w: &World, sock: &Path, uid: &OsStr, program: &[OsString]) -> Result<
     // (before anything else is opened, which could have the number)
     let place = base::helper::Place::keep(FD);
     // a native service of init's group graphics gets a render server of its own instead of /dev/dri
+    let of = if has("AHL_HAL_DISPLAY") { Of::Composer } else { Of::Other };
     let gpu = match has("AHL_HAL_GPU") {
-        true => Some(Server::start(w, w.at.view(&format!("venus-{name}")), &w.at.home.join(format!("venus-cache/run-venus-{name}")))?),
+        true => Some(Server::start(w, w.at.view(&format!("venus-{name}")), &w.at.home.join(format!("venus-cache/run-venus-{name}")), of)?),
         false => None,
     };
 

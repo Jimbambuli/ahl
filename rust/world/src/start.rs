@@ -11,7 +11,7 @@ use base::dir::Dir;
 use base::{About, Failed, Result};
 use rustix::io::{fcntl_setfd, FdFlags};
 use rustix::net::sockopt::set_socket_passcred;
-use sandbox::render::Server;
+use sandbox::render::{Of, Server};
 use std::ffi::OsString;
 use std::fs::File;
 use std::os::fd::{AsRawFd, OwnedFd};
@@ -95,7 +95,7 @@ pub fn world(p: &Paths, numbers: broker::Numbers) -> Result<()> {
     let mut session: Session = webview_address()?.into_iter().map(|a| ("AHL_WEBVIEW_ADDRESS", a.into())).collect();
     let mut desktop = Desktop::ask(p, &session)?;
     let venus = p.v.join("venus");
-    let gpu = Server::start(&p.w, venus.clone(), &p.w.at.home.join("venus-cache/venus"))?;
+    let gpu = Server::start(&p.w, venus.clone(), &p.w.at.home.join("venus-cache/venus"), Of::Other)?;
 
     let mut mounts = MountPoints::default();
     root(p, &mut mounts)?;

@@ -6,7 +6,7 @@
 //! obb directories. The network only for an app of group inet (AHL_APP_NET).
 
 use crate::bwrap::{exec, stray, Args, DEVICE_PATH};
-use crate::render::{app_filter, Server};
+use crate::render::{app_filter, Of, Server};
 use crate::shell::{storage_links, test_args};
 use crate::{lines, mkdir, World};
 use base::dir::Dir;
@@ -88,7 +88,7 @@ pub fn run(w: &World, package: &OsStr, uid: &OsStr, sock: &Path) -> Result<()> {
     mkdir(&app.dir)?;
     app.dir = app.dir.canonicalize().about(app.dir.display())?;
     // (ready below, when the sandbox takes its socket; its cache goes with the app)
-    let gpu = Server::start(w, w.at.view(&format!("venus-app-{}", app.uid)), &app.dir.join("gpu"))?;
+    let gpu = Server::start(w, w.at.view(&format!("venus-app-{}", app.uid)), &app.dir.join("gpu"), Of::Other)?;
     let root = prepare_data(w, &app)?;
     if app.system.is_none() {
         prepare_storage(w, &app)?;

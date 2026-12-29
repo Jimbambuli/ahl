@@ -1,0 +1,232 @@
+venus: DRM syncobjs for the one client that is started with them
+
+A compositor with linux-drm-syncobj-v1 takes a buffer's fences as points of
+syncobjs, and those come from a DRM device, which Android's processes do not
+have. vtest has commands for them, but only in a build with DRM renderers and
+for a context of such a renderer. Compile them with libdrm alone, and give the
+seven that the Wayland composer uses a render node of the server's own, only
+with --sync-objects. Without it, as for every app, they fail as before and
+end the client's connection.
+
+diff --git a/vtest/vtest.h b/vtest/vtest.h
+--- a/vtest/vtest.h
++++ b/vtest/vtest.h
+@@ -46,6 +46,7 @@ int vtest_init_renderer(bool multi_clients,
+                         int ctx_flags,
+                         const char *render_device);
+ void vtest_cleanup_renderer(void);
++void vtest_allow_sync_objects(void);
+ 
+ int vtest_create_context(struct vtest_input *input, int out_fd,
+                          uint32_t length_dw, struct vtest_context **out_ctx);
+diff --git a/vtest/vtest_renderer.c b/vtest/vtest_renderer.c
+--- a/vtest/vtest_renderer.c
++++ b/vtest/vtest_renderer.c
+@@ -167,7 +167,7 @@ struct vtest_context {
+ 
+    struct list_head sync_waits;
+ 
+-#ifdef ENABLE_DRM
++#ifdef ENABLE_LIBDRM
+    /* A threadpool for blocking syncobj waits.  We don't want to serialize
+     * waits, because the wakeups could be out of order.  But we dont' want
+     * to have to spawn a thread for each wait.  So use a threadpool that
+@@ -547,7 +547,7 @@ int vtest_buf_read(struct vtest_input *input, void *buf, int size)
+    return size;
+ }
+ 
+-#ifdef ENABLE_DRM
++#ifdef ENABLE_LIBDRM
+ static void vtest_free_drm_sync_wait(struct vtest_drm_sync_wait *wait)
+ {
+    close(wait->pipe_fd);
+@@ -731,7 +731,7 @@ static struct vtest_context *vtest_new_context(struct vtest_input *input,
+ 
+       list_inithead(&ctx->sync_waits);
+ 
+-#ifdef ENABLE_DRM
++#ifdef ENABLE_LIBDRM
+       threadpool_init(&ctx->drm_sync_wait_pool);
+ #endif
+ 
+@@ -856,7 +856,7 @@ void vtest_destroy_context(struct vtest_context *ctx)
+    }
+    list_inithead(&ctx->sync_waits);
+ 
+-#ifdef ENABLE_DRM
++#ifdef ENABLE_LIBDRM
+    threadpool_fini(&ctx->drm_sync_wait_pool);
+ #endif
+ 
+@@ -2512,12 +2512,37 @@ int vtest_submit_cmd2(uint32_t length_dw)
+    return 0;
+ }
+ 
+-#ifdef ENABLE_DRM
++#ifdef ENABLE_LIBDRM
++
++static bool sync_objects;
++
++void vtest_allow_sync_objects(void)
++{
++   sync_objects = true;
++}
++
++/* A render node for the syncobjs of a client whose context has none (Venus): only with --sync-objects.
++ * They are of no device: a compositor on another one takes them, too.
++ */
++static int vtest_get_sync_fd(void)
++{
++   static int fd = -ENODEV;
++   uint64_t timeline;
++
++   for (int minor = 128; sync_objects && fd < 0 && minor < 192; minor++) {
++      fd = drmOpenRender(minor);
++      if (fd >= 0 && (drmGetCap(fd, DRM_CAP_SYNCOBJ_TIMELINE, &timeline) || !timeline)) {
++         close(fd);
++         fd = -ENODEV;
++      }
++   }
++   return fd < 0 ? -ENODEV : fd;
++}
+ 
+ int vtest_drm_sync_create(UNUSED uint32_t length_dw)
+ {
+    struct vtest_context *ctx = vtest_get_current_context();
+-   int fd = virgl_renderer_get_dev_fd(ctx->ctx_id);
++   int fd = vtest_get_sync_fd();
+    uint32_t resp_buf[VTEST_HDR_SIZE + 1];
+    uint32_t vcmd_drm_sync_create[VCMD_DRM_SYNC_CREATE_SIZE];
+    uint32_t flags, handle;
+@@ -2551,7 +2576,7 @@ int vtest_drm_sync_create(UNUSED uint32_t length_dw)
+ int vtest_drm_sync_destroy(UNUSED uint32_t length_dw)
+ {
+    struct vtest_context *ctx = vtest_get_current_context();
+-   int fd = virgl_renderer_get_dev_fd(ctx->ctx_id);
++   int fd = vtest_get_sync_fd();
+    uint32_t vcmd_drm_sync_destroy[VCMD_DRM_SYNC_DESTROY_SIZE];
+    uint32_t handle;
+    int ret;
+@@ -2576,7 +2601,7 @@ int vtest_drm_sync_destroy(UNUSED uint32_t length_dw)
+ int vtest_drm_sync_handle_to_fd(UNUSED uint32_t length_dw)
+ {
+    struct vtest_context *ctx = vtest_get_current_context();
+-   int fd = virgl_renderer_get_dev_fd(ctx->ctx_id);
++   int fd = vtest_get_sync_fd();
+    uint32_t resp_buf[VTEST_HDR_SIZE];
+    uint32_t vcmd_drm_sync_handle_to_fd[VCMD_DRM_SYNC_HANDLE_TO_FD_SIZE];
+    uint32_t handle;
+@@ -2673,7 +2698,7 @@ int vtest_drm_sync_import_sync_file(UNUSED uint32_t length_dw)
+ int vtest_drm_sync_export_sync_file(UNUSED uint32_t length_dw)
+ {
+    struct vtest_context *ctx = vtest_get_current_context();
+-   int fd = virgl_renderer_get_dev_fd(ctx->ctx_id);
++   int fd = vtest_get_sync_fd();
+    uint32_t resp_buf[VTEST_HDR_SIZE];
+    uint32_t vcmd_drm_sync_export_sync_file[VCMD_DRM_SYNC_EXPORT_SYNC_FILE_SIZE];
+    uint32_t handle;
+@@ -2851,7 +2876,7 @@ out:
+ int vtest_drm_sync_timeline_signal(UNUSED uint32_t length_dw)
+ {
+    struct vtest_context *ctx = vtest_get_current_context();
+-   int fd = virgl_renderer_get_dev_fd(ctx->ctx_id);
++   int fd = vtest_get_sync_fd();
+    uint32_t vcmd_drm_sync_timeline_signal[VCMD_DRM_SYNC_SIGNAL_SIZE];
+    uint32_t num_handles;
+    uint32_t *handles;
+@@ -2897,7 +2922,7 @@ out:
+ int vtest_drm_sync_timeline_wait(UNUSED uint32_t length_dw)
+ {
+    struct vtest_context *ctx = vtest_get_current_context();
+-   int fd = virgl_renderer_get_dev_fd(ctx->ctx_id);
++   int fd = vtest_get_sync_fd();
+    uint32_t vcmd_drm_sync_timeline_wait[VCMD_DRM_SYNC_WAIT_SIZE];
+    struct vtest_drm_sync_wait *wait;
+    int ret, ret_fd;
+@@ -2919,6 +2944,7 @@ int vtest_drm_sync_timeline_wait(UNUSED uint32_t length_dw)
+       true,
+       &ret_fd
+    );
++   wait->drm_fd = fd;
+ 
+    ret = ctx->input->read(ctx->input, wait->points, (wait->num_handles * sizeof(uint64_t)));
+    if ((size_t)ret != (wait->num_handles * sizeof(uint64_t))) {
+@@ -3031,7 +3057,7 @@ out:
+ int vtest_drm_sync_transfer(UNUSED uint32_t length_dw)
+ {
+    struct vtest_context *ctx = vtest_get_current_context();
+-   int fd = virgl_renderer_get_dev_fd(ctx->ctx_id);
++   int fd = vtest_get_sync_fd();
+    uint32_t vcmd_drm_sync_transfer[VCMD_DRM_SYNC_TRANSFER_SIZE];
+    uint32_t dst_handle, src_handle, flags;
+    uint64_t dst_point, src_point;
+diff --git a/vtest/vtest_server.c b/vtest/vtest_server.c
+--- a/vtest/vtest_server.c
++++ b/vtest/vtest_server.c
+@@ -176,6 +176,7 @@ while (__AFL_LOOP(1000)) {
+ #define OPT_NO_VIRGL 'g'
+ #define OPT_COMPAT_PROFILE 'c'
+ #define OPT_DRM 'd'
++#define OPT_SYNC_OBJECTS 'y'
+ 
+ static void vtest_server_parse_args(int argc, char **argv)
+ {
+@@ -194,6 +195,7 @@ static void vtest_server_parse_args(int argc, char **argv)
+       {"no-virgl",            no_argument, NULL, OPT_NO_VIRGL},
+       {"compat",              no_argument, NULL, OPT_COMPAT_PROFILE},
+       {"drm",                 no_argument, NULL, OPT_DRM},
++      {"sync-objects",        no_argument, NULL, OPT_SYNC_OBJECTS},
+       {0, 0, 0, 0}
+    };
+ 
+@@ -247,6 +249,11 @@ static void vtest_server_parse_args(int argc, char **argv)
+       case OPT_DRM:
+          server.drm = true;
+          break;
++#endif
++#ifdef ENABLE_LIBDRM
++      case OPT_SYNC_OBJECTS:
++         vtest_allow_sync_objects();
++         break;
+ #endif
+       default:
+          printf("Usage: %s [--no-fork] [--no-loop-or-fork] [--multi-clients] "
+@@ -257,6 +264,9 @@ static void vtest_server_parse_args(int argc, char **argv)
+ #endif
+ #ifdef ENABLE_DRM
+                 " [--drm]"
++#endif
++#ifdef ENABLE_LIBDRM
++                " [--sync-objects]"
+ #endif
+                 " [file]\n", argv[0]);
+          exit(EXIT_FAILURE);
+@@ -714,20 +724,20 @@ static const struct vtest_command {
+    HANDLER(SUBMIT_CMD2,             submit_cmd2,           true ),
+ 
+    /* since protocol version 4 */
+-#ifdef ENABLE_DRM
+-   HANDLER(DRM_SYNC_CREATE,             drm_sync_create,           true   ),
+-   HANDLER(DRM_SYNC_DESTROY,            drm_sync_destroy,          true   ),
+-   HANDLER(DRM_SYNC_HANDLE_TO_FD,       drm_sync_handle_to_fd,     true   ),
++#ifdef ENABLE_LIBDRM
++   HANDLER(DRM_SYNC_CREATE,             drm_sync_create,           false),
++   HANDLER(DRM_SYNC_DESTROY,            drm_sync_destroy,          false),
++   HANDLER(DRM_SYNC_HANDLE_TO_FD,       drm_sync_handle_to_fd,     false),
+    HANDLER(DRM_SYNC_FD_TO_HANDLE,       drm_sync_fd_to_handle,     true   ),
+    HANDLER(DRM_SYNC_IMPORT_SYNC_FILE,   drm_sync_import_sync_file, true   ),
+-   HANDLER(DRM_SYNC_EXPORT_SYNC_FILE,   drm_sync_export_sync_file, true   ),
++   HANDLER(DRM_SYNC_EXPORT_SYNC_FILE,   drm_sync_export_sync_file, false),
+    HANDLER(DRM_SYNC_WAIT,               drm_sync_wait,             true   ),
+    HANDLER(DRM_SYNC_RESET,              drm_sync_reset,            true   ),
+    HANDLER(DRM_SYNC_SIGNAL,             drm_sync_signal,           true   ),
+-   HANDLER(DRM_SYNC_TIMELINE_SIGNAL,    drm_sync_timeline_signal,  true   ),
+-   HANDLER(DRM_SYNC_TIMELINE_WAIT,      drm_sync_timeline_wait,    true   ),
++   HANDLER(DRM_SYNC_TIMELINE_SIGNAL,    drm_sync_timeline_signal,  false),
++   HANDLER(DRM_SYNC_TIMELINE_WAIT,      drm_sync_timeline_wait,    false),
+    HANDLER(DRM_SYNC_QUERY,              drm_sync_query,            true   ),
+-   HANDLER(DRM_SYNC_TRANSFER,           drm_sync_transfer,         true   ),
++   HANDLER(DRM_SYNC_TRANSFER,           drm_sync_transfer,         false),
+ #endif /* ENABLE_DRM */
+    HANDLER(RESOURCE_EXPORT_FD,          resource_export_fd,        true   ),
+    /* since protocol version 5 */
