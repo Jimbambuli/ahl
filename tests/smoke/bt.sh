@@ -53,7 +53,9 @@ run a-scan2 $P2 scan,3000,scanstop; since > $O/a-scan2.txt
 run a-scanpi $P scanpi,3000,pistop; since > $O/a-scanpi.txt
 s0=$(fakecalls StopDiscovery); sleep 1; c state; grep '^state ' $FL | tail -1 > $O/a-state-after-scans.txt
 # scan_timeout_millis (set by .bt4, the shell may not write it): a filterless scan turns opportunistic and BlueZ's discovery ends; a filtered one goes on
-INSTALL_ARGS=-g install_apks $B/bt4.apk; run a-timeout-set ${P}4 timeout3000; since > $O/a-timeout-set.txt
+# (a package that joins its uid gives it other groups: PermissionManagerService ends the Bluetooth app, ActivityManagerService starts it again within a second)
+t0=$(bt $P | wc -l); INSTALL_ARGS=-g install_apks $B/bt4.apk; run a-timeout-set ${P}4 timeout3000; since > $O/a-timeout-set.txt
+remark $P $t0; step timeout-back 'recv STATE_CHANGED 11 12' 20
 mark $P; start a-timeout $P/$P.Main --es url scanall,6000,scanstop; step timeout-started 'BT scan started without a filter'
 sleep 1.5; c state; grep '^state ' $FL | tail -1 > $O/a-timeout-before.txt
 sleep 3; c state; grep '^state ' $FL | tail -1 > $O/a-timeout-after.txt; step timeout-done 'BT done scanstop' 10
