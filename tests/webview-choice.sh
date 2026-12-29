@@ -2,6 +2,7 @@
 # webview-choice.sh: which WebView a build takes (components/webview.sh) and make-ahl webview's part in it, with a stand-in for components/webview/build.sh and
 # without the network: the finished APK, the user's own build, back, a release. Output: one line per check, "ok"/"FAIL"; rc 1 if any failed.
 set -u
+unset ${!AHL_@}   # a build's environment names its real directories
 RT=$(cd "$(dirname "$0")/.." && pwd -P)
 T=$(mktemp -d); trap 'rm -rf $T' EXIT
 FAILS=0
