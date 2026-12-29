@@ -18,7 +18,7 @@ ls /usr/share/vulkan/icd.d 2> /dev/null | tr '\n' ' '; echo
 case $KIND in deb) g="weston dbus-user-session fonts-dejavu-core";; rpm) g="weston dbus-daemon dejavu-sans-fonts";; pkg) g="weston ttf-dejavu vulkan-swrast";; apk) g="weston weston-backend-headless weston-shell-desktop dbus font-dejavu mesa-vulkan-swrast";; esac
 add $g > $O/gear 2>&1 || { echo "FAIL the compositor"; tail -5 $O/gear; exit 1; }
 if command -v systemctl > /dev/null; then
-  $SU mkdir -p /etc/systemd/system/getty@tty1.service.d; printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin claude --noclear tty1 linux\n' | $SU tee /etc/systemd/system/getty@tty1.service.d/a.conf > /dev/null
+  $SU mkdir -p /etc/systemd/system/getty@tty1.service.d; printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin %s --noclear tty1 linux\n' $(id -un) | $SU tee /etc/systemd/system/getty@tty1.service.d/a.conf > /dev/null
   $SU systemctl daemon-reload; $SU systemctl restart getty@tty1; sleep 4
 fi
 T=$HOME/user; mkdir -p $T/xdg $T/home; chmod 700 $T/xdg

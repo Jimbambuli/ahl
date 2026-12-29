@@ -222,6 +222,7 @@ chk "restart from the page: the world ends for a restart (sys.powerctl reboot,ah
 chk "the world anew on its data: AHL Settings starts, the app's data is there" "grep -qx restarted $O/steps.txt && grep -qx 'data kept' $O/steps.txt"
 chk "clear the cache from the page: the world ends for it (reboot,ahl-clear-cache)" "grep -qx clear-cache $O/restart2.txt"
 chk "ahl_clear_caches empties the dalvik-cache, the app's data stays, it starts again" "grep -q 'dalvik-cache after 0 files' $O/steps.txt && grep -qx 'data kept after clearing' $O/steps.txt && grep -qx 'perftest starts after clearing' $O/steps.txt"
+chk "every process asked for started, the WebView's of a system package (the licences) too: one that fails keeps all others waiting" "! grep -a 'ActivityManager: Failure starting process' $L"
 chk "AHL Settings did not crash" "[ ! -s $O/fatal.txt ]"
 V=$(cat $T/data/version)
 chk "AHL Settings' version is AHL's ($V; up to its build's +COMMIT; build: VERSION)" "[ \"\$(cut -d+ -f1 $O/settings-version.txt)\" = '${V%%+*}' ]"
