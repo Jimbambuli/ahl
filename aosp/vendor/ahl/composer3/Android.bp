@@ -9,6 +9,7 @@ filegroup {
         "Keyboard.cpp",
         "Outputs.cpp",
         "Pointer.cpp",
+        "Presentation.cpp",
         "TextInput.cpp",
         "Touch.cpp",
         "WaylandFrameComposer.cpp",
