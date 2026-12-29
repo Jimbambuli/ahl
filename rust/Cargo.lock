@@ -547,6 +547,7 @@ dependencies = [
  "base",
  "rustix",
  "sandbox",
+ "world",
 ]
 
 [[package]]

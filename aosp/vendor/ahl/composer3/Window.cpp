@@ -271,6 +271,7 @@ void surfaceEnter(void* data, wl_surface*, wl_output*) {
     std::scoped_lock l(t->st->mu);
     t->entered = true, t->onOutputs++;
     t->st->updateAway(t);
+    if (t->onOutputs == 1) t->st->attachDialogsOf(t->id);   // mapped now for certain
 }
 void surfaceLeave(void* data, wl_surface*, wl_output*) {
     auto* t = static_cast<State::Task*>(data);
@@ -618,7 +619,9 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
         xdg_toplevel_set_max_size(t->toplevel, logical(t->w), logical(t->h));
     } else {
         setMinSize(t);
-        joinSession(t);   // before the first commit: the desktop puts it where the app's window was
+        attachDialog(t);
+        if (t->attached) t->child = true;   // the desktop puts it at its parent, wherever a dialog was before
+        else joinSession(t);   // before the first commit: the desktop puts it where the app's window was
         exportWindow(t);
         // the app's window was fullscreen when it closed (the broker remembers it); the world's first window has to see first
         // whether the desktop maximizes (its first configure)
@@ -824,6 +827,9 @@ void State::destroyToplevel(Task* t) {
         if (p->task == t->id) dropSurface(p.get());
     t->order.clear();
     dropSheets(t);
+    for (auto& [id, of] : dialogOf)   // a dialog outlives the window it asked for: a window of its own then
+        if (auto o = tasks.find(id); of == t->id && o != tasks.end()) detachDialog(o->second.get());
+    detachDialog(t);
     if (t->decoration) zxdg_toplevel_decoration_v1_destroy(t->decoration);
     wp_viewport_destroy(t->targetViewport);
     wl_subsurface_destroy(t->targetSub);
@@ -889,6 +895,37 @@ void State::activateWith(Task* t) {
     asked.erase(a);
     activateId = t->id;
     activateDeadline = nowNs() + 1000000000;
+}
+
+// The system's dialog for an app (BiometricPrompt) is the child of the app's window and modal to it (mu held): the desktop keeps
+// it above that window and gives it the focus, in whichever order it maps the two or activates them. Told before the dialog's
+// first buffer, since the desktop decides on the focus with it, and again once the app's window has its own: xdg-shell takes no
+// parent that is not mapped (KWin and Mutter do). Without xdg-dialog the child alone
+void State::attachDialog(Task* t) {
+    auto of = dialogOf.find(t->id);
+    if (of == dialogOf.end() || t->toplevel == nullptr) return;
+    auto p = tasks.find(of->second);
+    if (p == tasks.end() || p->second->toplevel == nullptr) return;
+    xdg_toplevel_set_parent(t->toplevel, p->second->toplevel);
+    if (wmDialog != nullptr && t->dialog == nullptr) {
+        t->dialog = xdg_wm_dialog_v1_get_xdg_dialog(wmDialog, t->toplevel);
+        xdg_dialog_v1_set_modal(t->dialog);
+    }
+    if (!t->attached) ALOGI("hwc3-wayland: task %d: the dialog of task %d's window%s", t->id, of->second, t->dialog != nullptr ? ", modal" : "");
+    t->attached = true;
+}
+
+void State::attachDialogsOf(int32_t id) {
+    for (auto& [dialog, of] : dialogOf)
+        if (auto it = tasks.find(dialog); of == id && it != tasks.end()) attachDialog(it->second.get());
+}
+
+void State::detachDialog(Task* t) {
+    if (!t->attached) return;
+    if (t->dialog != nullptr) xdg_dialog_v1_destroy(t->dialog);   // (not modal any more)
+    t->dialog = nullptr, t->attached = false;
+    xdg_toplevel_set_parent(t->toplevel, nullptr);
+    ALOGI("hwc3-wayland: task %d: a window of its own, no dialog of another", t->id);
 }
 
 // a token for the user's last input in the window of task by, whose app started task id: asked for at the start, as the app

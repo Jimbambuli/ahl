@@ -61,13 +61,15 @@ pub fn prepare(ahl: &Install) -> Result<bool> {
     let dir = File::open(up).about(up.display())?;
     data::locked(&dir, FlockOperation::LockExclusive).about(up.display())?;
     Dir::top(home)?.chmod(0o700)?; // (what an app leaves there is no other user's to run or read)
-    let before = ahl.at.outside.symlink_metadata().is_err();
     Dir::top(&ahl.at.said)?;
     Dir::top(&ahl.at.outside)?.chmod(0o700)?;
     if !ahl.running() {
         let aside = data::settle(&ahl.at)?;
-        if before {
+        // (once, not while an earlier AHL still runs: so by a mark, not by whether outside/ is new)
+        let removed = ahl.at.outside.join("earlier-removed");
+        if !removed.exists() {
             data::earlier_files(&ahl.at)?;
+            std::fs::write(&removed, "").about(removed.display())?;
         }
         if Dir::top(home)?.kind("restore")?.is_some() {
             parts::settle(ahl)?;
@@ -119,7 +121,7 @@ fn command(c: &mut Command, args: &[OsString]) -> Done<()> {
         }
         ["shell", ..] => {
             c.start()?;
-            pass(c, rest)
+            status(c.run(rest, &mut Input::Own, None)?)
         }
         ["list", ..] => {
             c.start()?;
@@ -148,7 +150,7 @@ fn println(text: &[u8]) -> Done<()> {
 
 /// COMMAND... in the world, whose output and exit status are this command's.
 fn pass(c: &mut Command, command: &[OsString]) -> Done<()> {
-    status(c.run(command, &mut Input::Own, None)?)
+    status(c.run(command, &mut Input::Nothing, None)?)
 }
 
 fn status(status: u8) -> Done<()> {
@@ -206,7 +208,7 @@ fn screenshot(c: &mut Command, file: &OsStr) -> Done<()> {
         return failed(1, "AHL does not run");
     }
     let mut out = vec![];
-    let status = c.run(&["screenshot".into()], &mut Input::Own, Some(&mut out))?;
+    let status = c.run(&["screenshot".into()], &mut Input::Nothing, Some(&mut out))?;
     let picture = Some(&out).filter(|_| status == 0).and_then(|o| base64(o));
     let Some(picture) = picture else { return failed(1, format!("no screenshot: {}", String::from_utf8_lossy(&out).trim_end())) };
     match file == "-" {
@@ -402,7 +404,7 @@ fn options(c: &mut Command, args: &[OsString]) -> Done<()> {
             c.start()?;
             // the starter app downloads and installs it; the last line is its outcome
             let mut out = vec![];
-            let code = c.run(&words(&["setup", app.trim_start_matches("--setup-")]), &mut Input::Own, Some(&mut out))?;
+            let code = c.run(&words(&["setup", app.trim_start_matches("--setup-")]), &mut Input::Nothing, Some(&mut out))?;
             let said = String::from_utf8_lossy(&out).trim_end_matches('\n').to_string();
             let last = said.rsplit('\n').next().unwrap_or_default();
             if code != 0 {
@@ -458,7 +460,7 @@ fn open(c: &mut Command, mut o: Options) -> Done<()> {
     }
     c.for_desktop = true;
     // a file of the desktop (--uri %u, file:// URI or path): opened here and given as stdin for reading and writing (ahl.Shell.startFile)
-    let mut input = Input::Own;
+    let mut input = Input::Nothing;
     if let Some(f) = o.uri.as_deref().and_then(file_of) {
         let readable = File::options().read(true).write(true).open(&f).or_else(|_| File::open(&f)).ok().filter(|_| f.is_file());
         input = Input::File(readable.map_or_else(|| failed(3, format!("{}: no such file", f.display())), Ok)?);

@@ -96,7 +96,8 @@ impl Shape {
         // (the direction at a point: from the one before to the one after)
         let across = |i: usize| {
             let (Point(ax, ay), Point(bx, by)) = (points[i.saturating_sub(1)], points[(i + 1).min(points.len() - 1)]);
-            (bx - ax).atan2(ay - by)
+            // (atan2f has a new version in glibc 2.43, which the AppImage's oldest one lacks)
+            f64::from(bx - ax).atan2(f64::from(ay - by)) as f32
         };
         let beside = |i: usize, angle: f32| Point(points[i].0 + r * angle.cos(), points[i].1 + r * angle.sin());
         let half = |i: usize, from: f32| (1..ROUND).map(move |n| from + std::f32::consts::PI * n as f32 / ROUND as f32).map(move |a| beside(i, a));

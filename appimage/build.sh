@@ -53,7 +53,7 @@ in_sdk() { flatpak build --unshare=network "$@"; }
 # In the SDK (sdk.sh): AHL's own programs, bwrap (a program of the AppImage's own, which AppArmor's profile of AHL covers), the D-Bus filter, an FFmpeg of only what
 # the VA-API helper uses, pcsc-lite's client library, zsyncmake and AppImageUpdate's tool. Kept as long as what it is made of is the same
 build_in_sdk() {
-  local key s parts="components/linux.sh appimage/*.diff rust broker/jni aosp/vendor/ahl/hal"
+  local key s parts="components/linux.sh appimage/*.diff data/logo.txt data/dbus-names.txt rust broker/jni aosp/vendor/ahl/hal"
   key=$(cd $R && { cat appimage/{sdk,sources,updatetool}.sh; find $parts -type f | LC_ALL=C sort | xargs sha256sum; } | sha256sum | cut -c1-16)
   SDK=$WK/sdk-$key
   [ ! -f $SDK/done ] || return 0
@@ -73,7 +73,6 @@ linux_part() {
   cp -P $built/own/bin/* $L/own/bin/
   cp $built/own/bwrap $built/bin/xdg-dbus-proxy $L/bin/
   cp $built/lib/libturbojpeg.so.0 $built/lib/libpcsclite.so.1 $built/lib/libpcsclite_real.so.1 $L/own/lib/
-  cp $built/lib/libepoxy.so.0 $L/venus/lib/
   cp $built/bin/appimageupdatetool $L/update/
   [ -z "$AI_UPDATE" ] || [ -z "$AI_SIGN_KEY" ] || echo "$AI_SIGN_KEY" > $L/update/key   # with it updates are possible (rust/update)
   # (with the SDK's strip, which knows the architecture)

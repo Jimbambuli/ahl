@@ -17,9 +17,6 @@ both    patch                patch                 patch                     pat
 both    xz                   xz-utils              xz                        xz                                  xz                    xz
 both    zstd                 zstd                  zstd                      zstd                                zstd                  zstd
 both    pc:vulkan            libvulkan-dev         vulkan-loader-devel       vulkan-icd-loader,vulkan-headers    vulkan-loader-dev     vulkan-devel
-both    pc:libdrm            libdrm-dev            libdrm-devel              libdrm                              libdrm-dev            libdrm-devel
-both    pc:epoxy             libepoxy-dev          libepoxy-devel            libepoxy                            libepoxy-dev          libepoxy-devel
-both    pc:gbm               libgbm-dev            mesa-libgbm-devel         mesa                                mesa-dev              libgbm-devel
 both    pc:libcap            libcap-dev            libcap-devel              libcap                              libcap-dev            libcap-devel
 codecs  pc:libva             libva-dev             libva-devel               libva                               libva-dev             libva-devel
 codecs  pc:libavcodec        libavcodec-dev        libavcodec-free-devel     ffmpeg                              ffmpeg-dev            ffmpeg-7-libavcodec-devel

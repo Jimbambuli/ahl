@@ -58,6 +58,8 @@ pub fn wrong<T>(text: impl Into<String>) -> Done<T> {
 
 /// What a command's program reads.
 pub enum Input {
+    /// none, nor the terminal: its output comes by this command
+    Nothing,
     /// this command's own
     Own,
     File(File),
@@ -470,20 +472,24 @@ impl<'a> Command<'a> {
 
     /// The shell's client, whose sandbox and VM are made ready while the services still start.
     fn shell(&mut self, command: &[OsString], input: &mut Input, out: Option<&mut Vec<u8>>, errors: File) -> Done<u8> {
-        let mut c = view::shell(self.ahl)?;
+        let own = matches!(input, Input::Own);
+        let terminal = own && (std::io::stdin().is_terminal() || std::io::stdout().is_terminal());
+        let (mut c, held) = view::shell(self.ahl, terminal)?;
         c.args(command).envs(self.with.variables()).stderr(errors);
         if self.starting.is_some() {
             c.env("AHL_WAIT", (limit().as_secs() + 10).to_string());
         }
         c.stdin(match input {
+            Input::Nothing => Stdio::null(),
             Input::Own => Stdio::inherit(),
             Input::File(f) => f.try_clone().about("the file")?.into(),
             Input::Parts(_) => Stdio::piped(),
         });
-        if out.is_some() {
+        if out.is_some() || !own {
             c.stdout(Stdio::piped());
         }
         let mut child = c.spawn().about("ahl sandbox")?;
+        drop(held);
         if let (Input::Parts(parts), Some(mut to)) = (&*input, child.stdin.take()) {
             let parts = parts.iter().map(File::try_clone).collect::<std::io::Result<Vec<_>>>().about("the app's files")?;
             // (one that ends before it has read all says itself why)
@@ -495,8 +501,12 @@ impl<'a> Command<'a> {
             let _ = child.wait();
             return Err(e);
         }
-        if let (Some(out), Some(mut from)) = (out, child.stdout.take()) {
-            from.read_to_end(out).about("the answer")?;
+        if let Some(mut from) = child.stdout.take() {
+            match out {
+                Some(out) => from.read_to_end(out).map(drop),
+                None => std::io::copy(&mut from, &mut std::io::stdout()).and_then(|_| std::io::stdout().flush()),
+            }
+            .about("the answer")?;
         }
         let status = child.wait().about("ahl sandbox")?;
         Ok(status.code().unwrap_or(1) as u8)
@@ -529,7 +539,7 @@ fn end_world(ahl: &Install) -> Result<()> {
     let mut shutdown = None;
     if ahl.running_build() == ahl.build() {
         let log = File::create(ahl.at.said.join("shell-shutdown.log")).about("shell-shutdown.log")?;
-        let mut c = view::shell(ahl)?;
+        let (mut c, _held) = view::shell(ahl, false)?;
         c.arg("shutdown").stdin(Stdio::null()).stdout(Stdio::null()).stderr(log);
         shutdown = c.spawn().ok();
     } else {

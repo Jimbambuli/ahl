@@ -28,7 +28,7 @@ chk "... the same with the uid 1001 and the group 100" "cmp -s $O/lib.txt $O/lib
 chk "... without AHL_UID the kernel's are kept" "grep -qx 'id 10000 10000' $O/lib3.txt && grep -qx 'file 10000 10000' $O/lib3.txt"
 part 1001 100 pkg "apps installed, started from their entries, a WebView app, removed"
 part 1001 100 persist "restarts on the same data"
-L=$O/p1001/run/ahl/log/broker.log
+L=$O/p1001/run/ahl.outside/log/broker.log
 chk "uid 1001: the broker is the system's uid 1000, every step of its start ok, its own services have that uid by its pid" \
   "grep -q 'broker pid [0-9]* uid 1000 ' $L && ! grep -q 'system services: step [a-z_]* FAILED' $L && grep -q 'IHealth/default added by uid 1000 pid [0-9]* (getUidForPid 1000)' $L"
 part 10000 10000 pkg "apps installed, started from their entries, a WebView app, removed"

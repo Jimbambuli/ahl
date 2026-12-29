@@ -3,6 +3,22 @@
 import fcntl, os, shutil, socket, stat, sys, time
 
 case = sys.argv[1]
+if sys.argv[2:] == ["folders"]:   # the world of a desktop whose folders are above AHL's data; CASE: the one that is not
+    home = os.environ["AHL_HOME"]
+    out = open(case + "/said", "w")
+    def attempt(what, f):
+        try:
+            f()
+            out.write("could %s\n" % what)
+        except OSError as e: out.write("not %s: %s\n" % (what, e.strerror))
+    real = os.path.realpath(home)
+    attempt("write outside/", lambda: open(real + ".outside/version", "w").close())
+    attempt("write outside/ by the link", lambda: open(home + ".outside/version", "w").close())
+    attempt("rename outside/", lambda: os.rename(real + ".outside", real + ".x"))
+    attempt("make a file beside the data", lambda: open(os.path.dirname(real) + "/new", "w").close())
+    attempt("make a file beside the home", lambda: open(os.path.dirname(os.environ["HOME"]) + "/new", "w").close())
+    attempt("make a file beside the link", lambda: open(os.path.dirname(os.path.dirname(home)) + "/new", "w").close())
+    sys.exit(1)
 home = case + "/d"
 when, place, kind, asked = open(case + "/plan").read().split()
 

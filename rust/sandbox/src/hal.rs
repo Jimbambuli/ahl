@@ -217,14 +217,16 @@ fn variables(w: &World, program: &[OsString]) -> Result<Vec<OsString>> {
     if has("AHL_HAL_COMPOSES") {
         v.push("MINIGBM_IMPORT_CHECKS_GPU=1".into());
     }
-    // Thread priorities without rights as in the broker; with "capabilities CHOWN" also a change of owner the sandbox cannot represent.
-    // System programs only (a vendor namespace does not reach /system/lib64); the camera HAL's capture devices are its helper's
-    if !program[0].to_string_lossy().starts_with("/vendor/") {
+    // Thread priorities without rights as in the broker; with "capabilities CHOWN" also a change of owner the sandbox cannot represent
+    // (system programs only). A vendor program has the vendor's copy: its namespace does not reach /system/lib64. The camera HAL's
+    // capture devices are its helper's
+    v.push(if !program[0].to_string_lossy().starts_with("/vendor/") {
         let chown = if has("AHL_HAL_CHOWN") { ":/system/lib64/libahl_d_owner.so" } else { "" };
-        v.push(format!("LD_PRELOAD=/system/lib64/libahl_d_prio.so{chown}").into());
-    } else if has("AHL_HAL_CAMERA") {
-        v.push("LD_PRELOAD=/vendor/lib64/libahl_v4l2.so".into());
-    }
+        format!("LD_PRELOAD=/system/lib64/libahl_d_prio.so{chown}").into()
+    } else {
+        let camera = if has("AHL_HAL_CAMERA") { ":/vendor/lib64/libahl_v4l2.so" } else { "" };
+        format!("LD_PRELOAD=/vendor/lib64/libahl_d_prio.so{camera}").into()
+    });
     Ok(v)
 }
 

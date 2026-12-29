@@ -2,7 +2,7 @@
 # programs; beside them bwrap/bwrap. The recipe: linux.sh.
 DEPS=""
 keytext() {
-  hashfiles components/linux.sh appimage/sources.sh appimage/bubblewrap-allow-new-privs.diff rust data/logo.txt \
+  hashfiles components/linux.sh appimage/sources.sh appimage/bubblewrap-allow-new-privs.diff rust data/logo.txt data/dbus-names.txt \
     aosp/vendor/ahl/hal/codec2/ahl_vaapi.h aosp/vendor/ahl/hal/camera/ahl_camera.h \
     aosp/vendor/ahl/hal/bluetooth/ahl_bluetooth.h aosp/vendor/ahl/hal/nfc/ahl_nfc.h
   [ $ARCH = x86_64 ] || { hashfiles cross; echo "sysroot $SYSROOT_ID"; }
