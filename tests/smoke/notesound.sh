@@ -18,6 +18,9 @@ note() { local n=$(grep -c . $O/notify.log) s=$(date +%s%3N)
   sh activity broadcast -a $P.NOTE -p $P --es note $2 >> $O/drive.txt 2>&1; sleep ${3:-3}
   echo "$1 $((s - T0)) $(( $(date +%s%3N) - T0 ))" >> $O/times-note.txt; tail -n +$((n + 1)) $O/notify.log > $O/n-$1.txt; }
 rm -f $O/times-note.txt; NW=$(ls $AHL_RUN/sounds 2>/dev/null | wc -l)
+# a new world's system sound is there once MediaProvider's first scan has found it (ModernMediaScanner, as on a new device)
+sounding() { sh settings get system notification_sound | grep -q '^content://'; }
+await 60 sounding || echo "no system notification sound after 60 s" >> $O/drive.txt
 td Mode true false
 note d-default default   # soon after the world's start, with AOSP's notification cooldown; off from here on: it lowers and mutes the next ones of an app
 UP=$(grep -acE 'Posting BOOT_COMPLETED user #0' $L); sh settings put system notification_cooldown_enabled 0 >> $O/drive.txt 2>&1
