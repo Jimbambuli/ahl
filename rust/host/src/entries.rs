@@ -158,7 +158,10 @@ fn entry(file: &str, asked: &str, command: &str, icon: bool) -> Option<String> {
 
 /// A file's type, or a link's scheme that a desktop has.
 fn is_type(t: &str) -> bool {
-    let word = |w: &str| w.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit()) && w.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b".+-".contains(&b));
+    let word = |w: &str| {
+        w.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+            && w.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b".+-".contains(&b))
+    };
     let Some((kind, name)) = t.split_once('/') else { return false };
     if !word(kind) || !word(name) || t.len() > 200 {
         return false;
@@ -172,7 +175,8 @@ mod tests {
 
     const FILE: &str = "io.github.Jimbambuli.AHL.a.b";
     /// As ahl.DesktopEntries writes it.
-    const ASKED: &str = "[Desktop Entry]\nType=Application\nName=One\nName[de]=Eins\nExec=/usr/bin/ahl --uri %u a.b\nMimeType=x-scheme-handler/one;text/plain;\n\
+    const ASKED: &str =
+        "[Desktop Entry]\nType=Application\nName=One\nName[de]=Eins\nExec=/usr/bin/ahl --uri %u a.b\nMimeType=x-scheme-handler/one;text/plain;\n\
         Icon=io.github.Jimbambuli.AHL.a.b\nTerminal=false\nStartupNotify=true\nCategories=Utility;\nStartupWMClass=a.b\nX-AHL-Package=a.b\n";
 
     #[test]
@@ -187,7 +191,8 @@ mod tests {
 
     #[test]
     fn nothing_of_a_command() {
-        let evil = ASKED.replace("Exec=/usr/bin/ahl", "Exec=sh -c evil").replace("text/plain", "text/plain;x/y z;x-scheme-handler/file;../x;*/*") + "Exec=evil\nTryExec=evil\n[Desktop Action x]\nExec=evil\nPath=/evil\nDBusActivatable=true\n";
+        let evil = ASKED.replace("Exec=/usr/bin/ahl", "Exec=sh -c evil").replace("text/plain", "text/plain;x/y z;x-scheme-handler/file;../x;*/*")
+            + "Exec=evil\nTryExec=evil\n[Desktop Action x]\nExec=evil\nPath=/evil\nDBusActivatable=true\n";
         assert_eq!(entry(FILE, &evil, "/usr/bin/ahl", true).unwrap(), ASKED);
         for name in ["", "x\rExec=evil", "x\u{7f}"] {
             assert!(entry(FILE, &ASKED.replace("Name=One", &format!("Name={name}")), "ahl", true).is_none(), "{name:?}");

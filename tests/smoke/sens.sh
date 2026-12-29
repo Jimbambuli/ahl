@@ -80,7 +80,7 @@ mark; c drop; step dynamic-gone-light 'SENS dynamic disconnected 5 listed false'
 c set LightLevel 44.0; c own; step dynamic-again 'SENS dynamic connected 5 ' 15; step dynamic-again-first 'SENS event 5 44.0 age ok'
 since > $O/b-listen.txt
 dumpsys sensorservice > $O/b-dumpsys.txt 2>&1
-helper_end ahl_sensors vendor.sensors-hal-multihal; HE=$?
+helper_box ahl_sensors > $O/box.txt; helper_end ahl_sensors vendor.sensors-hal-multihal; HE=$?
 world_stop
 cp $WL/$HL $O/b-hal.log 2>/dev/null
 kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null
@@ -105,5 +105,7 @@ chk "no service at the start: no sensor but the dynamic sensors' meta sensor, no
 chk "the service comes: its light sensor is a dynamic sensor with the reading of now and its changes" "stepped dynamic-light && stepped dynamic-light-first && stepped dynamic-light-change"
 chk "... a second sensor of it comes: the proximity sensor" "stepped dynamic-proximity && stepped dynamic-proximity-first"
 chk "the service goes: the dynamic sensors are disconnected; it comes again: connected anew" "stepped dynamic-gone-light && stepped dynamic-gone-proximity && stepped dynamic-again && stepped dynamic-again-first"
+chk "the sensors helper's sandbox: no privilege, no network, of the desktop its bus alone, no file of the user's or the world's ($(cat $O/box.txt))" \
+  "grep -qE '^CapPrm=0+ CapBnd=0+ NoNewPrivs=1 Seccomp=2 net=lo, mounts $O/sysbus +strays usr *$' $O/box.txt"
 chk "the sensors helper ends: the HAL with it, both start again" "[ $HE = 0 ]"
 world_end

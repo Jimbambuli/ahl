@@ -3,8 +3,8 @@
 use base::bus::zvariant::{OwnedObjectPath, Value};
 use base::bus::{body, Bus, Call, Event, Which};
 use base::wait;
-use std::collections::HashMap;
 use rustix::net::{socketpair, AddressFamily, SocketFlags, SocketType};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::os::fd::AsFd;
 use std::os::unix::process::CommandExt;

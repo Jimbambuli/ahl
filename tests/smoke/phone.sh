@@ -73,6 +73,7 @@ c die org.freedesktop.ModemManager1; sleep 5; c back org.freedesktop.ModemManage
 dumpsys telephony.registry > $O/a-registry.txt 2>&1
 dumpsys activity processes > $O/a-processes.txt 2>&1
 sh package list packages -U > $O/a-installed.txt 2>&1
+helper_box ahl_modem > $O/box.txt
 world_stop
 grep -c "@com.android.internal.telephony\$" /proc/net/unix > $O/held-end.txt; kill $HOLD
 cp $WL/$HL $O/a-hal.log 2>/dev/null; cp $O/logcat.txt $O/a-logcat.txt; cp $O/broker.log $O/a-broker.log; mv $O/log $O/a-log
@@ -92,6 +93,8 @@ cp $WL/$HL $O/b-hal.log 2>/dev/null; cp $O/logcat.txt $O/b-logcat.txt; mv $O/log
 kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null
 
 A=$O/a-state.txt
+chk "the modem helper's sandbox: no privilege, no network, of the desktop its bus alone, no file of the user's or the world's ($(cat $O/box.txt))" \
+  "grep -qE '^CapPrm=0+ CapBnd=0+ NoNewPrivs=1 Seccomp=2 net=lo, mounts $O/sysbus +strays usr *$' $O/box.txt"
 chk "world 1: features telephony and messaging, no calling or CDMA" "grep -q 'DEV tel features true false true false false' $A"
 chk "world 1: the device's abilities: SMS, no calls, no mobile data (P4)" "grep -q 'DEV tel capable = true false false' $A && grep -q 'DEV tel legacy = true false' $A"
 for s in watch in-service signal-first loaded state signal-weak out-of-service roaming state-noperm role3; do chk "step $s" "stepped $s"; done
