@@ -116,14 +116,15 @@ compile() {
 }
 
 pack() {
-  local v a g f to url c lic path tree n u=$O/lib.unstripped/libwebviewchromium.so; v=$(git -C $S describe --tags --exact-match HEAD); a=ahl-webview-$v-$A.apk g=ahl-webview-$v-$A-args.gn
+  source $R/components/webview.sh
+  local v a g f to url c lic path tree n u=$O/lib.unstripped/libwebviewchromium.so; v=$(git -C $S describe --tags --exact-match HEAD); [ $v = $WV_VERSION ] || die "the tree is $v, data/webview-sources.txt names $WV_VERSION"; a=ahl-webview-$WV_NAME-$A.apk g=ahl-webview-$WV_NAME-$A-args.gn
   [ "$(patched)" = "$(git -C $S write-tree)" ] && git -C $S diff --quiet || die "$S has other changes than components/webview/patches: gen, compile"
   [ $A != arm64 ] || u=$O/android_clang_arm64_webview/lib.unstripped/libwebviewchromium.so   # there Chromium has a toolchain for the WebView's own profile
   mkdir -p $W/release; cp $O/apks/SystemWebView64.apk $W/release/$a; cp $O/args.gn $W/release/$g
   n=$($S/third_party/llvm-build/Release+Asserts/bin/llvm-readelf -n $u | sed -n 's/.*Build ID: //p')
   [ -n "$n" ] && mkdir -p $W/symbols && { [ -f $W/symbols/$n.so.xz ] || { xz -T4 -c $u > $W/symbols/$n.so.xz.part && mv $W/symbols/$n.so.xz.part $W/symbols/$n.so.xz; }; } || die "no symbols kept"
   echo "$n  $a" >> $W/symbols/index.txt; sort -u -o $W/symbols/index.txt $W/symbols/index.txt
-  (cd $W/release && sha256sum $a $g > ahl-webview-$v-$A-SHA256SUMS)
+  (cd $W/release && sha256sum $a $g > ahl-webview-$WV_NAME-$A-SHA256SUMS)
   echo "components/webview.sh:"
   echo "WV_SHA256_$A=$(sha256sum < $W/release/$a | cut -d' ' -f1)"
   echo; echo "data/webview-sources.txt:"; echo "version $v DAY   # the day Chrome for Android got it"

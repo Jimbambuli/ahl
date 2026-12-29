@@ -253,11 +253,11 @@ webview_build() {
 }
 # webview_choose OWN: the APK that was built as OWN.apk, OWN with its version and checksum
 webview_choose() {
-  local own=$1 finished=WV_SHA256_$A_ISA name=ahl-webview-$WV_VERSION-$A_ISA sum same=
+  local own=$1 finished=WV_SHA256_$A_ISA name=ahl-webview-$WV_NAME-$A_ISA sum same=
   sum=$(awk -v f=$name.apk '$2 == f {print $1}' $AHL_WEBVIEW_DIR/release/$name-SHA256SUMS)
   cp --reflink=auto $AHL_WEBVIEW_DIR/release/$name.apk $own.apk.part
   echo "$sum  $own.apk.part" | sha256sum -c > /dev/null 2>&1 || die "$own.apk.part has not the checksum of $name-SHA256SUMS"
-  rm -f $own; mv $own.apk.part $own.apk; echo "$WV_VERSION $sum" > $own
+  rm -f $own; mv $own.apk.part $own.apk; echo "$WV_NAME $sum" > $own
   [ "$sum" != "${!finished:-}" ] || same=" (the same file as the finished one)"
   say "make-ahl build takes your own WebView $WV_VERSION from now on, sha256 $sum$same"
 }
