@@ -5,7 +5,7 @@
 use crate::{menu, png, Install, ID};
 use base::dir::Dir;
 use base::{About, Result};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
@@ -19,6 +19,8 @@ pub struct Entries {
     command: String,
     /// the entries asked for as they were seen last
     seen: BTreeMap<String, Seen>,
+    /// ... and those of the desktop's menu
+    shown: BTreeSet<String>,
 }
 
 /// Another file, or another content.
@@ -41,56 +43,83 @@ impl Entries {
         let asked = run.make("menu", 0o700)?;
         asked.make(ICONS, 0o700)?;
         let applications = asked.make(APPLICATIONS, 0o700)?;
-        for (name, _) in files(&menu.join(APPLICATIONS)) {
-            // (a user's own menu editor may have made a link of one)
-            if let Ok(text) = std::fs::read(menu.join(APPLICATIONS).join(&name)) {
-                applications.put(&name, &text)?;
-            }
-        }
-        let seen = files(&applications.held());
-        Ok(Some(Entries { menu: menu.clone(), asked, applications, command: menu::quoted(&ahl.command.to_string_lossy()), seen }))
+        let _ = std::fs::create_dir_all(menu.join(APPLICATIONS)); // (to be watched)
+        let command = menu::quoted(&ahl.command.to_string_lossy());
+        let mut entries = Entries { menu: menu.clone(), asked, applications, command, seen: BTreeMap::new(), shown: BTreeSet::new() };
+        entries.know()?;
+        entries.seen = files(&entries.applications.held());
+        Ok(Some(entries))
     }
 
-    /// The broker's directory, and the ones in it where it changes something.
+    /// The broker's directory, and those where it or the user changes something.
     pub fn dir(&self) -> &Path {
         &self.asked.path
     }
-    pub fn watched(&self) -> PathBuf {
-        self.applications.held()
+    pub fn watched(&self) -> [PathBuf; 2] {
+        [self.applications.held(), self.menu.join(APPLICATIONS)]
+    }
+
+    /// The broker's directory has what the user made of the desktop's menu since the last look: an entry removed there is gone here, one that came is here.
+    fn know(&mut self) -> Result<()> {
+        let menu = self.menu.join(APPLICATIONS);
+        if std::fs::read_dir(&menu).is_err() {
+            return Ok(()); // (nothing can be told)
+        }
+        let there: BTreeSet<String> = files(&menu).into_keys().collect();
+        let asked = files(&self.applications.held());
+        for name in self.shown.difference(&there).filter(|n| asked.contains_key(*n)) {
+            self.applications.remove(name)?;
+        }
+        for name in there.difference(&self.shown).filter(|n| !asked.contains_key(*n)) {
+            // (a user's own menu editor may have made a link of one)
+            if let Ok(text) = std::fs::read(menu.join(name)) {
+                self.applications.put(name, &text)?;
+            }
+        }
+        self.shown = there;
+        Ok(())
     }
 
     /// The desktop's menu as the broker wants it.
     pub fn follow(&mut self, ahl: &Install) -> Result<()> {
-        let now = files(&self.watched());
+        self.know()?;
+        let now = files(&self.applications.held());
         if now == self.seen {
             return Ok(());
         }
         let mut result = Ok(());
         for name in self.seen.keys().filter(|n| !now.contains_key(*n)) {
             menu::remove(ahl, &self.menu.join(APPLICATIONS).join(name));
+            self.shown.remove(name);
         }
         for (name, _) in now.iter().filter(|(n, s)| self.seen.get(*n) != Some(s)) {
             // (one that cannot be written does not hold up the others)
-            result = result.and(self.write(name));
+            match self.write(name) {
+                Ok(true) => _ = self.shown.insert(name.clone()),
+                Ok(false) => {}
+                Err(e) => result = result.and(Err(e)),
+            }
         }
         self.seen = now;
         menu::changed(ahl);
         result
     }
 
-    fn write(&self, name: &str) -> Result<()> {
+    /// Whether the desktop has the entry now.
+    fn write(&self, name: &str) -> Result<bool> {
         let text = self.applications.read(name, LONGEST).and_then(|t| String::from_utf8(t).ok());
         let key = name.strip_suffix(".desktop").unwrap_or(name);
         let icon = self.asked.read(&format!("{ICONS}/{key}.png"), LARGEST_ICON).and_then(|i| png::icon(&i));
         let entry = text.and_then(|t| entry(key, &t, &self.command, icon.is_some()));
         let Some(entry) = entry else {
             eprintln!("ahl: an entry for the menu that is none: {name}");
-            return Ok(());
+            return Ok(false);
         };
         if let Some(icon) = icon {
             replace(&self.menu.join(ICONS).join(format!("{key}.png")), &icon)?;
         }
-        replace(&self.menu.join(APPLICATIONS).join(name), entry.as_bytes())
+        replace(&self.menu.join(APPLICATIONS).join(name), entry.as_bytes())?;
+        Ok(true)
     }
 }
 
@@ -249,6 +278,19 @@ mod tests {
         std::fs::write(asked("a.b"), ASKED.replace("One", "Two")).unwrap();
         e.follow(&ahl).unwrap();
         assert!(std::fs::read_to_string(entry("a.b")).unwrap().contains("Name=Two") && menu.join(ICONS).join(format!("{ID}.a.b.png")).exists());
+        // the user removes one from the desktop's menu, and puts it back
+        std::fs::remove_file(entry("old.app")).unwrap();
+        e.follow(&ahl).unwrap();
+        assert!(!asked("old.app").exists() && !entry("old.app").exists() && asked("a.b").exists());
+        std::fs::write(entry("old.app"), "Name=mine\nX-AHL-Package=old.app\n").unwrap();
+        e.follow(&ahl).unwrap();
+        assert!(asked("old.app").exists() && entry("old.app").exists());
+        // off and on again before the next look is no removal of the user's
+        std::fs::remove_file(asked("a.b")).unwrap();
+        e.follow(&ahl).unwrap();
+        std::fs::write(asked("a.b"), ASKED).unwrap();
+        e.follow(&ahl).unwrap();
+        assert!(asked("a.b").exists() && entry("a.b").exists());
         // its end
         std::fs::remove_file(asked("a.b")).unwrap();
         e.follow(&ahl).unwrap();

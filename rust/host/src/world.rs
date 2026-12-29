@@ -174,10 +174,10 @@ impl<'a> Outside<'a> {
         Ok(())
     }
 
-    /// While the world runs the session's autostart entry and the menu follow the broker's.
+    /// While the world runs the session's autostart entry and the menu follow the broker's, and the broker's what the user removes from the menu.
     fn beside(&self, world: &OwnedFd, autostart: Option<Autostart>, mut entries: Option<Entries>) {
         use inotify::WatchFlags as W;
-        let dirs: Vec<PathBuf> = autostart.iter().map(|a| a.dir().to_path_buf()).chain(entries.iter().map(Entries::watched)).collect();
+        let dirs: Vec<PathBuf> = autostart.iter().map(|a| a.dir().to_path_buf()).chain(entries.iter().flat_map(Entries::watched)).collect();
         // (a user has few inotify instances, 128 with some systems: without one they follow at the next look)
         let watch = inotify::init(inotify::CreateFlags::CLOEXEC | inotify::CreateFlags::NONBLOCK).ok().filter(|w| {
             let changes = W::CLOSE_WRITE | W::DELETE | W::MOVED_TO | W::MOVED_FROM;

@@ -33,7 +33,9 @@ SK=$(mktemp -d /tmp/ahl-sm.XXXXXX); BO=(--die-with-parent --as-pid-1 --unshare-p
 await 5 eval "pgrep -P $S1 && pgrep -P $S2" > /dev/null; python3 -I $O/sm/gone.py $SK/s & sleep 0.5
 ( cd $O/sm; exec timeout 20 $SM $SK/s 10123 $O/sm/mnt a.b --into $S1 $(pgrep -P $S1) -- --cache $O/sm/gpu $O/sm/cache $(pgrep -P $S2) --own a.b ) > $O/sm/gone.txt 2>&1; echo "rc $?" >> $O/sm/gone.txt
 kill $S1 $S2; sleep 1; for p in $(pgrep -x storagemount); do [ "$(readlink /proc/$p/cwd)" != $O/sm ] || { echo $p; kill -KILL $p; }; done > $O/sm/left.txt; rm -r $SK
-WORLD_MAX_S=500 world_start
+threshold() { sed "s/^ro.ahl.reserve.memory_mb=.*/ro.ahl.reserve.memory_mb=$1/" $T/device/system/product/etc/build.prop > $2; }
+threshold 1 $O/any.prop   # one is kept here whatever memory the machine has, a phone's too
+WORLD_MAX_S=500 world_start --ro-bind $O/any.prop /app/ahl/device/system/product/etc/build.prop
 install_apks $B/hello.apk $B/isoapp.apk $B/isoapp2.apk $B/isoshare.apk $B/isoaside.apk
 BL=$O/broker.log; said() { [ $(grep -cE "$1" $BL) -gt ${2:-0} ]; }; count() { grep -cE "$1" $BL; }
 MADE="its zygote's socket"; ENDED="the neutral sandbox n[0-9]+ ended"
@@ -117,7 +119,7 @@ await 60 have; timeout 60 $T/own/bin/ahl sandbox am config put $ST reserve off >
 await 40 said "$ENDED: none is kept" $E; OFF=$?; sleep 6; have; NONE=$?; sh activity force-stop $P; sleep 12; sh activity start-activity -W -n $P/.Main > $O/start-off.txt 2>&1
 world_stop; kill $MACHINE; cp $BL $O/broker-1.log
 # --- a machine below the threshold of memory: none by itself, one by the user's choice, none again once that is taken back
-sed 's/^ro.ahl.reserve.memory_mb=.*/ro.ahl.reserve.memory_mb=100000000/' $T/device/system/product/etc/build.prop > $O/build.prop; grep -c 'memory_mb=100000000' $O/build.prop > $O/small.txt
+threshold 100000000 $O/build.prop; grep -c 'memory_mb=100000000' $O/build.prop > $O/small.txt
 conf() { timeout 60 $T/own/bin/ahl sandbox am config put $ST "$@" >> $O/small.txt 2>&1; }
 WORLD_MAX_S=200 world_start --ro-bind $O/build.prop /app/ahl/device/system/product/etc/build.prop
 install_apks $B/hello.apk; sh activity start-activity -W -n $P/.Main > $O/start-small.txt 2>&1; sleep 12; have && SMALL=one || SMALL=none
