@@ -28,9 +28,11 @@ world_init() {   # TREE OUTDIR [desktop] -- ARGS (the script's, for its new star
   fi
   export AHL_LOGS=${AHL_LOGS-verbose}   # as build sets it: a part started alone reads the same lines
   ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png; L=$O/logcat.txt
-  trap world_reap EXIT
+  trap 'compositor_end; world_reap' EXIT
 }
-# at the script's end, whatever the end: the test's own buses end with it
+# at the script's end, whatever the end: the desktop session's compositor, by its pid (KWin has a capability: its environment is not readable), and
+# the test's own buses end with it
+compositor_end() { [ -z "$KP" ] || { kill $KP; for i in $(seq 50); do kill -0 $KP || break; sleep 0.1; done; kill -KILL $KP; } 2>/dev/null; KP=; }
 world_reap() { kill $(world_pids "[-]-address=unix:path=$O/") 2>/dev/null; return 0; }
 # world_pids REGEX: the pids of this test's processes whose command line matches, never another test's or the user's: by their environment, or
 # (an app's, a service's) by the world's data directory among their mounts
@@ -41,6 +43,8 @@ world_pids() {
 }
 world_none() { [ -z "$(world_pids "$1")" ]; }   # REGEX: no such process
 
+# only_std CMD...: without the descriptors of whoever runs the test, such as a lock, which a compositor left over would keep
+only_std() { local f; for f in /proc/$BASHPID/fd/*; do f=${f##*/}; [ $f -le 2 ] || [ $f = 255 ] || eval "exec $f>&-"; done; exec "$@"; }
 # world_prio: WP, a command prefix giving the desktop's stand-ins their CPU share first, as window.sh
 world_prio() {
   local ur=/run/user/$(id -u); WP=()
@@ -76,13 +80,13 @@ world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin);
     # its log with KWin's decisions (activation, focus), as window.sh's
     if [ "$AHL_TEST_COMPOSITOR" = mutter ]; then   # GNOME's compositor, its seat over a remote desktop session (world_seat)
       mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings; world_prio
-      GSETTINGS_BACKEND=keyfile "${WP[@]}" mutter --headless --wayland --no-x11 --wayland-display ahlworld --virtual-monitor $WORLD_OUTPUT@60 > $O/kwin.log 2>&1 & KP=$!
+      GSETTINGS_BACKEND=keyfile only_std "${WP[@]}" mutter --headless --wayland --no-x11 --wayland-display ahlworld --virtual-monitor $WORLD_OUTPUT@60 > $O/kwin.log 2>&1 & KP=$!
     elif [ "$AHL_TEST_COMPOSITOR" = phoc ]; then   # wlroots names its socket wayland-0 itself
       printf '[output:HEADLESS-1]\nmode = %s\nscale = 1\n' $WORLD_OUTPUT > $O/phoc.ini
-      WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1 GSETTINGS_BACKEND=memory phoc -C $O/phoc.ini > $O/kwin.log 2>&1 & KP=$!
+      WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1 GSETTINGS_BACKEND=memory only_std phoc -C $O/phoc.ini > $O/kwin.log 2>&1 & KP=$!
       for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/wayland-0 ] && break; sleep 0.2; done; ln -sfn wayland-0 $XDG_RUNTIME_DIR/ahlworld
     else
-    world_prio; QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 "${WP[@]}" kwin_wayland --virtual --no-lockscreen --socket ahlworld --width ${WORLD_OUTPUT%x*} --height ${WORLD_OUTPUT#*x} --output-count ${WORLD_OUTPUTS:-1} > $O/kwin.log 2>&1 & KP=$!
+    world_prio; QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 only_std "${WP[@]}" kwin_wayland --virtual --no-lockscreen --socket ahlworld --width ${WORLD_OUTPUT%x*} --height ${WORLD_OUTPUT#*x} --output-count ${WORLD_OUTPUTS:-1} > $O/kwin.log 2>&1 & KP=$!
     fi
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlworld ] && break; sleep 0.2; done
     export WAYLAND_DISPLAY=ahlworld

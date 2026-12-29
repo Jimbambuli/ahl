@@ -56,6 +56,9 @@ offer 2b; fresh; load; refused "signed with another key"
 offer 2a 'printf x | dd of=ahl.AppImage bs=1 seek=5000000 conv=notrunc status=none'; fresh; load; refused "changed after the signing"
 offer 2none "dd if=$D/made/1a of=ahl.AppImage bs=1 skip=$(off .sha256_sig) seek=$(off .sha256_sig) count=9216 conv=notrunc status=none"; fresh; load; refused "with the old file's signature"
 offer 2b "dd if=$D/made/1a of=ahl.AppImage bs=1 skip=$(off .sig_key) seek=$(off .sig_key) count=8192 conv=notrunc status=none"; fresh; load; refused "another key's signature beside our key"
+# a .zsync that names a compressed version of the file: the tool cannot unpack one (appimage/zsync2-without-compressed-downloads.diff)
+offer 2a; LC_ALL=C sed -i "0,/^URL:/s//Z-URL: ahl.gz\nURL:/" $D/s/ahl.AppImage.zsync; fresh; load
+is "a compressed version of the file: refused" eval '[ "$(state state)" = failed ] && grep -q "unrecognised tag Z-URL" $D/log'; is "... AHL's file is as it was" same 1a
 # more than one signature: ours has to be among them, and none may be wrong (short keys: the section has 1 kB)
 sig() { gpg --homedir $D/$1 --batch --yes --detach-sign -o $D/sg-$1$3 $2 2> /dev/null; }
 cp $D/made/2none $D/unsigned; sha256sum $D/unsigned | cut -c1-64 | tr -d '\n' > $D/dg; echo other > $D/dx; for k in c d; do sig $k $D/dg; sig $k $D/dx x; done

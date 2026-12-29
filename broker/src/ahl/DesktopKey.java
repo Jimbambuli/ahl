@@ -28,6 +28,7 @@ final class DesktopKey {
     static final String ACTION_KEY = AppConfig.DESKTOP_FILES + ".action.DESKTOP_KEY";
     static final int ASK_UNLOCK = 1, ASK_CONFIRM = 2, ASK_RECOVER = 3, ASK_CANCEL = 4;
     static final int TELL_KEY = 1, TELL_UNLOCKED = 2, TELL_OWN = 3;
+    static final int SLEPT = 1;   // arg1 of what it is told as it comes back: the display went to sleep and woke without it
     // an answer's arg2: 1 the user's own lock (Android's prompt), 2 the code is needed (recovery), 3 no desktop password here (polkit without AHL's action), 4 the desktop's password not confirmed
     static final int OWN = 1, RECOVER = 2, NO_PASSWORD = 3, NOT_CONFIRMED = 4;
     static final String POLKIT = "org.freedesktop.PolicyKit1", ACTION = "io.github.jimbambuli.ahl.confirm-credential";
@@ -50,6 +51,7 @@ final class DesktopKey {
     private final Handler handler;
     private final Messenger messenger;
     private Messenger keyguard;
+    private long keyguardGone = Long.MAX_VALUE;   // when its process last ended (uptime)
     private static volatile boolean locked;
 
     private DesktopKey(Context ctx) {
@@ -371,17 +373,26 @@ final class DesktopKey {
     private void bindKeyguard() {
         android.content.ServiceConnection c = new android.content.ServiceConnection() {
             @Override public void onServiceConnected(ComponentName n, android.os.IBinder b) {
-                handler.post(() -> { keyguard = new Messenger(b); tellKeyguard(active() ? TELL_KEY : TELL_OWN); });
+                handler.post(() -> { keyguard = new Messenger(b); tellKeyguard(active() ? TELL_KEY : TELL_OWN, wokeSince(keyguardGone) ? SLEPT : 0); });
             }
-            @Override public void onServiceDisconnected(ComponentName n) { handler.post(() -> keyguard = null); }
+            @Override public void onServiceDisconnected(ComponentName n) {
+                long now = android.os.SystemClock.uptimeMillis();
+                handler.post(() -> { keyguard = null; keyguardGone = now; });
+            }
         };
         if (!ctx.bindServiceAsUser(new Intent(ACTION_KEY).setComponent(KEYGUARD), c, Context.BIND_AUTO_CREATE, UserHandle.of(USER)))
             D.warn("broker: desktop key: no keyguard to bind");
     }
 
-    private void tellKeyguard(int what) {
+    private static boolean wokeSince(long uptime) {
+        return com.android.server.LocalServices.getService(android.os.PowerManagerInternal.class).getLastWakeup().wakeTime >= uptime;
+    }
+
+    private void tellKeyguard(int what) { tellKeyguard(what, 0); }
+
+    private void tellKeyguard(int what, int arg1) {
         if (keyguard == null) return;
-        Message m = Message.obtain(null, what);
+        Message m = Message.obtain(null, what, arg1, 0);
         m.replyTo = messenger;
         try { keyguard.send(m); }
         catch (android.os.RemoteException e) { D.warn("broker: desktop key: the keyguard: " + e); }

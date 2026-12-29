@@ -135,6 +135,7 @@ if [ -n "$Hh" ]; then
     # the focus goes to another app's window while the finger is down
     G=${P%test}game; sh package install -S $(stat -c %s $B/gesturegame.apk) < $B/gesturegame.apk >> $O/install.txt 2>&1
     shell config get $G > $O/config-game.txt 2>&1; shell config put $G size 900x700 >> $O/config-size.txt 2>&1
+    sh package install -S $(stat -c %s $B/gestureengine.apk) < $B/gestureengine.apk >> $O/install.txt 2>&1; shell config get ${P%test}engine > $O/config-engine.txt 2>&1
     mark; input btn 272 1 sleep 100; shell start $G > $O/start3.txt 2>&1
     waitfor "hwc3-wayland: task [0-9]+: app $G " 20; T3=$(grep -oE "hwc3-wayland: task [0-9]+: app $G " $L | tail -1 | awk '{print $3}' | tr -d :)
     waitfor "hwc3-wayland: -> broker: shown $T3( |\$)" 20; sleep 2; input btn 272 0 sleep 300; keep ffocus
@@ -231,6 +232,7 @@ chk "... another app takes the focus meanwhile: the touch has one end ($(seq_ ff
 chk "the default: off for an app, on for a game (its category), as the settings page gets it" "grep -qx 'mouse_touch=false' $O/config-default.txt && grep -qx 'mouse_touch=true' $O/config-game.txt && grep -qx 'mouse=null' $O/config-game.txt"
 chk "... the game's left button is a finger from the start ($(seq_ game))" "seq_ game | grep -q 'Df Uf' && ! seq_ game | grep -q Dm"
 chk "... a swipe with it in the game: one finger down, on its way and up, 200 px to the left ($(swipe gswipe))" "swipe gswipe | awk '{exit !(\$1 >= 5 && \$2 > -201 && \$2 < -199)}' && seq_ gswipe | grep -qE 'h-m Df Uf h\\+m' && ! grep -qE '^touch .* mouse' $O/gswipe.txt"
+chk "... and for an app that has a game engine's library and does not say it is a game" "grep -qx 'mouse_touch=true' $O/config-engine.txt && grep -qx 'mouse=null' $O/config-engine.txt"
 chk "... the user's choice goes before it: off, the mouse ($(seq_ game0))" "grep -qx 'mouse_touch=false' $O/config-game0.txt && grep -qx 'mouse=0' $O/config-game0.txt && seq_ game0 | grep -q 'Dm Um' && ! seq_ game0 | grep -q Df"
 # FILE: the touch features, sorted
 touchfeatures() { sed -n 's/^feature:android\.hardware\.\([a-z]*touch.*\)/\1/p' $O/$1.txt 2>/dev/null | sort | tr '\n' ' '; }

@@ -46,7 +46,8 @@ import java.util.List;
  * lock), as KeyguardViewMediator.setShowingLocked; ActivityTaskManager's lock screen is never shown (the prompt is a window of
  * the desktop, not a lock screen over Android's tasks). When this process ends, WindowManager assumes a showing lock screen
  * (KeyguardServiceDelegate.onServiceDisconnected) and binds the service again, which then takes that back; a keyguard that
- * showed since the display's sleep shows again, and one whose display fell asleep meanwhile locks.
+ * showed since the display's sleep shows again, and one whose display fell asleep meanwhile locks, also where it is awake again
+ * (the broker tells: SLEPT).
  */
 public final class DesktopKeyguard extends Service {
     private static DesktopKeyguard instance;
@@ -57,7 +58,7 @@ public final class DesktopKeyguard extends Service {
     private SharedPreferences state;   // relocked, for the service's next process
     private Messenger desktopKey;   // the broker's (ahl.DesktopKey), while the screen lock is the desktop's key
     static final String ACTION_KEY = "io.github.jimbambuli.ahl.desktopfiles.action.DESKTOP_KEY";   // the broker's binding
-    static final int ASK_UNLOCK = 1, TELL_KEY = 1, TELL_UNLOCKED = 2, TELL_OWN = 3, OWN = 1, RECOVER = 2;   // ahl.DesktopKey's
+    static final int ASK_UNLOCK = 1, TELL_KEY = 1, TELL_UNLOCKED = 2, TELL_OWN = 3, SLEPT = 1, OWN = 1, RECOVER = 2;   // ahl.DesktopKey's
     private static final long UNTOLD_MS = 10000;   // a dismissal waits this long for the broker's word on the lock
     private boolean told;   // the broker said whether the lock is the desktop's key (its binding's first message)
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -103,7 +104,8 @@ public final class DesktopKeyguard extends Service {
 
     /** the broker's messages (its binding DESKTOP_KEY; only the system binds this service, not exported): TELL_KEY its
      *  Messenger (the lock is the desktop's key), TELL_OWN (it is not), TELL_UNLOCKED the desktop's key unlocked Android; a
-     *  dismissal that waited for the first goes on */
+     *  dismissal that waited for the first goes on. arg1 SLEPT: the display went to sleep and woke while no process of the
+     *  keyguard was there to hear it, so it locks now and its bouncer shows, as at the wake */
     private boolean told(Message m) {
         if (m.sendingUid != android.os.Process.SYSTEM_UID) return true;
         synchronized (this) {
@@ -112,7 +114,8 @@ public final class DesktopKeyguard extends Service {
             main.removeCallbacks(untold);
             desktopKey = m.what == TELL_OWN ? null : m.replyTo;
             if (m.what == TELL_UNLOCKED) { relocked(false); update("unlocked with the desktop's key"); }
-            if (first && showing && !dismisses.isEmpty()) dismiss(null);
+            if (m.arg1 == SLEPT) lock("the display slept meanwhile");
+            if (first && showing && (!dismisses.isEmpty() || m.arg1 == SLEPT && relocked)) dismiss(null);
         }
         return true;
     }

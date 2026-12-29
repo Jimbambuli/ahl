@@ -92,8 +92,8 @@ bprompt credential; app_kill $DF; step b-dialog-died 'DEV bio error 10 '; sleep 
 key SLEEP; await 20 eval "kg | grep -q 'showing true.*relocked true'"; app_kill $DF; sleep 1; await 30 eval "kg > $O/b-kg-relocked.txt; grep -q showing $O/b-kg-relocked.txt"
 key WAKEUP; reprompt && echo "b-relocked-prompt ok" >> $O/steps.txt; sleep 1; text 1234; key ENTER; await 20 eval "kg | grep -q 'showing false'"; kg > $O/b-kg-confirmed.txt
 # the process ends while the confirmed prompt's window still stays (3 s): Android starts the activity again, which asks nothing; the service comes back after up to
-# 64 s (ActivityManager's delay grows fourfold with each end)
-app_kill $DF; await 90 eval "kg | grep -q showing"; sleep 3; dumpsys activity activities > $O/b-after-confirmed.txt 2>&1; kg >> $O/b-kg-confirmed.txt
+# 103 s (ActivityManager's delay grows fourfold with each end)
+app_kill $DF; await 130 eval "kg | grep -q showing"; sleep 3; dumpsys activity activities > $O/b-after-confirmed.txt 2>&1; kg >> $O/b-kg-confirmed.txt
 WKEEP=1 world_stop
 cp $O/logcat.txt $O/b-logcat.txt; cp $O/broker.log $O/b-broker.log; mv $O/log $O/b-log
 
@@ -105,6 +105,10 @@ wait $SS; echo "rc=$?" >> $O/c-shellstart.txt
 ustate > $O/c-ustate-cancelled.txt; kg > $O/c-kg-cancelled.txt
 sh lock_settings verify --old 1234 > $O/c-verify.txt 2>&1
 for i in $(seq 100); do [ "$(ustate)" = RUNNING_UNLOCKED ] && break; sleep 0.1; done; ustate > $O/c-ustate.txt
+# the keyguard's process ends, the display sleeps and wakes before Android starts it again (4 s): locked all the same, its prompt there by itself
+sleep 2; app_kill $DF; key SLEEP; await 3 eval "dumpsys power | grep -q 'mWakefulness=Asleep'" && echo "c-gap-asleep ok" >> $O/steps.txt; key WAKEUP
+await 3 eval "dumpsys power | grep -q 'mWakefulness=Awake'" && ! kg | grep -q showing && echo "c-gap ok" >> $O/steps.txt
+await 60 eval "kg | grep -q showing"; reprompt && echo "c-gap-prompt ok" >> $O/steps.txt; kg > $O/c-kg-gap.txt; sleep 1; text 1234; key ENTER; await 20 eval "kg | grep -q 'showing false'"; kg >> $O/c-kg-gap.txt
 sh lock_settings clear --old 1234 > $O/c-clear.txt 2>&1
 mark; run keystate,keyuse; step c-keys 'DEV done keyuse' 30; since > $O/c-keys.txt
 WKEEP=1 world_stop
@@ -287,6 +291,8 @@ chk "world 2: locked by the display's sleep, the process ended: still locked, An
 chk "world 2: ... the process ended right after the PIN: no second prompt, unlocked" "grep -q ResumedActivity $O/b-after-confirmed.txt && ! grep -q 'DesktopKeyguardPrompt\|ConfirmLockPassword\|ConfirmDeviceCredential\|DesktopBiometricPrompt' $O/b-after-confirmed.txt && [ \$(grep -c 'showing false' $O/b-kg-confirmed.txt) = 2 ]"
 chk "world 2: the prompts' windows have their own titles on the desktop (Screen lock, the app's title), not the package's label" \
   "grep -q 'desktop tasks: told app [0-9]* [^ ]*desktopfiles Screen lock ' $O/b-broker.log && grep -q 'desktop tasks: told app [0-9]* [^ ]*desktopfiles Key ' $O/b-broker.log"
+chk "world 3: the keyguard's process ended, the display slept and woke before it was back: locked, Android's prompt, the PIN unlocks" \
+  "stepped c-gap-asleep && stepped c-gap && stepped c-gap-prompt && head -1 $O/c-kg-gap.txt | grep -q 'showing true.*relocked true' && tail -1 $O/c-kg-gap.txt | grep -q 'showing false'"
 chk "world 3: the prompt cancelled: the start ends locked, the user stays locked" \
   "stepped c-prompt && grep -q 'Error: the device is locked: the credential was not confirmed' $O/c-shellstart.txt && grep -q '^rc=1' $O/c-shellstart.txt && grep -qx RUNNING_LOCKED $O/c-ustate-cancelled.txt && grep -q 'keyguard showing true' $O/c-kg-cancelled.txt"
 chk "world 3: the credential verified otherwise unlocks the user" "grep -qi 'verified successfully' $O/c-verify.txt && grep -qx RUNNING_UNLOCKED $O/c-ustate.txt"

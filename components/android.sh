@@ -8,7 +8,7 @@ android_part() {
   [ -z "$3" ] || { mkdir -p $2/starter; cp $3 $2/starter/ahl-settings.apk; }
   chmod -R u+w $2/broker
   # not part of the product: the test apps and scripts, the world's test part, the build's own records
-  rm -r $2/device/test $2/broker/test $2/broker/*.apk $2/broker/*.idsig
+  rm -r $2/device/test $2/broker/test $2/broker/*.apk $2/broker/*.idsig $2/broker/appzygote-abi*.so
   for e in $R/tests/smoke/*.*; do rm -f $2/broker/${e##*/}; done
   find $2 -maxdepth 2 '(' -name .keytext -o -name .linkerconfig.log ')' -delete
 }
