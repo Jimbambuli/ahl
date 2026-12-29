@@ -1,6 +1,7 @@
 # AHL's own programs of the desktop's side.
 #   base   what they share: messages and exit statuses, held directories, waiting, the paths of the data directory
-#   ahl    AHL's start: one program, ahl PART ARG..., its parts:
+#   ahl    AHL's command and start: one program, its commands and, ahl PART ARG..., its parts:
+#            host      the desktop's side of the start: what the system lacks, the world's sandbox, the menu entries
 #            sandbox   the sandboxes of the world's processes: native services, apps, the shell client, the reader, the render servers
 #            world     the Android world around the broker: init's role
 #   storage   the shared storage: storage (the sandboxes' FUSE mounts before MediaProvider's session), storagemount (one of them), reader (read-only views)
@@ -8,7 +9,7 @@
 # so that the library is loaded in that one alone; the others are crates that helpers makes one program, a process each. A crate more: Cargo.lock names it, appimage/sources.sh fetches it from there; its
 # licence is a line of data/licenses.txt. testtools: the tests' programs, never delivered.
 [workspace]
-members = ["base", "sandbox", "world", "ahl", "nfc", "bluetooth", "storage", "modem", "sensors", "location", "fprint", "desktop", "helpers", "splash", "seat", "check", "testtools"]
+members = ["base", "sandbox", "host", "world", "ahl", "nfc", "bluetooth", "storage", "modem", "sensors", "location", "fprint", "desktop", "helpers", "splash", "seat", "check", "testtools"]
 # what a desktop gets; the tests' programs are built with --workspace
 default-members = ["ahl", "storage", "helpers", "splash", "seat", "check"]
 resolver = "2"
@@ -22,6 +23,7 @@ license = "GPL-3.0-or-later"
 [workspace.dependencies]
 base = { path = "base" }
 sandbox = { path = "sandbox" }
+host = { path = "host" }
 world = { path = "world" }
 rustix = { version = "1.1.7", features = ["fs", "process", "event", "thread", "stdio", "net", "pipe", "rand"] }
 zbus = { version = "=5.13.2", default-features = false, features = ["async-io"] }

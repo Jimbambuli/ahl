@@ -1,0 +1,21 @@
+usage: ahl                     the starter app
+       ahl [OPTIONS] FILE|PACKAGE [-- ARGS]   start an app; a file is installed first, unless this version is
+         --uri URI                     open a link in the app
+         --size WxH                    the size of its windows (remembered)
+         --debug                       start it waiting for a debugger (an app with android:debuggable only): the
+                                       path of its JDWP socket is printed (see: ahl debug)
+         --allow-old-target            install it even when built for an old Android version (else asked at a terminal)
+         ARGS                          an intent, as the arguments of Android's `am start`
+       ahl [--allow-old-target] --install FILE... | --list | --remove PACKAGE [--purge] | --remove-all [--purge]   (--purge: the app data too)
+       ahl --uninstall [--purge]   remove AHL's menu entries, its autostart and what --setup-sandbox and --setup-auth made; the apps and
+                               their data only with --purge or a yes at the terminal; the AppImage itself stays
+       ahl --setup-aurora | --setup-microg | --setup-auth | --setup-sandbox | --version | --help
+       (--setup-auth: once, with sudo: polkit's action of AHL on the desktop, so that its password confirms a key of
+       Android where the desktop has no fingerprint reader)
+       (--setup-sandbox: once, with sudo, what the system still needs so a window shows: where Ubuntu's AppArmor keeps AHL from its
+       sandboxes, a profile for this file. Started from the desktop, AHL offers it in a window)
+       Exit status: 0 ok, 1 error, 2 wrong usage, 3 APK not readable, 7 native code only for other processors,
+         8 built for an old Android version, not confirmed
+       ahl install [--allow-old-target] FILE...     one APK, its split APKs, or a bundle (.apks .xapk .apkm): one session
+       ahl start PACKAGE       start the app (the desktop entries call this)
+       ahl shortcut PACKAGE ID start its pinned shortcut (the shortcut's desktop entry calls this; ID as there: x and its UTF-8 bytes in hex, or as it is)

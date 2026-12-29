@@ -1,0 +1,236 @@
+//! The desktop's side of AHL's start: which AHL this is and where its data are, what the system lacks for it, the world's sandbox with all it
+//! sees of the desktop, and what AHL leaves in the desktop's menu. The commands are in ahl/, the parts update, backup and check use this too.
+
+pub mod autostart;
+mod buses;
+pub mod data;
+pub mod gpu;
+mod kernel;
+pub mod menu;
+pub mod need;
+pub mod root;
+mod scope;
+mod sound;
+pub mod view;
+pub mod window;
+pub mod world;
+
+use base::layout::Layout;
+use base::{env, About, Failed, Result};
+use std::ffi::OsString;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+/// AHL's name on the desktop: its bus names, menu entry and icon.
+pub const ID: &str = "io.github.Jimbambuli.AHL";
+/// AHL Settings, which is also what starts without a name.
+pub const STARTER: &str = "io.github.jimbambuli.ahl.settings";
+/// This program below a tree.
+const PROGRAM: &str = "own/bin/ahl";
+
+/// This AHL: its files, its data and how the desktop calls it.
+#[derive(Clone)]
+pub struct Install {
+    pub tree: PathBuf,
+    /// the real paths of the tree's parts: the store they may be in changes with each build
+    pub broker: PathBuf,
+    pub native: PathBuf,
+    pub version: String,
+    pub at: Layout,
+    /// the data directory was named by AHL_HOME: no menu entry of AHL's own would name it
+    pub named: bool,
+    pub kind: Kind,
+    /// what menu entries call
+    pub command: PathBuf,
+    /// where menu entries and icons are; none: AHL makes none
+    pub menu: Option<PathBuf>,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Kind {
+    /// a build's tree
+    Tree,
+    /// FILE may be renamed or moved: menu entries call LINK beside the data directory, which every start sets anew. The world does not reach the link
+    AppImage { file: PathBuf, link: PathBuf },
+    /// the system updates it
+    Package,
+}
+
+impl Install {
+    /// Of this program's place and the environment. AHL_TREE names another tree, AHL_CLI an AppImage's file, AHL_COMMAND a package's command.
+    pub fn find() -> Result<Install> {
+        let tree = match env("AHL_TREE") {
+            Some(t) => t.into(),
+            None => tree_of_program()?,
+        };
+        let home = env("AHL_HOME").map(PathBuf::from);
+        let named = home.is_some();
+        let data = user_dir("XDG_DATA_HOME", ".local/share");
+        let home = home.unwrap_or_else(|| data.join("ahl"));
+        let file = image(&tree);
+        if let Some(why) = no_space(&tree, &home, file.as_deref()) {
+            return Err(Failed::new(why));
+        }
+        let version = version(&tree)?;
+        let package = env("AHL_COMMAND").or_else(|| std::fs::read(tree.join("own/command")).ok().map(first_line)).map(PathBuf::from);
+        let (kind, command) = match (file, package) {
+            (Some(file), _) => {
+                let mut link = home.clone().into_os_string();
+                link.push(".AppImage");
+                (Kind::AppImage { file, link: link.clone().into() }, link.into())
+            }
+            (None, Some(command)) => (Kind::Package, command),
+            (None, None) => (Kind::Tree, tree.join(PROGRAM)),
+        };
+        let part = |name: &str| tree.join(name).canonicalize().about(tree.join(name).display());
+        let menu = match std::env::var_os("AHL_DESKTOP_DATA") {
+            Some(named) => Some(PathBuf::from(named)).filter(|d| d.is_absolute()),
+            None => Some(data),
+        };
+        Ok(Install { broker: part("broker")?, native: part("own")?, version, at: Layout::at(home, None), named, kind, command, menu, tree })
+    }
+
+    /// The very build: the tree's components, or in a tree without them its broker's place. A world of another one is of another AHL.
+    pub fn build(&self) -> Vec<u8> {
+        std::fs::read(self.tree.join("components.txt")).unwrap_or_else(|_| [self.broker.as_os_str().as_bytes(), b"\n"].concat())
+    }
+
+    /// The build of the world that runs or ran last.
+    pub fn running_build(&self) -> Vec<u8> {
+        std::fs::read(self.at.run.join("version")).unwrap_or_default()
+    }
+
+    /// The AppImage's file or, of another AHL, its command: what goes on after this process with the rights of its file.
+    pub fn itself(&self) -> &Path {
+        match &self.kind {
+            Kind::AppImage { file, .. } => file,
+            _ => &self.command,
+        }
+    }
+
+    /// A program of own/bin with AHL's paths in its environment.
+    pub fn program(&self, name: &str) -> Command {
+        let mut c = Command::new(self.native.join("bin").join(name));
+        c.envs(self.environment());
+        c
+    }
+
+    /// This program as PART ARG..., by its place in the tree.
+    pub fn itself_as(&self, part: &str) -> Command {
+        let mut c = Command::new(self.tree.join(PROGRAM));
+        c.envs(self.environment()).arg(part);
+        if let Kind::AppImage { file, .. } = &self.kind {
+            c.env("AHL_CLI", file);
+        }
+        c
+    }
+
+    fn environment(&self) -> Vec<(&'static str, OsString)> {
+        let of = |p: &Path| p.as_os_str().to_owned();
+        let mut all = self.at.environment();
+        all.extend([("AHL_TREE", of(&self.tree)), ("AHL_B", of(&self.broker)), ("AHL_N", of(&self.native))]);
+        all
+    }
+
+    /// A switch of AHL Settings: is the line NAME VALUE there?
+    pub fn set(&self, switch: &str) -> bool {
+        let line = format!("{STARTER} {switch}");
+        std::fs::read_to_string(self.settings()).is_ok_and(|all| all.lines().any(|l| l == line))
+    }
+    pub fn settings(&self) -> PathBuf {
+        self.at.sys.join("system/app-config")
+    }
+
+    /// A question to the desktop's bus (ahl_desktop ask), its answer to be read.
+    pub fn ask(&self, seconds: u32, question: &[&str]) -> Command {
+        let mut c = self.program("ahl_desktop");
+        c.arg("ask").arg(seconds.to_string()).args(question).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+        c
+    }
+
+    /// A notification of the desktop's.
+    pub fn notify(&self, text: &str) {
+        notify(&self.tree, text);
+    }
+}
+
+/// For who has no terminal, also before there is an Install.
+pub fn notify(tree: &Path, text: &str) {
+    let mut c = Command::new(tree.join("own/bin/ahl_desktop"));
+    let _ = c.args(["ask", "5", "notify", text]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+}
+
+/// $NAME, else HOME/DEFAULT.
+pub fn user_dir(name: &str, default: &str) -> PathBuf {
+    env(name).map_or_else(|| PathBuf::from(env("HOME").unwrap_or_default()).join(default), PathBuf::from)
+}
+
+/// The tree around own/bin/ahl, by the name this program was called by (a build's own/ is a link into a store that has no tree), a link to
+/// it (a package's command, an AppImage's AppRun), or by its file.
+pub fn tree_of_program() -> Result<PathBuf> {
+    let called = PathBuf::from(std::env::args_os().next().unwrap_or_default());
+    let mut places = vec![];
+    if called.components().count() > 1 {
+        places.push(std::path::absolute(&called).about("this program's path")?);
+    } else if let Some(path) = env("PATH") {
+        places.extend(std::env::split_paths(&path).map(|d| d.join(&called)).find(|p| p.is_file()));
+    }
+    places.extend(std::env::current_exe());
+    let tree = |p: &Path| p.ends_with(PROGRAM).then(|| p.ancestors().nth(3).map(Path::to_path_buf)).flatten();
+    for mut p in places {
+        for _ in 0..40 {
+            if let Some(t) = tree(&p) {
+                return Ok(t);
+            }
+            let Ok(to) = p.read_link() else { break };
+            p = p.parent().unwrap_or(Path::new("/")).join(to);
+        }
+    }
+    Err(Failed::new(format!("no tree around this program ({})", called.display())))
+}
+
+/// The AppImage's file, where TREE is in one (mounted, or unpacked).
+fn image(tree: &Path) -> Option<PathBuf> {
+    let run = tree.parent().map(|d| d.join("AppRun")).filter(|r| r.exists());
+    match run {
+        Some(run) => env("APPIMAGE").map(PathBuf::from).or(Some(run)),
+        None => env("AHL_CLI").map(PathBuf::from),
+    }
+}
+
+/// Paths of the world are parts of lists with spaces: said before anything is made there.
+fn no_space(tree: &Path, home: &Path, file: Option<&Path>) -> Option<String> {
+    let spaced = |p: &Path| p.as_os_str().as_bytes().iter().any(u8::is_ascii_whitespace);
+    if spaced(home) {
+        return Some(format!("AHL's data cannot be in {}: a path with a space (AHL_HOME names another directory)", home.display()));
+    }
+    let name = file.and_then(Path::file_name).map(|n| format!("Give the AppImage a name without one: {}", n.to_string_lossy()));
+    spaced(tree).then(|| format!("AHL cannot run from {}: a path with a space. {}", tree.display(), name.unwrap_or_default()))
+}
+
+/// The version of data/, which has to be that of the Linux part where AHL is put together of two packages.
+fn version(tree: &Path) -> Result<String> {
+    let parts = || {
+        let of = |name: &str| std::fs::read_to_string(tree.join(name)).unwrap_or_default();
+        let version = of("data/version").trim_end().to_string();
+        let linux = of("components.txt").lines().find_map(|l| Some(l.strip_prefix("linux ")?.split(' ').next()?.to_string()));
+        (linux, if version.is_empty() { "unknown".into() } else { version })
+    };
+    let (mut linux, mut version) = parts();
+    let differ = |linux: &Option<String>, version: &str| linux.as_ref().is_some_and(|l| l != version);
+    if differ(&linux, &version) {
+        data::settled(tree);
+        (linux, version) = parts();
+    }
+    match linux.filter(|l| *l != version) {
+        Some(linux) => Err(Failed::new(format!(
+            "AHL cannot start: its two parts are of different versions, the Linux part {linux}, the Android part {version}. Install both in the same version."
+        ))),
+        None => Ok(version),
+    }
+}
+
+fn first_line(all: Vec<u8>) -> OsString {
+    OsString::from_vec(all.split(|b| *b == b'\n').next().unwrap_or_default().to_vec())
+}

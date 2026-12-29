@@ -12,6 +12,28 @@ and a library of the desktop is loaded where it is needed alone.
 | `location`, `ahl_location` | the GNSS HAL | the location portal, or the place set by hand |
 | `fprint`, `ahl_fprint` | the fingerprint HAL | fprintd |
 
+## The command `ahl` and its parts
+`ahl` is one ELF without a shell or another program in between: the user's commands (`ahl/src/main.rs`) and its own parts, each a process of its own with the rights of its place:
+
+| `ahl ...` | is | crate |
+|---|---|---|
+| `broker`, `broker-next` | beside the world as long as it runs: holds `broker.lock`, makes the world's sandbox, starts the next world | `ahl`, `host` |
+| `world` | init's part in that sandbox | `world` |
+| `sandbox ROLE ...` | a process of the world in its own sandbox | `sandbox` |
+| `update serve` | beside the world: AHL's updates (`run/update.fifo`, `updates`) | `update` |
+| `check`, `check serve` | the user's command; beside the world: the answers for AHL Settings (`run/check.fifo`) | `report` |
+| `backup [--without-data] FILE`, `restore FILE`, `backup asked` | the user's commands; between two worlds what `run/backup` asks for | `backup` |
+
+A part is a crate with `pub fn run(ahl: &host::Install, args: &[OsString]) -> base::Result<()>`; `args` is what follows the first word, for `restore` that word too. `ahl/src/parts.rs` is the one place that calls it.
+`host::Install` says which AHL this is (tree, version, data directory by `at`, AppImage or package, `menu`); `host::need`, `host::view`, `host::gpu`, `host::menu`, `host::window` and `host::data` have what
+the start and the parts share. Besides `run`:
+- `update::older(a, b) -> bool`: is version A before B; `update::replaced(&Install) -> Option<PathBuf>`: the AppImage the last update replaced (`ahl --uninstall` removes it).
+- `backup::settle(&Install) -> Result<()>`: goes on with an interrupted restore, before a world starts; called where `restore/` is there.
+- `report::closed(&Install) -> Option<host::need::Lack>`: the driver finds the graphics card, but not in AHL's sandbox; asked when a world found no graphics.
+- `backup` and `restore` end the world first by `host::world::Ended` (the caller's `broker.lock`, held), which `parts.rs` hands in as the third argument: `&dyn Fn() -> Result<Ended>`.
+
+`update serve` and `check serve` end with `ahl broker` (SIGTERM, `base::helper::with_parent`); their standard output and error are their logs. Exit statuses and texts are those of `Failed`; `ahl: ` is written before them by `main`.
+
 ## One way to run
 One thread waits in `base::wait::any` for every descriptor the program serves (the HAL's socket, a library's descriptor, a pidfd, an inbox) and owns all state. No async runtime:
 Wayland, PipeWire's loop, FUSE and AHL's own sockets are descriptors already, a runtime would be a second loop around them and far more code than AHL's. A library with a loop of its

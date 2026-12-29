@@ -11,5 +11,8 @@ workspace = true
 [dependencies]
 base.workspace = true
 sandbox.workspace = true
+host.workspace = true
 world.workspace = true
 rustix.workspace = true
+signal-hook = { version = "0.3", default-features = false }   # SIGTERM as a descriptor
+miniz_oxide = "=0.8.9"   # deflate: the members of an app's bundle

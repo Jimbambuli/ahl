@@ -2,7 +2,7 @@
 
 use crate::World;
 use base::{env, About, Failed, Result};
-use rustix::io::{fcntl_setfd, FdFlags};
+use rustix::io::{fcntl_dupfd_cloexec, fcntl_setfd, FdFlags};
 use std::ffi::{OsStr, OsString};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
@@ -69,9 +69,23 @@ impl Args {
         Ok(number)
     }
 
+    /// CONTENT, small, for the sandbox to read: the number of its descriptor there, which is none of the low ones that programs have for their own.
+    pub fn data(&mut self, content: &[u8]) -> Result<String> {
+        let (read, write) = rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC).about("a pipe")?;
+        let read = fcntl_dupfd_cloexec(&read, 10).about("a pipe")?;
+        if content.len() > 4096 {
+            return Err(Failed::new("too much for a pipe"));
+        }
+        std::io::Write::write_all(&mut std::fs::File::from(write), content).about("a pipe")?;
+        self.inherit(read)
+    }
+
     /// The system's /usr with what is beside it: links into it, or the directory where the distribution still has one (Alpine).
     pub fn system_dirs(&mut self) {
-        for d in ["lib", "lib64", "bin"] {
+        self.system_dir(&["lib", "lib64", "bin"]);
+    }
+    pub fn system_dir(&mut self, names: &[&str]) {
+        for d in names {
             let (at, usr) = (format!("/{d}"), format!("usr/{d}"));
             if Path::new(&at).is_dir() && !Path::new(&at).is_symlink() {
                 self.ro(&at, &at)

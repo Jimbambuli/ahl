@@ -1,25 +1,46 @@
-//! ahl PART ARG...: AHL's own program. Its parts:
-//!   ahl sandbox ROLE ARG...   a process of the Android world in its sandbox (sandbox/src/lib.rs)
-//!   ahl world                 the world itself, in the sandbox broker/host.sh makes (world/src/lib.rs)
-//!   ahl ask SOCKET COMMAND... a command of the running broker (ask.rs)
+//! ahl: AHL's command, and its own parts by a first word of their own (rust/README.md): each a process with the rights of its place.
 
 #![forbid(unsafe_code)]
 
 mod ask;
+mod broker;
+mod commands;
+mod install;
+mod parts;
+mod sha256;
+mod start;
+mod zip;
 
+use base::{Failed, Result};
+use std::ffi::OsString;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let mut args = std::env::args_os().skip(1);
-    let failed = match args.next() {
-        Some(part) if part == "sandbox" => sandbox::run(args.collect()),
-        Some(part) if part == "ask" => ask::run(&args.collect::<Vec<_>>()),
-        Some(part) if part == "world" => world::run(),
-        _ => Err(base::Failed { status: 2, text: "usage: ahl sandbox ROLE ARG... | world | ask SOCKET COMMAND...".into() }),
-    };
-    let Err(failed) = failed else { return ExitCode::SUCCESS };
-    if !failed.text.is_empty() {
-        eprintln!("ahl: {}", failed.text);
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let part = args.first().and_then(|a| a.to_str()).unwrap_or("");
+    let rest = || args[1..].to_vec();
+    match part {
+        "sandbox" => ended(sandbox::run(rest())),
+        "world" if args.len() == 1 => ended(world::run()),
+        "ask" => ended(ask::run(&rest())),
+        "broker" | "broker-next" if args.len() == 1 => ended(broker::run(part == "broker-next")),
+        "update" => ended(find().and_then(|a| parts::update(&a, &rest()))),
+        "check" => ended(find().and_then(|a| parts::check(&a, &rest()))),
+        _ => commands::run(&args),
     }
-    ExitCode::from(failed.status)
+}
+
+/// This AHL, whose own programs are found before the system's from here on.
+fn find() -> Result<host::Install> {
+    let ahl = host::Install::find()?;
+    if let Ok(own) = ahl.tree.join("bin").canonicalize() {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let all = std::iter::once(own.clone()).chain(std::env::split_paths(&path).filter(|d| *d != own));
+        std::env::set_var("PATH", std::env::join_paths(all).map_err(|e| Failed::new(format!("PATH: {e}")))?);
+    }
+    Ok(ahl)
+}
+
+fn ended(result: Result<()>) -> ExitCode {
+    base::ended("ahl", result)
 }
