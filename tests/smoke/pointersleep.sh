@@ -24,7 +24,7 @@ awake() { echo "idle false" >&7; await 20 is Awake; sleep 1; }
 # got PATTERN STEPS: a new line of the app's log after the pointer's steps
 got() { local p=$1 n=$(cnt "$1"); shift; input "$@"; await 5 more "$p" $n; }
 start main $P/.Main; waitfor "hwc3-wayland: -> broker: shown" 20; sleep 2; place main
-$T/own/bin/fakein sleep 600000 > $O/seat.txt 2>&1 &   # the seat keeps its pointer between the steps
+input sleep 600000 > $O/seat.txt 2>&1 &   # the seat keeps its pointer between the steps
 SS=$(server); input abs 5 5 sleep 200; seen=1; got "$IN" abs $X $Y sleep 200 && seen=0
 ended=0 stayed=0 came=0 click=0 R=${ROUNDS:-4}
 for i in $(seq $R); do

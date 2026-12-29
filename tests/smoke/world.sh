@@ -1,6 +1,6 @@
 # world.sh: the smoke parts' driver on the device world, sourced by a part's script: the world in a sandbox as ahl's, with or without a test desktop session, driven by AOSP's own means (cmd package/activity/input/window, dumpsys gfxinfo), no hooks in apps.
 # env AHL_TEST_COMPOSITOR=mutter (desktop): GNOME's compositor instead of KWin (parts with input and screenshot below).
-#   =phoc: the phones' one (Phosh), its screenshots by grim; it has no input of its own here: for parts that tap through Android (tap, text)
+#   =phoc: the phones' one (Phosh), its screenshots by grim; of input it has the pointer (wlrinput.py, which the part names in its files), no keys
 # env WORLD_SCALE, WORLD_OUTPUT (desktop): scale and WxH (default 1600x1400) of KWin's virtual output; WORLD_OUTPUTS: so many of them.
 # usage: . $(dirname $0)/world.sh; world_init TREE OUTDIR [desktop] -- "$@"; then world_start [BWRAP-ARGS...], steps, world_stop, chk ..., world_end.
 # Views carry no text (WindowManager's dump omits it, no accessibility service); a view is named by resource id (id/NAME, PACKAGE:id/NAME) or class#number (Button#2).
@@ -122,6 +122,7 @@ world_seat() {   # Mutter's seat and screenshots (mutterseat.py) over a private 
 }
 # input STEPS: abs X Y, btn CODE 1|0, key CODE 1|0, sleep MS, on the test desktop's seat (screenshot pixels, scale 1)
 input() {
+  [ "$AHL_TEST_COMPOSITOR" != phoc ] || { python3 -I $B/wlrinput.py $WORLD_OUTPUT "$@"; return; }
   [ "$AHL_TEST_COMPOSITOR" = mutter ] || { $T/own/bin/fakein "$@"; return; }
   local a=() n=$(grep -c '^done' $O/seat.txt)
   while [ $# -gt 0 ]; do case $1 in sleep) a+=("sleep $2"); shift 2;; *) a+=("$1 $2 $3"); shift 3;; esac; done
