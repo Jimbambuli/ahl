@@ -1100,6 +1100,11 @@ android.server.wm.animations.ActivityTransitionTests#testClearOverrideActivityTr
 android.server.wm.animations.ActivityTransitionTests#testCustomTransitionCanOverrideBackgroundColor
 android.server.wm.animations.ActivityTransitionTests#testPendingTransitionCanOverrideBackgroundColor
 android.server.wm.animations.ActivityTransitionTests#testRightEdgeExtensionWorksDuringActivityTransition
+android.server.wm.animations.ActivityTransitionTests#testActivityTransitionOverride
+android.server.wm.animations.ActivityTransitionTests#testLeftEdgeExtensionWorksDuringActivityTransition
+android.server.wm.animations.ActivityTransitionTests#testOverrideActivityTransition
+android.server.wm.animations.ActivityTransitionTests#testSetTransitionCanOverrideBackgroundColor
+android.server.wm.animations.ActivityTransitionTests#testTopEdgeExtensionWorksDuringActivityTransition
 
 [AOSP on a display of free windows: an activity with a <layout> of its own, started into a task, gives that task its size (TaskLaunchParamsModifier); the test's activity below is made again for it and with it goes the touch the test waits for]
 android.input.cts.IncompleteMotionTest#testIncompleteMotion
