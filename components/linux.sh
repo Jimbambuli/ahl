@@ -37,6 +37,16 @@ linux_rust() {   # BUILD DESTDIR CRATES [TARGET]
   for n in $v/*/; do n=${n%/} f=${n##*/}; f=$o/licenses/rust-${f%%-[0-9]*}
     case $f in */rust-windows-*) ;; *) mkdir -p $f; find $n -maxdepth 1 \( -name 'LICENSE*' -o -name 'COPYRIGHT*' \) -exec cp -t $f {} +;; esac; done
 }
+# the AppImage's programs that run whatever C library the system has, so that they can tell what it lacks: ahl itself and ahl_desktop, static with musl, in the place of linux_rust's.
+# After linux_rust, with its BUILD and DESTDIR. AHL_CARGO's Rust has musl's target
+linux_static() {   # BUILD DESTDIR ARCHITECTURE
+  local b=$1 o=$2 t=$3-unknown-linux-musl c n
+  c=$(linux_cargo) || return 1
+  for n in "-p ahl" "-p ahl_helpers --no-default-features --features desktop"; do (cd $R/rust && RUSTC=${c/%cargo*/rustc${c##*cargo}} $c build $n --release --offline --locked --target $t \
+    --target-dir $b/static -j ${LINUX_JOBS:-4} --config 'source.crates-io.replace-with="ahl"' --config "source.ahl.directory=\"$b/vendor\"") || return 1; done
+  install $b/static/$t/release/ahl $o/bin/ahl; rm -f $o/bin/ahl_desktop; install $b/static/$t/release/ahl_helpers $o/bin/ahl_desktop
+  for n in ahl ahl_desktop; do ! readelf -d $o/bin/$n | grep -q NEEDED || { echo "$n is not static" >&2; return 1; }; done
+}
 # the cargo that is new enough for rust/Cargo.toml's rust-version: AHL_CARGO, the system's, or one it has beside that (Ubuntu's cargo-1.89)
 linux_cargo() {
   local c v m; m=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' $R/rust/Cargo.toml)

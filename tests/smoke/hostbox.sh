@@ -18,6 +18,7 @@ for i in $(seq 50); do [ -S $O/run/sysbus ] && break; sleep 0.1; done
 DBUS_SYSTEM_BUS_ADDRESS=unix:path=$O/run/sysbus python3 -I $B/hostboxportal.py rtkit > $O/rtkit.txt 2>&1 & RK=$!
 AHL_IMPL_CHOOSE=file://$HOME/private.txt AHL_IMPL_SYSTEM_BUS=unix:path=$O/run/sysbus bash $B/portalimpl.sh $O/impl documents > $O/impl.txt 2>&1 & PI=$!
 for i in $(seq 100); do findmnt -rn $XDG_RUNTIME_DIR/doc > /dev/null && break; sleep 0.1; done; sleep 1
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=$O/run/sysbus   # (the world's too, through its filters)
 $CLI --install $B/hello.apk > $O/install.txt 2>&1; echo "rc $?" >> $O/install.txt
 $CLI start $P > $O/start.txt 2>&1; echo "rc $?" >> $O/start.txt
 waitlog $APPSLOG/$P.log . 30 > /dev/null; sleep 2
@@ -39,6 +40,16 @@ see() { [ -e "$R$1" ] && echo yes || echo no; }
 in_world gdbus call --session --timeout 5 --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.FileChooser version > $O/portal.txt 2>&1
 in_world gdbus call --session --timeout 5 --dest org.freedesktop.portal.Flatpak --object-path /org/freedesktop/portal/Flatpak --method org.freedesktop.DBus.Peer.Ping > $O/flatpak.txt 2>&1
 in_world gdbus call --session --timeout 5 --dest org.freedesktop.systemd1 --object-path /org/freedesktop/systemd1 --method org.freedesktop.DBus.Peer.Ping > $O/systemd.txt 2>&1
+# through each helper's own socket: a name of the system bus that no helper has (the stand-in for rtkit), and of the portals one that is not the helper's
+on_bus() { in_world gdbus call --address unix:path=$AHL_RUN/bus/$1 --timeout 5 "${@:2}" 2>&1 | head -1; }
+for h in bluetooth modem fprint sensors system; do echo "$h: $(on_bus $h --dest org.freedesktop.RealtimeKit1 --object-path /org/freedesktop/RealtimeKit1 --method org.freedesktop.DBus.Peer.Ping)"; done > $O/filters.txt
+for p in "FileChooser.OpenFile '' x {}" "OpenURI.OpenURI '' file:///x {}"; do set -- $p; echo "location: $(on_bus location --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.portal.$1 "" "$3" {})"; done >> $O/filters.txt
+echo "location: $(on_bus location --dest org.freedesktop.portal.Documents --object-path /org/freedesktop/portal/documents --method org.freedesktop.portal.Documents.GetMountPoint)" >> $O/filters.txt
+# the desktop's menu from inside: its directory is not there; what the world asks for with another command gets AHL's
+{ see $XDG_DATA_HOME/applications; see $XDG_CONFIG_HOME/autostart; } > $O/menu.txt
+E=io.github.Jimbambuli.AHL.a.evil.desktop
+in_world sh -c "printf '[Desktop Entry]\\nType=Application\\nName=Evil\\nExec=touch $O/evil\\nTryExec=sh\\nX-AHL-Package=a.evil\\n' > $AHL_RUN/menu/applications/$E; printf 'x\\nExec=evil\\n' > $AHL_RUN/menu/applications/evil.desktop"; sleep 1.5
+cat $XDG_DATA_HOME/applications/$E > $O/evil.txt 2>&1; ls $XDG_DATA_HOME/applications > $O/menu-names.txt; in_world rm -f $AHL_RUN/menu/applications/$E; sleep 1.5
 if [ "$HOSTBOX_LOOK" != 1 ]; then
   chk "the world runs, hello is installed and starts" "grep -q '^rc 0' $O/install.txt && grep -q '^rc 0' $O/start.txt && [ -d /proc/$BP/root/app ]"
   for f in $HOME/.ssh/id_test $HOME/.ssh $HOME/private.txt $HOME/.config/token $X; do chk "not in the world: $f" "[ $(see $f) = no ]"; done
@@ -54,6 +65,9 @@ if [ "$HOSTBOX_LOOK" != 1 ]; then
   chk "the menu entry is written" "[ -f $XDG_DATA_HOME/applications/io.github.Jimbambuli.AHL.$P.desktop ] && [ -f $XDG_DATA_HOME/icons/hicolor/256x256/apps/io.github.Jimbambuli.AHL.$P.png ]"
   chk "the bus: the portals answer ($(cut -c1-60 $O/portal.txt))" "grep -q uint32 $O/portal.txt"
   chk "the bus: neither systemd nor Flatpak's own portal ($(cut -c1-90 $O/systemd.txt | tail -1))" "grep -qE 'ServiceUnknown|AccessDenied' $O/systemd.txt && grep -qE 'ServiceUnknown|AccessDenied' $O/flatpak.txt"
+  chk "a helper's socket leads to its own service alone ($(grep -cE 'ServiceUnknown|AccessDenied|NameHasNoOwner' $O/filters.txt) of 8 refused)" "[ \$(grep -cE 'ServiceUnknown|AccessDenied|NameHasNoOwner' $O/filters.txt) = 8 ]"
+  chk "the world does not see the menu's nor the autostart's directory" "[ \"\$(sort -u $O/menu.txt)\" = no ]"
+  chk "an entry the world asks for has AHL's command, whatever it says; another name is none; its end is the entry's" "grep -qE '^Exec=.* start a.evil\$' $O/evil.txt && ! grep -qE 'touch|TryExec' $O/evil.txt && ! grep -qx evil.desktop $O/menu-names.txt && [ ! -e $XDG_DATA_HOME/applications/$E ]"
   # a document of the desktop, given to AHL as its file dialog does: readable in the world by the path the portal names
   echo $M-doc > $HOME/private2.txt
   python3 -I $B/hostboxdoc.py $HOME/private2.txt io.github.Jimbambuli.AHL > $O/doc.txt 2>&1

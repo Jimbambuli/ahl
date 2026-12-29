@@ -4,10 +4,12 @@
 pub mod autostart;
 mod buses;
 pub mod data;
+mod entries;
 pub mod gpu;
 pub mod kernel;
 pub mod menu;
 pub mod need;
+pub mod png;
 pub mod root;
 mod scope;
 pub mod sound;
@@ -58,11 +60,15 @@ pub enum Kind {
 }
 
 impl Install {
-    /// Of this program's place and the environment. AHL_TREE names another tree, AHL_CLI an AppImage's file, AHL_COMMAND a package's command.
+    /// Of this program's place and the environment. AHL_TREE names another tree than a build's own, AHL_CLI an AppImage's file, AHL_COMMAND a package's command.
     pub fn find() -> Result<Install> {
-        let tree = match env("AHL_TREE") {
-            Some(t) => t.into(),
-            None => tree_of_program()?,
+        // an AppImage and a package are themselves, whatever another AHL has left in the environment
+        let own = tree_of_program();
+        let whole = |t: &PathBuf| t.join("../AppRun").exists() || t.join("own/command").exists();
+        let tree = match (own, env("AHL_TREE")) {
+            (Ok(own), _) if whole(&own) => own,
+            (_, Some(named)) => named.into(),
+            (own, None) => own?,
         };
         let home = env("AHL_HOME").map(PathBuf::from);
         let named = home.is_some();

@@ -3,6 +3,7 @@
 use base::bus::zvariant::{OwnedObjectPath, Value};
 use base::bus::{body, Bus, Call, Event, Which};
 use base::wait;
+use rustix::net::{socketpair, AddressFamily, SocketFlags, SocketType};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::os::fd::AsFd;
@@ -82,12 +83,21 @@ fn received_sms() {
     BufReader::new(daemon.0.stdout.take().unwrap()).read_line(&mut address).unwrap();
     let address = address.trim();
     let mut first = ModemManager::new(address, "one");
+    // (its end of the socket pair is its standard input)
+    let (hal, own) = socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, SocketFlags::CLOEXEC, None).unwrap();
     let mut helper = Command::new(env!("CARGO_BIN_EXE_ahl_helpers"));
-    helper.arg0("ahl_modem").args(["9", "sh", "-c", "exec cat <&9"]).env("DBUS_SYSTEM_BUS_ADDRESS", address).stdout(Stdio::piped()).stderr(Stdio::null());
-    let mut hal = Killed(helper.spawn().unwrap());
+    helper.arg0("ahl_modem").arg("serve").env("DBUS_SYSTEM_BUS_ADDRESS", address).stdin(Stdio::from(own)).stderr(Stdio::null());
+    let _helper = Killed(helper.spawn().unwrap());
     let (post, lines) = std::sync::mpsc::channel();
-    let out = BufReader::new(hal.0.stdout.take().unwrap());
-    std::thread::spawn(move || out.lines().map_while(|l| l.ok()).all(|l| post.send(l).is_ok()));
+    std::thread::spawn(move || {
+        let mut buffer = vec![0; 1 << 16];
+        while let Ok(Some((n, _))) = base::message::receive(&hal, &mut buffer) {
+            let text = String::from_utf8_lossy(&buffer[..n]).into_owned();
+            if !text.lines().all(|l| post.send(l.trim_end_matches('\0').to_string()).is_ok()) {
+                return;
+            }
+        }
+    });
     let mut came = vec![];
     let mut until = |line: &str| {
         while came.last().is_none_or(|l| l != line) {

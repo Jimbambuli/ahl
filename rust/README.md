@@ -38,6 +38,8 @@ Wayland, PipeWire's loop, FUSE and AHL's own sockets are descriptors already, a 
 own (D-Bus) runs in a thread that hands values to an inbox (`base::inbox`) and no state. A program with a descriptor per app may wait with epoll instead (`storage`), and give what waits for a disk to threads that know a file and no state.
 
 - `splash` has GTK's loop instead of `wait::any`: the same shape, one thread that owns all state; `window` shows what `screen` says, which knows no GTK.
+- A helper of a HAL is in a sandbox of its own (`sandbox/src/helper.rs`), with the one way to the desktop it is there for; `ahl_desktop` is not: it is the broker's own way to both buses, and the broker knows it by its process.
+- The AppImage has `ahl` and `ahl_desktop` static, with musl: where the system's glibc is too old for the others they say so (`host/src/need.rs`).
 - A helper starts with `base::helper`, its messages go through `base::message`; `base/examples/echo.rs` has the whole shape.
 - D-Bus: `base::bus` (feature `bus` of `base`). `Bus::open` once, `listen` and `watch` for signals and names, `call` with a key of the helper's own type; the answers, signals
   and owners come from `events()` in the loop. `Objects` keeps what a service has. `ask` waits: only before the helper serves. `base/tests/bus.rs` has examples.

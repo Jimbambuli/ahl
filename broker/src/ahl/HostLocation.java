@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
 
 /** The location of the world's network provider, which is AHL Settings' (config_networkLocationProviderPackageName; GeoClue): the provider asks the broker for locations (AppConfig: location watch) and reports them to Android; the source is the desktop's location portal or a place set by hand. */
 final class HostLocation {
-    static final Path FILE = Paths.get("/data/system/ahl-location");
+    static final Path FILE = Paths.get("/data/misc/ahl_location/place");
     private static final String LOCATION = "org.freedesktop.portal.Location";
     /** how long a portal session may go without a location before the place set by hand is used meanwhile */
     static final long WAIT_MS = 30_000;

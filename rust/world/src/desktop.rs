@@ -44,15 +44,12 @@ impl Desktop {
                 continue;
             }
             // (those with a sandbox of their own are asked in it)
-            let boxed = ["bluetooth", "nfc", "camera"].contains(&name);
+            let boxed = name != "seat";
             let mut c = p.w.command(&if boxed { p.w.helper("ahl") } else { program });
             if boxed {
                 c.args(["sandbox", "helper", name]);
             }
             c.envs(session.iter().cloned());
-            if ["sensors", "fprint", "modem"].contains(&name) {
-                c.envs(sandbox::bus_address(&p.w, name).map(|a| ("DBUS_SYSTEM_BUS_ADDRESS", a)));
-            }
             d.start(p, name, c)?;
         }
         // of the portals, one question of the desktop's helper each
@@ -147,7 +144,7 @@ pub fn features(p: &Paths) -> Result<()> {
     // Location: the network provider is AHL Settings' (the desktop's location or a place set by hand, ahl.HostLocation: mode desktop, manual, gps). The GPS feature
     // only with mode gps and a place, or mode desktop on a satellite receiver (never with manual, so the two places never differ); a change of the mode is there
     // with the next start
-    let place = std::fs::read_to_string(p.w.at.sys.join("system/ahl-location")).unwrap_or_default();
+    let place = std::fs::read_to_string(p.w.at.sys.join(sandbox::helper::PLACE)).unwrap_or_default();
     let line = |start: &str| place.lines().any(|l| l.starts_with(start));
     let is = |whole: &str| place.lines().any(|l| l == whole);
     if (is("mode gps") && line("lat ") && line("lon ")) || (!line("mode ") && is("gnss 1")) {

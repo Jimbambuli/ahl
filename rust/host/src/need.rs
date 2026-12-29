@@ -42,18 +42,34 @@ pub fn all(ahl: &Install) -> Result<(), Lack> {
     ))
 }
 
-/// The system's glibc, as a report shows it.
+/// The system's glibc, as a report shows it; none: another C library. By what its file says of itself: `ahl` may be a program without one.
 pub fn glibc() -> Option<String> {
-    crate::kernel::glibc().map(|(a, b)| format!("{a}.{b}"))
+    let arch = std::env::consts::ARCH;
+    let dirs = ["/lib64".into(), format!("/lib/{arch}-linux-gnu"), "/usr/lib64".into(), format!("/usr/lib/{arch}-linux-gnu"), "/usr/lib".into(), "/lib".into()];
+    dirs.iter().find_map(|d| version_in(&std::fs::read(format!("{d}/libc.so.6")).ok()?))
 }
 
-/// An AppImage's programs are made for one glibc and later ones; others were built here.
+/// GNU C Library (...) stable release version 2.41.
+fn version_in(library: &[u8]) -> Option<String> {
+    const NAME: &[u8] = b"GNU C Library ";
+    let at = library.windows(NAME.len()).position(|w| w == NAME)?;
+    let line = String::from_utf8_lossy(&library[at..library.len().min(at + 200)]).into_owned();
+    let version: String = line.split_once(" version ")?.1.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+    Some(version.trim_end_matches('.').into())
+}
+
+fn numbers(version: &str) -> Option<(u32, u32)> {
+    let mut parts = version.split('.').map(|n| n.parse().ok());
+    Some((parts.next()??, parts.next()??))
+}
+
+/// An AppImage's helpers are made for one glibc and later ones, `ahl` itself and the program of its notifications for none; others were built here.
 pub fn libc(ahl: &Install) -> Result<(), Lack> {
-    let has = crate::kernel::glibc();
-    if !matches!(ahl.kind, Kind::AppImage { .. }) || has.is_some_and(|v| v >= GLIBC) {
+    let has = glibc();
+    if !matches!(ahl.kind, Kind::AppImage { .. }) || has.as_deref().and_then(numbers).is_some_and(|v| v >= GLIBC) {
         return Ok(());
     }
-    let (needs, has) = (format!("{}.{}", GLIBC.0, GLIBC.1), glibc().unwrap_or("another C library".into()));
+    let (needs, has) = (format!("{}.{}", GLIBC.0, GLIBC.1), has.unwrap_or("another C library".into()));
     Err(lack(&format!("glibc {needs}"), format!("AHL needs glibc {needs} or newer, this system has {has}")))
 }
 
@@ -132,5 +148,18 @@ fn quoted(word: &str) -> String {
     match !word.is_empty() && word.chars().all(plain) {
         true => word.into(),
         false => word.chars().map(|c| if plain(c) { c.to_string() } else { format!("\\{c}") }).collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_c_library_says() {
+        let of = |t: &str| version_in(format!("\0\x7fx{t}\0rest").as_bytes());
+        assert_eq!(of("GNU C Library (Ubuntu GLIBC 2.35-0ubuntu3) stable release version 2.35.\nCopyright").as_deref(), Some("2.35"));
+        assert_eq!((of("musl libc"), of("GNU C Library (x)")), (None, None));
+        assert!(numbers("2.35").unwrap() < GLIBC && numbers("2.39") == Some(GLIBC) && numbers("3.0").unwrap() > GLIBC && numbers("x").is_none());
     }
 }

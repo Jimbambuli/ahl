@@ -61,7 +61,8 @@ pub fn setup_sandbox(ahl: &Install) -> Result<String> {
         return Err(Failed::new(format!("{file}: AppArmor reads characters of this path as a pattern, move or rename it")));
     }
     let copy = Copy::of(profile("ahl", &file).as_bytes())?;
-    // (root's shell, for two steps with one password)
+    // AHL's one use of a shell, here and in remove_roots: a fixed text, its files as arguments. Two steps take one password this way, and root runs only the
+    // system's programs: a program of AHL's would be one that the user, and whatever runs as him, can change
     const STEPS: &str = "install -m 644 \"$1\" \"$2\" && apparmor_parser -r \"$2\"";
     if !as_root(&["sh", "-c", STEPS, "sh", copy.path(), PROFILE]) {
         return Err(Failed::new("the sandbox setup did not finish: no root rights"));

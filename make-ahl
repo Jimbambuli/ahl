@@ -91,7 +91,7 @@ fetch() {
 appimage() {
   local f n=ahl-$ARCH.AppImage D=$TL/appimage
   mkdir -p $D $O
-  for f in $AI_RUNTIME $AI_SOURCES; do [ -n "${AI_URL[$f]:-}" ] || die "no AppImage runtime for $ARCH"; fetch "${AI_URL[$f]}" $D/$f ${AI_SHA[$f]}; done
+  for f in $AI_RUNTIME $AI_SOURCES $AI_RUST; do [ -n "${AI_URL[$f]:-}" ] || die "no AppImage runtime for $ARCH"; fetch "${AI_URL[$f]}" $D/$f ${AI_SHA[$f]}; done
   [ -z "${AHL_UPDATE_URL:-}" ] || export AI_UPDATE="zsync|${AHL_UPDATE_URL%/}/$n.zsync" AI_FILE_URL=$RELEASES/$(release_tag)/$n
   run_group env AI_ARCH=$ARCH AI_STARTER=$O/ahl-settings.apk AI_SIGN_HOME=${AHL_UPDATE_KEY:+$GH} AI_SIGN_KEY=${AHL_UPDATE_KEY:+$KEY} AI_TRACES=$([ "${AHL_RELEASE:-}" = 1 ] && echo stop || echo warn) AI_TRACE_PATHS="$AHL_BASE $C $X $R $SET" \
     bash $R/appimage/build.sh $T $AIW $D || die "the AppImage was not built"
@@ -166,7 +166,7 @@ virgl_source() {
 }
 sdk() {
   flatpak --user remote-add --if-not-exists flathub $FLATHUB
-  flatpak --user install -y --noninteractive --arch=$ARCH flathub org.freedesktop.Platform//$AI_SDK org.freedesktop.Sdk//$AI_SDK org.freedesktop.Sdk.Extension.rust-stable//$AI_SDK
+  flatpak --user install -y --noninteractive --arch=$ARCH flathub org.freedesktop.Platform//$AI_SDK org.freedesktop.Sdk//$AI_SDK
   [ $ARCH = $(uname -m) ] || bash $R/tools/sysroot-$ARCH.sh $AI_SDK   # the libraries the build links with (build: SYSROOT)
 }
 settings_tools() {

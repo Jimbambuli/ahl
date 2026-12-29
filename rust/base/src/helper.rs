@@ -15,25 +15,18 @@ use std::process::{Command, Stdio};
 pub enum Role {
     /// without arguments: to say what the desktop has
     Asked,
-    /// beside the HAL: its end of the socket pair, and the arguments before PROGRAM
+    /// beside the HAL: its end of the socket pair, and its arguments
     Serving(OwnedFd, Vec<OsString>),
 }
 
-/// The Role of a helper that is started as NAME [FD OWN... PROGRAM ARG...], OWN: that many arguments. The start beside a HAL goes on as PROGRAM and
-/// returns only if it cannot.
+/// The Role of a helper in its sandbox (ahl sandbox helper), started as NAME [serve OWN...], OWN: that many arguments; its standard input is then its end.
 pub fn role(own: usize) -> Result<Role> {
-    if let Some((hal, own)) = served()? {
-        return Ok(Role::Serving(hal, own));
-    }
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    if args.is_empty() {
-        return Ok(Role::Asked);
+    match args.split_first() {
+        None => Ok(Role::Asked),
+        Some((word, rest)) if word == "serve" && rest.len() == own => Ok(Role::Serving(socket()?, rest.to_vec())),
+        _ => Err(Failed { status: 2, text: "usage: [serve ...]".into() }),
     }
-    let usage = || Failed { status: 2, text: "usage: [FD ... PROGRAM ARG...]".into() };
-    let fd = args[0].to_str().and_then(|f| f.parse().ok()).ok_or_else(usage)?;
-    let (own, program) = args[1..].split_at_checked(own).ok_or_else(usage)?;
-    start(fd, own, program)?;
-    Err(usage())
 }
 
 /// By this first argument the helper knows that it is the one that serves; then: the process of the HAL, and what start() was given.
