@@ -57,9 +57,9 @@ wstart() {   # NAME
   get > $O/$1-get0.txt
 }
 wstop() {   # NAME
+  helper_box ahl_location > $O/$1-box.txt
   app --es do stop; applog $P | tail -n +$((W0 + 1)) | grep -a 'LOC ' > $O/$1-app.txt; get > $O/$1-get.txt; cp $WH/broker/misc/ahl_location/place $O/$1-file.txt 2>/dev/null
   dumpsys location > $O/$1-dumpsys-location.txt 2>&1
-  helper_box ahl_location > $O/$1-box.txt
   world_stop
   cp $WL/$HL $O/$1-hal.log 2>/dev/null; cp $O/logcat.txt $O/$1-logcat.txt; cp $O/broker.log $O/$1-broker.log; mv $O/log $O/$1-log
 }
@@ -116,8 +116,8 @@ rm -rf $WH
 
 for w in 1 2 3 4; do chk "world $w: features location and network" "grep -q 'LOC feature location true gps .* network true' $O/w$w-list.txt"
   chk "world $w: providers network, fused, passive" "grep -q 'LOC providers .*network' $O/w$w-list.txt && grep -q 'LOC providers .*fused' $O/w$w-list.txt"; done
-chk "world 1: the location helper's sandbox: no privilege, no network, of the desktop its bus alone, and the place set by hand, no file of the user's or the world's ($(cat $O/w1-box.txt))" \
-  "grep -qE '^CapPrm=0+ CapBnd=0+ NoNewPrivs=1 Seccomp=2 net=lo, mounts ($O/bus \S*/broker/misc/ahl_location|\S*/broker/misc/ahl_location $O/bus) +strays usr *$' $O/w1-box.txt"
+chk "world 2: the location helper's sandbox: no privilege, no network, of the desktop its bus alone, and the place set by hand, no file of the user's or the world's ($(cat $O/w2-box.txt))" \
+  "grep -qE '^CapPrm=0+ CapBnd=0+ NoNewPrivs=1 Seccomp=2 net=lo, mounts ($O/bus \S*/broker/misc/ahl_location|\S*/broker/misc/ahl_location $O/bus) +strays usr *$' $O/w2-box.txt"
 chk "world 1 (mode desktop, no receiver): no GPS feature, no GPS provider" "grep -q 'LOC feature location true gps false' $O/w1-list.txt && ! grep -q 'LOC providers .*gps' $O/w1-list.txt"
 chk "world 2 (mode gps): the GPS feature and provider, AHL's GNSS" "grep -q 'LOC feature location true gps true' $O/w2-list.txt && grep -q 'LOC providers .*gps' $O/w2-list.txt && grep -q 'LOC model \"AHL: the place set by hand or the desktop.s receiver\" .* measurements false' $O/w2-list.txt"
 chk "world 3 (mode desktop, the desktop's receiver noted): the GPS feature and provider" "grep -q 'LOC feature location true gps true' $O/w3-list.txt && grep -q 'LOC providers .*gps' $O/w3-list.txt"
