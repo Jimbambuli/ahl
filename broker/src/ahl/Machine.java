@@ -49,6 +49,22 @@ final class Machine {
         return r;
     }
 
+    private static String slot;   // of the card the apps draw with, once one drew (load)
+
+    /** For the overlay (Meter), twice a second: the processors' busy and all ticks, and the card's load in %, -1 where its driver does not tell it */
+    static synchronized long[] load() {
+        String[] cpu = words(line("/proc/stat"));
+        long[] r = {0, 0, -1};
+        if (cpu.length > 8) {
+            for (int i = 1; i <= 8; i++) r[1] += Long.parseLong(cpu[i]);
+            r[0] = r[1] - Long.parseLong(cpu[4]) - Long.parseLong(cpu[5]);
+        }
+        if (slot == null || slot.isEmpty()) slot = drm(new Bundle(), -1);
+        Card c = CARDS.computeIfAbsent(slot, Machine::card);
+        if (c.device != null) r[2] = number(c.device + "/gpu_busy_percent");
+        return r;
+    }
+
     private static void card(Bundle r, Card c) {
         // asleep (a laptop's second card): reading its sensors would wake it
         if ("suspended".equals(line(c.device + "/power/runtime_status"))) { r.putBoolean("gpu_asleep", true); return; }

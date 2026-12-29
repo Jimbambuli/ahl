@@ -819,6 +819,7 @@ void State::destroyToplevel(Task* t) {
     wl_subsurface_destroy(t->targetSub);
     wl_surface_destroy(t->target);
     dropShadow(t);
+    dropMeter(t);
     wp_viewport_destroy(t->viewport);
     if (t->exported != nullptr) zxdg_exported_v2_destroy(t->exported);
     t->exported = nullptr, t->exportHandle.clear();

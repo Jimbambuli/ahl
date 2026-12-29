@@ -181,6 +181,12 @@ struct WaylandFrameComposer::State {
         int32_t w = 0, h = 0, scale = 0;   // the window's logical size they are placed for, the pieces' scale
         bool focused = false;
     };
+    struct Meter {   // the overlay of measured values over a window (Meter.cpp); no surface: none
+        wl_surface* surface = nullptr;
+        wl_subsurface* sub = nullptr;
+        wp_viewport* viewport = nullptr;
+        int32_t y = 0;
+    };
     // a layer of a task that the desktop composes (Composition DEVICE or SOLID_COLOR, validateDisplay): a wl_subsurface of
     // its task's toplevel, below the toplevel's own surface, showing the layer's buffer (the app's dma-buf, no copy) or its
     // colour. What SurfaceFlinger gave last is kept here, so a window configured after its app's only frame shows it
@@ -322,6 +328,7 @@ struct WaylandFrameComposer::State {
         bool unmaximized = false;   // asked to open floating, for the size chosen in AHL Settings
         int32_t keptW = 0, keptH = 0;   // the floating size told to the broker last ("size", pixels)
         Shadow shadow;
+        Meter meter;
         int32_t margin = 0;      // the window's place in its surface as committed last (logical): the shadow's margin, or 0
         int32_t inset() const;   // the window's place in its surface (logical): the shadow's margin while it has one
     };
@@ -640,6 +647,7 @@ struct WaylandFrameComposer::State {
     uint32_t relButtons = 0;      // the relative mouse's buttons held (index: code - BTN_MOUSE)
     bool escapeTaken = false;     // the Escape key that ended a capture is down: its release is not Android's either
     bool f11Taken = false;   // F11 went to the desktop (its window fullscreen or not): its release too
+    bool f12Taken = false;   // Shift+F12 went to the broker (the overlay of measured values): its release too
     void capture(bool on);
     void captureEnd(const char* why, bool desktops);
     int32_t keyboardTask = 0;   // the task whose window has the keyboard (wl_keyboard.enter)
@@ -784,6 +792,9 @@ struct WaylandFrameComposer::State {
     int32_t times = 1;
     std::set<int32_t> fast;  // the tasks ("vsync ID fast")
     int32_t timesNow(int64_t now);
+    void meterLine(int32_t id, int32_t w, int32_t h, int32_t y, const ::android::base::unique_fd& fd);
+    void placeMeter(Task* t);
+    void dropMeter(Task* t);
     void tellRate();
     struct Grid {
         int64_t phase = 0, lastPresented = 0;           // the grid's vsync (CLOCK_MONOTONIC); the previous presentation

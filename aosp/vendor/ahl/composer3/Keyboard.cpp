@@ -72,6 +72,12 @@ void keyboardKey(void* data, wl_keyboard*, uint32_t serial, uint32_t, uint32_t k
             return;
         }
     }
+    // Shift+F12: the overlay of measured values in this window, on or off (the broker's: ahl.Meter)
+    if (key == KEY_F12 && (st->f12Taken || (state == WL_KEYBOARD_KEY_STATE_PRESSED && st->modifiers == 1 && st->keyboardTask > 0))) {
+        st->f12Taken = state == WL_KEYBOARD_KEY_STATE_PRESSED;
+        if (st->f12Taken) st->tell("meter %d", st->keyboardTask);
+        return;
+    }
     if (state == WL_KEYBOARD_KEY_STATE_RELEASED) {   // as a button (Mutter takes the last key release's serial)
         std::scoped_lock l(st->mu);
         auto it = st->tasks.find(st->keyboardTask);

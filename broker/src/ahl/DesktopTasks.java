@@ -152,6 +152,7 @@ final class DesktopTasks {
                     turnedByDesktop.remove(id);
                     synchronized (DesktopTasks.class) { aspects.remove(id); aspectBars.remove(id); }
                     pkgOf.remove(id);
+                    Meter.task(id, null);
                     states.remove(id);
                     pinned.remove(id);
                     windowed.remove(id);
@@ -285,6 +286,9 @@ final class DesktopTasks {
                         AppConfig.changed(null);
                     } else if (w[0].equals("display") && w.length > 2) {
                         DesktopDisplay.size(ctx, id, Integer.parseInt(w[2]));
+                    } else if (w[0].equals("meter")) {
+                        String pkg = pkgOf.get(id);
+                        if (pkg != null) Meter.toggle(pkg);
                     } else if (w[0].equals("rate") && w.length > 2) {
                         GameModes.rate(ctx, Long.parseLong(w[1]), Integer.parseInt(w[2]));
                     } else if (w[0].equals("scale") && w.length > 1) {
@@ -395,6 +399,7 @@ final class DesktopTasks {
         if (line.startsWith("app ") && base != null) {
             tellGestures(i.taskId, base.getPackageName());
             tellVsync(i.taskId, base.getPackageName());
+            Meter.task(i.taskId, base.getPackageName());
         }
     }
 
@@ -517,23 +522,35 @@ final class DesktopTasks {
         android.graphics.Bitmap b;
         try { b = Icons.bitmap(ctx.getPackageManager().getActivityInfo(base, 0), ctx.getPackageManager(), ICON); }
         catch (android.content.pm.PackageManager.NameNotFoundException e) { return; }
-        java.nio.ByteBuffer px = java.nio.ByteBuffer.allocate(ICON * ICON * 4);
-        b.copyPixelsToBuffer(px);
+        D.log("desktop tasks: task " + id + " icon of " + base.flattenToShortString() + " " + ICON + " px");
+        sendPicture("icon " + id + " " + ICON, b);
         b.recycle();
+    }
+
+    /** The line with a memfd of the picture's pixels, premultiplied ARGB8888 as Wayland has it */
+    private static void sendPicture(String line, android.graphics.Bitmap b) {
+        java.nio.ByteBuffer px = java.nio.ByteBuffer.allocate(b.getWidth() * b.getHeight() * 4);
+        b.copyPixelsToBuffer(px);
         byte[] a = px.array();
         for (int o = 0; o < a.length; o += 4) { byte r = a[o]; a[o] = a[o + 2]; a[o + 2] = r; }
         java.io.FileDescriptor fd = null;
         try {
-            fd = android.system.Os.memfd_create("ahl-icon", 1);
+            fd = android.system.Os.memfd_create("ahl-picture", 1);
             for (int o = 0; o < a.length; ) o += android.system.Os.write(fd, a, o, a.length - o);
-            D.log("desktop tasks: task " + id + " icon of " + base.flattenToShortString() + " " + ICON + " px");
-            send("icon " + id + " " + ICON, fd);
+            send(line, fd);
         } catch (android.system.ErrnoException | java.io.InterruptedIOException e) {
-            D.warn("desktop tasks: task " + id + " icon: " + e);
+            D.warn("desktop tasks: " + line + ": " + e);
         } finally {
             if (fd != null) try { android.system.Os.close(fd); } catch (android.system.ErrnoException e) { }
         }
     }
+
+    /** The overlay of measured values on the task's window, y logical pixels below its top; null: none */
+    static void meter(int id, android.graphics.Bitmap b, int y) {
+        if (b == null) send("meter " + id + " off"); else sendPicture("meter " + id + " " + b.getWidth() + " " + b.getHeight() + " " + y, b);
+    }
+
+    static boolean away(int id) { return hidden.contains(id); }
 
     /** the task's minimal size (px) as WindowManager keeps it: the root activity's WindowLayout, else the display's default */
     private static int[] minSize(ActivityManager.RunningTaskInfo i) {
@@ -687,6 +704,7 @@ final class DesktopTasks {
                 tellBar(i.taskId, base.getPackageName());
                 tellGestures(i.taskId, base.getPackageName());
                 tellVsync(i.taskId, base.getPackageName());
+                Meter.task(i.taskId, base.getPackageName());
             }
         });
     }
