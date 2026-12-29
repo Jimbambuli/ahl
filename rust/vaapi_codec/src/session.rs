@@ -1,6 +1,6 @@
 //! A session: one decoder or one encoder and its socket, of which it owns everything until the HAL closes its end.
 
-use crate::ffi::{Decoder, Device, Display, Encoder, Frame, Packet, Processor, Surface};
+use crate::ffi::{within, Decoder, Device, Display, Encoder, Frame, Packet, Processor, Surface, LIMIT};
 use crate::stream::{has_sps, Sequence, NO_TRANSFER};
 use base::message;
 use rustix::fs::{memfd_create, MemfdFlags};
@@ -210,7 +210,7 @@ pub fn encoder(socket: &OwnedFd, device: &Device, kind: Kind) {
     let mut e = Encoding { socket, device, kind, stream: Stream::Before, copier: Copier::new(device) };
     serve(socket, |ask| {
         let result = match ask {
-            Ask::Encode { picture, tag, eos } => e.encode(picture, tag, eos),
+            Ask::Encode { picture, tag, eos } => within(LIMIT, || e.encode(picture, tag, eos)),
             Ask::Flush => {
                 if let Stream::Open(_) = e.stream {
                     e.stream = Stream::Ended;
