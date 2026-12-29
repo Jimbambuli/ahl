@@ -223,22 +223,27 @@ fn prepare_data(w: &World, app: &App) -> Result<Dir> {
 
 /// The app's directories of the shared storage, of all packages of its uid, live in one hidden directory (.uid-UID, with .nomedia) with
 /// Android/TYPE/PKG a link there; the broker sees them by the link's name, as the directory it is on a device (jni/ahlpath.c:
-/// StorageManagerService.mkdirs uses the canonical path).
+/// StorageManagerService.mkdirs uses the canonical path). A link that is gone (a file manager's «Delete», a copy without links, a machine that went down in
+/// between) is made anew; a directory with files in its place is kept beside it, PKG.earlier-N.
 fn prepare_storage(w: &World, app: &App) -> Result<()> {
     let hidden = format!(".uid-{}", app.uid);
-    let android = Dir::at(&w.at.store.join("0/Android"))?;
+    let android = w.dir(&w.at.store.join("0/Android"))?;
     let own = android.make(&hidden, 0o777)?;
     for t in ["data", "media", "obb"] {
         own.no_link(t)?;
         for p in app.owners() {
             let own = own.make(t, 0o777)?;
             let public = android.make(t, 0o777)?;
+            own.no_link(p)?;
             if !public.is_link(p)? {
-                public.make(p, 0o777)?;
-                public.rename(p, &own, p)?;
+                if own.kind(p)?.is_none() {
+                    public.make(p, 0o777)?;
+                    public.rename(p, &own, p)?;
+                } else {
+                    public.put_aside(p)?;
+                }
                 public.link(&format!("../{hidden}/{t}/{p}"), p)?;
             }
-            own.no_link(p)?;
             own.make(p, 0o777)?;
         }
     }
@@ -484,4 +489,45 @@ fn exported(file: &Path, a: &mut Args) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The app's directory of the shared storage, whatever became of the link to it: what was in either is still there.
+    #[test]
+    fn a_link_that_is_gone() {
+        let at = std::env::temp_dir().join(format!("ahl-storage-{}", std::process::id()));
+        std::fs::create_dir(&at).unwrap();
+        let at = at.canonicalize().unwrap();
+        let layout = base::layout::Layout::at(at.join("d"), None);
+        let none = PathBuf::new;
+        let w =
+            World { tree: none(), broker: none(), native: none(), device: none(), real: at.join("d"), made: none(), public: none(), props: none(), at: layout };
+        let app = App { no_data: false, package: "a.b".into(), uid: "10057".into(), others: vec![], system: None, dir: none() };
+        let data = at.join("d/storage/0/Android/data");
+        let start = || {
+            prepare_storage(&w, &app).unwrap();
+            assert_eq!(std::fs::read_link(data.join("a.b")).unwrap(), Path::new("../.uid-10057/data/a.b"));
+        };
+        start();
+        std::fs::write(data.join("a.b/save"), "1").unwrap();
+        start();
+        std::fs::remove_file(data.join("a.b")).unwrap();
+        start();
+        // copied without links: once an empty directory, once one with files, once a file
+        for (i, made) in [None, Some("a.b/save"), Some("a.b")].into_iter().enumerate() {
+            std::fs::remove_file(data.join("a.b")).unwrap();
+            if i < 2 {
+                std::fs::create_dir(data.join("a.b")).unwrap();
+            }
+            made.map(|f| std::fs::write(data.join(f), "2").unwrap());
+            start();
+            assert_eq!(std::fs::read(data.join("a.b/save")).unwrap(), b"1");
+        }
+        assert_eq!(std::fs::read(data.join("a.b.earlier-1/save")).unwrap(), b"2");
+        assert_eq!(std::fs::read(data.join("a.b.earlier-2")).unwrap(), b"2");
+        std::fs::remove_dir_all(at).unwrap();
+    }
 }
