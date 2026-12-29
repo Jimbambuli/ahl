@@ -12,6 +12,7 @@ file ahl/device/system/lib64/libahl_d_*.so                           vendor/ahl
 file ahl/device/system/system_ext/bin/ahl_resolv                     vendor/ahl
 file ahl/device/system/system_ext/etc/init/ahl_resolv.rc             vendor/ahl
 file ahl/device/vendor/etc/init/ahl_*.rc                             vendor/ahl
+file ahl/device/vendor/lib64/libahl_d_prio.so                        vendor/ahl
 file ahl/device/vendor/etc/vintf/manifest/ahl_*.xml                  vendor/ahl
 file ahl/device/vendor/etc/permissions/ahl_desktop.xml               vendor/ahl
 file ahl/device/vendor/etc/primary_audio_policy_configuration.xml    vendor/ahl
