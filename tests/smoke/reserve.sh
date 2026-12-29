@@ -32,7 +32,7 @@ up() { sed -n 's/^PPid:[[:space:]]*//p' /proc/$1/status; }
 said_by() { applog $1 | grep -a "NSP $2" | sed 's/.*NSP //'; }
 here() { local p; for p in $(world_pids "$2"); do [ "$(in_world $p)" != "$1" ] || echo $p; done; }   # NUMBER REGEX: the process with that number in the world
 in_world() { sed -n 's/^NSpid://p' /proc/$1/status | awk '{ print $2 }'; }   # PID: its number in the world
-BP=$(here $(sed -n 's/.*broker: serving .* broker pid \([0-9]*\) .*/\1/p' $BL | head -1) .)
+BP=$(here $(sed -n 's/.*broker: serving .* broker pid \([0-9]*\) .*/\1/p' $O/broker-1.log | head -1) .)
 run() { local p=$1; shift; sh activity start-activity -W --activity-single-top -n $p/$N "$@"; }
 # in the world, as the broker: its environment, its namespaces
 as_broker() { local e=(); mapfile -d '' e < <(grep -zv '^LD_' /proc/$BP/environ); nsenter -t $BP -U --preserve-credentials -m -p -- env -i "${e[@]}" "$@"; }
@@ -94,7 +94,15 @@ sh activity memory-factor reset >> $O/memory.txt 2>&1; sh activity stop-app $P; 
 E=$(count "$ENDED: none is kept")
 await 60 have; timeout 60 $T/own/bin/ahl sandbox am config put $ST reserve off > $O/off.txt 2>&1
 await 40 said "$ENDED: none is kept" $E; OFF=$?; sleep 6; have; NONE=$?; sh activity force-stop $P; sleep 12; sh activity start-activity -W -n $P/.Main > $O/start-off.txt 2>&1
-world_stop; kill $MACHINE
+world_stop; kill $MACHINE; cp $BL $O/broker-1.log
+# --- a machine below the threshold of memory: none by itself, one by the user's choice, none again once that is taken back
+sed 's/^ro.ahl.reserve.memory_mb=.*/ro.ahl.reserve.memory_mb=100000000/' $T/device/system/product/etc/build.prop > $O/build.prop; grep -c 'memory_mb=100000000' $O/build.prop > $O/small.txt
+conf() { timeout 60 $T/own/bin/ahl sandbox am config put $ST "$@" >> $O/small.txt 2>&1; }
+WORLD_MAX_S=200 world_start --ro-bind $O/build.prop /app/ahl/device/system/product/etc/build.prop
+install_apks $B/hello.apk; sh activity start-activity -W -n $P/.Main > $O/start-small.txt 2>&1; sleep 12; have && SMALL=one || SMALL=none
+conf reserve on; await 20 have && CHOSEN=one || CHOSEN=none; Z=$KP1
+conf reserve; await 20 eval "[ ! -d /proc/${Z:-self} ]" && BACK=none || BACK=one
+world_stop
 
 chk "one waits, with no uid, and nothing in it but its zygote and the process that waits for the native one ($(tr -s ' \n' ' ' < $O/kept-children.txt))" "[ \$(wc -l < $O/kept-children.txt) = 1 ] && grep -q 'zygote_next-ini' $O/kept-children.txt"
 chk "nothing of any app is mounted in it" "[ \$(wc -l < $O/kept-mounts.txt) -ge 20 ] && ! grep -qE '/apps/|/data/data/|/storage/emulated|\.uid-' $O/kept-mounts.txt"
@@ -111,8 +119,9 @@ chk "whoever asks the waiting zygote without an assignment, or half of one, gets
 chk "... and the next start has another" "[ \$(cat $O/start-request.txt $O/start-nothing.txt $O/start-half.txt | grep -c '^Status: ok') = 3 ]"
 chk "an assigner that fails half way ends the sandbox" "grep -q '^rc [1-9]' $O/half.txt && grep -q '^ended' $O/half.txt"
 chk "an app sees nothing of another's after the assignment" "[ \$(grep -c '=e2' $O/look.txt) = 4 ] && grep 'look:own' $O/look.txt | grep -q OPEN"
-chk "an app whose uid has lost INTERNET: its sandbox ends, the next is without the network" "grep -qE 'zygote of uid $UQ ended: its app has other (rights|code)' $BL && grep -q '^Status: ok' $O/start-q2.txt && [ '$NQ1' = '${NET%% *}' ] && [ -n '$NQ2' ] && [ '$NQ2' != '$NQ1' ]"
-chk "a sandbox that cannot be made: two tries, then the log says so ($(grep -oE 'no sandbox for [^)]*\)' $BL | head -1)); mended the app starts" "[ '$TWICE' = 2 ] && grep -q 'no sandbox for $A2' $BL && [ -z '$STRAY' ] && grep -q '^Status: ok' $O/start-mended.txt"
+chk "an app whose uid has lost INTERNET: its sandbox ends, the next is without the network" "grep -qE 'zygote of uid $UQ ended: its app has other (rights|code)' $O/broker-1.log && grep -q '^Status: ok' $O/start-q2.txt && [ '$NQ1' = '${NET%% *}' ] && [ -n '$NQ2' ] && [ '$NQ2' != '$NQ1' ]"
+chk "a sandbox that cannot be made: two tries, then the log says so ($(grep -oE 'no sandbox for [^)]*\)' $O/broker-1.log | head -1)); mended the app starts" "[ '$TWICE' = 2 ] && grep -q 'no sandbox for $A2' $O/broker-1.log && [ -z '$STRAY' ] && grep -q '^Status: ok' $O/start-mended.txt"
 chk "while memory is short none is kept, afterwards again" "[ $SHORT = 0 ] && [ -z '$STILL' ] && [ $ENOUGH = 0 ]"
 chk "switched off none is kept, an app starts the same way" "[ $OFF = 0 ] && [ $NONE != 0 ] && grep -q '^Status: ok' $O/start-off.txt"
+chk "a machine below the threshold: none by itself ($SMALL), one when the user wants it ($CHOSEN), none when that is taken back ($BACK)" "grep -qx 1 $O/small.txt && [ '$SMALL $CHOSEN $BACK' = 'none one none' ] && grep -q '^Status: ok' $O/start-small.txt"
 world_end
