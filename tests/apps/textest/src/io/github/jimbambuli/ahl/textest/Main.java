@@ -521,6 +521,17 @@ public class Main extends Activity {
 
     // ---- leaks
     static int fds() { return new File("/proc/self/fd").list().length; }
+    /** What the descriptors are: "KIND count", the kinds that differ alone matter */
+    static java.util.TreeMap<String, Integer> kinds() {
+        java.util.TreeMap<String, Integer> n = new java.util.TreeMap<>();
+        for (String f : new File("/proc/self/fd").list()) {
+            String to;
+            try { to = android.system.Os.readlink("/proc/self/fd/" + f).replaceAll("[0-9]+", "#"); }
+            catch (android.system.ErrnoException e) { continue; }   // (the listing's own)
+            n.merge(to, 1, Integer::sum);
+        }
+        return n;
+    }
     static int maps() throws IOException {
         int n = 0;
         try (BufferedReader r = new BufferedReader(new FileReader("/proc/self/maps"))) { while (r.readLine() != null) n++; }
@@ -543,12 +554,17 @@ public class Main extends Activity {
         for (int i = 0; i < warm; i++) c.run();
         settle();
         int f0 = fds(), m0 = maps();
+        java.util.TreeMap<String, Integer> k0 = kinds();
         long p0 = pss();
         for (int i = 0; i < n; i++) c.run();
         settle();
         int f1 = fds(), m1 = maps();
         long p1 = pss();
         String s = n + " cycles: fds " + f0 + " -> " + f1 + ", maps " + m0 + " -> " + m1 + ", PSS anon+shmem " + p0 + " -> " + p1 + " kB";
+        for (java.util.Map.Entry<String, Integer> k : kinds().entrySet()) {
+            int more = k.getValue() - k0.getOrDefault(k.getKey(), 0);
+            if (more > 0) s += ", " + more + " more " + k.getKey();
+        }
         if (f1 - f0 > fdMore || p1 - p0 > kbMore) throw new IllegalStateException(s);
         return s;
     }

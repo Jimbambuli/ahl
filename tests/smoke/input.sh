@@ -109,7 +109,7 @@ unset WH; world_start --dev-bind /dev/input /dev/input
 install_apks $B/gamepad.apk
 nf=$(nfocus "on a window"); na=$(afocus $P); start host $P/.Main; waitfor 'PAD cancelled' 20
 waitfor "the seat's keyboard focus on a window" 10 $((nf + 1)) || activate $P
-await 15 eval "[ \$(afocus $P) -gt $na ]"
+await 15 eval "[ \$(afocus $P) -gt $na ]" || { dumpsys input > $O/b-nofocus-input.txt; dumpsys window > $O/b-nofocus-window.txt; dumpsys SurfaceFlinger > $O/b-nofocus-sf.txt; }
 c add "ahl test gamepad late $TAG:1209:7a7d"
 waitfor "PAD added id [0-9]+ \"ahl test gamepad late $TAG\"" 10
 P2=$(padid "ahl test gamepad late $TAG"); : ${P2:=none}
