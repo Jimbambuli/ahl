@@ -68,10 +68,13 @@ and what the security patch level states). Our changes to AOSP are the patches o
 (by `make-ahl setup` and again by every build, so that the tree always is "pinned commit + both series"), and our modules in `aosp/vendor/ahl`. The arm64 translation is built from
 its pinned source with the rest of the Android world (no prebuilt part).
 
+What is ours and works inside an AOSP library stays outside of its patch where it can: `frameworks/native rpc-hooks` has the calls,
+`aosp/vendor/ahl/rpc/binder` the code, which libbinder compiles into itself (under the licence of libbinder, Apache 2.0).
+
 Each patch has one purpose and says in its head what AOSP does, why that does not fit here and what stays as it was; the ones
 marked as a fault of AOSP's own do not depend on AHL. The third column of `series` is the patch's group: what several patches,
 in one project or in more, are there for together (no kernel binder, a pid namespace for each app, the desktop's windows, ...). Comments name a patch by its project and its name without the number
-(`frameworks/native rpc-parcels-as-kernel-parcels`), since the numbers change with the series. `tests/aosp-same.sh` shows
+(`frameworks/native rpc-hooks`), since the numbers change with the series. `tests/aosp-same.sh` shows
 whether two series give the same tree.
 
 ## One part alone

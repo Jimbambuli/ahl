@@ -12,6 +12,7 @@
 #include <binder/Parcel.h>
 #include <binder/RpcServer.h>
 #include <binder/RpcSession.h>
+#include <ahl/RpcBinder.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -82,16 +83,16 @@ jobject rpcConnect(JNIEnv* env, jclass, jstring path, jint peerUid, jboolean thr
     const char* p = env->GetStringUTFChars(path, nullptr);
     sp<RpcSession> session = RpcSession::make();
     // a process that takes no calls has no threads for them, as one that never starts ProcessState's thread pool
-    session->setMaxIncomingThreads(threadPool ? RpcSession::kConnections : 0);
-    session->setMaxOutgoingConnections(RpcSession::kConnections);
+    session->setMaxIncomingThreads(threadPool ? ahl::kConnections : 0);
+    session->setMaxOutgoingConnections(ahl::kConnections);
     session->setFileDescriptorTransportMode(RpcSession::FileDescriptorTransportMode::UNIX); // fds as SCM_RIGHTS
     status_t st = session->setupUnixDomainClient(p);
     env->ReleaseStringUTFChars(path, p);
     if (st != OK) { LOG(ERROR) << "setupUnixDomainClient: " << statusToString(st); return nullptr; }
-    session->setCallerIdentity(0, peerUid, "u:r:system_server:s0"); // the broker; its pid is outside our pid namespace
-    session->setTrustForwardedCaller(true);  // the broker forwards other apps' calls with their identity
+    ahl::setCallerIdentity(session, 0, peerUid, "u:r:system_server:s0"); // the broker; its pid is outside our pid namespace
+    ahl::setTrustForwardedCaller(session, true);  // the broker forwards other apps' calls with their identity
     // every remote binder of this process comes through this session, so Parcels without a target are crafted for it
-    Parcel::setDefaultRpcSession(session);
+    ahl::setDefaultRpcSession(session);
     sp<IBinder> root = session->getRootObject();
     setDefaultServiceManager(getServiceManagerShimFromAidlServiceManagerForTests(os::IServiceManager::asInterface(root)));
     if (auto set = reinterpret_cast<void (*)(int32_t (*)(pid_t, int32_t))>(dlsym(RTLD_DEFAULT, "ahl_set_raise"))) set(raiseByBroker);
@@ -515,7 +516,7 @@ void rpcForked(JNIEnv*, jclass, jint pid, jint uid) {
     gForked.notify_all();
 }
 
-// RpcSession::setForwardedPidMapper: the pid a forwarded call's receiver gets for its caller (the kernel's, never the caller's say).
+// ahl::setForwardedPidMapper: the pid a forwarded call's receiver gets for its caller (the kernel's, never the caller's say).
 //  - A receiver of no app sandbox gets the caller's pid as seen here, the one ActivityManagerService knows; in a pid namespace of
 //    its own only its own pid is valid (AOSP's services take a call with their own pid for their own), the rest gets 0.
 //  - A receiver in an app sandbox gets the pid of that sandbox' namespace if the caller is in it, else 0, as the kernel's binder.
@@ -535,7 +536,7 @@ pid_t forwardedPid(pid_t callerPid, pid_t receiverPid) {
     return inner > 0 && inner != callerPid ? inner : 0;
 }
 
-// RpcSession::setFileDescriptorFilter: a read-only regular file going to an app's process of another uid group stays read only
+// ahl::setFileDescriptorFilter: a read-only regular file going to an app's process of another uid group stays read only
 // there, as all processes of the world have one kernel uid and /proc/self/fd/N would reopen it writable. In this order:
 // unchanged (read-only mount or sealed memfd), the reader's descriptor (ahl sandbox reader), a sealed private copy (memfd or file).
 constexpr off_t kCopyMax = 64 << 20;
@@ -1060,9 +1061,9 @@ void closeGate(const std::string& path) {
 }
 
 jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jint sandbox, jstring context) {
-    RpcSession::setForwardForeignBinders(true);   // binders of one app handed to another go through us (broker)
-    RpcSession::setForwardedPidMapper(forwardedPid);
-    RpcSession::setFileDescriptorFilter(fdFilter);   // read-only descriptors stay read only
+    ahl::setForwardForeignBinders(true);   // binders of one app handed to another go through us (broker)
+    ahl::setForwardedPidMapper(forwardedPid);
+    ahl::setFileDescriptorFilter(fdFilter);   // read-only descriptors stay read only
     const char* c = env->GetStringUTFChars(path, nullptr);
     const std::string p(c);
     env->ReleaseStringUTFChars(path, c);
@@ -1090,14 +1091,14 @@ jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jin
     }
     sp<IBinder> rootBinder = ibinderForJavaObject(env, root);
     sp<IBinder> denied = sp<DeniedServiceManager>::make();
-    server->setMaxThreads(RpcSession::kConnections);   // per session: what its client connects (rpcConnect, libbinder's UDS service manager)
+    server->setMaxThreads(ahl::kConnections);   // per session: what its client connects (rpcConnect, libbinder's UDS service manager)
     server->setSupportedFileDescriptorTransportModes({RpcSession::FileDescriptorTransportMode::UNIX});
     server->setPerSessionRootObject([rootBinder, denied, uid, sandbox, sid, app, p](wp<RpcSession> weak, const void*, size_t) {
         if (app) gateSession(p, weak);
         sp<RpcSession> session = weak.promote();
         pid_t pid = 0;
         uid_t peerUid = 0;
-        if (session == nullptr || !session->getCallerIdentity(&pid, &peerUid)) return denied;   // no peer: refused
+        if (session == nullptr || !ahl::getCallerIdentity(session, &pid, &peerUid)) return denied;   // no peer: refused
         bool checked;
         {
             std::lock_guard<std::mutex> l(gServersMutex);
@@ -1109,7 +1110,7 @@ jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jin
                        << (forked != 0 ? "forked for uid " + std::to_string(forked) : std::string("not forked by the system zygote"));
             return denied;
         }
-        session->setCallerIdentity(pid, uid, sid ? sid->c_str() : nullptr);
+        ahl::setCallerIdentity(session, pid, uid, sid ? sid->c_str() : nullptr);
         // a socket of no app sandbox is one process' (a native service's, the shell's): its uid is recorded at that start
         // (Process.getUidForPid); a peer in a pid namespace not seen here has no pid (0), nothing to record
         uint64_t start = 0;
@@ -1416,7 +1417,7 @@ void rpcEndSessions(JNIEnv* env, jclass, jstring path, jint pid) {
         for (const sp<RpcSession>& session : server->listSessions()) {
             pid_t peer = 0;
             uid_t uid = 0;
-            if (session->getCallerIdentity(&peer, &uid) && peer == static_cast<pid_t>(pid)) (void)session->shutdownAndWait(false);
+            if (ahl::getCallerIdentity(session, &peer, &uid) && peer == static_cast<pid_t>(pid)) (void)session->shutdownAndWait(false);
         }
     }
 }
