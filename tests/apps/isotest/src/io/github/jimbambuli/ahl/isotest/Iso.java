@@ -20,9 +20,10 @@ public class Iso extends android.app.Service {
                 if (m.what == 1) {
                     Bundle b = m.getData();
                     System.loadLibrary("iso");
+                    System.loadLibrary("isosh");
                     String w = "isolated" + android.os.Process.myUid();
                     String svc = Svc.probe(w, Svc.ISOLATED) + Svc.probe(w, Svc.APP) + Svc.probe(w, Svc.SYSTEM) + Svc.list(w);
-                    try { r.putString("out", Try.all(b) + svc + Props.isolated(b)); } catch (Throwable t) { r.putString("out", "FAILED " + t + "\n"); }
+                    try { r.putString("out", Try.all(b) + svc + Props.isolated(b) + Try.missing().replaceAll("(?m)^(?=.)", "missing ")); } catch (Throwable t) { r.putString("out", "FAILED " + t + "\n"); }
                 }
                 if (m.what == 2) r.putString("out", Fds.report("isolated"));
                 Message a = Message.obtain(null, m.what); a.setData(r);

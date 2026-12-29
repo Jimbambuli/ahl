@@ -7,6 +7,7 @@ import android.os.Process;
 final class Try {
     static native long call(long nr, Object... args);
     static native String arch();
+    static native String missing();   // (libisosh)
     static native long peerPidfd(long fd);
     static native long childOpen(String path, boolean orphan);
     static native long swap(String[] a, String[] b, int ms);

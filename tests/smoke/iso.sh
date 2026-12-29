@@ -6,6 +6,7 @@
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 P=io.github.jimbambuli.ahl.isotest
 . $(dirname $0)/isocheck.sh || exit 1   # MAY*, iso_check
+. $(dirname $0)/missing.sh
 run() {   # MODE ABI (empty: the kernel's)
   local m=$1 abi=$2 x=()
   [ -n "$abi" ] && x=(--ro-bind $B/appzygote-abi$abi.so /app/ahl/device/system/lib64/libahl_d_appzygote.so --ro-bind $B/appzygote-abi$abi.so $(readlink -f $T/device)/system/lib64/libahl_d_appzygote.so)

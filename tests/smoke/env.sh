@@ -16,6 +16,7 @@ for abi in $ABIS; do
   sh activity force-stop $P >> $O/drive.txt 2>&1; sh package uninstall $P >> $O/drive.txt 2>&1
 done
 world_stop
+. $(dirname $(readlink -f $0))/missing.sh
 has() { grep -qxF "$2" $O/$abi/$1.txt; }
 for abi in $ABIS; do
   N=$O/$abi/native.txt J=$O/$abi/java.txt; touch $N $J
@@ -40,6 +41,8 @@ for abi in $ABIS; do
   chk "$abi: a child attaches to its parent once that made itself dumpable, by libc and by a system call, not before nor after" "has native 'C child attach parent|exit 1' && has native 'C dumpable libc|0 is 1' && has native 'C dumpable call|0 is 1' &&
     has native 'C child attach dumpable parent libc|exit 0' && has native 'C child attach dumpable parent call|exit 0' && [ \$(grep -cx 'C dumpable word|78' $N) = 2 ] && [ \$(grep -cx 'C dumpable back|0' $N) = 2 ] && [ \$(grep -cx 'C child attach parent again|exit 1' $N) = 2 ]"
   chk "$abi: SIGINT and SIGQUIT have their default action" "[ \$(grep -cE '^C sigaction (2|3)\\|default ' $N) = 2 ]"
+  sed -n 's/^C missing|//p' $N > $O/$abi/missing.txt
+  chk "$abi: a missing path is ENOENT, also after a malloc(): $(missing_wrong $O/$abi/missing.txt)" "[ '$(missing_wrong $O/$abi/missing.txt)' = none ]"
   chk "$abi: a hidden field is hidden" "has java 'J hidden field|denied'"
   chk "$abi: a library loaded by its place in the APK is there, no copy in the cache" "grep -qE '^J dlopen in APK\\|APK!/lib/$abi/libenv.so\$' $J && has java 'J loaded from|APK' && has java 'J cache|[]'"
   chk "$abi: programs run after fork and vfork, 25 times each: $(grep -aE '^C v?fork exec' $N | cut -d'|' -f2 | tr '\n' ' ')" "has native 'C fork exec|25 of 25' && has native 'C vfork exec|25 of 25'"
