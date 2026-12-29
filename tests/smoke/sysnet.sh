@@ -84,7 +84,7 @@ chk "... the DHCP info (address, gateway, DNS, DHCP server, lease)" "grep -q 'SY
 chk "... the scan results with the capabilities as the Wi-Fi module builds them" \
   "grep -q 'SYS wifi location results: \[\"ahl-test\" 02:00:00:00:01:01 -52 5180 \[WPA2-PSK-CCMP-128\]\[RSN-PSK-CCMP-128\]\[ESS\] width 2\] \[\"ahl-open\" 02:00:00:00:01:02 -76 2437 \[ESS\] width 0\]' $O/app.log"
 chk "... a scan: NetworkManager's RequestScan, SCAN_RESULTS_AVAILABLE updated" "grep -q 'SYS wifi location startScan true' $O/app.log && grep -q '^scan requested' $O/nmfake.log && sed -n '/SYS wifi location startScan/,\$p' $O/app.log | grep -q 'SYS wifi broadcast scan updated true'"
-chk "no network: onLost, then ethernet again as a new network" "grep -q 'SYS net listen onLost .* all=0' $O/app.log && [ \$(grep -c 'SYS net callback onAvailable' $O/app.log) -ge 3 ] \
+chk "no network: onLost, then ethernet again as a new network" "grep -q 'SYS net after onLost .* all=0 active=null' $O/app.log && [ \$(grep -c 'SYS net callback onAvailable' $O/app.log) -ge 3 ] \
   && grep 'SYS net callback on\(Lost\|Available\)' $O/app.log | tail -1 | grep -q onAvailable"
 chk "the same network becomes metered at run time (NetworkManager's Metered): onCapabilitiesChanged without NOT_METERED" \
   "grep -q 'SYS net callback onCapabilitiesChanged wifi=false ethernet=true internet=true validated=true notMetered=false' $O/app.log"
