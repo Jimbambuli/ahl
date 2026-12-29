@@ -28,7 +28,7 @@ for i in $(seq 200); do kill -0 $BW 2> /dev/null || break; sleep 0.1; done
 WKEEP=1 world_stop; cp $O/broker.log $O/broker1.log
 # the next world, started for an app: ahl holds the command lock until it has told the start
 WORLD_MAX_S=200 WH=$H world_start
-exec 9> $AHL_RUN/cmd.lock; flock -s 9   # (after the start: the world must not inherit it)
+exec 9> $AHL_OUTSIDE/cmd.lock; flock -s 9   # (after the start: the world must not inherit it)
 sleep 7; sh activity start-activity -n $E/.Main > /dev/null 2>&1; stays command; exec 9>&-
 sleep 11; stays menu
 A=$B/hello.apk; { head -c 5000 $A; sleep 13; tail -c +5001 $A; } | sh package install -S $(stat -c %s $A) > $O/install-slow.txt 2>&1 & IP=$!

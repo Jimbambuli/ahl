@@ -1,6 +1,7 @@
 //! What is set up once with root's rights, each in one call and so with one password: by sudo at a terminal, else with the desktop's password window (pkexec).
 
 use crate::{menu, need, Install, Kind, ID};
+use base::dir::Dir;
 use base::{About, Failed, Result};
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
@@ -99,10 +100,12 @@ pub fn uninstall(ahl: &Install, purge: bool, replaced: Option<PathBuf>) -> Resul
     }
     if purge {
         remove_data(ahl)?;
-    } else if let Ok(all) = std::fs::read_to_string(ahl.settings()) {
+    } else if let Some(all) = ahl.settings() {
         // started again, AHL writes the entries anew
         let kept: String = all.lines().filter(|l| l.split(' ').nth(1) != Some("offered")).map(|l| format!("{l}\n")).collect();
-        std::fs::write(ahl.settings(), kept).about(ahl.settings().display())?;
+        if let Some(system) = ahl.data()?.below("broker/system")? {
+            system.put("app-config", kept.as_bytes())?;
+        }
     }
     Ok(left)
 }
@@ -111,7 +114,7 @@ fn remove_data(ahl: &Install) -> Result<()> {
     let home = &ahl.at.home;
     let real = home.canonicalize().about(home.display())?;
     let left = |why: &str| Failed::new(format!("{why}: left"));
-    if std::fs::read_to_string(real.join("layout")).ok().is_none_or(|l| l.trim_end() != crate::data::LAYOUT) {
+    if ahl.data()?.read("layout", 4096).is_none_or(|l| l.trim_ascii_end() != crate::data::LAYOUT.as_bytes()) {
         return Err(left(&format!("{} is not AHL's data directory", home.display())));
     }
     let mounts = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
@@ -121,7 +124,9 @@ fn remove_data(ahl: &Install) -> Result<()> {
     let _ = std::env::set_current_dir("/");
     let (Some(up), Some(name)) = (real.parent(), real.file_name().and_then(|n| n.to_str())) else { return Err(left("no such directory")) };
     // (what an app may not change is not writable: Dir::remove opens it)
-    base::dir::Dir::at(up)?.remove(name)
+    let data = Dir::top(up)?.remove(name);
+    let outside = std::fs::remove_dir_all(&ahl.at.outside).about(ahl.at.outside.display());
+    data.and(outside)
 }
 
 #[cfg(test)]

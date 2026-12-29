@@ -2,7 +2,7 @@
 ok=0
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
 rm -f $O/summary.txt
-P=io.github.jimbambuli.ahl.st DP=io.github.jimbambuli.ahl.stdbg BL=$AHL_HOME/log/broker.log
+P=io.github.jimbambuli.ahl.st DP=io.github.jimbambuli.ahl.stdbg BL=$AHL_HOME.outside/log/broker.log
 . $T/broker/layout.sh; ahl_layout $AHL_HOME
 box() { local t=$1; shift; AHL_TREE=$t AHL_B=$t/broker AHL_N= $t/own/bin/ahl sandbox "$@"; }
 prop() { local p; p=$(mine '^/system/bin/app_process64 .*ahl\.D broker' | head -1); nsenter -t $p -U -m --preserve-credentials env -i /system/bin/getprop $1; }

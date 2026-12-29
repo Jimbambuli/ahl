@@ -34,7 +34,7 @@ grep '^services ' $O/first.lines | awk '{i = $2; $1 = $2 = $3 = ""; sub(/^ +/, "
 chk "the command shows the splash screen at once (before the world: its first line start), one" "[ \$(grep -c . $O/first.seen) = 1 ] && [ \$(( s0 - t0 )) -lt 1500 ] && [ \"\$(head -1 $O/first.lines)\" = start ]"
 chk "... its steps: the world's $N services in order by name (native, system), each of N" "diff -q $O/steps-want.txt $O/steps-seen.txt > /dev/null && [ \$(grep '^services ' $O/first.lines | cut -d' ' -f3 | sort -u) = $N ]"
 chk "... then the app by its name and its steps (task, sandbox, process), its window last" "grep -qx 'app' $O/first.lines && grep -qx 'app Hello' $O/first.lines && [ \"\$(grep '^appstep ' $O/first.lines | sort | tr '\\n' ' ')\" = 'appstep 1 3 task appstep 2 3 app sandbox appstep 3 3 app process ' ] && [ \"\$(tail -1 $O/first.lines)\" = done ]"
-chk "... it ends with the app's first window (the bridge's shown), the command after it" "grep -q 'rc 0' $O/start1.txt && grep -q 'desktop tasks: shown [0-9]' $AHL_HOME/log/broker.log && [ -n \"$g0\" ] && [ $g0 -le $(( t1 + 500 )) ] && [ ! -e $F ]"
+chk "... it ends with the app's first window (the bridge's shown), the command after it" "grep -q 'rc 0' $O/start1.txt && grep -q 'desktop tasks: shown [0-9]' $AHL_HOME.outside/log/broker.log && [ -n \"$g0\" ] && [ $g0 -le $(( t1 + 500 )) ] && [ ! -e $F ]"
 chk "... with the picture of AHL's name and version (the tree's: build)" "grep -qF ' $F $T/data/logo-text.pgm ' $O/first.cmd"
 chk "... on the screen (the screenshot differs from the empty desktop)" "[ \$(differs $O/shot-empty.png $O/shot-first.png) -gt 5000 ]"
 # 2. the world runs: no splash screen
@@ -47,12 +47,12 @@ watch off & WP=$!
 $CLI io.github.jimbambuli.ahl.hello > $O/start3.txt 2>&1; echo "rc $?" >> $O/start3.txt; sleep 1; touch $O/off.stop; wait $WP
 chk "switched off (the starter's splash off): none, the start as before" "grep -qx '$ST splash off' $AHL_HOME/broker/system/app-config && grep -q 'rc 0' $O/start3.txt && [ ! -s $O/off.seen ]"
 $CLI shell config put $ST splash >> $O/config.txt 2>&1; $CLI stop > /dev/null 2>&1
-# 4. the world does not start (the broker cannot write run/version): a notification says it, the splash screen goes and the command ends
-rm -f $AHL_HOME/run/version; mkdir $AHL_HOME/run/version
+# 4. the world does not start (the broker cannot write outside/version): a notification says it, the splash screen goes and the command ends
+rm -f $AHL_HOME.outside/version; mkdir $AHL_HOME.outside/version
 notes() { grep "^NOTIFY .*|the Android services did not start" $O/notify.log 2> /dev/null; }
 watch failed & WP=$!
 timeout 60 $CLI io.github.jimbambuli.ahl.hello > $O/start4.txt 2>&1; echo "rc $?" >> $O/start4.txt; sleep 1; touch $O/failed.stop; wait $WP
-chk "the world does not start: a notification that stays says so, the command says it too and ends" "[ \$(notes | grep -c 'urgency=2') = 1 ] && grep -q 'the Android services did not start' $O/start4.txt && grep -qx 'rc 1' $O/start4.txt && grep -q 'did not start' $AHL_HOME/log/message.log"
+chk "the world does not start: a notification that stays says so, the command says it too and ends" "[ \$(notes | grep -c 'urgency=2') = 1 ] && grep -q 'the Android services did not start' $O/start4.txt && grep -qx 'rc 1' $O/start4.txt && grep -q 'did not start' $AHL_HOME.outside/log/message.log"
 chk "... the splash screen goes" "grep -qx start $O/failed.lines && ! pgrep -f 'ahl_splash $F ' > /dev/null"
 # a question: its button, its end by the user, and by the end of who asked
 notify() { gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m io.github.jimbambuli.ahl.TestNotify.$1 "${@:2}" > /dev/null; }
@@ -67,10 +67,10 @@ chk "a question: its button ($r1), closed ($r2), who asked ends ($r3) and it goe
 # a desktop without notifications: the mark, until it is closed
 pkill -f "notifyd.py $O/notify.log"; sleep 0.5
 timeout 60 $CLI io.github.jimbambuli.ahl.hello > $O/start5.txt 2>&1 & CP=$!
-for i in $(seq 300); do pgrep -f "ahl_splash $AHL_HOME/window-" > $O/mark.txt && break; sleep 0.1; done; sleep 1
+for i in $(seq 300); do pgrep -f "ahl_splash $AHL_HOME.outside/window-" > $O/mark.txt && break; sleep 0.1; done; sleep 1
 spectacle -b -n -f -o $O/shot-failed.png > /dev/null 2>&1; kill -0 $CP 2> /dev/null && echo "waits" > $O/failed-wait.txt
 $T/own/bin/fakein sleep 300 key 1 1 sleep 50 key 1 0 > $O/fakein.txt 2>&1; for i in $(seq 30); do kill -0 $CP 2> /dev/null || { echo closed >> $O/failed-wait.txt; break; }; sleep 0.1; done
-pkill -f "ahl_splash $AHL_HOME/window-"; wait $CP; rmdir $AHL_HOME/run/version; cp $AHL_HOME/log/broker.log $O/broker-failed.log 2> /dev/null
+pkill -f "ahl_splash $AHL_HOME.outside/window-"; wait $CP; rmdir $AHL_HOME.outside/version; cp $AHL_HOME.outside/log/broker.log $O/broker-failed.log 2> /dev/null
 chk "... without a notification service a mark is there until Escape closes it" "[ -s $O/mark.txt ] && [ \"\$(tr '\\n' ' ' < $O/failed-wait.txt)\" = 'waits closed ' ] && [ \$(differs $O/shot-empty.png $O/shot-failed.png) -gt 5000 ]"
 # 5. the logo moves (waves, sway, blink) and stands still: with animations switched off in the desktop, and as a mark; a bar where it takes long; dark by the portal
 SP=$T/own/bin/ahl_splash; SS=$O/logo.status

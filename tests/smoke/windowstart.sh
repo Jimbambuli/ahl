@@ -14,7 +14,7 @@ if [ -z "$AHL_WINDOW_SESSION" ]; then   # the test session's bus (no service act
 fi
 [ "$XDG_RUNTIME_DIR" = $O/xdg ] || exit 2   # never the desktop's own session
 ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png $O/notify.log
-H=$(mktemp -d /tmp/ahl-wstart.XXXXXX)   # short: its sockets' paths have at most 108 bytes
+H=$(mktemp -d /tmp/ahl-wstart.XXXXXX); mkdir -p $H.outside/log; : >> $H.outside/cmd.lock   # short: its sockets' paths have at most 108 bytes
 mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings
 printf '[Windows]\nFocusStealingPreventionLevel=2\n' > $XDG_CONFIG_HOME/kwinrc
 policy() { printf "[org/gnome/desktop/wm/preferences]\nfocus-new-windows='%s'\n" $1 > $XDG_CONFIG_HOME/glib-2.0/settings/keyfile; [ $C = kwin ] || sleep 1.5; }   # Mutter: smart gives a new window the focus, strict only one with a token
@@ -34,7 +34,7 @@ python3 -I $B/portalfake.py $O/pf > $O/portal.log 2>&1 & PF=$!
 BUS=${DBUS_SESSION_BUS_ADDRESS#unix:path=}; BUS=${BUS%%,*}
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
-  --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
+  --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --bind $H.outside $H.outside --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --bind $BUS $BUS --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as window.sh, with the session's bus
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
 setsid nice -n 19 "${SB[@]}" bash -c '/app/ahl/own/bin/ahl world & w=$!
@@ -300,6 +300,6 @@ fi
 [ -n "$AHL_START_ONLY" ] || chk "the cases of the monitors and of the turned display ran" "[ $(cat $O/monitors.txt $O/turned.txt | wc -l) = 3 ]"
 [ $(cat $O/again.txt $O/shapes.txt | wc -l) -gt 20 ] || [ -n "${AHL_START_CASES:-}$AHL_START_ONLY" ] || chk "the cases of the starts in a window ran" false
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
-mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
+mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H $H.outside
 cat $O/summary.txt
 exit $ok

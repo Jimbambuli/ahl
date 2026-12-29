@@ -3,6 +3,7 @@
 //! written here.
 
 use crate::{menu, user_dir, Install, ID};
+use base::dir::Dir;
 use base::{About, Result};
 use std::path::{Path, PathBuf};
 
@@ -10,7 +11,7 @@ pub struct Autostart {
     /// the session's entry
     entry: PathBuf,
     /// the broker's
-    asked: PathBuf,
+    asked: Dir,
     text: String,
 }
 
@@ -24,25 +25,24 @@ impl Autostart {
     /// The broker finds the entry that is there now.
     pub fn new(ahl: &Install) -> Result<Option<Autostart>> {
         let Some(entry) = entry() else { return Ok(None) };
-        let asked = ahl.at.run.join("autostart").join(format!("{ID}.desktop"));
-        std::fs::create_dir_all(asked.parent().unwrap_or(Path::new("/"))).about(asked.display())?;
+        let asked = ahl.data()?.own("run", 0o777)?.own("autostart", 0o777)?;
         let a = Autostart { text: text(&menu::quoted(&ahl.command.to_string_lossy())), entry, asked };
         match a.entry.symlink_metadata() {
-            Ok(_) => std::fs::write(&a.asked, &a.text).about(a.asked.display())?,
-            Err(_) => drop(std::fs::remove_file(&a.asked)),
+            Ok(_) => a.asked.put(&name(), a.text.as_bytes())?,
+            Err(_) => a.asked.remove(name())?,
         }
         Ok(Some(a))
     }
 
     /// The directory for the broker.
     pub fn dir(&self) -> &Path {
-        self.asked.parent().unwrap_or(Path::new("/"))
+        &self.asked.path
     }
 
     /// The session's entry as the broker wants it.
     pub fn follow(&self) -> Result<()> {
         // (whether there is a file: what is in it is the world's)
-        if self.asked.symlink_metadata().is_err() {
+        if self.asked.kind(&name())?.is_none() {
             return match std::fs::remove_file(&self.entry) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e).about(self.entry.display()),
                 _ => Ok(()),
@@ -54,6 +54,10 @@ impl Autostart {
         std::fs::create_dir_all(self.entry.parent().unwrap_or(Path::new("/"))).about(self.entry.display())?;
         std::fs::write(&self.entry, &self.text).about(self.entry.display())
     }
+}
+
+fn name() -> String {
+    format!("{ID}.desktop")
 }
 
 fn text(command: &str) -> String {
@@ -68,9 +72,9 @@ mod tests {
     #[test]
     fn the_broker_says_whether_not_what() {
         let at = std::env::temp_dir().join(format!("ahl-autostart-{}", std::process::id()));
-        let (entry, asked) = (at.join("config/autostart/x.desktop"), at.join("run/x.desktop"));
-        std::fs::create_dir_all(at.join("run")).unwrap();
-        let a = Autostart { entry: entry.clone(), asked: asked.clone(), text: text("/usr/bin/ahl") };
+        let (entry, run) = (at.join("config/autostart/x.desktop"), Dir::top(&at.join("run")).unwrap());
+        let asked = at.join("run").join(name());
+        let a = Autostart { entry: entry.clone(), asked: run, text: text("/usr/bin/ahl") };
         a.follow().unwrap();
         assert!(!entry.exists());
         std::fs::write(&asked, "[Desktop Entry]\nExec=/bin/evil\n").unwrap();

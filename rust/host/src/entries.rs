@@ -14,6 +14,8 @@ pub struct Entries {
     menu: PathBuf,
     /// the broker's
     asked: Dir,
+    /// ... and its applications/, held: another directory in its place is not looked at
+    applications: Dir,
     command: String,
     /// the entries asked for as they were seen last
     seen: BTreeMap<String, Seen>,
@@ -34,20 +36,19 @@ impl Entries {
     /// The broker finds the entries that are there now, also those an AHL before this one let the world write.
     pub fn new(ahl: &Install) -> Result<Option<Entries>> {
         let Some(menu) = &ahl.menu else { return Ok(None) };
-        let run = Dir::at(&ahl.at.run)?;
+        let run = ahl.data()?.own("run", 0o777)?;
         run.remove("menu")?;
         let asked = run.make("menu", 0o700)?;
-        for d in [APPLICATIONS, ICONS] {
-            asked.make(d, 0o700)?;
-        }
+        asked.make(ICONS, 0o700)?;
+        let applications = asked.make(APPLICATIONS, 0o700)?;
         for (name, _) in files(&menu.join(APPLICATIONS)) {
             // (a user's own menu editor may have made a link of one)
             if let Ok(text) = std::fs::read(menu.join(APPLICATIONS).join(&name)) {
-                std::fs::write(asked.path.join(APPLICATIONS).join(&name), text).about(&name)?;
+                applications.put(&name, &text)?;
             }
         }
-        let seen = files(&asked.path.join(APPLICATIONS));
-        Ok(Some(Entries { menu: menu.clone(), asked, command: menu::quoted(&ahl.command.to_string_lossy()), seen }))
+        let seen = files(&applications.held());
+        Ok(Some(Entries { menu: menu.clone(), asked, applications, command: menu::quoted(&ahl.command.to_string_lossy()), seen }))
     }
 
     /// The broker's directory, and the ones in it where it changes something.
@@ -55,7 +56,7 @@ impl Entries {
         &self.asked.path
     }
     pub fn watched(&self) -> PathBuf {
-        self.asked.path.join(APPLICATIONS)
+        self.applications.held()
     }
 
     /// The desktop's menu as the broker wants it.
@@ -78,7 +79,7 @@ impl Entries {
     }
 
     fn write(&self, name: &str) -> Result<()> {
-        let text = self.asked.read(&format!("{APPLICATIONS}/{name}"), LONGEST).and_then(|t| String::from_utf8(t).ok());
+        let text = self.applications.read(name, LONGEST).and_then(|t| String::from_utf8(t).ok());
         let key = name.strip_suffix(".desktop").unwrap_or(name);
         let icon = self.asked.read(&format!("{ICONS}/{key}.png"), LARGEST_ICON).and_then(|i| png::icon(&i));
         let entry = text.and_then(|t| entry(key, &t, &self.command, icon.is_some()));

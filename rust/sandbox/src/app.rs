@@ -166,7 +166,7 @@ fn own_dirs(w: &World, dir: &Path, names: &[&str]) -> Result<()> {
 /// The app's directories before its sandbox shows them. No link of its own leads this start elsewhere: root/ is its /data, without
 /// Landlock's layer below AHL_OWN, and before it, its to change.
 fn prepare_data(w: &World, app: &App) -> Result<Dir> {
-    let root = Dir::at(&app.dir.join("root"))?;
+    let root = w.dir(&app.dir.join("root"))?;
     let places =
         ["app", "cache", "system", "system_de", "data", "user", "user_de", "user_de/0", "misc", "misc/profiles", "misc/profiles/cur", PROFILES, REFERENCE];
     for p in places.iter().chain(&[

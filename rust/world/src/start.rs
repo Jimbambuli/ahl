@@ -439,7 +439,7 @@ impl Start<'_> {
     /// The image one of this start in a view, relocated at a random address: the broker and every zygote load it as it is and share its pages; else
     /// each would relocate its own. None: there is none to make.
     fn boot_image(&mut self) -> Result<Option<Command>> {
-        let art = Dir::at(&self.p.w.at.sys.join("misc/apexdata/com.android.art"))?;
+        let art = self.p.w.at.dir(&self.p.w.at.sys.join("misc/apexdata/com.android.art"))?;
         art.no_link("dalvik-cache")?;
         if std::fs::read_to_string(self.p.v.join("kernel")).is_ok_and(|k| k.lines().any(|l| l == "userfaultfd no")) {
             self.compiled_image(&art)?;

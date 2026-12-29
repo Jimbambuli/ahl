@@ -2,7 +2,7 @@
 //! Here is that no older AHL is taken, when it looks, that AHL's file stays as it is until the tool has accepted the new one, and what AHL Settings shows (state.rs).
 //! Only a signed AppImage has update/key (appimage/build.sh) and updates: the tool takes any file as the update of an unsigned one.
 //!
-//! run/update.fifo: a line per request: check, load, cancel, due (look if the time has come). It is there while updates are possible.
+//! outside/update.fifo: a line per request: check, load, cancel, due (look if the time has come). It is there while updates are possible.
 //!
 //! The service (serve) runs beside the broker and does nothing but take requests; what is asked for is a process of its own (job.rs), one at a time.
 
@@ -13,6 +13,7 @@ mod progress;
 mod state;
 
 use base::child::Child;
+use base::dir::Dir;
 use base::layout::Layout;
 use base::{wait, About, Failed, Result};
 use rustix::fs::{mknodat, FileType, Mode, CWD};
@@ -73,7 +74,7 @@ fn beside(file: &Path) -> PathBuf {
     file.with_file_name(name)
 }
 
-/// The AppImage that an update replaced, as the data directory HOME has it.
+/// The AppImage that an update replaced, as outside/ (HOME) has it.
 pub fn replaced(home: &Path) -> Option<PathBuf> {
     Told::read(home).get("old").map(PathBuf::from)
 }
@@ -96,13 +97,13 @@ pub fn serve(u: &Updates) -> Result<()> {
     // (killed, that one sends no SIGTERM)
     let above = getppid().ok_or_else(|| Failed::new("no process above"))?;
     let above = pidfd_open(above, PidfdFlags::empty()).about("the process above")?;
-    let fifo = u.at.run.join("update.fifo");
+    let fifo = u.at.outside.join("update.fifo");
     let _ = std::fs::remove_file(&fifo);
     match &u.kind {
         Kind::Package(command) => package(u, command, &stop, &above),
         Kind::Image(link) if std::fs::metadata(u.tree.join("update/key")).is_ok_and(|m| m.len() > 0) => {
             // what was found is about the file it was found with; what was going on has ended
-            let mut told = Told::read(&u.at.home);
+            let mut told = Told::read(&u.at.outside);
             let is = identity(link);
             if told.get("self") != Some(&is) || !(told.is(State::Found) || told.is(State::Current)) {
                 told.put("self", &is);
@@ -163,14 +164,14 @@ struct Service<'a> {
 
 impl Service<'_> {
     fn request(&mut self, what: &str) {
-        let told = || Told::read(&self.u.at.home);
+        let told = || Told::read(&self.u.at.outside);
         match what {
             "check" => self.start("look"),
             "load" => self.start("load"),
             "due" if due(&told(), often(self.u)) => self.start("quiet"),
             "cancel" if told().is(State::Loading) => {
                 self.end_job();
-                let mut told = Told::read(&self.u.at.home);
+                let mut told = Told::read(&self.u.at.outside);
                 if told.is(State::Loading) {
                     if let Ok(file) = self.link.canonicalize() {
                         let _ = std::fs::remove_dir_all(beside(&file));
@@ -185,12 +186,12 @@ impl Service<'_> {
 
     /// One at a time; one that is ready waits for AHL's next start.
     fn start(&mut self, what: &str) {
-        if self.job.as_mut().is_some_and(|j| j.ended().is_none()) || Told::read(&self.u.at.home).is(State::Ready) {
+        if self.job.as_mut().is_some_and(|j| j.ended().is_none()) || Told::read(&self.u.at.outside).is(State::Ready) {
             return;
         }
         let Some((program, args)) = self.u.job.split_first() else { return };
         let mut c = Command::new(program);
-        c.args(args).arg(what).arg(&self.u.at.home).arg(self.link).arg(self.u.tree.join("update/appimageupdatetool"));
+        c.args(args).arg(what).arg(&self.u.at.outside).arg(self.link).arg(self.u.tree.join("update/appimageupdatetool"));
         c.arg(self.u.still.to_string()).stdin(Stdio::null());
         match Child::start(&mut c) {
             Ok(j) => self.job = Some(j),
@@ -208,7 +209,7 @@ impl Service<'_> {
 
 /// The days between two looks, as AHL Settings has them; none: never.
 fn often(u: &Updates) -> Option<u64> {
-    let text = std::fs::read(u.at.sys.join("system/app-config")).unwrap_or_default();
+    let text = Dir::top(&u.at.home).ok().and_then(|d| d.read("broker/system/app-config", 1 << 24)).unwrap_or_default();
     let key = format!("{} updates ", u.starter);
     let days = |v: &str| [("daily", 1), ("weekly", 7), ("monthly", 30)].iter().find(|d| d.0 == v).map(|d| d.1);
     String::from_utf8_lossy(&text).lines().find_map(|l| l.strip_prefix(&key)).and_then(days)
@@ -222,7 +223,7 @@ fn due(told: &Told, days: Option<u64>) -> bool {
 
 /// A package's files were replaced (another file has components.txt's name): the new version's command ends this world if no app is open, else tells the user.
 fn package(u: &Updates, command: &Path, stop: &UnixStream, above: &OwnedFd) -> Result<()> {
-    Told::read(&u.at.home).write(State::System);
+    Told::read(&u.at.outside).write(State::System);
     let path = u.tree.join("components.txt");
     let id = |m: std::io::Result<std::fs::Metadata>| m.ok().map(|m| (m.dev(), m.ino()));
     let version = || std::fs::read(&path).unwrap_or_default();

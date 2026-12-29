@@ -1,4 +1,4 @@
-//! The file `updates` of the data directory, for AHL Settings (ahl.AppConfig: updates), KEY VALUE a line: state (State; system: a package, which the system updates),
+//! The file `updates` in outside/, which the world only reads, for AHL Settings (ahl.AppConfig: updates), KEY VALUE a line: state (State; system: a package, which the system updates),
 //! why net|signature|older|write|space|gnupg, checked (the last look that got an answer, in seconds), loaded and size (bytes of the differences), file (AHL's),
 //! old (the previous one), self (the file this is about).
 

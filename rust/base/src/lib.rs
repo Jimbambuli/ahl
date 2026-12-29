@@ -63,6 +63,11 @@ pub fn ended(name: &str, result: Result<()>) -> std::process::ExitCode {
     failed.status.into()
 }
 
+/// What the Android world or a file says, for a terminal or a notification: text without control characters but the end of a line and tabs.
+pub fn plain(said: &[u8]) -> String {
+    String::from_utf8_lossy(said).chars().map(|c| if c.is_control() && c != '\n' && c != '\t' { '\u{fffd}' } else { c }).collect()
+}
+
 /// A variable of the environment; an empty one counts as none.
 pub fn env(name: &str) -> Option<OsString> {
     std::env::var_os(name).filter(|v| !v.is_empty())

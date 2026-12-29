@@ -2,7 +2,7 @@
 ok=0
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
 rm -f $O/summary.txt
-P=io.github.jimbambuli.ahl.st DP=io.github.jimbambuli.ahl.stdbg B=$T/broker BL=$AHL_HOME/log/broker.log
+P=io.github.jimbambuli.ahl.st DP=io.github.jimbambuli.ahl.stdbg B=$T/broker BL=$AHL_HOME.outside/log/broker.log
 L=$APPSLOG/$P.log DL=$APPSLOG/$DP.log
 new() { wc -l < $1 2> /dev/null || echo 0; }
 since() { tail -n +$(($2 + 1)) $1 2> /dev/null; }
