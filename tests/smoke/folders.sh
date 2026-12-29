@@ -83,7 +83,7 @@ cfg get $ST > $O/config-1.txt 2>&1; cfg put $ST documents off > $O/config-put.tx
 WKEEP=1 world_stop; applog $F1 > $O/files1.log; applog $F2 > $O/files2.log; applog $P > $O/app.log; cp $L $O/logcat-1.txt; cp $O/broker.log $O/broker-1.log
 U=$(stat -c %u $DL/ahl-download.txt 2>/dev/null); D=$(cat $DL/ahl-download.txt 2>/dev/null)
 
-WORLD_MAX_S=240 WH=$H world_start
+WORLD_MAX_S=240 WH=$H world_start; await 60 storage_mounted
 L3=$(readlink $S/Download); [ -d $S/Documents ] && [ ! -L $S/Documents ] && K2=$(cat $S/Documents/world-own.txt 2>/dev/null); KW2=$(ls -A $AHL_STORE/.world/0 2>/dev/null)
 L7=$(readlink $S/Music); for d in Pictures Movies; do [ -d $S/$d ] && [ ! -L $S/$d ] && eval "K$d=\$(cat $S/$d/world-own.txt 2>/dev/null)"; done
 start f2c $F2/$F1.Main --es url "seek:desk-song.wav:60,gone:desk-before.png:60,gone:pic-before.png:60,gone:desk-clip.mp4:60"; waitfor "FILES gone desk-clip.mp4" 150

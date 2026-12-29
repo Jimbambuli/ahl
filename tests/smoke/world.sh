@@ -155,6 +155,9 @@ await() { local t=$((SECONDS + $1)); shift; until "$@"; do [ $SECONDS -lt $t ] |
 # waitfor REGEX S [N]: N lines (default 1) matching in the world's logcat and the apps' logs, within S seconds
 waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(cat $L $WL/*.log 2>/dev/null | grep -cE "$1") -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
 
+# the shared storage is mounted and MediaProvider has it: after user 0's unlock, beside the first apps, as on a device; what starts right after the world has it a moment later (await 60 storage_mounted)
+storage_mounted() { grep -aq 'StorageManagerService: Volume emulated;0 broadcasting mounted' $L; }
+
 # helper_box HELPER: what the sandbox of a HAL's helper of this world leaves it, in one line: its limits, its network, what is mounted (but /usr, AHL's programs, /proc and
 # /dev), then "strays" and what it sees of the user's and the world's files (its root directory, from outside; "usr" first: it could be asked)
 helper_box() {
