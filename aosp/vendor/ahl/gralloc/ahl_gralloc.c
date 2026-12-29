@@ -180,10 +180,29 @@ static void ahl_layout_to_bo(struct bo *bo, const struct ahl_vk_layout *planes)
 	bo->meta.total_size = planes->total_size;
 }
 
+/*
+ * A row of a format the video engine reads and writes (the VA-API helper of hal/codec2) starts at
+ * a multiple of 64 bytes: Intel's takes another length without an error and garbles the picture.
+ */
+static uint32_t ahl_video_row(uint32_t format, uint32_t stride)
+{
+	switch (format) {
+	case DRM_FORMAT_NV12:
+	case DRM_FORMAT_P010:
+	case DRM_FORMAT_ABGR8888:
+	case DRM_FORMAT_XBGR8888:
+		return ALIGN(stride, 64);
+	default:
+		return stride;
+	}
+}
+
 /* The format's own layout: no GPU imports the buffer. */
 static void ahl_layout_by_format(struct bo *bo, uint32_t width, uint32_t height, uint32_t format)
 {
-	drv_bo_from_format(bo, drv_stride_from_format(format, width, 0), 1, height, format);
+	const uint32_t stride = drv_stride_from_format(format, width, 0);
+
+	drv_bo_from_format(bo, ahl_video_row(format, stride), 1, height, format);
 }
 
 /*
@@ -207,7 +226,7 @@ static int ahl_layout_by_driver(struct bo *bo, uint32_t width, uint32_t height, 
 		*planes = driver;
 		return 0;
 	}
-	chosen = driver.strides[0];
+	chosen = ahl_video_row(format, driver.strides[0]);
 	for (uint32_t align = drv_stride_from_format(format, 1, 0); align <= max_align; align *= 2) {
 		drv_bo_from_format(bo, DIV_ROUND_UP(chosen, align) * align, 1, height, format);
 		ahl_layout_from_bo(bo, planes);
