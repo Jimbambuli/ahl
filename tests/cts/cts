@@ -68,7 +68,7 @@ def fetch_media(config, module, cases):
         dynamic = cases / 'cts.dynamic' if source == 'cts' else cases / module / f'{source}.dynamic'
         url = next(e.findtext('value') for e in ET.parse(dynamic).iter('entry') if e.get('key') == 'media_files_url')
         print(f'media: {url}', flush=True)
-        new = dest.with_name(folder + '.new'); remove(new); new.mkdir(parents=True)
+        new = dest.with_name(dest.name + '.new'); remove(new); new.mkdir(parents=True)
         archive = new.with_suffix('.zip')
         with urllib.request.urlopen(url) as r, open(archive, 'wb') as f: shutil.copyfileobj(r, f)
         with zipfile.ZipFile(archive) as z: z.extractall(new)

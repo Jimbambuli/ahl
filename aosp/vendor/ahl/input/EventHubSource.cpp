@@ -356,6 +356,10 @@ public:
                 std::scoped_lock l(mClientLock);
                 mClient.reset();
                 mWindow.clear();
+                {
+                    std::scoped_lock lock(mLock);
+                    mToolThere = false;
+                }
                 seatFocus(false);   // with it the seat
                 keysLeft(events, systemTime(SYSTEM_TIME_MONOTONIC));
                 touchScreen(events, false, systemTime(SYSTEM_TIME_MONOTONIC));
@@ -377,6 +381,14 @@ public:
                 if (w[i].type == EV_KEY && w[i].device == kKeyboard) {
                     std::scoped_lock l(mLock);
                     if (w[i].value) mDown.insert(w[i].code); else mDown.erase(w[i].code);
+                }
+                if (w[i].type == EV_KEY && w[i].device == kTouch && w[i].code == BTN_TOOL_MOUSE) {
+                    std::scoped_lock l(mLock);
+                    mToolThere = w[i].value != 0;
+                }
+                if (w[i].type == EV_ABS && w[i].device == kTouch) {
+                    std::scoped_lock l(mLock);
+                    mToolAt[w[i].code] = w[i].value;
                 }
                 events.push_back({.when = w[i].when, .readTime = read, .deviceId = w[i].device, .type = w[i].type,
                                   .code = w[i].code, .value = w[i].value});
@@ -420,7 +432,8 @@ public:
     int32_t getScanCodeState(RawDeviceId id, int32_t scanCode) const override {
         if (evdev(id)) return mEvdev->getScanCodeState(id - kEvdev, scanCode);
         std::scoped_lock l(mLock);
-        return id == kKeyboard && mDown.count(scanCode) ? AKEY_STATE_DOWN : AKEY_STATE_UP;
+        if (id == kKeyboard) return mDown.count(scanCode) ? AKEY_STATE_DOWN : AKEY_STATE_UP;
+        return id == kTouch && scanCode == BTN_TOOL_MOUSE && mToolThere ? AKEY_STATE_DOWN : AKEY_STATE_UP;
     }
     int32_t getKeyCodeState(RawDeviceId id, int32_t keyCode) const override {
         if (evdev(id)) return mEvdev->getKeyCodeState(id - kEvdev, keyCode);
@@ -436,6 +449,10 @@ public:
     std::optional<int32_t> getAbsoluteAxisValue(RawDeviceId id, int32_t axis) const override {
         if (evdev(id)) return mEvdev->getAbsoluteAxisValue(id - kEvdev, axis);
         if ((id == kGestures || id == kTouchScreen) && axis == ABS_MT_SLOT) return 0;   // (the reader's state at its start: slot 0, no finger)
+        if (id == kTouch) {
+            std::scoped_lock l(mLock);
+            if (const auto at = mToolAt.find(axis); at != mToolAt.end()) return at->second;
+        }
         return std::nullopt;
     }
     base::Result<std::vector<int32_t>> getMtSlotValues(RawDeviceId id, int32_t axis, size_t slotCount) const override {
@@ -892,6 +909,10 @@ private:
     std::shared_ptr<KeyCharacterMap> mDesktopMap;   // (mLock)
     mutable std::mutex mLock;
     std::set<int32_t> mDown;   // scan codes of keys held
+    // The mouse tool over a window and where it is: a reset reader asks for them as for the kernel's state (Android's display
+    // slept below it). Not its buttons: as AOSP's mouse, one held through a reset presses again only once let go
+    bool mToolThere = false;
+    std::map<int32_t, int32_t> mToolAt;
     std::unique_ptr<EventHub> mEvdev;   // AOSP's, on /dev/input
     mutable std::mutex mEvdevLock;
     std::set<RawDeviceId> mControllers;   // its devices the reader has (EventHub's ids)

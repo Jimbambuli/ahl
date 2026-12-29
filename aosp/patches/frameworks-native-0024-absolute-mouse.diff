@@ -10,7 +10,7 @@ unchanged.
 diff --git a/services/inputflinger/reader/mapper/TouchInputMapper.cpp b/services/inputflinger/reader/mapper/TouchInputMapper.cpp
 --- a/services/inputflinger/reader/mapper/TouchInputMapper.cpp
 +++ b/services/inputflinger/reader/mapper/TouchInputMapper.cpp
-@@ -152,12 +152,16 @@ uint32_t TouchInputMapper::getSources() const {
+@@ -152,12 +152,18 @@ uint32_t TouchInputMapper::getSources() const {
      // The SOURCE_BLUETOOTH_STYLUS is added to events dynamically if the current stream is modified
      // by the external stylus state. That's why we don't add it directly to mSource during
      // configuration.
@@ -22,13 +22,15 @@ diff --git a/services/inputflinger/reader/mapper/TouchInputMapper.cpp b/services
  }
  
 +bool TouchInputMapper::hasAbsoluteMouse() const {
-+    return mDeviceMode == DeviceMode::DIRECT && getDeviceContext().hasScanCode(BTN_TOOL_MOUSE);
++    // Of the source, not of the mode: what a device disabled now had sent ends as it began.
++    return isFromSource(mSource, AINPUT_SOURCE_TOUCHSCREEN) &&
++            getDeviceContext().hasScanCode(BTN_TOOL_MOUSE);
 +}
 +
  void TouchInputMapper::populateDeviceInfo(InputDeviceInfo& info) {
      InputMapper::populateDeviceInfo(info);
  
-@@ -168,6 +172,12 @@ void TouchInputMapper::populateDeviceInfo(InputDeviceInfo& info) {
+@@ -168,6 +174,12 @@ void TouchInputMapper::populateDeviceInfo(InputDeviceInfo& info) {
      info.addMotionRange(mOrientedRanges.x);
      info.addMotionRange(mOrientedRanges.y);
      info.addMotionRange(mOrientedRanges.pressure);
@@ -41,7 +43,7 @@ diff --git a/services/inputflinger/reader/mapper/TouchInputMapper.cpp b/services
  
      if (mOrientedRanges.size) {
          info.addMotionRange(*mOrientedRanges.size);
-@@ -1260,6 +1270,8 @@ std::list<NotifyArgs> TouchInputMapper::reset(nsecs_t when) {
+@@ -1260,6 +1272,8 @@ std::list<NotifyArgs> TouchInputMapper::reset(nsecs_t when) {
      out += abortHovers(when, when, /*policyFlags=*/{}, std::nullopt);
  
      mCursorButtonAccumulator.reset(getDeviceContext());
@@ -50,7 +52,7 @@ diff --git a/services/inputflinger/reader/mapper/TouchInputMapper.cpp b/services
      mTouchButtonAccumulator.reset();
  
      mRawStatesPending.clear();
-@@ -1293,6 +1305,7 @@ void TouchInputMapper::clearStylusDataPendingFlags() {
+@@ -1293,6 +1307,7 @@ void TouchInputMapper::clearStylusDataPendingFlags() {
  
  std::list<NotifyArgs> TouchInputMapper::process(const RawEvent& rawEvent) {
      mCursorButtonAccumulator.process(rawEvent);
@@ -58,7 +60,7 @@ diff --git a/services/inputflinger/reader/mapper/TouchInputMapper.cpp b/services
      mTouchButtonAccumulator.process(rawEvent);
  
      std::list<NotifyArgs> out;
-@@ -1321,6 +1334,10 @@ std::list<NotifyArgs> TouchInputMapper::sync(nsecs_t when, nsecs_t readTime) {
+@@ -1321,6 +1336,10 @@ std::list<NotifyArgs> TouchInputMapper::sync(nsecs_t when, nsecs_t readTime) {
                                           mTouchButtonAccumulator.getButtonState() |
                                                   mCursorButtonAccumulator.getButtonState());
  
@@ -69,7 +71,7 @@ diff --git a/services/inputflinger/reader/mapper/TouchInputMapper.cpp b/services
      // Sync touch
      syncTouch(when, &next);
  
-@@ -1457,6 +1474,7 @@ std::list<NotifyArgs> TouchInputMapper::cookAndDispatch(nsecs_t when, nsecs_t re
+@@ -1457,6 +1476,7 @@ std::list<NotifyArgs> TouchInputMapper::cookAndDispatch(nsecs_t when, nsecs_t re
          out += dispatchHoverExit(when, readTime, policyFlags);
          out += dispatchTouches(when, readTime, policyFlags);
          out += dispatchHoverEnterAndMove(when, readTime, policyFlags);
@@ -77,7 +79,7 @@ diff --git a/services/inputflinger/reader/mapper/TouchInputMapper.cpp b/services
          out += dispatchButtonPress(when, readTime, policyFlags);
      }
  
-@@ -1985,6 +2003,25 @@ std::list<NotifyArgs> TouchInputMapper::dispatchButtonRelease(nsecs_t when, nsec
+@@ -1985,6 +2005,25 @@ std::list<NotifyArgs> TouchInputMapper::dispatchButtonRelease(nsecs_t when, nsec
      return out;
  }
  
@@ -103,7 +105,7 @@ diff --git a/services/inputflinger/reader/mapper/TouchInputMapper.cpp b/services
  std::list<NotifyArgs> TouchInputMapper::dispatchButtonPress(nsecs_t when, nsecs_t readTime,
                                                              ftl::Flags<PolicyFlag> policyFlags) {
      std::list<NotifyArgs> out;
-@@ -2312,6 +2349,12 @@ NotifyMotionArgs TouchInputMapper::dispatchMotion(
+@@ -2312,6 +2351,12 @@ NotifyMotionArgs TouchInputMapper::dispatchMotion(
                   "Only single pointer events are fully supported in POINTER mode");
          xCursorPosition = pointerCoords[0].getX();
          yCursorPosition = pointerCoords[0].getY();

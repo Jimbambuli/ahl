@@ -184,12 +184,16 @@ fn posix_tag(locale: &str) -> Option<String> {
 
 /// The system's time zone is the desktop's: an Olson name in TZ, else the zone /etc/localtime links to; none: GMT.
 fn time_zone() -> Option<String> {
+    // (in TZ a name without a slash may be a POSIX rule, such as CET-1CEST)
     let named = |z: &str| (z.contains('/') && !z.starts_with('/')).then(|| z.to_string());
     let own = env("TZ").and_then(|z| named(z.to_str()?.strip_prefix(':').unwrap_or(z.to_str()?)));
-    own.or_else(|| {
-        let file = Path::new("/etc/localtime").canonicalize().ok()?;
-        named(file.to_str()?.split_once("/zoneinfo/")?.1)
-    })
+    own.or_else(|| zone_of(&Path::new("/etc/localtime").canonicalize().ok()?))
+}
+
+/// The name of a time zone's file: UTC, Japan and others have no slash.
+fn zone_of(file: &Path) -> Option<String> {
+    let (_, name) = file.to_str()?.split_once("/zoneinfo/")?;
+    Some(name.to_string())
 }
 
 /// Sets a property as bionic's __system_property_set does (PROP_MSG_SETPROP2).
@@ -210,5 +214,18 @@ pub fn set(name: &str, value: &str) -> Result<()> {
     match u32::from_ne_bytes(answer) {
         0 => Ok(()),
         e => Err(Failed::new(format!("{name}: the property service's error {e:#x}"))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zones() {
+        let zone = |f| zone_of(Path::new(f));
+        assert_eq!(zone("/usr/share/zoneinfo/Europe/Zurich").as_deref(), Some("Europe/Zurich"));
+        assert_eq!(zone("/usr/share/zoneinfo/UTC").as_deref(), Some("UTC"));
+        assert_eq!(zone("/etc/localtime"), None);
     }
 }

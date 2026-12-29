@@ -59,6 +59,9 @@ a shell "kill -9 $p; echo rc \$?; kill -0 $p; echo rc \$?; cat /proc/$p/environ;
 a shell 'kill -9 -1' > /dev/null 2>&1; for i in $(seq 60); do a connect $S > /dev/null; [ "$(a shell pidof $P)" ] && break; sleep 0.5; done; a shell pidof $P $DP > $O/c-killall.txt
 a logcat -d -t 200 > $O/c-logcat.txt 2>&1
 { a root; a remount; a shell pm create-user u2; } > $O/c-refused.txt 2>&1
+for t in full.SECONDARY full.GUEST full.RESTRICTED full.DEMO profile.MANAGED profile.CLONE profile.COMMUNAL profile.PRIVATE profile.SUPERVISING; do
+  case $t in profile.*) of="--profileOf 0";; *) of=;; esac; echo "$t $(a shell pm create-user $of --user-type android.os.usertype.$t u 2>&1 | grep -oE '^Success|couldn.t create User' | head -1)"; done > $O/c-users.txt
+a shell pm list users | grep -c UserInfo >> $O/c-users.txt
 a shell df /sdcard > $O/c-df.txt 2>&1
 a reboot; echo "rc $?" > $O/c-reboot.txt; for i in $(seq 100); do [ "$(a get-state 2> /dev/null)" = device ] || break; sleep 0.1; done; a kill-server
 IN
@@ -81,6 +84,7 @@ chk "... nor by kill -1: adbd ends and init's part starts it again, the apps go 
 chk "adb logcat reads the world's log" 'grep -q " ActivityTaskManager:\| ActivityManager:" $O/c-logcat.txt'
 chk "adb jdwp: the debuggable app with the pid ActivityManager knows, no other process" '[ $(grep -c . $O/c-jdwp.txt) = 1 ] && grep -q "ProcessRecord{[^ ]* $(cat $O/c-jdwp.txt):$DP/" $O/c-ps.txt && grep -q "ProcessRecord{[^ ]* [0-9]*:$P/" $O/c-ps.txt'
 chk "adb root, remount and another user are refused" 'grep -q "cannot run as root in production builds" $O/c-refused.txt && grep -q "remount: inaccessible" $O/c-refused.txt && grep -q "couldn.t create User" $O/c-refused.txt'
+chk "no second user and no profile of any type (an app's sandbox has user 0's data only)" '[ "$(grep -c "couldn.t create User" $O/c-users.txt)" = 9 ] && [ "$(tail -1 $O/c-users.txt)" = 1 ]'
 for i in $(seq 200); do flock -n $AHL_HOME/broker.lock true && break; sleep 0.1; done
 chk "adb reboot ends the world, which starts again" 'flock -n $AHL_HOME/broker.lock true && $CLI boot && [ "$(prop init.svc.adbd)" = running ]'
 cat $O/summary.txt

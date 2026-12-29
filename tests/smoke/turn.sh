@@ -43,8 +43,9 @@ P2=$(pidnow); kill $FH; world_stop
 for x in "upright 1080 2400" "across 2400 1080" "back 1080 2400" "quick 2400 1080" "many 2400 1080" "full 2400 1080" "fullback 1080 2400"; do set -- $x
   l=$(grep "^$1 display" $O/steps.txt)
   chk "$1: Android's display is $2x$3, the window fills the screen (${l#* })" "[[ '$l' == '$1 display $2x$3 '*' drawn $2 $3 0 0 $2 $3' ]]"
+  # the desktop's title bar above the app's area, as high as its theme and font make it (at most 60 dp); none in fullscreen
+  b=$(sed -nE 's/.*mBounds=Rect\(0, 0 - [0-9]+, ([0-9]+)\).*/\1/p' <<< "$l"); b=$(($3 - ${b:-0})); [ $b -gt 0 ] && [ $b -le 180 ] || b=9999; [[ $1 = full* ]] && b=0
   l=$(sed -n "s/^$1 touch //p" $O/steps.txt)
-  b=138; [[ $1 = full* ]] && b=0   # the world's caption above the app's area (46 dp); none in fullscreen
   chk "$1: a finger arrives where it touches ($l)" "python3 -I -c 'import re, sys
 n = [float(x) for x in re.findall(r\"[0-9]+(?:\\.[0-9]+)?\", sys.argv[1])]; sys.exit(not any(abs(n[i] - n[0]) <= 3 and abs(n[i + 1] + int(sys.argv[2]) - n[1]) <= 3 for i in range(2, len(n) - 1)))' '$l' $b"
 done
