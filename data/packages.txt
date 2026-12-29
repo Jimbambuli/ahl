@@ -37,7 +37,7 @@ aosp    flatpak              flatpak               flatpak                   -  
 aosp    mksquashfs           squashfs-tools        squashfs-tools            -                                   -                     -
 run     xdg-dbus-proxy       xdg-dbus-proxy        xdg-dbus-proxy            xdg-dbus-proxy                      xdg-dbus-proxy        xdg-dbus-proxy
 run     lib:libvulkan.so.1   libvulkan1            vulkan-loader             vulkan-icd-loader                   vulkan-loader         libvulkan1
-run     lib:libgtk-3.so.0    libgtk-3-0t64|libgtk-3-0 gtk3                   gtk3                                gtk+3.0               libgtk-3-0
+wants   start-image,questions libgtk-3-0t64|libgtk-3-0 gtk3                   gtk3                                gtk+3.0               libgtk-3-0
 wants   vulkan-driver        mesa-vulkan-drivers|vulkan-icd mesa-vulkan-drivers       vulkan-driver                       -                     -
 wants   sound,camera,MIDI    pipewire|pulseaudio   pipewire                  pipewire                            -                     pipewire
 wants   raw-cameras          libturbojpeg0|libturbojpeg turbojpeg             libjpeg-turbo                       libturbojpeg          libturbojpeg0
