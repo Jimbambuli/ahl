@@ -7,7 +7,7 @@ never hears of the accesses its own calls caused (onNoted), only of
 asynchronous ones.
 
 In AHL RPC binder is the only binder, and its sessions know their peer
-(frameworks/native rpc-caller-identity). Such a transaction is attributed like
+(frameworks/native rpc-hooks). Such a transaction is attributed like
 one of the kernel's binder. One of a session without an identity is not, as
 before.
 
