@@ -13,6 +13,7 @@ mod zip;
 
 use base::{Failed, Result};
 use std::ffi::OsString;
+use std::os::unix::ffi::OsStrExt;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
@@ -25,6 +26,8 @@ fn main() -> ExitCode {
         "ask" => ended(ask::run(&rest())),
         "broker" | "broker-next" if args.len() == 1 => ended(broker::run(part == "broker-next")),
         "update" => ended(find().and_then(|a| parts::update(&a, &rest()))),
+        "backup-box" => ended(backup::inside(&args[1..].iter().map(|a| a.as_bytes()).collect::<Vec<_>>())),
+        "update-job" => ended(update::run_job(&args[1..])),
         "check" => ended(find().and_then(|a| parts::check(&a, &rest()))),
         _ => commands::run(&args),
     }

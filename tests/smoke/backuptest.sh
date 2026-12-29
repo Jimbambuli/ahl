@@ -47,26 +47,27 @@ chk "... the app is back with its keys, the other is gone" "[ '$(val three aes)$
 # what changes nothing: cancelled, damaged, foreign, of a newer AHL
 $CLI stop > /dev/null 2>&1; N=$(ls -d $TWO/earlier-* | wc -l) Z=$(stat -c %s $F)
 head -c $((Z / 2)) $F > $O/half.tar; tar --sort=name -cf $O/foreign.tar -C $O about.txt
-sed 's/^ahl .*/ahl 99.0.0/' $O/about.txt > $O/run/ahl-backup; tar -cf $O/newer.tar -C $O/run ahl-backup
+sed 's/^ahl .*/ahl 99.0.0/' $O/about.txt > $O/run/ahl-backup; tar --format=pax -cf $O/newer.tar -C $O/run ahl-backup
 for x in half foreign newer; do $CLI restore $O/$x.tar > $O/bad-$x.txt 2>&1; echo "rc $?" >> $O/bad-$x.txt; done
 chk "a damaged, a foreign and a newer file are refused ($(cat $O/bad-*.txt | grep ahl: | cut -c6-90 | tr '\n' ';'))" \
   "[ \$(cat $O/bad-*.txt | grep -c 'rc 1') = 3 ] && grep -q damaged $O/bad-half.txt && grep -q 'no backup' $O/bad-foreign.txt && grep -q 'update AHL first' $O/bad-newer.txt"
 chk "... nothing was changed, nothing is left" "[ \$(ls -d $TWO/earlier-* | wc -l) = $N ] && [ ! -e $TWO/restore ] && [ -d $TWO/apps/$P ]"
-# cancelled: Ctrl+C goes to the command alone (a slow tar, else it is done too soon)
-mkdir -p $O/bin; printf '#!/bin/bash\n[[ " $* " != *" -f - "* ]] || sleep 3\nexec /usr/bin/tar "$@"\n' > $O/bin/tar; chmod 755 $O/bin/tar
+# cancelled: Ctrl+C goes to the command alone (with a large file, else it is done too soon)
+head -c 3000000000 /dev/zero > $TWO/storage/0/large
 cp $F $O/kept.tar; cp $F $O/saved/again.tar
 # (a background command of a shell without job control ignores SIGINT, which a script cannot undo)
 python3 -I - $O "$CLI" $O/saved/again.tar <<'PY' > $O/cancel.txt 2>&1
 import os, signal, subprocess, sys, time
 o, cli, f = sys.argv[1:]
-p = subprocess.Popen([cli, 'backup', f], env=dict(os.environ, PATH=o + '/bin:' + os.environ['PATH']), start_new_session=True,
+p = subprocess.Popen([cli, 'backup', f], start_new_session=True,
                      preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
-for i in range(600):
+for i in range(6000):
     if os.path.exists(f + '.part'): break
-    time.sleep(0.05)
-time.sleep(1); os.kill(p.pid, signal.SIGINT); print('rc', p.wait())
+    time.sleep(0.005)
+os.kill(p.pid, signal.SIGINT); print('rc', p.wait())
 PY
 chk "a cancelled backup leaves the file that was there and no other ($(tr '\n' ' ' < $O/cancel.txt))" "grep -q 'rc 130' $O/cancel.txt && cmp $O/saved/again.tar $F && [ ! -e $O/saved/again.tar.part ]"
+rm $TWO/storage/0/large
 
 # an interrupted change of places goes on at the next command
 mkdir -p $TWO/restore/reg $TWO/earlier-9; echo x > $TWO/restore/reg/mark; mv $TWO/reg $TWO/earlier-9/reg; echo $TWO/earlier-9 > $TWO/restore/ready; mkdir -p $TWO/restore/broker; cp -a $TWO/broker/. $TWO/restore/broker/

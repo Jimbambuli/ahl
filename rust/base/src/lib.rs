@@ -4,11 +4,16 @@
 
 #[cfg(feature = "bus")]
 pub mod bus;
+pub mod child;
 pub mod dir;
 pub mod helper;
 pub mod inbox;
 pub mod layout;
 pub mod message;
+#[cfg(feature = "signals")]
+pub mod settled;
+pub mod signals;
+pub mod version;
 pub mod wait;
 #[cfg(feature = "wayland")]
 pub mod wayland;
@@ -27,6 +32,12 @@ pub struct Failed {
 impl Failed {
     pub fn new(text: impl Into<String>) -> Failed {
         Failed { status: 1, text: text.into() }
+    }
+}
+
+impl Display for Failed {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(&self.text)
     }
 }
 

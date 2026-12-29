@@ -1,42 +1,199 @@
-//! The parts of `ahl` that are crates of their own, called here alone (rust/README.md: «The command ahl and its parts»).
+//! The parts of `ahl` that are libraries of their own, called here alone: the data in one file, the updates, the look at the computer.
 
+use base::signals::arrive;
 use base::{Failed, Result};
-use host::need::Lack;
+use checks::{Checks, Host};
+use host::need::{self, Lack};
 use host::world::Ended;
-use host::Install;
-use std::ffi::OsString;
-use std::path::PathBuf;
+use host::{data, gpu, menu, view, window, Install, Kind, STARTER};
+use rustix::process::Signal;
+use std::collections::HashSet;
+use std::ffi::{OsStr, OsString};
+use std::io::{IsTerminal, Write};
+use std::os::fd::{AsFd, BorrowedFd};
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
-fn none(part: &str) -> Failed {
-    Failed::new(format!("this build of AHL has no part «{part}»"))
-}
+// --- update
 
-/// serve
-pub fn update(_ahl: &Install, _args: &[OsString]) -> Result<()> {
-    Err(none("update"))
+/// serve: beside the broker.
+pub fn update(ahl: &Install, args: &[OsString]) -> Result<()> {
+    if args != ["serve"] {
+        return Err(Failed { status: 2, text: "usage: ahl update serve".into() });
+    }
+    update::serve(&update::Updates {
+        at: &ahl.at,
+        tree: &ahl.tree,
+        kind: match &ahl.kind {
+            Kind::AppImage { link, .. } => update::Kind::Image(link.clone()),
+            Kind::Package => update::Kind::Package(ahl.command.clone()),
+            Kind::Tree => update::Kind::None,
+        },
+        starter: STARTER,
+        job: vec![ahl.program_path().into(), "update-job".into()],
+        still: update::STILL,
+    })
 }
 
 /// The AppImage the last update replaced.
-pub fn replaced(_ahl: &Install) -> Option<PathBuf> {
-    None
+pub fn replaced(ahl: &Install) -> Option<PathBuf> {
+    update::replaced(&ahl.at.home)
 }
 
-/// [serve]
-pub fn check(_ahl: &Install, _args: &[OsString]) -> Result<()> {
-    Err(none("check"))
+// --- check
+
+struct Machine<'a>(&'a Install);
+
+fn said(lack: std::result::Result<(), Lack>) -> std::result::Result<(), String> {
+    lack.map_err(|l| l.text)
+}
+
+impl Host for Machine<'_> {
+    fn libc(&self) -> std::result::Result<String, String> {
+        said(need::libc(self.0)).map(|_| need::glibc().unwrap_or_default())
+    }
+    fn programs(&self) -> std::result::Result<(), String> {
+        said(need::programs(self.0))
+    }
+    fn user_namespaces(&self) -> std::result::Result<(), String> {
+        said(need::userns())
+    }
+    fn fuse(&self) -> std::result::Result<(), String> {
+        said(need::fuse())
+    }
+    fn vulkan(&self) -> std::result::Result<(), String> {
+        said(need::vulkan())
+    }
+    fn sandbox_closed(&self) -> bool {
+        need::sandbox_closed()
+    }
+    fn vulkan_named(&self) -> Option<OsString> {
+        Some(need::vulkan_named()).filter(|n| !n.is_empty()).map(Into::into)
+    }
+    fn driver_inside(&self) -> Option<Command> {
+        view::driver(self.0).ok()
+    }
+    fn gpu_devices(&self) -> Vec<PathBuf> {
+        gpu::all()
+    }
+    fn gpu_device(&self, path: &Path) -> bool {
+        path.to_str().is_some_and(gpu::is_device)
+    }
+    fn gpu_ignored(&self) -> String {
+        gpu::named().ignored.join(", ")
+    }
+    fn sound(&self) -> Option<&'static str> {
+        let (pipewire, pulse) = host::sound::ask(self.0).sockets();
+        pulse.map(|_| "PulseAudio").or(pipewire.map(|_| "PipeWire"))
+    }
+}
+
+fn checks<'a>(ahl: &'a Install, host: &'a Machine<'a>, programs: &'a Path) -> Checks<'a> {
+    Checks { host, programs, home: &ahl.at.home, version: &ahl.version }
+}
+
+/// The user's `ahl check`, before anything is made; serve: beside the broker.
+pub fn check(ahl: &Install, args: &[OsString]) -> Result<()> {
+    let (host, programs) = (Machine(ahl), ahl.native.join("bin"));
+    let c = checks(ahl, &host, &programs);
+    if args == ["serve"] {
+        return c.serve(&ahl.at, arrive(&[Signal::TERM])?.as_fd());
+    }
+    match c.print() {
+        true => Ok(()),
+        false => Err(Failed { status: 1, text: String::new() }),
+    }
 }
 
 /// The driver finds the graphics card, but not in AHL's sandbox.
-pub fn closed(_ahl: &Install) -> Option<Lack> {
-    None
+pub fn closed(ahl: &Install) -> Option<Lack> {
+    let (host, programs) = (Machine(ahl), ahl.native.join("bin"));
+    let (files, text) = checks(ahl, &host, &programs).closed()?;
+    Some(Lack { key: Some(format!("closed {files}")), text, status: 1 })
 }
 
-/// backup [--without-data] FILE | restore FILE | backup asked; end: ends the world, whose place is then held.
-pub fn backup(_ahl: &Install, _args: &[OsString], _end: &dyn Fn() -> Result<Ended>) -> Result<()> {
-    Err(none("backup"))
+// --- backup
+
+fn backup_of<'a>(ahl: &'a Install, stop: Option<BorrowedFd<'a>>) -> backup::Backup<'a> {
+    let shown = window::possible() && !std::io::stderr().is_terminal();
+    let splash = shown.then(|| ahl.native.join("bin/ahl_splash"));
+    backup::Backup { at: &ahl.at, version: &ahl.version, layout: data::LAYOUT, starter: STARTER, splash, stop }
 }
 
 /// Goes on with an interrupted restore.
-pub fn settle(_ahl: &Install) -> Result<()> {
-    Err(none("backup"))
+pub fn settle(ahl: &Install) -> Result<()> {
+    backup_of(ahl, None).settle()
+}
+
+/// The menu entries of apps that are not in a restored backup go; the others are offered anew.
+fn entries(ahl: &Install, packages: &HashSet<String>) {
+    for entry in menu::of_apps(ahl) {
+        let name = entry.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let app = name.strip_prefix(&format!("{}.", host::ID)).unwrap_or(&name);
+        // (a shortcut's has more behind the package's name)
+        if !packages.iter().any(|p| app.strip_prefix(p.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))) {
+            menu::remove(ahl, &entry);
+        }
+    }
+    menu::changed(ahl);
+}
+
+fn left_out(done: &backup::Done) {
+    if let Some(left) = &done.left {
+        eprintln!("ahl: {left}");
+    }
+}
+
+/// What AHL Settings asked for between two worlds.
+pub fn asked(ahl: &Install, stop: BorrowedFd) -> Result<()> {
+    let done = backup_of(ahl, Some(stop)).asked(&mut |packages| entries(ahl, packages))?;
+    done.iter().for_each(left_out);
+    Ok(())
+}
+
+/// [--without-data] FILE; end: ends the world, whose place is then held.
+pub fn backup(ahl: &Install, file: &OsStr, data: bool, end: &dyn Fn() -> Result<Ended>) -> Result<()> {
+    let file = backup::file_of(Path::new(file))?;
+    if !ahl.at.sys.is_dir() {
+        return Err(Failed::new(format!("there is nothing to back up in {}", ahl.at.home.display())));
+    }
+    let _ended = end()?;
+    let stop = arrive(&[Signal::INT, Signal::TERM])?;
+    let b = backup_of(ahl, Some(stop.as_fd()));
+    let done = b.make(&file, data).map_err(cancelled)?;
+    let mut text = format!("The backup is in {} ({} MB). It holds what your apps know about you: keep it safe.\n", file.display(), done.size >> 20);
+    if b.locked() {
+        text += "To restore it on another computer you need the recovery code of this AHL: AHL Settings, Privacy. Write it down now.\n";
+    }
+    print(&text)
+}
+
+/// FILE in the place of what is there.
+pub fn restore(ahl: &Install, file: &OsStr, end: &dyn Fn() -> Result<Ended>) -> Result<()> {
+    let file = std::path::absolute(file).map_err(|e| Failed::new(format!("{}: {e}", Path::new(file).display())))?;
+    // (a file that will not do does not end the apps)
+    backup_of(ahl, None).fits(&file)?;
+    let _ended = end()?;
+    let stop = arrive(&[Signal::INT, Signal::TERM])?;
+    let done = backup_of(ahl, Some(stop.as_fd())).restore(&file, &mut |packages| entries(ahl, packages)).map_err(cancelled)?;
+    left_out(&done);
+    print(&format!("Restored. What was there before is in {}.\n", ahl.at.home.join(done.earlier.unwrap_or_default()).display()))
+}
+
+fn cancelled(f: Failed) -> Failed {
+    if f.status != backup::CANCELLED {
+        return f;
+    }
+    eprintln!("ahl: cancelled, nothing was changed");
+    Failed { text: String::new(), ..f }
+}
+
+fn print(text: &str) -> Result<()> {
+    std::io::stdout().write_all(text.as_bytes()).map_err(|e| Failed::new(format!("the output: {e}")))
+}
+
+/// A file named on the command line, not an option.
+pub fn is_file_name(name: &OsStr) -> bool {
+    !name.is_empty() && !name.as_bytes().starts_with(b"-")
 }

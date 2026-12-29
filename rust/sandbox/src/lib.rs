@@ -98,7 +98,7 @@ impl World {
             broker: part(broker, "broker")?,
             native: part(native, "own")?,
             device: bwrap::real(&tree.join("device"))?,
-            // (check.sh asks the driver where it is not to be seen)
+            // (ahl check asks the driver where it is not to be seen)
             real: real.unwrap_or_else(|| bwrap::real(&at.home).unwrap_or_else(|_| at.home.clone())),
             made: at.run.join("device"),
             tree,

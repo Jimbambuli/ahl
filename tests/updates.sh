@@ -1,5 +1,5 @@
 #!/bin/bash
-# updates.sh TOOL RUNTIME ZSYNCMAKE: AHL's updates (broker/update.sh) with the real appimageupdatetool (TOOL: the AppImage's ahl/update/appimageupdatetool), on made-up AppImages (RUNTIME: the
+# updates.sh TOOL RUNTIME ZSYNCMAKE: AHL's updates (rust/update; its service alone: cargo build -p update --example updates, or AHL_UPDATES) with the real appimageupdatetool (TOOL: the AppImage's ahl/update/appimageupdatetool), on made-up AppImages (RUNTIME: the
 # AppImage runtime, with a version and 20 MB behind it), test keys and a web server, in a network of its own. ZSYNCMAKE: the program. Needs gpg, python3, unshare, openssl, mksquashfs. Nothing leaves the machine
 [ -n "$UPDATES_NET" ] || exec env UPDATES_NET=1 unshare -rnm bash "$0" "$(readlink -f "$1")" "$(readlink -f "$2")" "$(readlink -f "$3")"
 R=$(cd "$(dirname "$0")/.." && pwd -P); TOOL=$1 RT=$2 ZM=$3 FAILED=0
@@ -22,11 +22,13 @@ make() {   # FILE CONTENT [KEY]
 mkdir $D/s $D/made; for x in "0a i0 a" "1a i1 a" "2a i2 a" "2b i2 b" "2none i2" "3a i3 a" "1c i1 c"; do set -- $x; make $D/made/$1 $D/$2 $3; done
 offer() { cp $D/made/$1 $D/s/ahl.AppImage; [ -z "$2" ] || (cd $D/s; eval "$2"); (cd $D/s; $ZM -u ${FILES:-$HTTP}/ahl.AppImage -o ahl.AppImage.zsync ahl.AppImage 2> /dev/null); }
 web() { [ -z "$WEB" ] || { kill $WEB; wait $WEB; } 2> /dev/null; WEB=; : > $D/web; [ "$1" = off ] || { python3 -I $R/tests/smoke/updates-server.py $D/s $D/web "$@" & WEB=$!; for i in $(seq 50); do : 2> /dev/null < /dev/tcp/127.0.0.1/8099 && break; sleep 0.1; done; }; }
-# as broker/ahl has them
+# as ahl has them
 W=$D/w AHL_RUN=$D/w/run AHL_SYS=$D/w/broker T=$D/t STARTER=set.tings CLI=$D/w.AppImage; mkdir -p $AHL_RUN $AHL_SYS/system $T/data $D/app
 mkdir $T/update; ln -s $TOOL $T/update/; echo key > $T/update/key; ln -s $D/app/ahl.AppImage $CLI
-. $R/broker/update.sh
-serve() { [ -z "$LOOP" ] || { kill $LOOP; wait $LOOP; } 2> /dev/null; ( updates_serve ) >> $D/log 2>&1 & LOOP=$!; for i in $(seq 30); do [ -p $UPDATE_FIFO ] && break; sleep 0.1; done; }
+UPDATES=$W/updates UPDATE_FIFO=$AHL_RUN/update.fifo UPDATE_STILL=300 PROGRAM=${AHL_UPDATES:-${CARGO_TARGET_DIR:-$R/rust/target}/debug/examples/updates}
+[ -x $PROGRAM ] || { echo "$PROGRAM is not built"; exit 1; }
+update_older() { $PROGRAM older $1 $2; }
+serve() { [ -z "$LOOP" ] || { kill $LOOP; wait $LOOP; } 2> /dev/null; AHL_HOME=$W AHL_TREE=$T AHL_LINK=$CLI $PROGRAM $UPDATE_STILL >> $D/log 2>&1 & LOOP=$!; for i in $(seq 30); do [ -p $UPDATE_FIFO ] && break; sleep 0.1; done; }
 fresh() { [ -z "$LOOP" ] || { kill $LOOP; wait $LOOP; } 2> /dev/null; rm -rf $D/app; mkdir $D/app; cp $D/made/${1:-1a} $D/app/ahl.AppImage; rm -f $UPDATES; : > $D/web; serve; }
 ask() { echo $1 > $UPDATE_FIFO; }
 state() { sed -n "s/^$1 //p" $UPDATES 2> /dev/null; }
@@ -111,4 +113,10 @@ fresh; mount --bind $D/app $D/app; mount -o remount,ro,bind $D/app; load; is "no
 mkdir $D/full; mount -t tmpfs -o size=30m none $D/full; cp $D/made/1a $D/full/ahl.AppImage; rm $CLI; ln -s $D/full/ahl.AppImage $CLI; serve; load
 is "no room: said" eval '[ "$(state state) $(state why)" = "failed space" ] && cmp -s $D/full/ahl.AppImage $D/made/1a'; rm $CLI; ln -s $D/app/ahl.AppImage $CLI
 mkdir $D/nogpg; for p in /usr/bin/*; do ln -s $p $D/nogpg/ 2> /dev/null; done; rm -f $D/nogpg/gpg; P=$PATH; PATH=$D/nogpg; fresh; load; PATH=$P; is "without GnuPG: said" eval '[ "$(state state) $(state why)" = "failed gnupg" ] && same 1a'
+# a package's files are replaced below a running AHL: once they are settled the new command is called
+kill $LOOP; wait $LOOP 2> /dev/null; rm -f $UPDATES; echo "linux 1" > $T/components.txt; printf '#!/bin/sh\necho "$@" > %s/called\n' $D > $D/newahl; chmod 755 $D/newahl
+AHL_HOME=$W AHL_TREE=$T AHL_COMMAND=$D/newahl $PROGRAM >> $D/log 2>&1 & LOOP=$!; sleep 1
+is "a package: the system updates it" eval '[ "$(state state)" = system ] && [ ! -e $UPDATE_FIFO ]'
+echo "linux 2" > $T/c; mv $T/c $T/components.txt; for i in $(seq 60); do [ ! -e $D/called ] || break; sleep 0.5; done
+is "... its files replaced: the new command is called" eval '[ "$(cat $D/called)" = boot ]'
 exit $FAILED

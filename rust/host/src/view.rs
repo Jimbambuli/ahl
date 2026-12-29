@@ -4,6 +4,7 @@ use crate::{gpu, Install};
 use base::{About, Result};
 use sandbox::bwrap::{real, Args};
 use std::path::Path;
+use std::process::Command;
 
 /// Of the machine its names, time and network, and the settings of the libraries of /usr; no accounts but the user's, no services' files.
 const ETC: [&str; 41] = [
@@ -78,6 +79,21 @@ pub fn world(ahl: &Install) -> Result<(Args, String)> {
     }
     tree(&mut a, &ahl.tree)?;
     Ok((a, named))
+}
+
+/// `ahl sandbox driver` in this view: the driver as the render server finds it.
+pub fn driver(ahl: &Install) -> Result<Command> {
+    let mut a = Args::new();
+    a.options("--allow-new-privs --unshare-pid --unshare-ipc --unshare-uts --die-with-parent --cap-drop ALL");
+    let (view, devices) = world(ahl)?;
+    a.all(view.into_list().0);
+    a.set("AHL_GPU_DEVICES", devices);
+    a.set("AHL_TREE", "/app/ahl");
+    a.set("AHL_HOME", &ahl.at.home);
+    a.options("/app/ahl/own/bin/ahl sandbox driver");
+    let mut c = Command::new("bwrap");
+    c.args(a.into_list().0).env_remove("AHL_B").env_remove("AHL_N").env_remove("AHL_RUN");
+    Ok(c)
 }
 
 /// A link stays one: the time zone is /etc/localtime's target.

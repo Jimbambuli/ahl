@@ -11,7 +11,7 @@ import java.io.OutputStream;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
-/** The shell's package commands (uid 2000, as `pm`/`am`) for the command line ahl (broker/ahl): through the same public APIs as any installer, checked by the broker as for every caller. */
+/** The shell's package commands (uid 2000, as `pm`/`am`) for the command line ahl (rust/ahl): through the same public APIs as any installer, checked by the broker as for every caller. */
 final class Shell {
     /** a command of ahl.Commands on this thread, in the broker; none: this is the shell client's process */
     static final class Call {

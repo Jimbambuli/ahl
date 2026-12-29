@@ -6,12 +6,12 @@ use crate::parts;
 use crate::start::{await_serving, World};
 use base::{wait, About, Failed, Result};
 use host::window::Answer;
-use host::world::{Ended, Outside};
+use host::world::Outside;
 use host::{data, root, window, Install, Kind, STARTER};
 use rustix::fs::FlockOperation;
+use rustix::process::Signal;
 use std::fs::File;
 use std::os::fd::{AsFd, OwnedFd};
-use std::os::unix::net::UnixStream;
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
@@ -30,8 +30,7 @@ pub fn run(next: bool) -> Result<()> {
     };
     // (ahl stop looks for the processes that have it at this number)
     let lock = data::at_number(lock, 7)?;
-    let (term, write) = UnixStream::pair().about("a socket pair")?;
-    signal_hook::low_level::pipe::register(signal_hook::consts::SIGTERM, write).about("SIGTERM")?;
+    let term = base::signals::arrive(&[Signal::TERM])?;
     if next {
         // stopped meanwhile, or another version is newer
         if std::fs::read(run.join("update")).ok() != Some(ahl.build()) {
@@ -43,11 +42,11 @@ pub fn run(next: bool) -> Result<()> {
     }
     let _ = std::fs::remove_file(run.join("restart"));
 
-    let outside = Outside::new(&ahl, lock, term.into());
+    let outside = Outside::new(&ahl, lock, term);
     let beside = [("update", "update.log"), ("check", "")].map(|(part, log)| beside(&ahl, part, log));
     worlds(&outside);
     for mut child in beside.into_iter().flatten() {
-        let _ = rustix::process::kill_process(rustix::process::Pid::from_child(&child), rustix::process::Signal::TERM);
+        let _ = rustix::process::kill_process(rustix::process::Pid::from_child(&child), Signal::TERM);
         let _ = child.wait();
     }
     removal(&ahl, outside.lock)
@@ -133,7 +132,7 @@ fn worlds(o: &Outside) {
 fn world(o: &Outside) {
     let ahl = o.ahl;
     if ahl.kind == Kind::Package {
-        data::settled(&ahl.tree);
+        base::settled::settled(&ahl.tree, Some(&o.term));
     }
     let run = &ahl.at.run;
     let written = std::fs::write(run.join("version"), ahl.build()).about("run/version");
@@ -145,11 +144,9 @@ fn world(o: &Outside) {
 
 /// What AHL Settings asked for between two worlds.
 fn backup(o: &Outside) {
-    let held = || Ok(Ended(o.lock.try_clone().about("broker.lock")?));
-    if let Err(e) = parts::backup(o.ahl, &["backup".into(), "asked".into()], &held) {
+    if let Err(e) = parts::asked(o.ahl, o.term.as_fd()) {
         eprintln!("ahl: {}", e.text);
     }
-    let _ = std::fs::remove_file(o.ahl.at.run.join("backup"));
 }
 
 fn show_starter(ahl: &Install) {

@@ -5,7 +5,7 @@
 #   glibc, the Vulkan driver, libva, PipeWire's, PulseAudio's and GLib's libraries.
 #   env AI_ARCH: the tree's architecture (default: this machine's); another one's SDK runs with qemu-user (binfmt_misc)
 #   AI_STARTER: AHL Settings' APK (default: the tree's starter/, if any); AI_TRACES=stop|warn, AI_TRACE_PATHS: paths and names of this machine looked for (tools/buildpaths.py)
-#   AI_SIGN_HOME, AI_SIGN_KEY: a GnuPG home and its key the AppImage is signed with, in itself (sign.sh); only a signed one with an address gets updates (broker/update.sh)
+#   AI_SIGN_HOME, AI_SIGN_KEY: a GnuPG home and its key the AppImage is signed with, in itself (sign.sh); only a signed one with an address gets updates (rust/update)
 #   AI_UPDATE: the update address in the AppImage (empty: none), AI_FILE_URL: where the file itself will be, for its .zsync (default: beside it), AI_LEVEL: zstd's level (default 19), AI_GLIBC: the oldest glibc (default 2.39)
 set -e
 T=$(readlink -f $1) WK=$(mkdir -p $2 && readlink -f $2) SRC=$(readlink -f $3) H=$(cd $(dirname $0) && pwd -P); ARCH=${AI_ARCH:-$(uname -m)}; R=$H/..
@@ -35,7 +35,7 @@ fi
 cp -P $S/files/own/bin/* $A/ahl/own/bin/
 cp $S/files/own/bwrap $S/files/bin/xdg-dbus-proxy $A/ahl/bin/
 cp $S/files/lib/libturbojpeg.so.0 $S/files/lib/libpcsclite.so.1 $S/files/lib/libpcsclite_real.so.1 $A/ahl/own/lib/; cp $S/files/lib/libepoxy.so.0 $A/ahl/venus/lib/
-# AppImageUpdate's tool (broker/update.sh); update/key: updates are possible
+# AppImageUpdate's tool (rust/update); update/key: updates are possible
 mkdir $A/ahl/update; cp $S/files/bin/appimageupdatetool $A/ahl/update/
 [ -z "$AI_UPDATE" ] || [ -z "$AI_SIGN_KEY" ] || echo "$AI_SIGN_KEY" > $A/ahl/update/key
 flatpak build --unshare=network --filesystem=$WK $S bash -c 'find "$@" -type f -exec sh -c '\''[ "$(head -c4 "$1" | tail -c3)" != ELF ] || strip --strip-unneeded "$1"'\'' - {} \;' - $A/ahl/{broker,own,venus,update}

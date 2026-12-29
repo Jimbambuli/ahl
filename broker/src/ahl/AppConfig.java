@@ -420,16 +420,16 @@ final class AppConfig {
                     new Thread(() -> power.reboot(why), "restart").start();
                     return null;
                 }
-                case "check": {   // does this computer suit AHL (broker/check.sh): "lines", the first a head, without personal data
+                case "check": {   // does this computer suit AHL (rust/checks): "lines", the first a head, without personal data
                     if (!pkg.equals(STARTER)) throw new IllegalArgumentException("check " + pkg);
                     Bundle r = new Bundle();
                     r.putStringArray("lines", ComputerCheck.lines());
                     return r;
                 }
-                case "backup":   // everything in one file, and back (broker/backup.sh)
+                case "backup":   // everything in one file, and back (rust/backup)
                     if (!pkg.equals(STARTER)) throw new IllegalArgumentException("backup " + pkg);
                     return Backup.call(x);
-                case "updates": {   // AHL's own updates (broker/update.sh); x: "do" check, load or cancel
+                case "updates": {   // AHL's own updates (rust/update); x: "do" check, load or cancel
                     if (!pkg.equals(STARTER)) throw new IllegalArgumentException("updates " + pkg);
                     String what = x == null ? null : x.getString("do");
                     if (what != null && !what.matches("check|load|cancel")) throw new IllegalArgumentException("updates " + what);
@@ -484,9 +484,9 @@ final class AppConfig {
             }
         } finally { Binder.restoreCallingIdentity(id); }
     }
-    /** A request to broker/update.sh; false: nobody takes it, as this AHL has no updates. */
+    /** A request to rust/update; false: nobody takes it, as this AHL has no updates. */
     private static boolean update(String request) { return tell("update.fifo", request); }
-    /** A line for a helper beside the broker's sandbox (broker/update.sh, check.sh), which reads run/fifo; false: none reads it. */
+    /** A line for a helper beside the broker's sandbox (rust/update, rust/checks), which reads run/fifo; false: none reads it. */
     static boolean tell(String fifo, String request) {
         java.io.FileDescriptor f = null;
         try {

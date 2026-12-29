@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -27,7 +28,7 @@ pub struct Outside<'a> {
     /// every process of the world's sandbox holds it too: whoever is left of a broker that was killed keeps the next one away
     pub lock: OwnedFd,
     /// becomes readable with SIGTERM, which systemd sends to all at the end of a session's or an app's scope: the broker writes first, this one ends with it
-    pub term: OwnedFd,
+    pub term: UnixStream,
     scope: Option<scope::Scope>,
 }
 
@@ -65,7 +66,7 @@ impl Variables {
 }
 
 impl<'a> Outside<'a> {
-    pub fn new(ahl: &'a Install, lock: OwnedFd, term: OwnedFd) -> Outside<'a> {
+    pub fn new(ahl: &'a Install, lock: OwnedFd, term: UnixStream) -> Outside<'a> {
         Outside { ahl, lock, term, scope: scope::enter(ahl) }
     }
 

@@ -1,6 +1,6 @@
 //! What the world cannot start without. Asked by the start and, one by one, by `ahl check`.
 
-use crate::{gpu, Install, Kind};
+use crate::{Install, Kind};
 use base::env;
 use sandbox::gpu::paths_like;
 use std::path::{Path, PathBuf};
@@ -124,17 +124,6 @@ pub fn sandbox_closed() -> bool {
     let mut c = Command::new(&bwrap);
     c.args(boxed).arg(&bwrap).args(boxed).arg("true").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     !c.status().is_ok_and(|s| s.success())
-}
-
-/// The driver finds the graphics card, but the sandbox lacks FILES (report).
-pub fn closed(files: &str) -> Lack {
-    let text = format!("The driver finds your graphics card, but not in AHL's sandbox: it lacks a device file ({files}). Write it into ~/.config/ahl/gpu-devices, one a line, and start AHL again.");
-    lack(&format!("closed {files}"), text)
-}
-
-/// The devices a render server gets with what the user names, for `closed`.
-pub fn known_devices() -> Vec<PathBuf> {
-    gpu::all()
 }
 
 /// A word for the shell, as a user may copy it.

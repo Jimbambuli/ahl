@@ -10,7 +10,7 @@ pub mod menu;
 pub mod need;
 pub mod root;
 mod scope;
-mod sound;
+pub mod sound;
 pub mod view;
 pub mod window;
 pub mod world;
@@ -116,9 +116,13 @@ impl Install {
         c
     }
 
+    pub fn program_path(&self) -> PathBuf {
+        self.tree.join(PROGRAM)
+    }
+
     /// This program as PART ARG..., by its place in the tree.
     pub fn itself_as(&self, part: &str) -> Command {
-        let mut c = Command::new(self.tree.join(PROGRAM));
+        let mut c = Command::new(self.program_path());
         c.envs(self.environment()).arg(part);
         if let Kind::AppImage { file, .. } = &self.kind {
             c.env("AHL_CLI", file);
@@ -220,7 +224,7 @@ fn version(tree: &Path) -> Result<String> {
     let (mut linux, mut version) = parts();
     let differ = |linux: &Option<String>, version: &str| linux.as_ref().is_some_and(|l| l != version);
     if differ(&linux, &version) {
-        data::settled(tree);
+        base::settled::settled(tree, None);
         (linux, version) = parts();
     }
     match linux.filter(|l| *l != version) {

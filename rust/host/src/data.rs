@@ -10,7 +10,6 @@ use std::io::Write;
 use std::os::fd::OwnedFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// The layout of the data directory (its file `layout`).
 pub const LAYOUT: &str = "AHL 0.9.9 device world";
@@ -134,22 +133,6 @@ fn empty(dir: &Path) {
     for name in std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.file_name()) {
         let _ = name.to_str().map(|n| d.remove(n)); // (what cannot go stays)
     }
-}
-
-/// Until the package manager is done with a package's files: none is new any more, for two minutes at most.
-pub fn settled(tree: &Path) {
-    for _ in 0..120 {
-        let new = SystemTime::now().checked_sub(Duration::from_secs(5)).and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |t| t.as_secs() as i64);
-        if !changed_since(tree, new) {
-            return;
-        }
-        std::thread::sleep(Duration::from_secs(1));
-    }
-}
-
-fn changed_since(path: &Path, seconds: i64) -> bool {
-    let Ok(m) = path.symlink_metadata() else { return false };
-    m.ctime() > seconds || m.is_dir() && std::fs::read_dir(path).into_iter().flatten().flatten().any(|e| changed_since(&e.path(), seconds))
 }
 
 /// A folder of the desktop's user: XDG_KEY_DIR of the environment, else of user-dirs.dirs, as xdg-user-dir names it. None: it is not there, or the home itself.

@@ -59,20 +59,8 @@ chk "a bubblewrap that is not AHL's" 'lacks $fuse; [ $? = 1 ] && grep -q "needs 
 
 # ahl check: a line per point whatever is there, before anything is made
 chk "ahl check: each point once, 1 where something is missing (no Wayland session), nothing made" 'ahl XDG_DATA_HOME=$W/none AHL_TREE=$R $P check > $W/check; [ $? = 1 ] && [ $(grep -cE "^(good|limited|missing) " $W/check) = 14 ] && grep -q "^missing  Windows" $W/check && [ ! -e $W/none ]'
-chk "... Landlock is complete from the version the sandboxes use" '[ "$(sed -n "s/^CHECK_LANDLOCK=\([0-9]*\).*/\1/p" $R/broker/check.sh)" = "$(sed -n "s/^#define SEAL_LANDLOCK_FULL \([0-9]*\).*/\1/p" $R/broker/jni/seal.h)" ]'
-one() { ( W=$W/none AHL_RUN=$W AHL_N=$W VERSION=1; . $R/broker/host.sh; . $R/broker/check.sh; eval "$1"; POINT=$2 KERNEL=$3; check_$2 ); }
-chk "... what is told: a processor that draws, an old compositor, no portal, an old Landlock, FUSE closed" 'one "ask() { echo cpu llvmpipe; }; need_vulkan() { :; }" vulkan | grep -q "^limited.vulkan.cpu.llvmpipe" && one "ask() { echo global wl_shm; }" wayland | grep -q "^missing.wayland.lacks.wl_compositor" && one "ask() { echo global wl_shm; }" wayland | grep -q "lacks.*zwp_linux_dmabuf_v1" && ! one "CPU=1; ask() { echo global wl_shm; }" wayland | grep -q "lacks.*zwp_linux_dmabuf_v1" && one "timeout() { return 1; }" portals | grep -q "^limited.portals.none" && one : landlock "landlock 7" | grep -q "^limited.landlock.less.7" && one : landlock "landlock 5" | grep -q "^limited.landlock.open.5.*separated from the desktop less well" && one : landlock "" | grep -q "^limited.landlock.open.0" && one "fuse_closed() { :; }" fuse | grep -q "^missing.fuse.*modprobe fuse"'
-
-closed='need_vulkan() { :; }; gpu_devices() { echo /dev/dri; }; gpu_device() { :; }; ask() { if [ $1 = vulkan ]; then echo "gpu Card (Vendor), Vulkan 1.4"; else printf "device %s\n" /dev/urandom /dev/dri/renderD128 /dev/vendor0 /dev/vendor0 /dev/vendor1; fi; }; '
-chk "ahl check: a card only outside the sandbox: missing, with its device files; inside too: good; the processor inside: missing; no sandbox to ask in: as outside" 'one "$closed gpu_inside() { :; }" vulkan | grep -q "^missing.vulkan.closed./dev/vendor0, /dev/vendor1.The driver" && one "$closed gpu_inside() { echo cpu llvmpipe; }" vulkan | grep -q "^missing.vulkan.closed" && one "$closed gpu_inside() { ask vulkan; }" vulkan | grep -q "^good.vulkan.good.Card" && one "$closed gpu_inside() { :; }; NOBOX=1" vulkan | grep -q "^good"'
-chk "... which one is not known: still said; no card outside either: the driver's" 'one "$closed gpu_device() { return 1; }; gpu_inside() { :; }" vulkan | grep -q "^missing.vulkan.closed./dev/…" && one "$closed ask() { :; }" vulkan | grep -q "^missing.vulkan.dead"'
-chk "... lines without effect: a point of its own, only then" 'one "gpu_file() { echo \"3 (/dev/video0)\"; }" devices | grep -q "^limited.devices.ignored.3 (/dev/video0)" && [ -z "$(one "gpu_file() { :; }" devices)" ]'
-
-# ahl backup: what is refused before anything is written
-bak() { ( set +e; W=$W/bak AHL_RUN=$W/bak/run AHL_SYS=$W/bak/broker AHL_APPS=$W/bak/apps STARTER=s AHL_LAYOUT=x VERSION=1.0; T=$R; ahl_app_caches() { :; }; . $R/broker/backup.sh; backup_tar() { shift; echo "Total bytes written: $SIZE"; }; eval "$1"; backup_run $W/out.tar yes; echo "rc $?"; cat $W/backup; ls $W/out.tar* 2> /dev/null ); }
-mkdir -p $W/bak/{run,broker,reg,apps}
-chk "ahl backup: too little space, a FAT drive and 4 GB, no GNU tar: said, no file" 'SIZE=5000 bak "backup_free() { echo 100; }" > $W/b1; SIZE=5000000000 bak "backup_free() { echo 9000000000; }; stat() { echo msdos; }" > $W/b2; SIZE=1 bak "tar() { echo busybox; }" > $W/b3; grep -q "^why space" $W/b1 && grep -q "^why fat" $W/b2 && grep -q "^why write" $W/b3 && [ $(cat $W/b? | grep -c "rc 1") = 3 ] && ! grep -q out.tar$ <(ls $W/bak)'
-
+chk "... Landlock is complete from the version the sandboxes use" '[ "$(sed -n "s/^pub const LANDLOCK: u32 = \([0-9]*\);/\1/p" $R/rust/checks/src/lib.rs)" = "$(sed -n "s/^#define SEAL_LANDLOCK_FULL \([0-9]*\).*/\1/p" $R/broker/jni/seal.h)" ]'
+# (what each point says: rust/checks/src/tests.rs; the user's gpu-devices: rust/host/src/gpu.rs; ahl backup: rust/backup/src/tests.rs, tests/backup.sh; the updates: tests/updates.sh)
 chk "--setup-sandbox: nothing closed: no root call, nothing written" 'ahl $P --setup-sandbox < /dev/null && grep -q "already in place" $W/out'
 
 # make-ahl: what is missing, by the distribution's names; the two halves, which run together only in the same version
@@ -81,9 +69,4 @@ chk "make-ahl linux check: the missing programs and the distribution's command" 
 chk "every line of data/packages.txt has a name for each of the five" '! grep -v "^#" $R/data/packages.txt | awk "NF != 7 {print; bad = 1} END {exit !bad}"'
 half() { mkdir -p $W/half/data; ln -sfn $R/broker $W/half/broker; echo "linux $1 x" > $W/half/components.txt; echo $2 > $W/half/data/version; ahl AHL_TREE=$W/half AHL_COMMAND=/usr/bin/ahl $P --version; }
 chk "an AHL of two versions does not start, and says which" '! half 1.0 1.1 2> $W/e && grep -q "Linux part 1.0, the Android part 1.1" $W/e && half 1.1 1.1'
-printf '#!/bin/sh\necho "$@" > %s/upd/called\n' $W > $W/bin/newahl; chmod 755 $W/bin/newahl
-chk "a package's updates come with the system; its files replaced below a running AHL: once they are settled the new command is called" '(set +e; W=$W/upd; mkdir -p $W; echo "linux 1" > $W/components.txt
-  AHL_RUN=$W T=$W CLI= AHL_COMMAND=${W%/upd}/bin/newahl; . ${W%/upd}/settled.sh; . $R/broker/update.sh; updates_serve & p=$!; sleep 2; grep -qx "state system" $W/updates && [ ! -e $W/update.fifo ] && [ ! -e $W/called ] || exit 1
-  echo "linux 2" > $W/c; mv $W/c $W/components.txt; for i in $(seq 30); do [ ! -e $W/called ] || break; sleep 1; done; kill $p; [ "$(cat $W/called)" = boot ])'
-
 exit $FAILED

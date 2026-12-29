@@ -119,7 +119,10 @@ fn command(c: &mut Command, args: &[OsString]) -> Done<()> {
             stop(c.ahl)?;
             println(b"stopped\n")
         }
-        ["backup" | "restore", ..] => Ok(parts::backup(c.ahl, args, &|| end(c.ahl))?),
+        ["backup", "--without-data", _] if parts::is_file_name(&args[2]) => Ok(parts::backup(c.ahl, &args[2], false, &|| end(c.ahl))?),
+        ["backup", _] if parts::is_file_name(&args[1]) => Ok(parts::backup(c.ahl, &args[1], true, &|| end(c.ahl))?),
+        ["restore", _] if parts::is_file_name(&args[1]) => Ok(parts::restore(c.ahl, &args[1], &|| end(c.ahl))?),
+        [what @ ("backup" | "restore"), ..] => wrong(format!("{what} FILE")),
         ["config", "logs", "verbose"] => config(c, &["logs", "verbose"]),
         ["config", "logs", "normal"] => config(c, &["logs"]),
         ["config", ..] => wrong("config logs verbose|normal"),

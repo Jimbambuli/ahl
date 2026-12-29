@@ -109,7 +109,7 @@ marks as by exception only, each with the reason why AHL may hand it on. A new o
 ## Does the computer suit AHL
 
 `ahl check` (`ahl-x86_64.AppImage check`) says it point by point, also before the first start and without a desktop session; the same is in AHL Settings, Troubleshooting. The text holds no
-personal data. The points and their limits: `broker/check.sh`.
+personal data. The points and their limits: `rust/checks`.
 
 ### A graphics driver whose devices AHL does not know
 
@@ -133,6 +133,6 @@ Where `/proc/pressure/memory` is missing (Alpine's kernels, unless started with 
 
 ## Backup of everything
 
-AHL Settings, Storage, or `ahl backup FILE` and `ahl restore FILE`: one file (a tar; `broker/backup.sh` says what is in it), not encrypted, for the user alone (mode 0600). The apps end for it.
+AHL Settings, Storage, or `ahl backup FILE` and `ahl restore FILE`: one file (a tar; `rust/backup` says what is in it), not encrypted, for the user alone (mode 0600). The apps end for it.
 A restore replaces what is there and keeps it in `earlier-N` of the data directory. Not in the file: the files in the desktop's own folders, caches, logs. The keys of AndroidKeyStore
 are in it; Android's screen lock has its key in the desktop's keyring, so another computer asks for the recovery code (AHL Settings, Privacy).
