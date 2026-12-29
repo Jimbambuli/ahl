@@ -121,7 +121,6 @@ packages/modules/Bluetooth packages-modules-Bluetooth-0001-stack-of-the-product.
 packages/modules/Connectivity packages-modules-Connectivity-0001-without-the-bpf-filesystem.diff desktop-kernel
 packages/modules/Connectivity packages-modules-Connectivity-0002-tethering-in-the-system-process.diff desktop-services
 packages/modules/Connectivity packages-modules-Connectivity-0003-tethering-apn-without-telephony-data.diff desktop-services
-packages/modules/Permission packages-modules-Permission-0001-live-data-initialized-first.diff faults
 packages/modules/Permission packages-modules-Permission-0002-sms-role-without-fallback.diff foreign-apps
 packages/modules/Wifi packages-modules-Wifi-0001-wifi-run-by-another-system.diff desktop-services
 packages/providers/DownloadProvider packages-providers-DownloadProvider-0001-boot-leaves-running-jobs.diff faults
