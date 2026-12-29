@@ -1,0 +1,63 @@
+libbinder: an RPC oneway call takes its number behind the checks
+
+transactInternal() counts a oneway call on its binder before it checks the
+call's size. A call that is refused then has a number that never arrives, and
+the receiver holds back all later ones on that binder. Take the number last.
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -613,25 +613,6 @@ status_t RpcState::transactInternal(RpcSession::RpcConnection& connection,
+                             "Reply parcel must be used for synchronous transaction.");
+     }
+ 
+-    uint64_t asyncNumber = 0;
+-
+-    if (address != RPC_SPECIAL_TRANSACTION_ADDRESS) {
+-        RpcMutexUniqueLock _l(mNodeMutex);
+-        if (mTerminated) return DEAD_OBJECT; // avoid fatal only, otherwise races
+-        auto it = mNodeForAddress.find(address);
+-        LOG_ALWAYS_FATAL_IF(it == mNodeForAddress.end(),
+-                            "Sending transact on unknown address %" PRIu64, address);
+-
+-        if (flags & IBinder::FLAG_ONEWAY) {
+-            asyncNumber = it->second.asyncNumber;
+-            if (!nodeProgressAsyncNumber(&it->second)) {
+-                _l.unlock();
+-                (void)session.shutdownAndWait(false);
+-                return DEAD_OBJECT;
+-            }
+-        }
+-    }
+-
+     auto* rpcFields = data.maybeRpcFields();
+     LOG_ALWAYS_FATAL_IF(rpcFields == nullptr);
+ 
+@@ -652,6 +633,25 @@ status_t RpcState::transactInternal(RpcSession::RpcConnection& connection,
+         return FAILED_TRANSACTION;
+     }
+ 
++    // Behind the checks: a number without its call holds back all later ones.
++    uint64_t asyncNumber = 0;
++    if (address != RPC_SPECIAL_TRANSACTION_ADDRESS) {
++        RpcMutexUniqueLock _l(mNodeMutex);
++        if (mTerminated) return DEAD_OBJECT; // avoid fatal only, otherwise races
++        auto it = mNodeForAddress.find(address);
++        LOG_ALWAYS_FATAL_IF(it == mNodeForAddress.end(),
++                            "Sending transact on unknown address %" PRIu64, address);
++
++        if (flags & IBinder::FLAG_ONEWAY) {
++            asyncNumber = it->second.asyncNumber;
++            if (!nodeProgressAsyncNumber(&it->second)) {
++                _l.unlock();
++                (void)session.shutdownAndWait(false);
++                return DEAD_OBJECT;
++            }
++        }
++    }
++
+     // At this point, all errors imply a protocol break and the transaction must be shut
+     // down to avoid leaks. Any errors before this point while constructing this Parcel
+     // can be ignored.

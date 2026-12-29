@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "rpcrace": a client that goes away or breaks the protocol while setting up its RPC session ends its own session, never the broker.
-# rpcrace.py plays it at the shell's socket: vanished connections, killed half-set-up processes, reference-count breaks on the server's binder, session-id misuse (frameworks/native rpc-client-gone-while-connecting, rpc-session-ends-within-a-command, rpc-connections-on-demand, rpc-death-notices, rpc-root-object-without-the-lock), and sessions holding a Java service binder ended on a connection thread (must be a Java VM thread).
+# rpcrace.py plays it at the shell's socket: vanished connections, killed half-set-up processes, reference-count breaks on the server's binder, session-id misuse (frameworks/native rpc-client-gone-while-connecting, rpc-session-ends-within-a-command, rpc-hooks, rpc-root-object-without-the-lock), and sessions holding a Java service binder ended on a connection thread (must be a Java VM thread).
 # usage: rpcrace.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
 #        rpcrace.sh in OUTDIR      inside the world's sandbox, beside the broker
 #        rpcrace.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
