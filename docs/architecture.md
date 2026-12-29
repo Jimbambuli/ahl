@@ -50,6 +50,11 @@ The code is in `runtime/broker/src/ahl/`, its native part in `runtime/aosp/vendo
 
 Every installed app gets a sandbox of its own (`ahl sandbox`, `runtime/rust/sandbox/`): its own process numbers, its own view of the files and, without the INTERNET permission, no network.
 The data of other apps is not forbidden there but absent. In the sandbox runs AOSP's Zygote, the process that starts the app's others when ActivityManager asks for them.
+
+Every app starts the same way. First comes a sandbox that is no app's yet, with a Zygote that has loaded what every app needs. Then it is made the app's: its user id, its folders, its rights, and an app
+without the INTERNET permission loses the network. Only then does the app's code run. One such sandbox can be kept ready for the next app, which starts it faster (AHL Settings, Desktop integration).
+A sandbox that was an app's is never given to another.
+
 Packages that share a user id share a sandbox, and so do the packages of the Android system.
 Isolated processes, for example those in which the WebView handles web pages, are confined further when they start (`runtime/broker/jni/seal.h`).
 
