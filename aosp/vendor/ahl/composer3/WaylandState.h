@@ -372,8 +372,9 @@ struct WaylandFrameComposer::State {
     std::vector<std::unique_ptr<Output>> outputs;   // as the compositor announced them; the first gives the display's size
     std::string firstOutput;   // the name of the one that did: first again when it is plugged in again
     int32_t displayWidth = kNoOpWidth, displayHeight = kNoOpHeight;   // the display's active config (findWaylandDisplays)
-    int64_t turnedAt = 0;   // when it changed
-    std::pair<int32_t, int32_t> outputPixels;   // the first output's, as told to the broker ("display"); 0: no output
+    int64_t turnedAt = 0;   // when it changed, or was asked to
+    std::pair<int32_t, int32_t> outputPixels;   // the first output's; 0: no output
+    std::pair<int32_t, int32_t> askedPixels;    // the display's size the broker was asked for ("display") until the display has it; 0: none
     int32_t touchWidth = kNoOpWidth, touchHeight = kNoOpHeight;   // the touch screen's axes (EventHubSource)
     // the desktop's scale of the first output: its mode's pixels per logical pixel (xdg-output, so also a fractional one;
     // without xdg-output wl_output's integer scale). The display has the mode's pixels; a window shows its part of the
@@ -930,6 +931,7 @@ struct WaylandFrameComposer::State {
     void request(Task* t, const char* what, int32_t a, int32_t b);
     void tellState(Task* t);
     void resize(Task* t);
+    void askDisplay();
     void placeShadow(Task* t, int32_t margin);
     void dropShadow(Task* t);
     void taskLine(const std::string& line);

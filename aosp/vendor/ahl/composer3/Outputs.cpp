@@ -45,6 +45,14 @@ void xdgOutputDescription(void*, zxdg_output_v1*, const char*) {}
 const zxdg_output_v1_listener kXdgOutput = {xdgOutputPosition, xdgOutputLogicalSize, xdgOutputDone, xdgOutputName,
                                             xdgOutputDescription};
 
+// "display W H": the display is to take the first output's size (mu held). One turn at a time, the next once the display has this
+// one's size (onActiveConfigChange): SurfaceFlinger (synced_resolution_switch) keeps the mode it waits for when the active one is
+// asked for meanwhile, tells DisplayManager of no later change to it, and the display would turn no more
+void State::askDisplay() {
+    if (outputPixels != std::pair(displayWidth, displayHeight)) askedPixels = outputPixels, turnedAt = nowNs();
+    tell("display %d %d", outputPixels.first, outputPixels.second);
+}
+
 // The first output told its state anew (done; the event thread): a new scale of it is the desktop's (init found the first),
 // the display keeps its pixels. The density follows ("scale"); each window keeps its logical size: its task is resized to
 // the pixels of that size at the new scale (resize, as the desktop's configure would ask), a system dialog's keeps Android's
@@ -61,7 +69,7 @@ void State::outputDone(Output* o) {
     } else if (o->pixels() != outputPixels) {
         outputPixels = o->pixels();
         ALOGI("hwc3-wayland: the first output is %dx%d now: the display turns", outputPixels.first, outputPixels.second);
-        tell("display %d %d", outputPixels.first, outputPixels.second);
+        if (askedPixels.first == 0) askDisplay();
     }
     const double now = o->desktopScale();
     if (std::fabs(now - scale) < 1e-3) return;
