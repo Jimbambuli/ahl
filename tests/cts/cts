@@ -107,7 +107,7 @@ def build(a):
     for f in ('cts-tradefed', 'test-utils-script'): (new / 'tools' / f).chmod(0o755)
     for f in (AOSP / 'prebuilts/sdk/tools/linux/lib64').glob('libc++.so*'): shutil.copy(f, new / 'lib64')
     (new / 'tools/version.txt').write_text('ahl\n')
-    (new / 'jdk').symlink_to((AOSP / 'prebuilts/jdk/jdk21/linux-x86').resolve())
+    (new / 'jdk').symlink_to((AOSP / 'prebuilts/jdk/jdk25/linux-x86').resolve())   # the JDK of AOSP's build, whose options cts-tradefed uses
     for m in modules:
         if m in configs: fetch_media(configs[m], m, new / 'testcases')
     suite = CTS / 'android-cts'; lock(fcntl.LOCK_EX)
