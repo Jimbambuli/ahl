@@ -45,7 +45,7 @@ up() { sed -n 's/^PPid:[[:space:]]*//p' /proc/$1/status; }
 said_by() { applog $1 | grep -a "NSP $2" | sed 's/.*NSP //'; }
 here() { local p; for p in $(world_pids "$2"); do [ "$(in_world $p)" != "$1" ] || echo $p; done; }   # NUMBER REGEX: the process with that number in the world
 in_world() { sed -n 's/^NSpid://p' /proc/$1/status | awk '{ print $2 }'; }   # PID: its number in the world
-BP=$(here $(sed -n 's/.*broker: serving .* broker pid \([0-9]*\) .*/\1/p' $O/broker-1.log | head -1) .)
+BP=$(here $(sed -n 's/.*broker: serving .* broker pid \([0-9]*\) .*/\1/p' $BL | head -1) .)
 run() { local p=$1; shift; sh activity start-activity -W --activity-single-top -n $p/$N "$@"; }
 # in the world, as the broker: its environment, its namespaces
 as_broker() { local e=(); mapfile -d '' e < <(grep -zv '^LD_' /proc/$BP/environ); nsenter -t $BP -U --preserve-credentials -m -p -- env -i "${e[@]}" "$@"; }
@@ -100,9 +100,13 @@ sh activity force-stop $Q; sh package uninstall $QS > $O/uninstall.txt 2>&1; run
 sh activity force-stop $A2; E=$(count "zygote of uid $(uidof $A2) ended"); await 30 said "zygote of uid $(uidof $A2) ended" $((E - 1)); sleep 12
 mv $AHL_APPS/$A2/de $AHL_APPS/$A2/de.kept; ln -s ../$P/ce $AHL_APPS/$A2/de; run $A2 > $O/start-stray.txt 2>&1; STRAY=$(apps $A2)
 # ... the same where another waits for that sandbox too: the thread that makes the one kept ahead, held up meanwhile
-AGAINST=$(grep -c "become the app's: .*did not become that of $A2 " $BL); sh activity force-stop $P; await 60 have; kill -KILL $KP1; sh activity start-activity -W -n $P/.Main > /dev/null 2>&1; F0=$(count "no sandbox for $A2")
-for i in $(seq 1000); do HELD=$(world_pids 'ahl sandbox neutral n[0-9]*$|storagemount neutral' | head -1); [ -n "$HELD" ] && kill -STOP $HELD && break; sleep 0.01; done; ! grep -qz '^bwrap' /proc/$HELD/cmdline || HELD=
-( run $A2 > $O/start-stray2.txt 2>&1 ) & W=$!; sleep 2; kill -CONT ${HELD:-$$}; wait $W; sleep 3; BOTH=$(( $(grep -c "become the app's: .*did not become that of $A2 " $BL) - AGAINST )); SAID=$(( $(count "no sandbox for $A2") - F0 ))
+AGAINST=$(grep -c "become the app's: .*did not become that of $A2 " $BL); F0=$(count "no sandbox for $A2"); await 60 have; kill -KILL $KP1; sleep 1
+# (the next one waits where it says what bwrap told of its render server: that file is a pipe nobody reads yet)
+used=$(for p in $(pgrep -f virgl_test_server); do readlink /proc/$p/cwd; done | grep "^$H/" | grep -o 'n[0-9]*$'); PIPES=()
+for n in n{1..12}; do [[ " $(echo $used) " = *" $n "* ]] && continue; rm -f $H/run-venus-app-$n.info; mkfifo $H/run-venus-app-$n.info; PIPES+=($H/run-venus-app-$n.info); done
+M0=$(count "$MADE"); sh activity start-activity -W -n $P/.Main > /dev/null 2>&1; sleep 6; [ $(count "$MADE") = $M0 ] && HELD=yes
+( run $A2 > $O/start-stray2.txt 2>&1 ) & W=$!; sleep 2; for f in ${PIPES[@]}; do exec {fd}<> $f; done; rm ${PIPES[@]}; wait $W; sleep 3
+BOTH=$(( $(grep -c "become the app's: .*did not become that of $A2 " $BL) - AGAINST )); SAID=$(( $(count "no sandbox for $A2") - F0 ))
 rm $AHL_APPS/$A2/de; mv $AHL_APPS/$A2/de.kept $AHL_APPS/$A2/de; run $A2 --es step mark > $O/start-mended.txt 2>&1
 # --- memory is short, as ActivityManagerService says it, and is not any more
 await 60 have; E=$(count "$ENDED: none is kept"); sh activity memory-factor set CRITICAL > $O/memory.txt 2>&1; await 50 said "$ENDED: none is kept" $E; SHORT=$?; have && STILL=yes
