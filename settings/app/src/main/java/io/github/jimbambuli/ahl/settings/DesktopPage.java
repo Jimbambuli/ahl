@@ -116,6 +116,7 @@ final class DesktopPage extends Page {
             for (Apps.App x : apps) each.add(a.settings.get(x.pkg()));
             String background = a.settings.background(a.getPackageName());
             Boolean trayOn = a.settings.tray(a.getPackageName());
+            Boolean reserveOn = a.settings.reserve(a.getPackageName());
             Bundle life = a.settings.life(a.getPackageName());
             Boolean splashOn = a.settings.splash(a.getPackageName());
             Boolean onBoot = a.settings.boot(a.getPackageName());
@@ -171,6 +172,11 @@ final class DesktopPage extends Page {
                     whyNow = Ui.fact(start, a.getString(R.string.life_title), why);
                     whyNow.setId(R.id.running_why);
                 }
+                if (reserveOn != null) {
+                    ((View) Ui.toggle(start, a.getString(R.string.reserve), a.getString(R.string.reserve_hint), reserveOn,
+                            on -> MainActivity.config.execute(() -> a.settings.reserve(a.getPackageName(), on)))
+                            .getParent()).setId(R.id.reserve);
+                }
                 if (trayOn != null) {
                     ((View) Ui.toggle(start, a.getString(R.string.tray), a.getString(R.string.tray_hint), trayOn,
                             on -> MainActivity.config.execute(() -> a.settings.tray(a.getPackageName(), on)))
@@ -186,7 +192,7 @@ final class DesktopPage extends Page {
             String now = f.shown != null ? a.getString(R.string.folders_now_desktop, f.shown) : a.getString(R.string.folders_now_own);
             boolean change = f.on != (f.shown != null) && (f.desktop != null || f.shown != null);
             if (change) now += "\n" + a.getString(f.on ? R.string.folders_next_desktop : R.string.folders_next_own);
-            if (f.desktop == null && f.shown == null) now += "\n" + a.getString(R.string.folders_none);
+            if (f.desktop == null && f.shown == null) now += "\n" + a.getString(f.refused ? R.string.folders_refused : R.string.folders_none);
             MaterialSwitch sw = Ui.toggle(folders, a.getString(folderLabel(f.key)), now, f.on,
                     on -> MainActivity.config.execute(() -> {
                         a.settings.folder(a.getPackageName(), f.key, on);

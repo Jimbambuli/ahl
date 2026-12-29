@@ -498,6 +498,7 @@ public class MainActivity extends AppCompatActivity {
     /** Self-test at start: says in one sentence what the world runs without, again only when that has changed since the user's OK. */
     private void selfTestAtStart() {
         work.execute(() -> {
+            Backups.ended(this, t -> remembered.edit().putString("backup", t).apply(), remembered.getString("backup", null));
             List<String> limits = settings.limits(getPackageName());
             if (limits == null) return;
             String known = String.join(",", limits);
@@ -523,7 +524,7 @@ public class MainActivity extends AppCompatActivity {
         List<String> parts = new ArrayList<>();
         for (String l : limits) {
             int r = l.equals("sound") ? R.string.limit_sound : l.equals("gpu") ? R.string.limit_gpu
-                    : l.equals("isolated") ? R.string.limit_isolated : 0;
+                    : l.equals("isolated") ? R.string.limit_isolated : l.equals("apps") ? R.string.limit_apps : 0;
             if (r != 0) parts.add(getString(r));
         }
         return parts.isEmpty() ? null : getString(R.string.limits, String.join(", ", parts));
@@ -578,14 +579,19 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void saveReport(byte[] zip, String name) {
+        saveFile(zip, name, R.string.report, R.string.report_saved, R.string.report_not_saved);
+    }
+
+    /** Lets the user save it where the desktop's file dialog says. */
+    void saveFile(byte[] data, String name, int title, int saved, int notSaved) {
         android.os.Messenger answer = new android.os.Messenger(new Handler(Looper.getMainLooper(), m -> {
-            if (m.what == 0) message(getString(R.string.report_saved));
-            else if (m.what == 2) message(getString(R.string.report_not_saved, name));
+            if (m.what == 0) message(getString(saved));
+            else if (m.what == 2) message(getString(notSaved, name));
             return true;
         }));
         work.execute(() -> {
-            if (!settings.save(getPackageName(), zip, name, getString(R.string.report), answer))
-                ui.post(() -> message(getString(R.string.report_not_saved, name)));
+            if (!settings.save(getPackageName(), data, name, getString(title), answer))
+                ui.post(() -> message(getString(notSaved, name)));
         });
     }
 

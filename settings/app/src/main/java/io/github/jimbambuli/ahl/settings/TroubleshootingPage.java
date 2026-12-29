@@ -62,6 +62,9 @@ final class TroubleshootingPage extends Page {
         LinearLayout column = Ui.column(page);
         PerformancePage.chooser(a, column, pkg, a::reshow);
 
+        Ui.next(Ui.card(column), R.id.check_computer, a.getString(R.string.check_title), a.getString(R.string.check_text),
+                v -> a.push(new CheckPage(a)));
+
         Ui.heading(column, R.string.report);
         LinearLayout r = Ui.card(column);
         if (pkg != null) Ui.next(r, R.id.report_app, a.getString(R.string.report_app, PerformancePage.label(a, pkg)),

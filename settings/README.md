@@ -32,8 +32,7 @@ drag: a message says so and offers the entry.
 
 Storage shows the space the installed apps take (`StorageStats`, as Android's app info shows it: app, data without cache, cache),
 clears the caches of all apps or of one (the broker calls `PackageManager.deleteApplicationCacheFiles`, which needs the system's
-signature permission; the world's compiled code stays on Troubleshooting) and says where AHL keeps the data on the desktop (a copy
-of that folder is the backup; AHL has no backup format of its own) and whether Android's own backup service is part of the world.
+signature permission; the world's compiled code stays on Troubleshooting) and says where AHL keeps the data on the desktop and whether Android's own backup service is part of the world.
 Updates shows the installed version, looks for a newer AHL (on a button, or as often as the user chooses) and loads it; a package of a distribution is updated
 by the system, and the page says so. How updates work: `runtime/docs/updates.md`. For the apps' updates it opens Aurora Store. While microG is installed, Updates and Google services have a row that asks the microG repository for newer versions of microG Services and the Companion, only when tapped or, with a switch on Google services that is off as installed, at most once in 24 hours when AHL Settings is opened (no service, no timer; without a network it stays silent, what it finds is shown as the same row); the update is downloaded and checked as the setup does (checksum, version, microG's signature) and installed over the present packages, so accounts and settings stay. `tools/update-test.sh` tests it against a local source, `tools/ahl-check-microg-update.sh` the pages. There is no list of apps with an update: Android has no source of it.
 
@@ -47,7 +46,10 @@ sound streams (AudioFlinger: underruns, latency); its last cold and warm start (
 rate; storage (Android's App info); crashes and hangs; jobs and wake locks; on a laptop on battery an estimate of its power.
 Network traffic per app is not shown: the world counts the traffic of the whole computer only.
 
-Troubleshooting: the error report of the app or of AHL (a zip made by the broker with the
+Storage also has the backup of everything in one file and its restore (`Backups.java`; the runtime's `ahl backup`): the desktop's
+file dialog picks the file, AHL ends, writes or reads it with a window that says how far it is, starts again and tells the outcome.
+
+Troubleshooting: whether this computer suits AHL (`CheckPage.java`; the runtime's `ahl check`); the error report of the app or of AHL (a zip made by the broker with the
 rules of the debug recordings: no home folder, user or computer name, credentials, e-mail or network addresses, as far as they are recognised), saved where the user
 picks it in the desktop's file dialog; the app's log, live, with a filter; its crashes and hangs with their stacks (DropBox);
 starting it for a debugger (JDWP, `ahl debug`); AHL's and Android's versions, the active HALs, the graphics and sound path
@@ -115,4 +117,5 @@ known. About AHL opens Android's page with the texts of everything in the world,
 
 ## Icon
 
-The launcher icon is AHL's (`app/src/main/res/mipmap-anydpi/ic_launcher.xml`): a penguin with antennas.
+The launcher icon is AHL's (`app/src/main/res/mipmap-anydpi/ic_launcher.xml`): a penguin with antennas. On About AHL it moves
+(`Logo.java`), from the same file as the window at AHL's start: `app/src/main/res/raw/logo.txt` is a copy of the runtime's `data/logo.txt`.

@@ -28,12 +28,14 @@
     <item name="shown_google" type="id" />
     <item name="shown_desktop" type="id" />
     <item name="shown_performance" type="id" />
+    <item name="shown_recording" type="id" />
     <item name="shown_troubleshooting" type="id" />
     <item name="shown_storage" type="id" />
     <item name="shown_updates" type="id" />
     <item name="shown_about" type="id" />
     <item name="shown_first_steps" type="id" />
     <!-- First steps -->
+    <item name="about_logo" type="id" />
     <item name="about_first_steps" type="id" />
     <item name="first_aurora" type="id" />
     <item name="first_aurora_state" type="id" />
@@ -99,6 +101,7 @@
     <item name="background_hint" type="id" />
     <item name="running_why" type="id" />
     <item name="start_boot" type="id" />
+    <item name="reserve" type="id" />
     <item name="tray" type="id" />
     <item name="splash_screen" type="id" />
     <item name="folder_downloads" type="id" />
@@ -114,6 +117,29 @@
     <item name="perf_graph" type="id" />
     <item name="perf_app_info" type="id" />
     <item name="perf_to_troubleshooting" type="id" />
+    <item name="perf_span" type="id" />
+    <item name="perf_now" type="id" />
+    <item name="perf_average" type="id" />
+    <item name="perf_low" type="id" />
+    <item name="perf_latency" type="id" />
+    <item name="perf_record" type="id" />
+    <item name="perf_modes" type="id" />
+    <item name="perf_overlay" type="id" />
+    <item name="perf_overlay_shows" type="id" />
+    <item name="perf_rate" type="id" />
+    <item name="perf_vsync" type="id" />
+    <item name="perf_scale" type="id" />
+    <item name="perf_all" type="id" />
+    <item name="perf_details" type="id" />
+    <item name="ring_gpu" type="id" />
+    <item name="ring_cpu" type="id" />
+    <item name="ring_vram" type="id" />
+    <item name="ring_ram" type="id" />
+    <item name="ring_temp" type="id" />
+    <item name="ring_power" type="id" />
+    <item name="recording_save" type="id" />
+    <item name="recording_share" type="id" />
+    <item name="recording_delete" type="id" />
     <item name="value_fps" type="id" />
     <item name="value_frame_times" type="id" />
     <item name="value_discarded" type="id" />
@@ -155,4 +181,11 @@
     <item name="first_updates_no" type="id" />
     <item name="remove_ahl" type="id" />
     <item name="remove_ahl_data" type="id" />
+    <item name="shown_check" type="id" />
+    <item name="check_computer" type="id" />
+    <item name="check_copy" type="id" />
+    <item name="backup_all" type="id" />
+    <item name="restore_all" type="id" />
+    <item name="restore_kept" type="id" />
+    <item name="backup_data" type="id" />
 </resources>

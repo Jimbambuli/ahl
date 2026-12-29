@@ -25,6 +25,11 @@ final class AppSettingsStore {
                 !"off".equals(b.getString("remember")), !"off".equals(b.getString("place")), window(b));
     }
 
+    /** All of the app's values by their key; null: not here. */
+    Bundle all(String pkg) {
+        return call("get", pkg, null);
+    }
+
     private static AppSettings.Window window(Bundle b) {
         int[] start = b.getIntArray("start");
         return start == null ? null : new AppSettings.Window(start, b.getIntArray("least"), b.getIntArray("most"), b.getIntArray("screen"),
@@ -145,7 +150,8 @@ final class AppSettingsStore {
         final boolean on;        // the desktop's folder from the next start of Android
         final String shown;      // the desktop's folder Android shows now; null: its own
         final String desktop;    // the desktop's folder at Android's start; null: none
-        Folder(String key, boolean on, String shown, String desktop) { this.key = key; this.on = on; this.shown = shown; this.desktop = desktop; }
+        final boolean refused;   // the desktop's is not shared, whatever the setting: the home or AHL's data are in it
+        Folder(String key, boolean on, String shown, String desktop, boolean refused) { this.key = key; this.on = on; this.shown = shown; this.desktop = desktop; this.refused = refused; }
     }
 
     /** The folders the runtime offers (an older one only Download and Documents); null: not known (not here). */
@@ -155,7 +161,7 @@ final class AppSettingsStore {
         String[] keys = b.containsKey("videos") ? new String[] {"downloads", "documents", "pictures", "music", "videos"} : new String[] {"downloads", "documents"};
         Folder[] f = new Folder[keys.length];
         for (int i = 0; i < keys.length; i++)
-            f[i] = new Folder(keys[i], b.getString(keys[i]) == null, b.getString("shown_" + keys[i]), b.getString("desktop_" + keys[i]));
+            f[i] = new Folder(keys[i], b.getString(keys[i]) == null, b.getString("shown_" + keys[i]), b.getString("desktop_" + keys[i]), b.getBoolean("refused_" + keys[i]));
         return f;
     }
 
@@ -235,6 +241,19 @@ final class AppSettingsStore {
         return call("perf", pkg, null);
     }
 
+    /** The game's mode, changed first by the values of change unless that is null; empty: no game; null: not here. */
+    Bundle game(String pkg, Bundle change) {
+        return call("game", pkg, change);
+    }
+
+    /** The app's window as it looks now; null: it has none. */
+    android.graphics.Bitmap picture(String pkg) {
+        Bundle b = new Bundle();
+        b.putBoolean("picture", true);
+        b = call("perf", pkg, b);
+        return b == null ? null : b.getParcelable("picture", android.graphics.Bitmap.class);
+    }
+
     /** The app's log from the byte from on (from < 0: its end): "text" and the next one, "next"; null: not here. */
     Bundle log(String pkg, long from) {
         Bundle b = new Bundle();
@@ -307,6 +326,16 @@ final class AppSettingsStore {
         put(starter, "tray", on ? null : "off");
     }
 
+    /** A sandbox kept ready for the next app's start; null: not here. */
+    Boolean reserve(String starter) {
+        Bundle b = call("get", starter, null);
+        return b == null || !b.containsKey("reserve") ? null : (Boolean) "on".equals(b.getString("reserve"));
+    }
+
+    void reserve(String starter, boolean on) {
+        put(starter, "reserve", on ? "on" : "off");
+    }
+
     /** The place for the location (only this app may ask); null: not here. */
     LocationState location() {
         Bundle r = call("location", "get", null);
@@ -327,6 +356,56 @@ final class AppSettingsStore {
             b.putLong("interval", interval);
         }
         return call("location", "watch", b) != null || to == null;
+    }
+
+    /** Does this computer suit AHL? A head, then a line per point (CheckPage); none: not known. Blocks for seconds. */
+    String[] check(String starter) {
+        Bundle r = call("check", starter, null);
+        String[] l = r == null ? null : r.getStringArray("lines");
+        return l == null ? new String[0] : l;
+    }
+
+    /** The last backup's or restore's outcome ("what", "state", "why", "time" ...) and the data kept by restores ("earliers", "sizes"); null: not here. */
+    Bundle backup(String starter) {
+        return call("backup", starter, null);
+    }
+
+    /** The desktop's dialog for the backup's file: the answer (0 picked, with "path" and what the file says of itself; 1 cancelled, 2 no dialog) goes to answer. false: not here. */
+    boolean backupPick(String starter, boolean restore, String name, String title, android.os.Messenger answer) {
+        Bundle b = new Bundle();
+        b.putString("do", "pick");
+        b.putBoolean("restore", restore);
+        b.putString("name", name);
+        b.putString("title", title);
+        b.putParcelable("messenger", answer);
+        return backup(starter, b);
+    }
+
+    /** Ends AHL for the backup or the restore; it starts again by itself. */
+    boolean backupStart(String starter, boolean restore, boolean data, String path) {
+        Bundle b = new Bundle();
+        b.putString("do", "start");
+        b.putBoolean("restore", restore);
+        b.putBoolean("data", data);
+        b.putString("path", path);
+        return backup(starter, b);
+    }
+
+    boolean backupDelete(String starter, String earlier) {
+        Bundle b = new Bundle();
+        b.putString("do", "delete");
+        b.putString("earlier", earlier);
+        return backup(starter, b);
+    }
+
+    private boolean backup(String starter, Bundle b) {
+        try {
+            resolver.call(PROVIDER, "backup", starter, b);
+            return true;
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
+            android.util.Log.w("ahl", "backup: " + b.getString("do"), e);
+            return false;
+        }
     }
 
     private Bundle call(String method, String pkg, Bundle args) {

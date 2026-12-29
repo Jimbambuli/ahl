@@ -94,15 +94,16 @@ final class StoragePage extends Page {
             long fApp = app, fData = data, fCache = cached;
             MainActivity.config.execute(() -> {
                 String dir = a.settings.dataDir(a.getPackageName());
+                android.os.Bundle last = a.settings.backup(a.getPackageName());
                 a.ui.post(() -> {
                     if (a.isDestroyed() || a.page() != this) return;
-                    show(rows, haveAccess, fApp, fData, fCache, free, total, dir);
+                    show(rows, haveAccess, fApp, fData, fCache, free, total, dir, last);
                 });
             });
         });
     }
 
-    private void show(List<Row> rows, boolean access, long app, long data, long cached, long free, long total, String dir) {
+    private void show(List<Row> rows, boolean access, long app, long data, long cached, long free, long total, String dir, android.os.Bundle last) {
         used.removeAllViews();
         Ui.fact(used, a.getString(R.string.storage_disk), a.getString(R.string.storage_disk_value,
                 Formatter.formatShortFileSize(a, free), Formatter.formatShortFileSize(a, total)));
@@ -132,6 +133,7 @@ final class StoragePage extends Page {
         }
 
         backup.removeAllViews();
+        Backups.rows(a, backup, last, this::load);
         Ui.fact(backup, a.getString(R.string.storage_where), dir == null ? a.getString(R.string.unknown) : dir).setId(R.id.storage_data_dir);
         Ui.note(backup, a.getString(R.string.storage_backup_text));
         Ui.fact(backup, a.getString(R.string.storage_android_backup), a.getString(androidBackup(a)
