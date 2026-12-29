@@ -46,6 +46,12 @@ pub fn prepare(p: &Paths) -> Result<()> {
     for d in [sys, &p.w.at.reg, &p.w.at.apps, &p.w.at.store, &p.w.at.log, &p.w.at.run.join("sock"), &p.w.at.shell.join("local/tmp")] {
         mkdir(d)?;
     }
+    // the place set by hand was beside the system server's files, where its helper would have seen them too
+    let (old, place) = (sys.join("system/ahl-location"), sys.join(sandbox::helper::PLACE));
+    mkdir(place.parent().unwrap_or(&place))?;
+    if old.exists() && !place.exists() {
+        mv(&old, &place)?;
+    }
     // /data/user/0 is a relative link to /data/data as vold makes it, so that it resolves alike outside the sandbox; an older world's user/0 directory becomes data
     if is_own_dir(&sys.join("user/0")) && !sys.join("data").exists() {
         mv(&sys.join("user/0"), &sys.join("data"))?;

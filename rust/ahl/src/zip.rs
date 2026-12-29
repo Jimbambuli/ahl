@@ -2,6 +2,7 @@
 //! the file before it is used, and a member's name is only compared.
 
 use base::{About, Failed, Result};
+use host::png::crc_on;
 use miniz_oxide::inflate::stream::{inflate, InflateState};
 use miniz_oxide::{DataFormat, MZError, MZFlush, MZStatus};
 use std::fs::File;
@@ -195,9 +196,7 @@ impl<W: Write> Checked<W> {
         if self.size > self.limit {
             return Err(bad());
         }
-        for b in part {
-            self.crc = (self.crc >> 8) ^ CRC[usize::from(self.crc as u8 ^ b)];
-        }
+        self.crc = crc_on(self.crc, part);
         self.out.write_all(part).about("the app's file")
     }
     fn end(mut self, crc: u32) -> Result<u64> {
@@ -205,21 +204,6 @@ impl<W: Write> Checked<W> {
         (!self.crc == crc && self.size == self.limit).then_some(self.size).ok_or_else(bad)
     }
 }
-
-const CRC: [u32; 256] = {
-    let mut table = [0; 256];
-    let mut i = 0;
-    while i < 256 {
-        let (mut c, mut bit) = (i as u32, 0);
-        while bit < 8 {
-            c = if c & 1 == 1 { (c >> 1) ^ 0xedb8_8320 } else { c >> 1 };
-            bit += 1;
-        }
-        table[i] = c;
-        i += 1;
-    }
-    table
-};
 
 #[cfg(test)]
 mod tests {
@@ -235,7 +219,7 @@ mod tests {
         let (mut all, mut directory) = (vec![], vec![]);
         for (name, content, deflated) in members {
             let packed = if *deflated { compress_to_vec(content, 6) } else { content.to_vec() };
-            let crc = !content.iter().fold(!0u32, |c, b| (c >> 8) ^ CRC[usize::from(c as u8 ^ b)]);
+            let crc = !crc_on(!0, content);
             let common = [
                 number(if *deflated { 8 } else { 0 }, 2),
                 number(0, 4),

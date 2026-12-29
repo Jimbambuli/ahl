@@ -2,7 +2,7 @@
 //! ModemManager has of its modem from here over a socket (protocol ahl_modem.h).
 //!
 //!   ahl_modem                    prints "modem" if ModemManager (org.freedesktop.ModemManager1, system bus) has a modem now
-//!   ahl_modem FD PROGRAM ARG...  starts PROGRAM (ahl sandbox hal) with one end of a socket pair at FD and serves the other end
+//!   ahl_modem serve  beside the HAL (ahl sandbox hal), in a sandbox of its own: serves its end of a socket pair, the standard input
 //!
 //! The first modem is the world's (one SIM slot). The helper never switches the modem, enters a PIN or changes ModemManager's settings; it sends
 //! the SMS Android sends (Messaging Create, Sms.Send; deleted when sent or once the status report is final) and hands the HAL those received

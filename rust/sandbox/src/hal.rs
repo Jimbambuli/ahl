@@ -42,7 +42,16 @@ pub fn run(w: &World, sock: &Path, uid: &OsStr, program: &[OsString]) -> Result<
     // what gives the service a socket at fd 9: its helper, in a sandbox of its own beside it or, outside, the command that starts the sandbox
     // (audio: PulseAudio where that has the sound, else PipeWire; without either every stream plays to nothing)
     let sound = if env("AHL_PULSE").is_some() { Helper::AudioPulse } else { Helper::AudioPipewire };
-    let boxed = [("AHL_HAL_AUDIO", sound), ("AHL_HAL_BLUETOOTH", Helper::Bluetooth), ("AHL_HAL_CAMERA", Helper::Camera), ("AHL_HAL_NFC", Helper::Nfc)];
+    let boxed = [
+        ("AHL_HAL_AUDIO", sound),
+        ("AHL_HAL_BLUETOOTH", Helper::Bluetooth),
+        ("AHL_HAL_CAMERA", Helper::Camera),
+        ("AHL_HAL_FPRINT", Helper::Fprint),
+        ("AHL_HAL_LOCATION", Helper::Location),
+        ("AHL_HAL_MODEM", Helper::Modem),
+        ("AHL_HAL_NFC", Helper::Nfc),
+        ("AHL_HAL_SENSORS", Helper::Sensors),
+    ];
     let boxed = boxed.into_iter().find(|(switch, h)| has(switch) && h.program(w).is_some());
     let helper = helper(w)?;
     let mut variables = variables(w, program)?;
@@ -178,42 +187,18 @@ fn all_data(w: &World, a: &mut Args) -> Result<()> {
     Ok(())
 }
 
-/// The other helpers of HALs: programs of the desktop's side, outside the sandbox, that speak to one of its services and start the sandbox with
-/// their socket at fd 9. Without its helper a HAL has nothing to offer: no decoders, no sensors, no location.
+/// Codec2: VA-API's helper, outside the sandbox, which starts it with their socket at fd 9. Its codec process, with the GPU, is in another sandbox (render.rs).
+/// Without it there are no decoders.
 fn helper(w: &World) -> Result<Option<Command>> {
-    let helper = |switch: &str, name: &str| {
-        let program = w.helper(name);
-        (has(switch) && program.exists()).then(|| {
-            let mut c = w.command(&program);
-            // (libraries of the world's, which are the device's)
-            c.arg("9").env_remove("LD_PRELOAD").env_remove("LD_LIBRARY_PATH");
-            // the system bus: its own services, for one that has none the bus is not there
-            c.env_remove("DBUS_SYSTEM_BUS_ADDRESS");
-            if ["ahl_sensors", "ahl_modem", "ahl_fprint"].contains(&name) {
-                c.envs(crate::bus_address(w, &name[4..]).map(|a| ("DBUS_SYSTEM_BUS_ADDRESS", a)));
-            }
-            c
-        })
-    };
-    // Codec2: VA-API. Its codec process, with the GPU, is in another sandbox (render.rs)
-    if let Some(mut c) = helper("AHL_HAL_VAAPI", "ahl_vaapi") {
-        c.arg(w.helper("ahl")).args(["sandbox", "codec", "--"]);
-        return Ok(Some(c));
+    let program = w.helper("ahl_vaapi");
+    if !has("AHL_HAL_VAAPI") || !program.exists() {
+        return Ok(None);
     }
-    // iio-sensor-proxy; the list is what the world started with
-    if let Some(mut c) = helper("AHL_HAL_SENSORS", "ahl_sensors") {
-        let list = std::fs::read_to_string(w.made.join("sensors")).unwrap_or_default();
-        c.arg(list.trim_end_matches('\n'));
-        return Ok(Some(c));
-    }
-    // GNSS: the place set by hand, else the location portal
-    if let Some(mut c) = helper("AHL_HAL_LOCATION", "ahl_location") {
-        c.env("AHL_LOCATION_CONF", w.at.sys.join("system/ahl-location"));
-        return Ok(Some(c));
-    }
-    // radio: ModemManager; fingerprint: fprintd
-    let plain = [("AHL_HAL_MODEM", "ahl_modem"), ("AHL_HAL_FPRINT", "ahl_fprint")];
-    Ok(plain.iter().find_map(|(switch, name)| helper(switch, name)))
+    let mut c = w.command(&program);
+    // (libraries of the world's, which are the device's)
+    c.arg("9").env_remove("LD_PRELOAD").env_remove("LD_LIBRARY_PATH").env_remove("DBUS_SYSTEM_BUS_ADDRESS");
+    c.arg(w.helper("ahl")).args(["sandbox", "codec", "--"]);
+    Ok(Some(c))
 }
 
 /// init's environment of its services: artd and the dex2oat it runs read BOOTCLASSPATH and DEX2OATBOOTCLASSPATH from it.

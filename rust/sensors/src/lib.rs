@@ -2,7 +2,7 @@
 //! bus and gets the desktop's sensors from here over a socket (protocol ahl_sensors.h).
 //!
 //!   ahl_sensors                         prints the sensors the desktop has now, one name per line (hal.rs: Sensor::name)
-//!   ahl_sensors FD BOOT PROGRAM ARG...  starts PROGRAM (ahl sandbox hal) with one end of a socket pair at FD and serves the other end; BOOT: the
+//!   ahl_sensors serve BOOT  beside the HAL (ahl sandbox hal), in a sandbox of its own: serves its end of a socket pair, the standard input; BOOT: the
 //!                                       names the world started with, separated by spaces
 //!
 //! iio-sensor-proxy (net.hadess.SensorProxy on the system bus): HasAmbientLight with unit "lux" (LightLevel; a "vendor" unit is no lux),

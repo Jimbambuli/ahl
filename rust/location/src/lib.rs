@@ -1,7 +1,7 @@
 //! ahl_location: the location helper of AHL's GNSS HAL (aosp/vendor/ahl/hal/gnss/Gnss.cpp, bionic, no bus), which gets locations from here over a
 //! socket (protocol ahl_location.h).
 //!
-//!   ahl_location FD PROGRAM ARG...  starts PROGRAM (ahl sandbox hal) with one end of a socket pair at FD and serves the other end
+//!   ahl_location serve  beside the HAL (ahl sandbox hal), in a sandbox of its own: serves its end of a socket pair, the standard input
 //!
 //! The world has the GNSS HAL only when it is its GPS (device-world.sh, ahl.Hals): AHL Settings' "place set by hand, also as GPS", or "desktop
 //! location" with a satellite receiver. What it reports says the broker's file (source.rs), read again while the HAL wants locations:
@@ -48,7 +48,7 @@ pub fn main() -> ExitCode {
 fn run() -> Result<()> {
     match role(0)? {
         Role::Serving(hal, _) => Location::new(hal)?.serve(),
-        Role::Asked => Err(Failed { status: 2, text: "usage: FD PROGRAM ARG...".into() }),
+        Role::Asked => Err(Failed { status: 2, text: "usage: serve".into() }),
     }
 }
 

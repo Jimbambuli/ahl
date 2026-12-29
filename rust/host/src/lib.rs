@@ -4,10 +4,12 @@
 pub mod autostart;
 mod buses;
 pub mod data;
+mod entries;
 pub mod gpu;
 pub mod kernel;
 pub mod menu;
 pub mod need;
+pub mod png;
 pub mod root;
 mod scope;
 pub mod sound;

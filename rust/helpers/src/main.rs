@@ -9,18 +9,30 @@ use std::process::ExitCode;
 
 type Helper = fn() -> ExitCode;
 /// (components/linux.sh makes the links by these lines)
-const HELPERS: [(&str, Helper); 12] = [
+const HELPERS: &[(&str, Helper)] = &[
+    #[cfg(feature = "all")]
     ("ahl_audio_pipewire", audio_pipewire::main),
+    #[cfg(feature = "all")]
     ("ahl_audio_pulse", audio_pulse::main),
+    #[cfg(feature = "all")]
     ("ahl_bluetooth", bluetooth::main),
+    #[cfg(feature = "all")]
     ("ahl_camera", camera::main),
+    #[cfg(feature = "desktop")]
     ("ahl_desktop", desktop::main),
+    #[cfg(feature = "all")]
     ("ahl_fprint", fprint::main),
+    #[cfg(feature = "all")]
     ("ahl_location", location::main),
+    #[cfg(feature = "all")]
     ("ahl_midi", midi::main),
+    #[cfg(feature = "all")]
     ("ahl_modem", modem::main),
+    #[cfg(feature = "all")]
     ("ahl_nfc", nfc::main),
+    #[cfg(feature = "all")]
     ("ahl_realtime", realtime::main),
+    #[cfg(feature = "all")]
     ("ahl_sensors", sensors::main),
 ];
 

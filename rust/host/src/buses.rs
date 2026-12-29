@@ -39,8 +39,15 @@ fn groups(names: &str) -> Vec<Group> {
         "--call=org.freedesktop.portal.Documents=*".into(),
         "--broadcast=org.freedesktop.portal.Desktop=@/org/freedesktop/portal/*".into(),
     ];
-    let group = |name: &str, rules: &[String]| Group { name: name.into(), system: name != "session", rules: rules.to_vec() };
-    let mut all = vec![group("session", &session), group("system", &[])];
+    let group = |name: &str, rules: &[String]| Group { name: name.into(), system: !["session", "location"].contains(&name), rules: rules.to_vec() };
+    // the location helper: the location portal alone
+    const PORTAL: &str = "org.freedesktop.portal.Desktop";
+    let location = [
+        format!("--call={PORTAL}=org.freedesktop.portal.Location.*@/org/freedesktop/portal/desktop"),
+        format!("--call={PORTAL}=org.freedesktop.portal.Session.Close@/org/freedesktop/portal/desktop/session/*"),
+        format!("--broadcast={PORTAL}=@/org/freedesktop/portal/desktop/*"),
+    ];
+    let mut all = vec![group("session", &session), group("system", &[]), group("location", &location)];
     for (who, name) in names.lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once(' ')) {
         let at = all.iter().position(|g| g.name == who).unwrap_or_else(|| {
             all.push(group(who, &[]));
@@ -136,6 +143,8 @@ mod tests {
         assert_eq!(of("sensors").unwrap(), "--talk=net.hadess.SensorProxy --talk=com.nokia.SensorService");
         let broker = of("system").unwrap();
         assert!(!["bluez", "ModemManager1", "Fprint", "Sensor"].iter().any(|n| broker.contains(n)) && broker.contains("login1"));
-        assert_eq!(all.iter().filter(|g| !g.system).count(), 1);
+        assert_eq!(all.iter().filter(|g| !g.system).count(), 2);
+        let location = of("location").unwrap();
+        assert!(!location.contains("--talk") && !location.contains("--own") && location.contains("portal.Location.*@"));
     }
 }

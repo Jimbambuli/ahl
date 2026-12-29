@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Desktop entries of installed apps (the desktop's menu is the launcher): on install DATA/applications/io.github.Jimbambuli.AHL.PACKAGE.desktop and a 256x256 PNG icon in DATA/icons/hicolor, removed on uninstall. DATA is AHL_DESKTOP_DATA (bound into the broker's sandbox by ahl sandbox); without it nothing is written. */
+/** Desktop entries of installed apps (the desktop's menu is the launcher): on install DATA/applications/io.github.Jimbambuli.AHL.PACKAGE.desktop and a 256x256 PNG icon in DATA/icons/hicolor, removed on uninstall. DATA is AHL_DESKTOP_DATA, a directory of the broker's own: ahl beside the world writes the desktop's entry for each here, with a command of its own, and tells the desktop (rust/host/src/entries.rs); without it nothing is written. */
 final class DesktopEntries {
     static final String PRODUCT = "io.github.Jimbambuli.AHL", PREFIX = PRODUCT + ".";
 
@@ -83,7 +83,8 @@ final class DesktopEntries {
         try {
             Files.createDirectories(l.getParent());
             Files.deleteIfExists(l);
-            Files.createSymbolicLink(l, entry(data(), pkg).toPath());
+            String menu = System.getenv("AHL_MENU");   // the desktop's own directory, which is not here
+            Files.createSymbolicLink(l, entry(menu == null ? data() : new File(menu), pkg).toPath());
             return android.net.Uri.fromFile(l.toFile()).toString();
         } catch (java.io.IOException e) {
             D.warn("broker: link to the desktop entry of " + pkg + ": " + e);
@@ -116,42 +117,12 @@ final class DesktopEntries {
             File i = new File(ic.getPath() + ".tmp");
             try (FileOutputStream o = new FileOutputStream(i)) { png.writeTo(o); }
             Files.move(i.toPath(), ic.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            iconsChanged(data);
         }
         File f = entry(data, key), t = new File(f.getPath() + ".tmp");
         f.getParentFile().mkdirs();
         Files.write(t.toPath(), text.getBytes(StandardCharsets.UTF_8));
         Files.move(t.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         D.log("broker: desktop entry " + f + " (" + value(name) + (local != null ? " / " + value(local) : "") + ")");
-        mimeCache(data);
-    }
-
-    /** The desktops' icon caches, as xdg-icon-resource does it: hicolor's icon-theme.cache is valid while it is newer than hicolor itself, not than the directory the icon is in; KDE's programs are told. */
-    private static void iconsChanged(File data) {
-        File theme = new File(data, "icons/hicolor");
-        if (!theme.setLastModified(System.currentTimeMillis())) D.warn("broker: " + theme + " not touched: icons may be missing until the desktop reads them again");
-        if (new File(theme, "icon-theme.cache").exists()) tool("gtk-update-icon-cache", "-q", "-t", "-f", theme.getPath());
-        try {
-            Dbus bus = Dbus.session();
-            try {
-                bus.emit("/KIconLoader", "org.kde.KIconLoader", "iconChanged", "i", 0);
-                bus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetId", "");   // (answered once the signal is through: closed before, it would be lost)
-            } finally { bus.close(); }
-        } catch (Dbus.Error e) { D.log("broker: no session bus to tell the new icon: " + e.getMessage()); }
-    }
-
-    /** The desktop's MIME cache of DATA/applications (mimeinfo.cache, which GLib reads instead of the entries' MimeType): without it the desktops that read the entries (KDE) still have the types. */
-    private static void mimeCache(File data) { tool("update-desktop-database", "-q", new File(data, "applications").getPath()); }
-
-    private static void tool(String... cmd) {
-        try {
-            ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(new File("/dev/null")));
-            pb.environment().remove("LD_PRELOAD");
-            pb.environment().remove("LD_LIBRARY_PATH");
-            int r = pb.start().waitFor();
-            if (r != 0) D.warn("broker: " + String.join(" ", cmd) + ": exit " + r);
-        } catch (java.io.IOException e) { D.log("broker: no " + cmd[0] + ": the desktop's cache not updated");
-        } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }
 
     // pinned shortcuts: the starter is the default launcher (role HOME), so each shortcut it pinned gets an entry that starts it through LauncherApps (`shortcut PACKAGE ID`), gone when unpinned
@@ -364,7 +335,5 @@ final class DesktopEntries {
         if (data == null) return;
         boolean a = entry(data, pkg).delete(), b = icon(data, pkg).delete();
         if (a || b) D.log("broker: desktop entry of " + pkg + " removed");
-        if (a) mimeCache(data);
-        if (b) iconsChanged(data);
     }
 }

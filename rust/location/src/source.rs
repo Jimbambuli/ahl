@@ -1,4 +1,4 @@
-//! Where the world's GPS has its locations from: the broker's file /data/system/ahl-location (ahl.HostLocation), AHL_LOCATION_CONF.
+//! Where the world's GPS has its locations from: the broker's file /data/misc/ahl_location/place (ahl.HostLocation), AHL_LOCATION_CONF.
 
 use crate::hal::Fix;
 

@@ -1,6 +1,6 @@
 # sdk.sh: (appimage/build.sh, in the SDK) the programs of the AppImage: AHL's own into /app/own, those beside them into /app/bin, /app/lib and /app/licenses
 set -e
-cd /app; mkdir -p bin lib licenses src; for t in *.tar.*; do [[ $t = bubblewrap-* ]] || tar -xf $t -C src; done
+cd /app; mkdir -p bin lib licenses src; for t in *.tar.*; do [[ $t = @(bubblewrap|rustc|cargo|rust-std)-* ]] || tar -xf $t -C src; done
 L=/app/licenses
 cd /app/src/xdg-dbus-proxy-*; meson setup b --prefix=/app -Dman=disabled -Dtests=false; ninja -C b xdg-dbus-proxy
 install -s b/xdg-dbus-proxy /app/bin/; install -Dm644 -t $L/xdg-dbus-proxy COPYING
@@ -14,9 +14,10 @@ D=h264,hevc,vp8,vp9,av1
   --enable-encoder=h264_vaapi,hevc_vaapi --enable-bsf=vp9_superframe_split,av1_frame_split --disable-x86asm --extra-cflags="-include /app/src/oldglibc.h"
 make -j$(nproc) install; install -Dm644 -t $L/ffmpeg COPYING.LGPLv2.1 LICENSE.md
 # AHL's own programs and bubblewrap: /app/own (build.sh takes them)
+cd /app; mkdir rust; for t in {rustc,cargo,rust-std}-*.tar.xz; do mkdir rust/x; tar -xf $t -C rust/x --strip-components=1; for d in $(cat rust/x/components); do cp -r rust/x/$d/. rust/; done; rm -r rust/x; done
 (export PKG_CONFIG_PATH=/app/ff/lib/pkgconfig R=/app/ahl LINUX_JOBS=$(nproc); . $R/components/linux.sh
- PATH=$PATH:/usr/lib/sdk/rust-stable/bin AHL_FFMPEG=static linux_rust /app/src/b-rust /app/own /app; linux_bwrap /app/src/b-bwrap /app/own $(ls /app/bubblewrap-*.tar.*))
-cp -r /app/own/licenses/. $L/
+ export AHL_CARGO=/app/rust/bin/cargo; AHL_FFMPEG=static linux_rust /app/src/b-rust /app/own /app; linux_static /app/src/b-rust /app/own $(uname -m); linux_bwrap /app/src/b-bwrap /app/own $(ls /app/bubblewrap-*.tar.*))
+cp -r /app/own/licenses/. $L/; install -Dm644 /app/musl-COPYRIGHT $L/musl/COPYRIGHT
 for p in vaapi_codec camera desktop; do [ -x /app/own/bin/ahl_$p ]; done   # (without FFmpeg the video codecs' program is left out)
 # pcsc-lite's client library, which not every desktop has (the NFC helper loads it): newer than the desktop's pcscd or older, both agree on the protocol
 cd /app/src/pcsc-lite-*; meson setup b --prefix=/app --libdir=lib -Dlibsystemd=false -Dlibudev=false -Dusb=false -Dserial=false -Dpolkit=false

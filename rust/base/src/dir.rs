@@ -31,6 +31,20 @@ impl Dir {
         Ok(Dir { fd, path: self.path.join(name) })
     }
 
+    /// The content of the plain file NAME (a path below this one), whatever else is there by that name or as a link on the way is none; LIMIT bytes at most.
+    pub fn read(&self, name: &str, limit: u64) -> Option<Vec<u8>> {
+        use std::io::Read;
+        let how = ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS;
+        let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC; // (a pipe in its place does not hold it up)
+        let file = std::fs::File::from(fs::openat2(&self.fd, name, flags, Mode::empty(), how).ok()?);
+        if !file.metadata().ok()?.is_file() {
+            return None;
+        }
+        let mut all = vec![];
+        file.take(limit + 1).read_to_end(&mut all).ok()?;
+        (all.len() as u64 <= limit).then_some(all)
+    }
+
     /// The directory NAME (a path below this one), none where there is none; a link in its place or on the way is an error.
     pub fn below(&self, name: &str) -> Result<Option<Dir>> {
         match self.open(Path::new(name)) {

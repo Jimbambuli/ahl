@@ -1,9 +1,10 @@
 //! The world's sandbox, as Flatpak makes one: an empty root and /dev, the system's /usr and /etc read only, AHL's tree at /app/ahl, a pid namespace of its
-//! own; it ends with the broker. Of the desktop AHL's data, its folders switched on in AHL Settings, the directories of the menu entries, and the sockets
+//! own; it ends with the broker. Of the desktop AHL's data, its folders switched on in AHL Settings, and the sockets
 //! of Wayland, PipeWire or PulseAudio, pcscd, sensord and the filtered buses.
 
 use crate::autostart::Autostart;
 use crate::buses::Filter;
+use crate::entries::Entries;
 use crate::{data, kernel, need, scope, sound, view, Install, ID};
 use base::{env, wait, About, Result};
 use rustix::fs::inotify;
@@ -85,6 +86,7 @@ impl<'a> Outside<'a> {
         let instance = format!("ahl-{}", std::process::id());
         let buses = Filter::start(ahl, &instance)?;
         let autostart = Autostart::new(ahl)?;
+        let entries = Entries::new(ahl)?;
         let (mut a, devices) = view::world(ahl)?;
         let mut vars = Variables::of_session();
         ahl.at.environment().iter().for_each(|(n, v)| vars.set(n, v));
@@ -122,11 +124,9 @@ impl<'a> Outside<'a> {
             a.try_rw(portal.join(ID), "/run/flatpak/doc");
         }
         self.data(&mut a, &mut vars)?;
-        if let Some(menu) = &ahl.menu {
-            for d in ["applications", "icons/hicolor"].map(|d| menu.join(d)).iter().filter(|d| std::fs::create_dir_all(d).is_ok()) {
-                a.rw(d, d);
-            }
-            vars.set("AHL_DESKTOP_DATA", menu);
+        if let Some(entries) = &entries {
+            vars.set("AHL_DESKTOP_DATA", entries.dir());
+            vars.set("AHL_MENU", ahl.menu.as_deref().unwrap_or(Path::new(""))); // (its path, for a link to an entry dragged to the desktop)
         }
         if let Some(autostart) = &autostart {
             vars.set("AHL_AUTOSTART", autostart.dir());
@@ -172,9 +172,38 @@ impl<'a> Outside<'a> {
         let mut world = world?;
         drop(held);
         let process = pidfd_open(Pid::from_child(&world), PidfdFlags::empty()).about("the world's sandbox")?;
-        beside(&process, autostart.as_ref());
+        self.beside(&process, autostart, entries);
         world.wait().about("the world's sandbox")?;
         Ok(())
+    }
+
+    /// While the world runs the session's autostart entry and the menu follow the broker's.
+    fn beside(&self, world: &OwnedFd, autostart: Option<Autostart>, mut entries: Option<Entries>) {
+        use inotify::WatchFlags as W;
+        let dirs: Vec<PathBuf> = autostart.iter().map(|a| a.dir().to_path_buf()).chain(entries.iter().map(Entries::watched)).collect();
+        // (a user has few inotify instances, 128 with some systems: without one they follow at the next look)
+        let watch = inotify::init(inotify::CreateFlags::CLOEXEC | inotify::CreateFlags::NONBLOCK).ok().filter(|w| {
+            let changes = W::CLOSE_WRITE | W::DELETE | W::MOVED_TO | W::MOVED_FROM;
+            dirs.iter().all(|d| inotify::add_watch(w, d, changes).is_ok())
+        });
+        let mut failed = false;
+        loop {
+            let look = (failed || watch.is_none()).then(|| Instant::now() + Duration::from_secs(if failed { 60 } else { 5 }));
+            let fds: Vec<BorrowedFd> = std::iter::once(world.as_fd()).chain(watch.as_ref().map(|w| w.as_fd())).collect();
+            let ended = wait::any(&fds, look).is_ok_and(|r| r[0].input);
+            let mut events = [0u8; 4096];
+            while watch.as_ref().is_some_and(|w| rustix::io::read(w, &mut events[..]).is_ok_and(|n| n > 0)) {}
+            let followed = autostart.as_ref().map_or(Ok(()), Autostart::follow);
+            let followed = followed.and(entries.as_mut().map_or(Ok(()), |e| e.follow(self.ahl)));
+            // (a disk that is full, a directory that is closed: tried again, said once)
+            if let (Err(e), false) = (&followed, failed) {
+                eprintln!("ahl: the desktop's entries: {}", e.text);
+            }
+            failed = followed.is_err();
+            if ended {
+                return;
+            }
+        }
     }
 
     /// AHL's data, and the desktop's folders; one that is switched off is an empty directory by its name, so that AHL Settings still offers it.
@@ -198,34 +227,6 @@ impl<'a> Outside<'a> {
         }
         off.iter().for_each(|d| a.add(&[&"--dir", d]));
         Ok(())
-    }
-}
-
-/// While the world runs the session's autostart entry follows the broker's.
-fn beside(world: &OwnedFd, autostart: Option<&Autostart>) {
-    // (a user has few inotify instances, 128 with some systems: without one the entry follows at the next look)
-    let watch = autostart.and_then(|a| {
-        use inotify::WatchFlags as W;
-        let watch = inotify::init(inotify::CreateFlags::CLOEXEC | inotify::CreateFlags::NONBLOCK).ok()?;
-        inotify::add_watch(&watch, a.dir(), W::CLOSE_WRITE | W::DELETE | W::MOVED_TO | W::MOVED_FROM).ok()?;
-        Some(watch)
-    });
-    let mut failed = false;
-    loop {
-        let look = autostart.filter(|_| failed || watch.is_none()).map(|_| Instant::now() + Duration::from_secs(60));
-        let fds: Vec<BorrowedFd> = std::iter::once(world.as_fd()).chain(watch.as_ref().map(|w| w.as_fd())).collect();
-        let ended = wait::any(&fds, look).is_ok_and(|r| r[0].input);
-        let mut events = [0u8; 4096];
-        while watch.as_ref().is_some_and(|w| rustix::io::read(w, &mut events[..]).is_ok_and(|n| n > 0)) {}
-        let followed = autostart.map_or(Ok(()), Autostart::follow);
-        // (a disk that is full, a directory that is closed: tried again, said once)
-        if let (Err(e), false) = (&followed, failed) {
-            eprintln!("ahl: autostart: {}", e.text);
-        }
-        failed = followed.is_err();
-        if ended {
-            return;
-        }
     }
 }
 

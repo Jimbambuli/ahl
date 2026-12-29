@@ -18,7 +18,7 @@ pub mod bwrap;
 mod connect;
 pub mod gpu;
 mod hal;
-mod helper;
+pub mod helper;
 mod reader;
 pub mod render;
 mod shell;
@@ -194,15 +194,17 @@ pub fn bus_socket(address: &OsStr) -> Option<PathBuf> {
     first.split(',').find_map(|p| p.strip_prefix("path=")).map(PathBuf::from)
 }
 
-/// The system bus for HELPER: the filter with its services alone (host/src/buses.rs), where the world has one; a test's world has the environment's.
-pub fn bus_address(w: &World, helper: &str) -> Option<OsString> {
+/// The bus for HELPER: the filter with its services alone (host/src/buses.rs), where the world has one; a test's world has the environment's, VARIABLE.
+fn bus_address(w: &World, helper: &str, variable: &str) -> OsString {
     let own = w.at.run.join("bus").join(helper);
-    if is_socket(&own) {
-        let mut address = OsString::from("unix:path=");
-        address.push(own);
-        return Some(address);
+    if !is_socket(&own) {
+        // (the libraries look for a system bus at its place, for a session's in more than one)
+        let none = if variable.contains("SYSTEM") { "unix:path=/run/dbus/system_bus_socket" } else { "disabled:" };
+        return env(variable).unwrap_or(none.into());
     }
-    env("DBUS_SYSTEM_BUS_ADDRESS")
+    let mut address = OsString::from("unix:path=");
+    address.push(own);
+    address
 }
 
 #[cfg(test)]

@@ -2,7 +2,7 @@
 //! the desktop's fprintd has of the user's fingers and verifications from here over a socket (protocol ahl_fprint.h).
 //!
 //!   ahl_fprint                    prints "fingerprint" if fprintd (net.reactivated.Fprint on the system bus) has a device now
-//!   ahl_fprint FD PROGRAM ARG...  starts PROGRAM (ahl sandbox hal) with one end of a socket pair at FD and serves the other end
+//!   ahl_fprint serve  beside the HAL (ahl sandbox hal), in a sandbox of its own: serves its end of a socket pair, the standard input
 //!
 //! fprintd's default device is the world's, its fingers the desktop user's. Fingers are enrolled at the desktop: the helper never enrolls or
 //! deletes a print. While Android verifies the device is claimed (Device.Claim): the desktop cannot use it meanwhile, and a device another

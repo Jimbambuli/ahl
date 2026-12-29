@@ -23,13 +23,30 @@ pub enum Helper {
     AudioPulse,
     Bluetooth,
     Camera,
+    Fprint,
+    Location,
     Midi,
+    Modem,
     Nfc,
+    Sensors,
 }
+
+const ALL: [Helper; 10] = [
+    Helper::AudioPipewire,
+    Helper::AudioPulse,
+    Helper::Bluetooth,
+    Helper::Camera,
+    Helper::Fprint,
+    Helper::Location,
+    Helper::Midi,
+    Helper::Modem,
+    Helper::Nfc,
+    Helper::Sensors,
+];
 
 impl Helper {
     fn of(name: &OsStr) -> Option<Helper> {
-        [Helper::AudioPipewire, Helper::AudioPulse, Helper::Bluetooth, Helper::Camera, Helper::Midi, Helper::Nfc].into_iter().find(|h| name == h.name())
+        ALL.into_iter().find(|h| name == h.name())
     }
 
     fn name(self) -> &'static str {
@@ -38,8 +55,12 @@ impl Helper {
             Helper::AudioPulse => "audio_pulse",
             Helper::Bluetooth => "bluetooth",
             Helper::Camera => "camera",
+            Helper::Fprint => "fprint",
+            Helper::Location => "location",
             Helper::Midi => "midi",
+            Helper::Modem => "modem",
             Helper::Nfc => "nfc",
+            Helper::Sensors => "sensors",
         }
     }
 
@@ -66,7 +87,13 @@ pub fn run(w: &World, name: &OsStr, args: &[OsString]) -> Result<()> {
 
 /// Beside this process, which goes on as the HAL.
 pub fn beside(w: &World, which: Helper, place: helper::Place) -> Result<()> {
-    let mut args = sandbox(w, which, &["serve".into()])?;
+    let mut own = vec!["serve".into()];
+    if which == Helper::Sensors {
+        // those the world started with
+        let list = std::fs::read_to_string(w.made.join("sensors")).unwrap_or_default();
+        own.push(list.trim_end_matches('\n').into());
+    }
+    let mut args = sandbox(w, which, &own)?;
     filters(w, which, &mut args)?;
     let (list, held) = args.into_list();
     let mut c = Command::new("bwrap");
@@ -127,11 +154,7 @@ fn sandbox(w: &World, helper: Helper, args: &[OsString]) -> Result<Args> {
             sound(&mut a, "AHL_PULSE", "PULSE_SERVER", "unix:")?;
         }
         Helper::Bluetooth => {
-            let address = bus_address(w, "bluetooth").unwrap_or("unix:path=/run/dbus/system_bus_socket".into());
-            if let Some(bus) = bus_socket(&address).filter(|b| is_socket(b)) {
-                a.rw(&bus, &bus);
-            }
-            a.set("DBUS_SYSTEM_BUS_ADDRESS", &address);
+            bus(w, &mut a, helper, "DBUS_SYSTEM_BUS_ADDRESS");
             // the pairings this world made, the only ones an app may remove: kept there
             if !args.is_empty() {
                 let kept = w.at.sys.join("misc/ahl_bluetooth");
@@ -151,6 +174,26 @@ fn sandbox(w: &World, helper: Helper, args: &[OsString]) -> Result<Args> {
             }
             no_buses(&mut a);
         }
+        Helper::Fprint | Helper::Modem => bus(w, &mut a, helper, "DBUS_SYSTEM_BUS_ADDRESS"),
+        // iio-sensor-proxy, or SensorFW
+        Helper::Sensors => {
+            bus(w, &mut a, helper, "DBUS_SYSTEM_BUS_ADDRESS");
+            const NAME: &str = "SENSORFW_SOCKET_PATH";
+            let socket = env(NAME).map_or("/run/sensord.sock".into(), PathBuf::from);
+            if is_socket(&socket) {
+                a.rw(&socket, &socket);
+            }
+            a.set(NAME, &socket);
+        }
+        // the location portal, or the place set by hand: the broker's file, in a directory of its own because it is replaced
+        Helper::Location => {
+            bus(w, &mut a, helper, "DBUS_SESSION_BUS_ADDRESS");
+            let place = w.at.sys.join(PLACE);
+            let dir = place.parent().unwrap_or(&place);
+            mkdir(dir)?;
+            a.ro(dir, dir);
+            a.set("AHL_LOCATION_CONF", &place);
+        }
         Helper::Nfc => {
             const NAME: &str = "PCSCLITE_CSOCK_NAME"; // pcsc-lite's own variable for another place of its socket
             let socket = env(NAME).map_or("/run/pcscd/pcscd.comm".into(), PathBuf::from);
@@ -164,6 +207,18 @@ fn sandbox(w: &World, helper: Helper, args: &[OsString]) -> Result<Args> {
     a.add(&[&program]);
     a.all(args.iter().cloned());
     Ok(a)
+}
+
+/// The desktop's place as AHL Settings has it (ahl.HostLocation), below the world's /data.
+pub const PLACE: &str = "misc/ahl_location/place";
+
+/// The helper's own bus, as the library's VARIABLE.
+fn bus(w: &World, a: &mut Args, helper: Helper, variable: &str) {
+    let address = bus_address(w, helper.name(), variable);
+    if let Some(bus) = bus_socket(&address).filter(|b| is_socket(b)) {
+        a.rw(&bus, &bus);
+    }
+    a.set(variable, &address);
 }
 
 /// The sound server's socket, the one the start has named (FROM), as the library's variable TO.
