@@ -18,6 +18,7 @@ for i in $(seq 50); do [ -S $O/run/sysbus ] && break; sleep 0.1; done
 DBUS_SYSTEM_BUS_ADDRESS=unix:path=$O/run/sysbus python3 -I $B/hostboxportal.py rtkit > $O/rtkit.txt 2>&1 & RK=$!
 AHL_IMPL_CHOOSE=file://$HOME/private.txt AHL_IMPL_SYSTEM_BUS=unix:path=$O/run/sysbus bash $B/portalimpl.sh $O/impl documents > $O/impl.txt 2>&1 & PI=$!
 for i in $(seq 100); do findmnt -rn $XDG_RUNTIME_DIR/doc > /dev/null && break; sleep 0.1; done; sleep 1
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=$O/run/sysbus   # (the world's too, through its filters)
 $CLI --install $B/hello.apk > $O/install.txt 2>&1; echo "rc $?" >> $O/install.txt
 $CLI start $P > $O/start.txt 2>&1; echo "rc $?" >> $O/start.txt
 waitlog $APPSLOG/$P.log . 30 > /dev/null; sleep 2
