@@ -5,7 +5,7 @@
 # usage: composer.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt); env COMPOSER_STEPS: only these steps (default: all, in this order)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.hello; N=io.github.jimbambuli.ahl.ndktest; F=$T/own/bin/fakein; X=$XDG_RUNTIME_DIR
-STEPS=" ${COMPOSER_STEPS:-slow task refused odd same many buffers layer held hang restart} "; STEPS=${STEPS//,/ }
+STEPS=" ${COMPOSER_STEPS:-slow task refused odd same many buffers layer pip held hang restart} "; STEPS=${STEPS//,/ }
 step() { [[ $STEPS = *" $1 "* ]]; }
 rm -f $O/fault.in; mkfifo $O/fault.in
 python3 -I $B/wlfault.py $X/ahlfault $X/ahlworld $O/fault.in > $O/fault.txt 2>&1 & FP=$!
@@ -63,6 +63,13 @@ if step layer; then
   waitfor 'a layer surface \(top' 20; sleep 2; seen pip d81b60; PIP=$?
   echo closelayer > $O/fault.in; await 5 grep -q '^closed' $O/fault.txt; sleep 3
   chk "picture-in-picture whose layer the desktop closed comes back" "[ $PIP = 0 ] && grep -q '^closed' $O/fault.txt && seen pip-back d81b60"
+  sh activity force-stop $N > /dev/null 2>&1
+fi
+if step pip; then   # its window was maximized: the next one waits for the task at that size, and meanwhile the app goes into picture-in-picture
+  layers small; drive $N maximize:1; sleep 3; sh activity force-stop $N > /dev/null 2>&1; sleep 2; C0=$(composer); NL=$(wc -l < $L)
+  sh activity start-activity -W -n $N/.Main --es url layers --es what pipsoon > $O/start-pipsoon.txt 2>&1; await 20 eval "since | grep -q 'NDKT pip '"; sleep 4
+  chk "picture-in-picture while the window waits for its restored size: a layer, the composer goes on ($(since | grep -oE 'waits for its restored size.*' | head -1))" \
+    "since | sed -n '/waits for its restored size/,\$p' | grep -q 'picture-in-picture on: its window anew' && [ -n '$C0' ] && [ \"\$(composer)\" = '$C0' ] && seen pipsoon d81b60"
   sh activity force-stop $N > /dev/null 2>&1
 fi
 if step held; then

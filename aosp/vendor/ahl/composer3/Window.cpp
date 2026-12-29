@@ -861,6 +861,9 @@ void State::destroyToplevel(Task* t) {
     t->viewport = nullptr, t->target = nullptr, t->targetSub = nullptr, t->targetViewport = nullptr;
     t->configured = false, t->shown = false, t->activated = false, t->subsurfaces = 0, t->margin = 0, t->dirty = true;
     t->suspended = false, t->leaving = false, t->entered = false, t->onOutputs = 0;
+    // what the desktop asked of this window and waits for goes with it: a layer that comes instead has no xdg_surface to answer with
+    t->awaitsSize = 0, t->configureSerial = 0, t->awaitsFullscreen = t->wantsFullscreen = t->resizing = t->restored = false;
+    t->askedW = t->askedH = t->boxW = t->boxH = t->toldW = t->toldH = 0;
     updateAway(t);   // (of picture-in-picture: what comes instead is shown)
     t->parent = 0, t->over.clear();
     t->overX = t->overY = t->cutX = t->cutY = t->cutW = t->cutH = 0;
