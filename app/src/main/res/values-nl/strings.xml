@@ -418,6 +418,14 @@
     <string name="perf_scale">Resolutie in het spel</string>
     <string name="perf_scale_hint">Vanaf de volgende start van de app</string>
     <string name="perf_no_game">Android biedt spelmodi alleen aan voor apps die zich als spel aanmelden. %1$s doet dat niet.</string>
+    <string name="perf_vsync_on">Aan</string>
+    <string name="perf_vsync_fast">Snel</string>
+    <string name="perf_vsync_hint">Snel: de app tekent vaker dan het bureaublad frames toont en reageert eerder, zonder tearing. Gebruikt meer stroom.</string>
+    <string name="perf_vsync_limited">Snel heeft geen effect zolang een hoogste framesnelheid gekozen is.</string>
+    <string name="perf_overlay_hint">Gemeten waarden in het venster van de app. Shift+F12 in het venster zet het aan en uit.</string>
+    <string name="perf_overlay_shows">Overlay toont</string>
+    <string name="perf_overlay_shows_hint">CPU en GPU: de hele computer. RAM: deze app.</string>
+    <string name="perf_drawn">%1$d FPS getekend, het nieuwste getoond</string>
     <string name="perf_no_modes">De spelmodi van Android zijn hier niet beschikbaar</string>
     <string name="perf_history">Geschiedenis</string>
     <string name="perf_all">alles tonen</string>

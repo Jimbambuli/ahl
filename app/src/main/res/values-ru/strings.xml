@@ -422,6 +422,14 @@
     <string name="perf_scale">Разрешение в игре</string>
     <string name="perf_scale_hint">Со следующего запуска приложения</string>
     <string name="perf_no_game">Android предлагает игровые режимы только приложениям, которые называют себя играми. %1$s этого не делает.</string>
+    <string name="perf_vsync_on">Вкл.</string>
+    <string name="perf_vsync_fast">Быстро</string>
+    <string name="perf_vsync_hint">Быстро: приложение рисует чаще, чем рабочий стол показывает кадры, и реагирует раньше, без tearing. Расходует больше энергии.</string>
+    <string name="perf_vsync_limited">«Быстро» не действует, пока выбран предел частоты кадров.</string>
+    <string name="perf_overlay_hint">Измеренные значения в окне приложения. Shift+F12 в окне включает и выключает их.</string>
+    <string name="perf_overlay_shows">Overlay показывает</string>
+    <string name="perf_overlay_shows_hint">CPU и GPU: весь компьютер. RAM: это приложение.</string>
+    <string name="perf_drawn">Нарисовано %1$d FPS, показан новейший кадр</string>
     <string name="perf_no_modes">Игровые режимы Android здесь недоступны</string>
     <string name="perf_history">История</string>
     <string name="perf_all">показать все</string>

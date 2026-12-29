@@ -416,6 +416,14 @@
     <string name="perf_scale">ゲーム内の解像度</string>
     <string name="perf_scale_hint">アプリの次回起動から</string>
     <string name="perf_no_game">Android のゲームモードは、ゲームとして宣言されたアプリでのみ使えます。%1$s は宣言していません。</string>
+    <string name="perf_vsync_on">オン</string>
+    <string name="perf_vsync_fast">高速</string>
+    <string name="perf_vsync_hint">高速: アプリはデスクトップの表示より多く描画し、反応が早くなります。tearing は起きません。消費電力は増えます。</string>
+    <string name="perf_vsync_limited">最大フレームレートを選んでいる間、「高速」は効きません。</string>
+    <string name="perf_overlay_hint">アプリのウィンドウに測定値を表示します。ウィンドウで Shift+F12 を押すと切り替わります。</string>
+    <string name="perf_overlay_shows">Overlay の表示項目</string>
+    <string name="perf_overlay_shows_hint">CPU と GPU: コンピューター全体。RAM: このアプリ。</string>
+    <string name="perf_drawn">描画 %1$d FPS、最新のフレームを表示</string>
     <string name="perf_no_modes">ここでは Android のゲームモードを使えません</string>
     <string name="perf_history">履歴</string>
     <string name="perf_all">すべて表示</string>

@@ -25,6 +25,11 @@ final class AppSettingsStore {
                 !"off".equals(b.getString("remember")), !"off".equals(b.getString("place")), window(b));
     }
 
+    /** All of the app's values by their key; null: not here. */
+    Bundle all(String pkg) {
+        return call("get", pkg, null);
+    }
+
     private static AppSettings.Window window(Bundle b) {
         int[] start = b.getIntArray("start");
         return start == null ? null : new AppSettings.Window(start, b.getIntArray("least"), b.getIntArray("most"), b.getIntArray("screen"),

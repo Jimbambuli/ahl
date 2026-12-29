@@ -41,7 +41,7 @@ final class PerformancePage extends Page {
     private Monitor monitor;
     private PerformanceDetails single;
     private Hero hero;
-    private TextView about, fps, average, low, latency, load, latencyText;
+    private TextView about, fps, average, low, latency, load, latencyText, fpsText;
     private MaterialButton record;
     private Ring gpu, cpu, vram, ram, temp, power;
     private Curve fpsCurve, timeCurve, loadCurve, latencyCurve;
@@ -184,7 +184,7 @@ final class PerformancePage extends Page {
 
         Tiles tiles = new Tiles(a, 12, w -> w >= NARROW_DP ? 6 : 1);
         if (pkg != null) {
-            tiles.add(tile(a.getString(R.string.perf_curve_fps), text(R.string.perf_last_minute), fpsCurve = new Curve(a, "FPS", 170, first)), 4);
+            tiles.add(tile(a.getString(R.string.perf_curve_fps), fpsText = text(R.string.perf_last_minute), fpsCurve = new Curve(a, "FPS", 170, first)), 4);
             tiles.add(tile(a.getString(R.string.perf_curve_time), text(R.string.perf_time_text), timeCurve = new Curve(a, "ms", 170, amber)), 2);
         }
         load = text(R.string.perf_last_minute);
@@ -194,7 +194,15 @@ final class PerformancePage extends Page {
             LinearLayout modes = new LinearLayout(a);
             modes.setOrientation(LinearLayout.VERTICAL);
             new GameProfile(a, pkg, modes);
-            tiles.add(tile(a.getString(R.string.perf_profile, label(a, pkg)), null, modes), 3);
+            LinearLayout both = new LinearLayout(a);
+            both.setOrientation(LinearLayout.VERTICAL);
+            both.addView(modes);
+            Ui.line(both);
+            LinearLayout choices = new LinearLayout(a);
+            choices.setOrientation(LinearLayout.VERTICAL);
+            new DisplayChoices(a, pkg, choices);
+            both.addView(choices);
+            tiles.add(tile(a.getString(R.string.perf_profile, label(a, pkg)), null, both), 3);
         }
         tiles.add(history(), pkg != null ? 3 : 6);
         column.addView(tiles, new LinearLayout.LayoutParams(-1, -2));
@@ -544,6 +552,7 @@ final class PerformancePage extends Page {
         about.setText(!on ? a.getString(R.string.perf_not_running) : (s.startedMs < 0 ? "" : a.getString(R.string.perf_since, time(s.startedMs / 1000)))
                 + (facts.isEmpty() ? "" : " · " + facts));
         fps.setText(Float.isNaN(s.fps) || !on ? "–" : number(s.fps, 0));
+        fpsText.setText(on && s.drawn > s.fps + 1 ? a.getString(R.string.perf_drawn, Math.round(s.drawn)) : a.getString(R.string.perf_last_minute));
         average.setText(minute.count() == 0 ? "–" : number(minute.average(), 0));
         low.setText(minute.count() == 0 ? "–" : number(minute.low(), 0));
         float l = monitor.latency();

@@ -422,6 +422,14 @@
     <string name="perf_scale">Rozlišení ve hře</string>
     <string name="perf_scale_hint">Od příštího spuštění aplikace</string>
     <string name="perf_no_game">Android nabízí herní režimy jen aplikacím, které se označují za hry. %1$s to nedělá.</string>
+    <string name="perf_vsync_on">Zapnuto</string>
+    <string name="perf_vsync_fast">Rychle</string>
+    <string name="perf_vsync_hint">Rychle: aplikace kreslí častěji, než plocha zobrazuje snímky, a reaguje dříve, bez tearingu. Spotřebuje více energie.</string>
+    <string name="perf_vsync_limited">Rychle nemá účinek, dokud je zvolena nejvyšší snímková frekvence.</string>
+    <string name="perf_overlay_hint">Naměřené hodnoty v okně aplikace. Shift+F12 v okně je zapne a vypne.</string>
+    <string name="perf_overlay_shows">Overlay ukazuje</string>
+    <string name="perf_overlay_shows_hint">CPU a GPU: celý počítač. RAM: tato aplikace.</string>
+    <string name="perf_drawn">Vykresleno %1$d FPS, zobrazen nejnovější</string>
     <string name="perf_no_modes">Herní režimy Androidu tu nejsou dostupné</string>
     <string name="perf_history">Historie</string>
     <string name="perf_all">zobrazit vše</string>

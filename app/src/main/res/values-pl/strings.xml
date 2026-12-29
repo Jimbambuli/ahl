@@ -422,6 +422,14 @@
     <string name="perf_scale">Rozdzielczość w grze</string>
     <string name="perf_scale_hint">Od następnego uruchomienia aplikacji</string>
     <string name="perf_no_game">Android oferuje tryby gry tylko aplikacjom, które przedstawiają się jako gry. %1$s tego nie robi.</string>
+    <string name="perf_vsync_on">Włączony</string>
+    <string name="perf_vsync_fast">Szybki</string>
+    <string name="perf_vsync_hint">Szybki: aplikacja rysuje częściej, niż pulpit wyświetla klatki, i reaguje wcześniej, bez tearingu. Zużywa więcej energii.</string>
+    <string name="perf_vsync_limited">Szybki nie działa, dopóki wybrana jest najwyższa liczba klatek.</string>
+    <string name="perf_overlay_hint">Zmierzone wartości w oknie aplikacji. Shift+F12 w oknie włącza je i wyłącza.</string>
+    <string name="perf_overlay_shows">Overlay pokazuje</string>
+    <string name="perf_overlay_shows_hint">CPU i GPU: cały komputer. RAM: ta aplikacja.</string>
+    <string name="perf_drawn">Narysowano %1$d FPS, wyświetlono najnowsze</string>
     <string name="perf_no_modes">Tryby gry Androida nie są tu dostępne</string>
     <string name="perf_history">Historia</string>
     <string name="perf_all">pokaż wszystkie</string>

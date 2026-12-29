@@ -420,6 +420,14 @@
     <string name="perf_scale">Resolução no jogo</string>
     <string name="perf_scale_hint">A partir da próxima abertura do app</string>
     <string name="perf_no_game">O Android só oferece modos de jogo a apps que se declaram jogos. %1$s não faz isso.</string>
+    <string name="perf_vsync_on">Ativado</string>
+    <string name="perf_vsync_fast">Rápido</string>
+    <string name="perf_vsync_hint">Rápido: o app desenha com mais frequência do que a área de trabalho mostra quadros e reage antes, sem tearing. Consome mais energia.</string>
+    <string name="perf_vsync_limited">Rápido não tem efeito enquanto houver uma taxa máxima de quadros escolhida.</string>
+    <string name="perf_overlay_hint">Valores medidos na janela do app. Shift+F12 na janela ativa e desativa.</string>
+    <string name="perf_overlay_shows">O overlay mostra</string>
+    <string name="perf_overlay_shows_hint">CPU e GPU: o computador inteiro. RAM: este app.</string>
+    <string name="perf_drawn">%1$d FPS desenhados, o mais recente exibido</string>
     <string name="perf_no_modes">Os modos de jogo do Android não estão disponíveis aqui</string>
     <string name="perf_history">Histórico</string>
     <string name="perf_all">mostrar tudo</string>

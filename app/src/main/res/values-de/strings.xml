@@ -418,6 +418,14 @@
     <string name="perf_scale">Auflösung im Spiel</string>
     <string name="perf_scale_hint">Ab dem nächsten Start der App</string>
     <string name="perf_no_game">Android bietet Spielmodi nur für Apps an, die sich als Spiel ausweisen. %1$s tut das nicht.</string>
+    <string name="perf_vsync_on">Ein</string>
+    <string name="perf_vsync_fast">Schnell</string>
+    <string name="perf_vsync_hint">Schnell: Die App zeichnet öfter, als der Desktop Bilder zeigt, und reagiert früher, ohne Tearing. Braucht mehr Strom.</string>
+    <string name="perf_vsync_limited">Schnell wirkt nicht, solange eine höchste Bildrate gewählt ist.</string>
+    <string name="perf_overlay_hint">Messwerte im Fenster der App. Shift+F12 im Fenster schaltet es ein und aus.</string>
+    <string name="perf_overlay_shows">Overlay zeigt</string>
+    <string name="perf_overlay_shows_hint">CPU und GPU: der ganze Computer. RAM: diese App.</string>
+    <string name="perf_drawn">%1$d FPS gezeichnet, das neueste Bild gezeigt</string>
     <string name="perf_no_modes">Die Spielmodi von Android sind hier nicht verfügbar</string>
     <string name="perf_history">Verlauf</string>
     <string name="perf_all">alle anzeigen</string>

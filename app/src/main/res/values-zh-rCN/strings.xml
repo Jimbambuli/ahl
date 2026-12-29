@@ -416,6 +416,14 @@
     <string name="perf_scale">游戏内分辨率</string>
     <string name="perf_scale_hint">应用下次启动时生效</string>
     <string name="perf_no_game">Android 仅为声明自己是游戏的应用提供游戏模式，%1$s 没有这样声明。</string>
+    <string name="perf_vsync_on">开启</string>
+    <string name="perf_vsync_fast">快速</string>
+    <string name="perf_vsync_hint">快速：应用绘制的频率高于桌面显示帧的频率，响应更快，没有 tearing。耗电更多。</string>
+    <string name="perf_vsync_limited">选择了最高帧率时，“快速”不起作用。</string>
+    <string name="perf_overlay_hint">在应用窗口中显示测量值。在窗口中按 Shift+F12 可开启或关闭。</string>
+    <string name="perf_overlay_shows">Overlay 显示</string>
+    <string name="perf_overlay_shows_hint">CPU 和 GPU：整台计算机。RAM：此应用。</string>
+    <string name="perf_drawn">绘制 %1$d FPS，显示最新的一帧</string>
     <string name="perf_no_modes">此处无法使用 Android 的游戏模式</string>
     <string name="perf_history">历史记录</string>
     <string name="perf_all">全部显示</string>

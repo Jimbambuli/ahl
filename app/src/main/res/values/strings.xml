@@ -424,6 +424,14 @@
     <string name="perf_scale">Resolution in the game</string>
     <string name="perf_scale_hint">From the next start of the app</string>
     <string name="perf_no_game">Android offers game modes only for apps that name themselves games. %1$s does not.</string>
+    <string name="perf_vsync_on">On</string>
+    <string name="perf_vsync_fast">Fast</string>
+    <string name="perf_vsync_hint">Fast: the app draws more often than the desktop shows frames and reacts sooner, without tearing. Uses more power.</string>
+    <string name="perf_vsync_limited">Fast has no effect while a highest frame rate is chosen.</string>
+    <string name="perf_overlay_hint">Measured values in the app\'s window. Shift+F12 in the window turns it on and off.</string>
+    <string name="perf_overlay_shows">Overlay shows</string>
+    <string name="perf_overlay_shows_hint">CPU and GPU: the whole computer. RAM: this app.</string>
+    <string name="perf_drawn">%1$d FPS drawn, the newest shown</string>
     <string name="perf_no_modes">Android\'s game modes are not available here</string>
     <string name="perf_history">History</string>
     <string name="perf_all">show all</string>

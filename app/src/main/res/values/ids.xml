@@ -122,7 +122,10 @@
     <item name="perf_latency" type="id" />
     <item name="perf_record" type="id" />
     <item name="perf_modes" type="id" />
+    <item name="perf_overlay" type="id" />
+    <item name="perf_overlay_shows" type="id" />
     <item name="perf_rate" type="id" />
+    <item name="perf_vsync" type="id" />
     <item name="perf_scale" type="id" />
     <item name="perf_all" type="id" />
     <item name="perf_details" type="id" />

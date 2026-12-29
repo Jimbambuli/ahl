@@ -28,7 +28,7 @@ final class Monitor {
     /** One second. NaN: not measured, or the machine does not tell. */
     static final class Sample {
         long at;
-        float fps = Float.NaN, gpu = Float.NaN, gpuNow = Float.NaN, cpu = Float.NaN, appGpu = Float.NaN, appCpu = Float.NaN, power = Float.NaN, powerMax = Float.NaN,
+        float fps = Float.NaN, drawn = Float.NaN, gpu = Float.NaN, gpuNow = Float.NaN, cpu = Float.NaN, appGpu = Float.NaN, appCpu = Float.NaN, power = Float.NaN, powerMax = Float.NaN,
                 temp = Float.NaN, tempMax = Float.NaN, cpuTemp = Float.NaN;
         long vram = -1, vramTotal = -1, vramApp = -1, lentApp = -1, pss = -1, gpuHz = -1, startedMs = -1;
         int fan = -1, cpus = 1;
@@ -50,6 +50,7 @@ final class Monitor {
     Recording recording;
     private boolean polling, busy;
     private int task = -1, inputs = -1, gone;
+    private long dropped = -1;   // of its window's frames, those the desktop did not show for a newer one
     private long lastCpuTicks = -1, lastBusy = -1, lastTotal = -1, lastEnergy = -1, lastAt;
     private final Map<String, long[]> lastEngines = new HashMap<>();
 
@@ -128,12 +129,18 @@ final class Monitor {
             lastCpuTicks = lastBusy = lastEnergy = -1;
             lastEngines.clear();
             inputs = -1;
+            dropped = -1;
             since = now;
         }
         Sample s = new Sample();
         s.at = now;
         boolean window = frames(p, now);
-        if (window) s.fps = rate(now);
+        long droppedBefore = dropped;
+        dropped = window ? p.getLong("discarded_" + task) : -1;
+        if (window) {
+            s.fps = rate(now);
+            if (droppedBefore >= 0 && dropped >= droppedBefore) s.drawn = s.fps + (dropped - droppedBefore) * 1e6f / (now - before);
+        }
         closed = window ? Long.MAX_VALUE : Math.min(closed, now);
         processes(p, s, now - before);
         Bundle m = p.getBundle("machine");
@@ -164,6 +171,7 @@ final class Monitor {
         if (best != task) {   // another window: its own frames, no time between the two
             task = best;
             framesN = 0;
+            dropped = -1;
             inputs = -1;
         }
         long[] shown = p.getLongArray("shown_" + best);

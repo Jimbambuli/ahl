@@ -422,6 +422,14 @@
     <string name="perf_scale">Роздільність у грі</string>
     <string name="perf_scale_hint">З наступного запуску застосунку</string>
     <string name="perf_no_game">Android пропонує ігрові режими лише застосункам, що називають себе іграми. %1$s цього не робить.</string>
+    <string name="perf_vsync_on">Увімк.</string>
+    <string name="perf_vsync_fast">Швидко</string>
+    <string name="perf_vsync_hint">Швидко: застосунок малює частіше, ніж стільниця показує кадри, і реагує раніше, без tearing. Споживає більше енергії.</string>
+    <string name="perf_vsync_limited">«Швидко» не діє, поки вибрано межу частоти кадрів.</string>
+    <string name="perf_overlay_hint">Виміряні значення у вікні застосунку. Shift+F12 у вікні вмикає та вимикає їх.</string>
+    <string name="perf_overlay_shows">Overlay показує</string>
+    <string name="perf_overlay_shows_hint">CPU і GPU: увесь комп’ютер. RAM: цей застосунок.</string>
+    <string name="perf_drawn">Намальовано %1$d FPS, показано найновіший кадр</string>
     <string name="perf_no_modes">Ігрові режими Android тут недоступні</string>
     <string name="perf_history">Історія</string>
     <string name="perf_all">показати всі</string>

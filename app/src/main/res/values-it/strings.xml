@@ -420,6 +420,14 @@
     <string name="perf_scale">Risoluzione nel gioco</string>
     <string name="perf_scale_hint">Dal prossimo avvio dell\'app</string>
     <string name="perf_no_game">Android offre le modalità di gioco solo alle app che si dichiarano giochi. %1$s non lo fa.</string>
+    <string name="perf_vsync_on">Attivo</string>
+    <string name="perf_vsync_fast">Veloce</string>
+    <string name="perf_vsync_hint">Veloce: l\'app disegna più spesso di quanto il desktop mostri fotogrammi e reagisce prima, senza tearing. Consuma più energia.</string>
+    <string name="perf_vsync_limited">Veloce non ha effetto finché è scelta una frequenza massima dei fotogrammi.</string>
+    <string name="perf_overlay_hint">Valori misurati nella finestra dell\'app. Shift+F12 nella finestra lo attiva e disattiva.</string>
+    <string name="perf_overlay_shows">L\'overlay mostra</string>
+    <string name="perf_overlay_shows_hint">CPU e GPU: tutto il computer. RAM: questa app.</string>
+    <string name="perf_drawn">%1$d FPS disegnati, mostrato il più recente</string>
     <string name="perf_no_modes">Le modalità di gioco di Android non sono disponibili qui</string>
     <string name="perf_history">Cronologia</string>
     <string name="perf_all">mostra tutto</string>
