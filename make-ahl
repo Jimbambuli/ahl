@@ -1,54 +1,50 @@
 #!/bin/bash
 # make-ahl: AHL, an AppImage, built from this repository (docs/building.md).
-# --arch x86_64|aarch64 with check, setup, webview, build, package, pages, sources: the architecture of the result (default: this machine's;
-#   components/arch.sh); aarch64 is made on an x86_64 machine, each with its own outputs beside each other. setup --arch aarch64 also fetches the
-#   SDK of aarch64, whose libraries the desktop side's code is linked with; package runs that SDK with qemu-user (binfmt_misc)
-#   make-ahl check     the build machine: commands, libraries, free space, memory (nothing is written)
-#   make-ahl setup     check, then the pinned sources and tools: AOSP 17 with repo (aosp/manifest.xml and
-#                      aosp/local_manifests), the security fixes and our patches applied (aosp/security, aosp/patches), virglrenderer
-#                      (components/venus.sh), org.freedesktop.Sdk from Flathub (the libraries the desktop side's programs are built with), Gradle and the Android SDK platform for AHL Settings, the
-#                      key AHL Settings is signed with (made once)
-#   make-ahl webview [--finished]   optional: the WebView built from Chromium's sources here (components/webview/build.sh, docs/webview.md; about 75 GB,
-#                      an hour or more) and taken by every make-ahl build from then on, instead of the finished APK with the checksum in
-#                      components/webview.sh; ended at any time, the same command goes on. --finished: back to the finished APK
-#   make-ahl build [--only a,b,c]   (--only: these components and what they need alone: aosp, device, venus, native, broker) the components with build --no-smoke (AOSP's parts with Soong, the host's with Meson; a
-#                      component already in the store is reused), then AHL Settings with Gradle
-#   make-ahl package   ahl-ARCH.AppImage with its .zsync in out/ (appimage/build.sh)
-#   make-ahl android   ahl-android-VERSION-ARCH.tar.zst with its .sha256 in out/: the half of AHL that no distribution's library touches (components/android.sh), for packages
-#   make-ahl linux [-jN]   without AOSP, in a minute: the other half, against this system's libraries (components/linux.sh); CC, CFLAGS, LDFLAGS as usual. Its two sources are
-#                      downloaded, or taken from AHL_LINUX_SOURCES=DIR (appimage/sources.sh: LINUX_SOURCES), then without the network
-#   make-ahl linux check   what this distribution lacks for it, and the command that installs it (data/packages.txt)
-#   make-ahl install ahl-android-VERSION-ARCH.tar.zst   both halves below DESTDIR/PREFIX (default /usr/local); APPARMOR=1: with a profile, for Ubuntu (docs/packaging.md)
-#                      a word after it, android or linux: only that half, for a package of its own
-#   make-ahl packages ahl-android-VERSION-ARCH.tar.zst   the packages ahl and ahl-android of this distribution (Debian, Ubuntu, Fedora, Alpine, Arch) in out/packages (packaging/)
-#   make-ahl packages check   what this distribution lacks for them, beside its own packaging tools (docs/packaging.md)
-#   make-ahl pages     the update site for GitHub Pages: ahl-VERSION-pages.tar in out/, the project's page and the AppImages'
-#                      .zsync, always of both architectures; it hangs at the release, tools/github-pages.yml publishes it (docs/updates.md)
-#   make-ahl sources   the source archives beside a release: of every delivered part whose licence asks for its source (tools/sources.py),
-#                      with SOURCES.txt and SHA256SUMS in out/sources; after build, from a git clone without uncommitted changes
-#   make-ahl clean [--all | --sources]   removes what the build made, in three levels; each names its paths and sizes first
-#                      clean: AHL's results (the store, the tree, Meson's build dirs, the logs, the AppImage's build and out/,
-#                        AHL Settings' Gradle outputs, the outputs of our modules in AOSP's out/); a build after it builds
-#                        every component again, AOSP's own parts incrementally
-#                      --all: also AOSP's out/ and out-arm64/ and the compiler caches (ccache): the next build is a first build, the
-#                        sources stay (no new download)
-#                      --sources: also the fetched sources and tools (the AOSP tree, virglrenderer, repo, Gradle, the
-#                        Android SDK, Gradle's cache): only after a "yes" (or AHL_CLEAN_YES=1); the next setup downloads
-#                        everything again; Chromium's sources and your own WebView go too. Never removed: keys/ (AHL Settings' key) and org.freedesktop.Sdk in the user's Flatpak installation
-# Everything is written below AHL_BASE (default ~/ahl-build): work/ (the AOSP tree, the store of the components, build
-# directories, logs), tools/ (repo, Gradle, Android SDK), keys/, out/ (the results). Each command can be run again: what
-# is there and current is kept.
-# env: AHL_BASE; AHL_WEBVIEW_DIR (Chromium's tree of make-ahl webview, default AHL_BASE/chromium; elsewhere clean does not touch it) and the other
-#   AHL_WEBVIEW_ variables of components/webview/build.sh; AHL_SETTINGS (default: the folder settings beside this one); AHL_SYNC_JOBS (repo sync -j, default 4);
-#   AHL_ACCEPT_ANDROID_SDK_LICENSES=1 (accept the Android SDK's licenses without a question); AHL_SETTINGS_KEYSTORE,
-#   AHL_SETTINGS_KEY_ALIAS, AHL_SETTINGS_KEY_PASSWORD_FILE (an existing key for AHL Settings instead of the one setup
-#   makes); AHL_RELEASE=1: the version of VERSION as it is (a release),
-#   else VERSION-dev+COMMIT (build); package then asks whether the security fixes and the WebView are the newest (tools/security.py current) and ends if not, or
-#   without an answer; AHL_RELEASE_PINNED=1: not, to make an old release once more; AHL_SIGN_KEYS=DIR: the world signed with the keys in DIR, needed for a release
-#   (docs/signing.md); AHL_UPDATE_KEY=FILE: the private OpenPGP key the AppImage is signed with, needed for a release;
-#   AHL_UPDATE_URL: the address of the update site (docs/signing.md); AHL_TAG: the release's tag on GitHub (default vVERSION). build's own variables (AHL_STORE, AHL_SLOTS, ...) as in build.
+#
+#   make-ahl check                  the build machine: commands, libraries, free space, memory; nothing is written
+#   make-ahl setup                  check, then all that is fetched, pinned: AOSP 17 (repo) with the security fixes and our patches applied,
+#                                   virglrenderer, org.freedesktop.Sdk from Flathub (the libraries the package is built with), Gradle and the
+#                                   Android SDK for AHL Settings; and the key AHL Settings is signed with, made once
+#   make-ahl webview [--finished]   optional: the WebView built from Chromium's sources (docs/webview.md; about 75 GB, an hour or more) and
+#                                   taken by every build from then on. --finished: back to the finished APK
+#   make-ahl build [--only a,b,c]   every component (build --no-smoke; what the store has is reused), then AHL Settings with Gradle.
+#                                   --only: these components (aosp, device, venus, native, broker) and what they need, nothing else
+#   make-ahl package                out/ahl-ARCH.AppImage with its .zsync (appimage/build.sh)
+#   make-ahl pages                  the update site of a release, for both architectures: out/ahl-VERSION-pages.tar (docs/updates.md)
+#   make-ahl sources                the source archives beside a release: out/sources (docs/packaging.md); after build, without uncommitted changes
+#
+# For the packages of distributions (docs/packaging.md), AHL in two halves:
+#   make-ahl android                out/ahl-android-VERSION-ARCH.tar.zst: the half that no distribution's library touches (components/android.sh)
+#   make-ahl linux [-jN]            the other half against this system's libraries (components/linux.sh), without AOSP, in a minute;
+#                                   CC, CFLAGS, LDFLAGS as usual. AHL_LINUX_SOURCES=DIR: its sources are there (appimage/sources.sh), no network
+#   make-ahl linux check            what this distribution lacks for it, and the command that installs it (data/packages.txt)
+#   make-ahl install ARCHIVE [android | linux]
+#                                   both halves, or one, below DESTDIR/PREFIX (default /usr/local); APPARMOR=1: with a profile, for Ubuntu
+#   make-ahl packages ARCHIVE       the packages ahl and ahl-android of this distribution in out/packages (packaging/)
+#   make-ahl packages check         what this distribution lacks for them
+#
+#   make-ahl clean                  removes AHL's results (store, trees, build directories, logs, out/); paths and sizes are named first
+#   make-ahl clean --all            also AOSP's outputs and the compiler caches: the next build is a first build, nothing is downloaded
+#   make-ahl clean --sources        also what setup fetched, Chromium and your own WebView, after a "yes" (or AHL_CLEAN_YES=1).
+#                                   Never removed: keys/, and org.freedesktop.Sdk in the user's Flatpak installation
+#
+# --arch x86_64|aarch64 with most of them: the architecture of the result (default: this machine's; components/arch.sh). aarch64 is made on an
+# x86_64 machine, beside the other; package then needs qemu-user (binfmt_misc). Each command can be run again: what is there and current is kept.
+# Everything is written below AHL_BASE (default ~/ahl-build): work/ (AOSP's tree, the store, build directories, logs), tools/, keys/, out/.
+#
+# env: AHL_BASE
+#   AHL_SETTINGS (AHL Settings' folder, default: settings beside this one), AHL_SYNC_JOBS (repo sync -j, default 4),
+#   AHL_ACCEPT_ANDROID_SDK_LICENSES=1 (the Android SDK's licenses without a question)
+#   AHL_SETTINGS_KEYSTORE, AHL_SETTINGS_KEY_ALIAS, AHL_SETTINGS_KEY_PASSWORD_FILE (a key for AHL Settings instead of the one setup makes)
+#   AHL_WEBVIEW_DIR (Chromium's tree, default AHL_BASE/chromium; elsewhere clean does not touch it) and components/webview/build.sh's others
+#   AHL_RELEASE=1: a release, of the version in VERSION as it is (else VERSION-dev+COMMIT); it needs (docs/signing.md)
+#     AHL_SIGN_KEYS=DIR (the world's keys), AHL_UPDATE_KEY=FILE (the private OpenPGP key of the AppImage), AHL_UPDATE_URL (the update site), and
+#     the newest security fixes and WebView (tools/security.py current); AHL_RELEASE_PINNED=1: an old release once more, not asked
+#   AHL_TAG (the release's tag on GitHub, default vVERSION); build's own (AHL_STORE, AHL_SLOTS, ...) as in build
 set -eo pipefail
-ARCH=$(uname -m); A=(); while [ $# -gt 0 ]; do case $1 in --arch) ARCH=${2:?--arch x86_64 or aarch64}; shift;; *) A+=("$1");; esac; shift; done; set -- "${A[@]}"
+ARCH=$(uname -m) WORDS=()
+while [ $# -gt 0 ]; do case $1 in --arch) ARCH=${2:?--arch x86_64 or aarch64}; shift;; *) WORDS+=("$1");; esac; shift; done
+set -- "${WORDS[@]}"
 R=$(cd "$(dirname "$0")" && pwd -P)
 export AHL_BASE=${AHL_BASE:-$HOME/ahl-build}
 export AHL_WORK=${AHL_WORK:-$AHL_BASE/work}
@@ -74,6 +70,16 @@ RELEASES=https://github.com/Jimbambuli/ahl/releases/download
 release_tag() { echo ${AHL_TAG:-v$(cat $T/data/version)}; }   # the release's tag, by which its files have their address
 # version_name VERSION: as people read it, 1.0.0-beta.1 is 1.0 Beta 1
 version_name() { local n=${1%%-*}; n=${n%.0}; case $1 in *-beta.*) n+=" Beta ${1#*-beta.}";; *-rc.*) n+=" RC ${1#*-rc.}";; esac; echo "$n"; }
+# aapt2 ARGUMENT...: the Android SDK's, on AHL Settings' APK
+aapt2() { $TL/android-sdk/build-tools/35.0.0/aapt2 "$@"; }
+# fresh DIR: empty
+fresh() { [ ! -e $1 ] || rm -rf --one-file-system $1; mkdir -p $1; }
+# no_changes DIR: a clone without uncommitted changes
+no_changes() { [ -z "$(git -C $1 status --porcelain -- . 2>&1)" ]; }
+# venus_source: the variables of components/venus.sh that name virglrenderer's source (VR ...)
+venus_source() { (source $R/components/venus.sh; declare -p VR VR_URL VR_TAG VR_COMMIT); }
+# signature FILE: beside it as FILE.asc, with the key of the updates if there is one (update_key)
+signature() { [ -z "${AHL_UPDATE_KEY:-}" ] || gpg --homedir $GH --batch --yes --armor --detach-sign -u $KEY -o $1.asc $1; }
 say() { echo "make-ahl: $*"; }
 die() { echo "make-ahl: $*" >&2; exit 1; }
 # fetch URL FILE SHA256: downloaded once, checked
@@ -86,62 +92,72 @@ fetch() {
   mv "$2.part" "$2"
 }
 
-# the AppImage; a release's signed in itself (for its updates) and with a signature beside it (for people). Its updates: ahl-ARCH.AppImage.zsync at the fixed address of the update site (pages), which names the
-# file of that release on GitHub, whatever other releases (the WebView's) or betas there are; without AHL_UPDATE_URL it has no address
-appimage() {
-  local f n=ahl-$ARCH.AppImage D=$TL/appimage
-  mkdir -p $D $O
-  for f in $AI_RUNTIME $AI_SOURCES $AI_RUST; do [ -n "${AI_URL[$f]:-}" ] || die "no AppImage runtime for $ARCH"; fetch "${AI_URL[$f]}" $D/$f ${AI_SHA[$f]}; done
-  [ -z "${AHL_UPDATE_URL:-}" ] || export AI_UPDATE="zsync|${AHL_UPDATE_URL%/}/$n.zsync" AI_FILE_URL=$RELEASES/$(release_tag)/$n
-  run_group env AI_ARCH=$ARCH AI_STARTER=$O/ahl-settings.apk AI_SIGN_HOME=${AHL_UPDATE_KEY:+$GH} AI_SIGN_KEY=${AHL_UPDATE_KEY:+$KEY} AI_TRACES=$([ "${AHL_RELEASE:-}" = 1 ] && echo stop || echo warn) AI_TRACE_PATHS="$AHL_BASE $C $X $R $SET" \
-    bash $R/appimage/build.sh $T $AIW $D || die "the AppImage was not built"
-  rm -f $O/$n.asc $O/$n.zsync; mv $AIW/$n $O/; [ ! -f $AIW/$n.zsync ] || mv $AIW/$n.zsync $O/
-  [ -z "${AHL_UPDATE_KEY:-}" ] || gpg --homedir $GH --batch --yes --armor --detach-sign -u $KEY -o $O/$n.asc $O/$n || die "the AppImage is not signed"
-}
-
 # --- check
 # distribution: this one's column of data/packages.txt (DCOL) and the command that installs from it (DGET)
 distribution() {
   DCOL= DGET=
   case " $(. /etc/os-release 2> /dev/null; echo $ID $ID_LIKE) " in
-    *" debian "*|*" ubuntu "*) DCOL=0 DGET="sudo apt install";; *" fedora "*|*" rhel "*) DCOL=1 DGET="sudo dnf install";; *" arch "*) DCOL=2 DGET="sudo pacman -S --needed";;
-    *" alpine "*) DCOL=3 DGET="sudo apk add";; *suse*) DCOL=4 DGET="sudo zypper install";; esac
+    *" debian "*|*" ubuntu "*) DCOL=0 DGET="sudo apt install";;
+    *" fedora "*|*" rhel "*) DCOL=1 DGET="sudo dnf install";;
+    *" arch "*) DCOL=2 DGET="sudo pacman -S --needed";;
+    *" alpine "*) DCOL=3 DGET="sudo apk add";;
+    *suse*) DCOL=4 DGET="sudo zypper install";;
+  esac
 }
 # lacking USE...: what of data/packages.txt this machine lacks (LACKS), and the command that installs it here (GET)
 lacking() {
-  local use what col cmd p names; LACKS= GET=
-  distribution; col=${DCOL:-0} cmd=$DGET
+  local use what names package
+  here() {   # WHAT
+    case $1 in
+      pc:*) pkg-config --exists ${1#pc:} 2> /dev/null;;
+      py:*) python3 -c "import ${1#py:}" 2> /dev/null;;
+      *) command -v $1 > /dev/null;;
+    esac
+  }
+  LACKS= GET=; distribution
   while read -r use what names; do
     [[ " $* " = *" $use "* ]] || continue
-    case $what in pc:*) pkg-config --exists ${what#pc:} 2> /dev/null;; py:*) python3 -c "import ${what#py:}" 2> /dev/null;; *) command -v $what > /dev/null;; esac && continue
-    p=($names); p=${p[$col]}; LACKS+=" ${what#p[cy]:}"; [ "$p" = - ] || [[ " $GET " = *" $p "* ]] || GET+=" $p"
+    here $what && continue
+    LACKS+=" ${what#p[cy]:}"
+    names=($names); package=${names[${DCOL:-0}]}
+    [ "$package" = - ] || [[ " $GET " = *" $package "* ]] || GET+=" $package"
   done < <(grep -v '^#' $R/data/packages.txt)
-  GET=${GET//,/ }; [ -z "$cmd" ] || [ -z "$GET" ] || GET="$cmd$GET"
+  GET=${GET//,/ }; [ -z "$DGET" ] || [ -z "$GET" ] || GET="$DGET$GET"
 }
 # all_there USE...: else what is missing, and 1
 all_there() { lacking "$@"; [ -z "$LACKS" ] || { echo "make-ahl: missing:$LACKS" >&2; echo "  $GET" >&2; return 1; }; }
 check() {
-  local n g m
   command -v ccache > /dev/null || say "no ccache: builds again after a change take longer (Fedora/Debian: ccache)"
-  lacking linux codecs
-  [ -z "$LACKS" ] || say "optional, missing:$LACKS (the helpers that need them are built for the package only; PipeWire's and PulseAudio's headers then come from org.freedesktop.Sdk)"
+  lacking codecs
+  [ -z "$LACKS" ] || say "optional, missing:$LACKS (without it the video codecs' program is built for the package only)"
   all_there both aosp || return 1
-  if [ $ARCH != $(uname -m) ]; then
-    for n in lld llvm-strip; do command -v $n > /dev/null || die "missing for $ARCH: $n (Fedora: lld llvm, Debian: lld llvm)"; done
-    grep -qs '^enabled' /proc/sys/fs/binfmt_misc/qemu-$ARCH || say "no qemu-user for $ARCH in binfmt_misc, which make-ahl package needs (Fedora: qemu-user-static, Debian: qemu-user-binfmt)"
-  fi
+  [ $ARCH = $(uname -m) ] || check_cross
+  check_machine
+}
+# what building for another architecture takes
+check_cross() {
+  local n
+  for n in lld llvm-strip; do command -v $n > /dev/null || die "missing for $ARCH: $n (Fedora: lld llvm, Debian: lld llvm)"; done
+  grep -qs '^enabled' /proc/sys/fs/binfmt_misc/qemu-$ARCH || say "no qemu-user for $ARCH in binfmt_misc, which make-ahl package needs (Fedora: qemu-user-static, Debian: qemu-user-binfmt)"
+}
+check_machine() {
+  local disk memory   # GB
   mkdir -p $AHL_BASE
-  g=$(df -BG --output=avail $AHL_BASE | tail -1 | tr -dc 0-9); m=$(awk '/^MemTotal:/ {print int($2 / 1048576)}' /proc/meminfo)
-  say "space: ${g} GB free at $AHL_BASE (a first build needs about 210 GB, 250 GB recommended), memory: ${m} GB (32 GB at least, 64 GB recommended)"
-  [ $g -ge 250 ] || [ -d $X/.repo ] || say "WARNING: less than 250 GB free"
-  [ $m -ge 30 ] || say "WARNING: less than 32 GB of memory: AOSP's build may fail"
-  return 0
+  disk=$(df -BG --output=avail $AHL_BASE | tail -1 | tr -dc 0-9); memory=$(awk '/^MemTotal:/ {print int($2 / 1048576)}' /proc/meminfo)
+  say "space: ${disk} GB free at $AHL_BASE (a first build needs about 210 GB, 250 GB recommended), memory: ${memory} GB (32 GB at least, 64 GB recommended)"
+  [ $disk -ge 250 ] || [ -d $X/.repo ] || say "WARNING: less than 250 GB free"
+  [ $memory -ge 30 ] || say "WARNING: less than 32 GB of memory: AOSP's build may fail"
 }
 
 # --- setup
+setup() {
+  check
+  own_rmtree; repo_tool; aosp_sources; virgl_source; sdk; gradle_tool; android_sdk; settings_key
+}
+own_rmtree() { mkdir -p $AHL_BASE/bin; install -m755 $R/tools/rmtree $AHL_BASE/bin/rmtree; }
 repo_tool() { mkdir -p $C/bin; fetch "$REPO_URL" $C/bin/repo $REPO_SHA; chmod 755 $C/bin/repo; }
 aosp_sources() {
-  local v=
+  local v= h
   mkdir -p $X $C/home
   command -v gpg > /dev/null || v=--no-repo-verify
   # a standalone manifest: our pinned file is the manifest, every project at its commit, depth 1
@@ -152,15 +168,16 @@ aosp_sources() {
   (cd $X && HOME=$C/home $C/bin/repo sync -q -c --no-tags --no-clone-bundle --no-use-superproject --force-sync --fail-fast \
     -j${AHL_SYNC_JOBS:-4}) || die "repo sync failed (run setup again: it goes on where it stopped)"
   # repo's signature check starts a gpg-agent (and scdaemon) per key directory under $C/home: they end with the setup
-  if command -v gpgconf > /dev/null; then for h in $C/home/.repoconfig/gnupg $C/home/.gnupg; do [ -d $h ] && gpgconf --homedir $h --kill all > /dev/null 2>&1; done; fi
+  if command -v gpgconf > /dev/null; then
+    for h in $C/home/.repoconfig/gnupg $C/home/.gnupg; do [ ! -d $h ] || gpgconf --homedir $h --kill all > /dev/null 2>&1 || :; done
+  fi
   # our patches and modules, as build applies them (components/aosp.sh)
   ( R=$R X=$X C=$C; source $R/components/aosp.sh; sync_manifest && apply_series && check_no_aosp_sed && sync_vendor ) \
     || die "the AOSP patches do not apply"
   say "AOSP: $(source $R/components/aosp.sh; all_series | wc -l) patches applied"
 }
 virgl_source() {
-  local VR VR_URL VR_TAG VR_COMMIT
-  eval "$(R=$R C=$C; source $R/components/venus.sh; declare -p VR VR_URL VR_TAG VR_COMMIT)"
+  eval "$(venus_source)"
   [ -d $VR/.git ] || { mkdir -p ${VR%/*}; git clone -q --depth 1 --branch $VR_TAG $VR_URL $VR || die "clone of $VR_URL failed"; }
   [ "$(git -C $VR rev-parse $VR_TAG^{commit})" = $VR_COMMIT ] || die "$VR: tag $VR_TAG is not $VR_COMMIT"
 }
@@ -169,18 +186,23 @@ sdk() {
   flatpak --user install -y --noninteractive --arch=$ARCH flathub org.freedesktop.Platform//$AI_SDK org.freedesktop.Sdk//$AI_SDK
   [ $ARCH = $(uname -m) ] || bash $R/tools/sysroot-$ARCH.sh $AI_SDK   # the libraries the build links with (build: SYSROOT)
 }
-settings_tools() {
+gradle_tool() {
   mkdir -p $TL
   fetch $GRADLE_URL $TL/$GRADLE-bin.zip $GRADLE_SHA
   [ -x $TL/$GRADLE/bin/gradle ] || (cd $TL && unzip -q $GRADLE-bin.zip)
-  local S=$TL/android-sdk
+}
+android_sdk() {
+  local sdk=$TL/android-sdk manager
   fetch $CLT_URL $TL/cmdline-tools.zip $CLT_SHA
-  [ -x $S/cmdline-tools/latest/bin/sdkmanager ] || { rm -rf $S/cmdline-tools; mkdir -p $S/cmdline-tools; (cd $S/cmdline-tools && unzip -q $TL/cmdline-tools.zip && mv cmdline-tools latest); }
-  local sm="$S/cmdline-tools/latest/bin/sdkmanager --sdk_root=$S"
-  if [ "${AHL_ACCEPT_ANDROID_SDK_LICENSES:-}" = 1 ]; then { yes 2> /dev/null || :; } | JAVA_HOME=$AHL_JDK $sm --licenses > /dev/null
-  elif [ -t 0 ]; then JAVA_HOME=$AHL_JDK $sm --licenses
-  else [ -f $S/licenses/android-sdk-license ] || die "the Android SDK's licenses: run setup in a terminal, or with AHL_ACCEPT_ANDROID_SDK_LICENSES=1"; fi
-  JAVA_HOME=$AHL_JDK $sm $SDK_PACKAGES > $TL/sdkmanager.log || { tail -5 $TL/sdkmanager.log; die "sdkmanager failed"; }
+  [ -x $sdk/cmdline-tools/latest/bin/sdkmanager ] || {
+    rm -rf $sdk/cmdline-tools; mkdir -p $sdk/cmdline-tools
+    (cd $sdk/cmdline-tools && unzip -q $TL/cmdline-tools.zip && mv cmdline-tools latest)
+  }
+  manager() { JAVA_HOME=$AHL_JDK $sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=$sdk "$@"; }
+  if [ "${AHL_ACCEPT_ANDROID_SDK_LICENSES:-}" = 1 ]; then { yes 2> /dev/null || :; } | manager --licenses > /dev/null
+  elif [ -t 0 ]; then manager --licenses
+  else [ -f $sdk/licenses/android-sdk-license ] || die "the Android SDK's licenses: run setup in a terminal, or with AHL_ACCEPT_ANDROID_SDK_LICENSES=1"; fi
+  manager $SDK_PACKAGES > $TL/sdkmanager.log || { tail -5 $TL/sdkmanager.log; die "sdkmanager failed"; }
 }
 # AHL Settings' key: a PKCS12 key store of this machine, made once; the password in a file beside it (user only)
 settings_key() {
@@ -201,41 +223,102 @@ settings_key_env() {
 
 # --- webview: the user's own build of it, noted for components/webview.sh with the checksum pack wrote
 webview() {
-  local own=$C/src/webview/own-$A_ISA sha=WV_SHA256_$A_ISA B=$R/components/webview/build.sh f sum
+  local own=$C/src/webview/own-$A_ISA
   source $R/components/webview.sh
   case ${1:-} in
     --finished) rm -f $own $own.apk; say "make-ahl build takes the finished WebView $WV_VERSION again"; return 0;;
     "") ;;
     *) die "webview [--finished]";;
   esac
+  webview_build
+  webview_choose $own
+  say "back to the finished APK: make-ahl webview --finished"
+}
+webview_build() {
+  local b=$R/components/webview/build.sh
   export AHL_WEBVIEW_DIR=${AHL_WEBVIEW_DIR:-$AHL_BASE/chromium} AHL_WEBVIEW_SECONDS=${AHL_WEBVIEW_SECONDS:-86400}
   mkdir -p $C/src/webview
-  bash $B check || exit 1
+  bash $b check || exit 1
   say "WebView $WV_VERSION from Chromium's sources in $AHL_WEBVIEW_DIR"
-  bash $B fetch $WV_VERSION && bash $B gen $A_ISA && bash $B compile $A_ISA && bash $B pack $A_ISA > /dev/null || die "the WebView is not finished: run make-ahl webview again, it goes on where it stopped"
-  f=ahl-webview-$WV_VERSION-$A_ISA
-  sum=$(awk -v f=$f.apk '$2 == f {print $1}' $AHL_WEBVIEW_DIR/release/$f-SHA256SUMS)
-  cp --reflink=auto $AHL_WEBVIEW_DIR/release/$f.apk $own.apk.part
-  echo "$sum  $own.apk.part" | sha256sum -c > /dev/null 2>&1 || die "$own.apk.part has not the checksum of $f-SHA256SUMS"
+  bash $b fetch $WV_VERSION && bash $b gen $A_ISA && bash $b compile $A_ISA && bash $b pack $A_ISA > /dev/null || die "the WebView is not finished: run make-ahl webview again, it goes on where it stopped"
+}
+# webview_choose OWN: the APK that was built as OWN.apk, OWN with its version and checksum
+webview_choose() {
+  local own=$1 finished=WV_SHA256_$A_ISA name=ahl-webview-$WV_VERSION-$A_ISA sum same=
+  sum=$(awk -v f=$name.apk '$2 == f {print $1}' $AHL_WEBVIEW_DIR/release/$name-SHA256SUMS)
+  cp --reflink=auto $AHL_WEBVIEW_DIR/release/$name.apk $own.apk.part
+  echo "$sum  $own.apk.part" | sha256sum -c > /dev/null 2>&1 || die "$own.apk.part has not the checksum of $name-SHA256SUMS"
   rm -f $own; mv $own.apk.part $own.apk; echo "$WV_VERSION $sum" > $own
-  say "make-ahl build takes your own WebView $WV_VERSION from now on, sha256 $sum$([ "$sum" != "${!sha:-}" ] || echo " (the same file as the finished one)")"
-  say "back to the finished APK: make-ahl webview --finished"
+  [ "$sum" != "${!finished:-}" ] || same=" (the same file as the finished one)"
+  say "make-ahl build takes your own WebView $WV_VERSION from now on, sha256 $sum$same"
+}
+
+# --- build
+# build_all [--only a,b,c]
+build_all() {
+  [ -d $X/.repo ] || die "no AOSP tree at $X: make-ahl setup first"
+  if [ "${1:-}" = --only ]; then bash $R/build --arch $ARCH --only "${2:?--only which components?}"; return; fi
+  bash $R/build --arch $ARCH --no-smoke
+  settings_app
+  BUILT=": tree $T, AHL Settings $O/ahl-settings.apk"
+}
+# AHL Settings, of the tree's version (build: VERSION), as out/ahl-settings.apk
+settings_app() {
+  local v apk=$SET/app/build/outputs/apk/release/app-release.apk badging
+  [ -d $SET/app ] || die "no AHL Settings at $SET (AHL_SETTINGS)"
+  settings_key_env; rm -f $O/ahl-settings.apk   # none of an earlier build if this one fails
+  say "AHL Settings: Gradle"
+  v=$(cat $T/data/version)
+  (cd $SET && AHL_VERSION=$v JAVA_HOME=$AHL_JDK ANDROID_HOME=$TL/android-sdk GRADLE_USER_HOME=$AHL_BASE/gradle-home \
+    nice -n 10 $TL/$GRADLE/bin/gradle --no-daemon -q :app:assembleRelease) || die "AHL Settings: Gradle failed"
+  badging=$(aapt2 dump badging $apk)   # (no pipe into grep -q: it ends early, and pipefail takes aapt2's SIGPIPE for a failure)
+  [[ $badging == *"versionName='$v'"* ]] || die "AHL Settings: its versionName is not AHL's $v"
+  [[ $badging != *application-debuggable* ]] || die "AHL Settings: debuggable"
+  mkdir -p $O; cp $apk $O/ahl-settings.apk
 }
 
 # --- package
 KNOWN_KEYS=$R/data/release-keys.txt
 # a release is of one state: the tree and AHL Settings built with AHL_RELEASE=1 from the commit that lies here
 release_state() {
-  local v=$(cat $T/data/version) V=$(cat $R/VERSION) c b r
-  [ "$v" = "$V" ] || die "not a release: the tree $T is AHL $v, VERSION is $V: AHL_RELEASE=1 make-ahl build"
-  for r in $R $SET; do [ -z "$(git -C $r status --porcelain -- . 2>&1)" ] || die "not a release: $r is no git clone, or has uncommitted changes"; done
-  c=$(git -C $R rev-parse --short=12 HEAD); b=$(sed -n 's/^ro.ahl.build.runtime=//p' $T/data/build.prop)
-  [ "$b" = "$c" ] || die "not a release: the tree $T is built from $b, here is $c: make-ahl build"
-  B=$($TL/android-sdk/build-tools/35.0.0/aapt2 dump badging $O/ahl-settings.apk) || die "not a release: $O/ahl-settings.apk is not readable"
-  [[ $B == *"versionName='$V'"* ]] || die "not a release: $O/ahl-settings.apk is not of the version $V: make-ahl build"
-  c=$(git -C $SET rev-parse --short=12 HEAD)
-  b=$($TL/android-sdk/build-tools/35.0.0/aapt2 dump resources $O/ahl-settings.apk | sed -n '/ string\/build_commit$/{n;s/.*"\(.*\)".*/\1/p}')
-  [ "$b" = "$c" ] || die "not a release: $O/ahl-settings.apk is built from ${b:-an unknown commit}, $SET is $c: make-ahl build"
+  local tree=$(cat $T/data/version) version=$(cat $R/VERSION) d here built badging
+  [ "$tree" = "$version" ] || die "not a release: the tree $T is AHL $tree, VERSION is $version: AHL_RELEASE=1 make-ahl build"
+  for d in $R $SET; do no_changes $d || die "not a release: $d is no git clone, or has uncommitted changes"; done
+  here=$(git -C $R rev-parse --short=12 HEAD) built=$(sed -n 's/^ro.ahl.build.runtime=//p' $T/data/build.prop)
+  [ "$built" = "$here" ] || die "not a release: the tree $T is built from $built, here is $here: make-ahl build"
+  badging=$(aapt2 dump badging $O/ahl-settings.apk) || die "not a release: $O/ahl-settings.apk is not readable"
+  [[ $badging == *"versionName='$version'"* ]] || die "not a release: $O/ahl-settings.apk is not of the version $version: make-ahl build"
+  here=$(git -C $SET rev-parse --short=12 HEAD) built=$(aapt2 dump resources $O/ahl-settings.apk | sed -n '/ string\/build_commit$/{n;s/.*"\(.*\)".*/\1/p}')
+  [ "$built" = "$here" ] || die "not a release: $O/ahl-settings.apk is built from ${built:-an unknown commit}, $SET is $here: make-ahl build"
+}
+# the tree may be of a build without AHL_RELEASE: its device world's key says which WebView is in it
+release_webview() {
+  local finished=WV_SHA256_$A_ISA store=${AHL_STORE:-$C/store}/device-$ARCH
+  source $R/components/webview.sh
+  grep -qxF "webview ${!finished}" $store/$(sed -n 's/^device //p' $T/components.txt)/.keytext \
+    || die "not a release: the WebView in $T is not the finished APK: make-ahl webview --finished, then make-ahl build"
+}
+release_newest() {
+  if [ "${AHL_RELEASE_PINNED:-}" = 1 ]; then say "AHL_RELEASE_PINNED=1: not asked whether the security fixes and the WebView are the newest"; return; fi
+  python3 -I $R/tools/security.py current >&2 || die "not a release: raise the versions named above, commit, test and build again (an old release once more: AHL_RELEASE_PINNED=1)"
+}
+release_signatures() {
+  AHL_AOSP=$X python3 -I $R/tools/signatures.py --certs $AHL_SIGN_KEYS --known $KNOWN_KEYS $T $O/ahl-settings.apk > $O/signatures.txt && return
+  grep '^RED' $O/signatures.txt >&2 || :; die "signatures: not a release ($O/signatures.txt)"
+}
+# a release is signed with its own keys, of one state, and has the newest fixes: nothing with a test key into it
+release_ready() {
+  [ "${AHL_RELEASE:-}" = 1 ] || return 0
+  [ -n "${AHL_SIGN_KEYS:-}" ] || die "a release needs its signing keys: AHL_SIGN_KEYS=DIR (docs/signing.md)"
+  [ -n "${AHL_UPDATE_KEY:-}" ] || die "a release is signed: AHL_UPDATE_KEY=FILE (docs/signing.md)"
+  [ -n "${AHL_UPDATE_URL:-}" ] || die "a release finds its updates: AHL_UPDATE_URL (docs/signing.md)"
+  release_state; release_newest; release_webview; release_signatures
+}
+# what package and android start with: a finished build, a release's checks, the key of the signatures
+deliverable() {
+  [ -f $O/ahl-settings.apk ] && [ -d $T/broker ] || die "make-ahl build first"
+  release_ready
+  [ -z "${AHL_UPDATE_KEY:-}" ] || update_key
 }
 # in a process group of its own, waited for: a signal is answered at once, not after the command
 run_group() { set -m; "$@" & RG=$!; set +m; wait $RG; }
@@ -254,208 +337,256 @@ update_key() {
   [ "${AHL_RELEASE:-}" != 1 ] || grep -qixE "$KEY +updates" $KNOWN_KEYS || die "not a release: AHL_UPDATE_KEY is not the key named in $KNOWN_KEYS, installations would refuse the update; it is: ${KEY,,} updates"
 }
 
-# --- pages
-# the site: the page of the project, and what the AppImages find their updates by
+# The AppImage. A release's is signed in itself, for its updates, and with a signature beside it, for people. It finds its updates by ahl-ARCH.AppImage.zsync at the
+# fixed address of the update site (pages), which names the file of that release on GitHub, whatever other releases (the WebView's) or betas there are; without
+# AHL_UPDATE_URL it has no address
+appimage() {
+  local f n=ahl-$ARCH.AppImage from=$TL/appimage traces=warn
+  mkdir -p $from $O
+  for f in $AI_RUNTIME $AI_SOURCES $AI_RUST; do [ -n "${AI_URL[$f]:-}" ] || die "no AppImage runtime for $ARCH"; fetch "${AI_URL[$f]}" $from/$f ${AI_SHA[$f]}; done
+  [ -z "${AHL_UPDATE_URL:-}" ] || export AI_UPDATE="zsync|${AHL_UPDATE_URL%/}/$n.zsync" AI_FILE_URL=$RELEASES/$(release_tag)/$n
+  [ "${AHL_RELEASE:-}" != 1 ] || traces=stop
+  run_group env AI_ARCH=$ARCH AI_STARTER=$O/ahl-settings.apk AI_SIGN_HOME=${AHL_UPDATE_KEY:+$GH} AI_SIGN_KEY=${AHL_UPDATE_KEY:+$KEY} AI_TRACES=$traces AI_TRACE_PATHS="$AHL_BASE $C $X $R $SET" \
+    bash $R/appimage/build.sh $T $AIW $from || die "the AppImage was not built"
+  rm -f $O/$n.asc $O/$n.zsync; mv $AIW/$n $O/; [ ! -f $AIW/$n.zsync ] || mv $AIW/$n.zsync $O/
+  signature $O/$n || die "the AppImage is not signed"
+}
+
+# --- pages: the project's page, and what the AppImages find their updates by
 pages() {
-  local S=$O/pages V n a x tag
-  V=$(cat $T/data/version); [ -n "${AHL_UPDATE_URL:-}" ] || die "the address of the site: AHL_UPDATE_URL"
-  [ "${AHL_RELEASE:-}" != 1 ] || [[ $V != *-dev* ]] || die "$T is AHL $V, no release (AHL_RELEASE=1 make-ahl build)"
-  # one site for both architectures: what is missing here, its users would lose
-  tag=$(release_tag)
+  local site=$O/pages version bytes
+  version=$(cat $T/data/version); [ -n "${AHL_UPDATE_URL:-}" ] || die "the address of the site: AHL_UPDATE_URL"
+  [ "${AHL_RELEASE:-}" != 1 ] || [[ $version != *-dev* ]] || die "$T is AHL $version, no release (AHL_RELEASE=1 make-ahl build)"
+  pages_updates
+  rm -rf $site; mkdir -p $site; cp $O/ahl-{x86_64,aarch64}.AppImage.zsync $site/; : > $site/.nojekyll
+  cp -r $R/tools/pages/. $site/
+  pages_index $version > $site/index.html
+  bytes=$(find $site -type f -printf '%s\n' | awk '{s += $1} END {printf "%.0f", s}')
+  say "pages: $(find $site -type f | wc -l) files, $((bytes / 1000000)) MB"
+  [ $bytes -le 1000000000 ] || die "the site is larger than 1 GB, the limit of GitHub Pages"
+  rm -f $O/ahl-*-pages.tar $O/ahl-*-pages.tar.sha256
+  tar -C $site --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX -cf $O/ahl-$version-pages.tar .
+  (cd $O && sha256sum ahl-$version-pages.tar > ahl-$version-pages.tar.sha256)
+  BUILT=": $O/ahl-$version-pages.tar (the site: $site)"
+}
+# one site for both architectures: what is missing here, its users would lose
+pages_updates() {
+  local a x tag=$(release_tag)
   for a in x86_64 aarch64; do
     x=ahl-$a.AppImage; [ -f $O/$x.zsync ] || die "no $O/$x.zsync: make-ahl package --arch $a first, with AHL_UPDATE_URL, else its installations get no update any more"
     [ "$(sed -n '/^$/q; s/^URL: //p' $O/$x.zsync | tr -d '\0')" = $RELEASES/$tag/$x ] || die "$O/$x.zsync is not of the release $tag: make-ahl package --arch $a"
   done
-  rm -rf $S; mkdir -p $S; cp $O/ahl-{x86_64,aarch64}.AppImage.zsync $S/; : > $S/.nojekyll
-  cp -r $R/tools/pages/. $S/
-  sed "/pending/d; s|@NAME@|$(version_name $V)|g; s|@SITE@|${AHL_UPDATE_URL%/}|g; s|@RELEASE@|$RELEASES/$tag|g" $R/tools/pages/index.html > $S/index.html
-  [[ $V == *-* ]] || sed -i '/class="lead prerelease"/d' $S/index.html   # the word about the beta
-  n=$(find $S -type f -printf '%s\n' | awk '{s += $1} END {printf "%.0f", s}')
-  say "pages: $(find $S -type f | wc -l) files, $((n / 1000000)) MB"
-  [ $n -le 1000000000 ] || die "the site is larger than 1 GB, the limit of GitHub Pages"
-  rm -f $O/ahl-*-pages.tar $O/ahl-*-pages.tar.sha256
-  tar -C $S --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX -cf $O/ahl-$V-pages.tar .
-  (cd $O && sha256sum ahl-$V-pages.tar > ahl-$V-pages.tar.sha256)
+}
+# pages_index VERSION: the page; the word about the beta only for one
+pages_index() {
+  local beta=; [[ $1 == *-* ]] || beta='/class="lead prerelease"/d'
+  sed "/pending/d; s|@NAME@|$(version_name $1)|g; s|@SITE@|${AHL_UPDATE_URL%/}|g; s|@RELEASE@|$RELEASES/$(release_tag)|g; $beta" $R/tools/pages/index.html
+}
+
+# --- sources: the archives beside a release, of every delivered part whose licence asks for its source (tools/sources.py)
+sources() {
+  local d series=()
+  [ -f $T/device/licenses/sources.tsv ] || die "make-ahl build first"
+  for d in $R $SET; do no_changes $d || die "$d is no git clone, or has uncommitted changes"; done
+  for d in $R/aosp/security/*/series $R/aosp/patches/series; do [ ! -f $d ] || series+=(--series ${d%/series}); done
+  eval "$(venus_source)"
+  mkdir -p $C/src/chromium
+  python3 -I $R/tools/sources.py --aosp $X --world $T/device/licenses/sources.tsv "${series[@]}" \
+    --virgl $VR --virgl-commit $VR_COMMIT --virgl-patches $R/components/venus --repo runtime=$R --repo settings=$SET \
+    --webview $R/data/webview-sources.txt --webview-apk $T/device/system/product/app/webview/webview.apk --cache $C/src/chromium \
+    --version "$(cat $T/data/version)" --out $O/sources
+  [ ! -f $O/ahl-$ARCH.AppImage ] || sources_appimage
+  sources_linux
+}
+# what the AppImage has beside the tree
+sources_appimage() {
+  local f
+  printf '\nThe AppImage (runtime/appimage): the released archives, bubblewrap and AppImageUpdate with the .diff there; its programs are built by sdk.sh and updatetool.sh\n' >> $O/sources/SOURCES.txt
+  for f in $AI_SOURCES; do cp $TL/appimage/$f $O/sources/; echo "$f  ${AI_URL[$f]}" >> $O/sources/SOURCES.txt; done
+  (cd $O/sources && rm -f SHA256SUMS && sha256sum -- * > ../SHA256SUMS.new && mv ../SHA256SUMS.new SHA256SUMS)
+}
+# what the packages are built from, where the recipes and make-ahl linux look for it
+sources_linux() {
+  local f
+  linux_sources
+  for f in $LINUX_SOURCES; do cp $LS/$f $O/sources/; done
+  (cd $O/sources && sha256sum $LINUX_SOURCES | sort -k2 - SHA256SUMS -u -o SHA256SUMS)
+  BUILT=": $O/sources"
 }
 
 # --- the two halves
-# a release is signed with its own keys, of one state, and has the newest fixes: nothing with a test key into it
-release_ready() {
-  [ "${AHL_RELEASE:-}" = 1 ] || return 0
-  [ -n "${AHL_SIGN_KEYS:-}" ] || die "a release needs its signing keys: AHL_SIGN_KEYS=DIR (docs/signing.md)"
-  [ -n "${AHL_UPDATE_KEY:-}" ] || die "a release is signed: AHL_UPDATE_KEY=FILE (docs/signing.md)"
-  [ -n "${AHL_UPDATE_URL:-}" ] || die "a release finds its updates: AHL_UPDATE_URL (docs/signing.md)"
-  release_state
-  if [ "${AHL_RELEASE_PINNED:-}" = 1 ]; then say "AHL_RELEASE_PINNED=1: not asked whether the security fixes and the WebView are the newest"
-  else python3 -I $R/tools/security.py current >&2 || die "not a release: raise the versions named above, commit, test and build again (an old release once more: AHL_RELEASE_PINNED=1)"; fi
-  # the tree may be of a build without AHL_RELEASE: its device world's key says which WebView is in it
-  ( source $R/components/webview.sh; n=WV_SHA256_$A_ISA; grep -qxF "webview ${!n}" ${AHL_STORE:-$C/store}/device-$ARCH/$(sed -n 's/^device //p' $T/components.txt)/.keytext ) \
-    || die "not a release: the WebView in $T is not the finished APK: make-ahl webview --finished, then make-ahl build"
-  AHL_AOSP=$X python3 -I $R/tools/signatures.py --certs $AHL_SIGN_KEYS --known $KNOWN_KEYS $T $O/ahl-settings.apk > $O/signatures.txt \
-    || { grep '^RED' $O/signatures.txt >&2 || true; die "signatures: not a release ($O/signatures.txt)"; }
-}
 # the Android half as one file, laid out below a PREFIX
 android() {
-  local A=$C/android-$ARCH V f
-  V=$(cat $T/data/version); f=ahl-android-$V-$ARCH.tar.zst
+  local dir=$C/android-$ARCH version f
+  version=$(cat $T/data/version); f=ahl-android-$version-$ARCH.tar.zst
   . $R/components/android.sh
-  [ ! -e $A ] || rm -rf --one-file-system $A; mkdir -p $A/ahl; android_part $T $A/ahl $O/ahl-settings.apk
-  python3 -I $R/tools/licenses.py app $A --map $R/data/licenses.txt --license $R/aosp/vendor/ahl/LICENSE --readme $R/appimage/licenses-README
-  { echo "android $V $ARCH"; cat $T/components.txt; } > $A/ahl/components.txt
+  fresh $dir; mkdir $dir/ahl; android_part $T $dir/ahl $O/ahl-settings.apk
+  python3 -I $R/tools/licenses.py app $dir --map $R/data/licenses.txt --license $R/aosp/vendor/ahl/LICENSE --readme $R/appimage/licenses-README
+  { echo "android $version $ARCH"; cat $T/components.txt; } > $dir/ahl/components.txt
   rm -f $O/ahl-android-*-$ARCH.tar.zst*
   # (a package's files are root's: what AOSP's build leaves readable to its owner only, AHL could not read)
-  tar -C $A --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX --mtime=@0 --transform='flags=r;s,^ahl,lib/ahl,' -c ahl share | zstd -q -T0 -${AHL_LEVEL:-19} -o $O/$f
+  tar -C $dir --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX --mtime=@0 --transform='flags=r;s,^ahl,lib/ahl,' -c ahl share | zstd -q -T0 -${AHL_LEVEL:-19} -o $O/$f
   (cd $O && sha256sum $f > $f.sha256)
-  [ -z "${AHL_UPDATE_KEY:-}" ] || gpg --homedir $GH --batch --yes --armor --detach-sign -u $KEY -o $O/$f.asc $O/$f || die "$f is not signed"
-  rm -rf --one-file-system $A
+  signature $O/$f || die "$f is not signed"
+  rm -rf --one-file-system $dir
 }
-# the Linux half, with this system's compiler and libraries: LX/out
-LX=$C/linux-$ARCH
-linux_sources() { local f D=${AHL_LINUX_SOURCES:-$TL/linux}; mkdir -p $D; for f in $LINUX_SOURCES; do fetch "${AI_URL[$f]}" $D/$f ${AI_SHA[$f]}; done; }
+# the Linux half, with this system's compiler and libraries: LX/out; its sources are in LS
+LX=$C/linux-$ARCH LS=${AHL_LINUX_SOURCES:-$TL/linux}
+linux_sources() { local f; mkdir -p $LS; for f in $LINUX_SOURCES; do fetch "${AI_URL[$f]}" $LS/$f ${AI_SHA[$f]}; done; }
+# linux_command [check | -jN]
+linux_command() {
+  LINUX_JOBS=$(nproc)
+  case ${1:-} in
+    check) linux_check; exit;;
+    -j[0-9]*) LINUX_JOBS=${1#-j};;
+    "") ;;
+    *) die "linux [check | -jN]";;
+  esac
+  linux
+}
+linux_check() {
+  all_there both linux || exit 1
+  say "linux: everything to build it is here"
+  lacking codecs; [ -z "$LACKS" ] || say "optional, missing:$LACKS (video decoding by the graphics card): $GET"
+  lacking run; [ -z "$LACKS" ] || say "to run AHL, missing:$LACKS: $GET"
+}
 linux() {
-  local f D=${AHL_LINUX_SOURCES:-$TL/linux}
+  local status
   [ $ARCH = $(uname -m) ] || die "linux: for this machine's architecture only"
   all_there both linux || exit 1
   lacking codecs; [ -z "$LACKS" ] || say "without$LACKS: no video decoding by the graphics card (${GET:-})"
   linux_sources
   . $R/components/linux.sh; . $R/components/version.sh
-  [ ! -e $LX ] || rm -rf --one-file-system $LX; mkdir -p $LX
+  fresh $LX
   set +e   # (in a condition the subshell would go on after an error)
-  ( set -e; linux_rust $LX/rust $LX/out/own $D; linux_bwrap $LX/bwrap $LX/out/bin $D/bubblewrap-*.tar.*; linux_venus $LX/venus $LX/out/venus $D/virglrenderer-*.tar.* ) > $LX/log 2>&1
-  f=$?; set -e
-  [ $f = 0 ] || { grep -E "error|ERROR|FAILED" $LX/log >&2 || tail -20 $LX/log >&2; die "linux: the build failed ($LX/log)"; }
+  ( set -e
+    linux_rust $LX/rust $LX/out/own $LS
+    linux_bwrap $LX/bwrap $LX/out/bin $LS/bubblewrap-*.tar.*
+    linux_venus $LX/venus $LX/out/venus $LS/virglrenderer-*.tar.* ) > $LX/log 2>&1
+  status=$?; set -e
+  [ $status = 0 ] || { grep -E "error|ERROR|FAILED" $LX/log >&2 || tail -20 $LX/log >&2; die "linux: the build failed ($LX/log)"; }
   echo "linux $(ahl_version) $(cd $LX/out && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-16)" > $LX/out/components.txt
+  BUILT=": $LX/out"
 }
-# both halves below DESTDIR/PREFIX, or for a package one of them: android, linux. Where AHL is and who updates it is said in one place, PREFIX/bin/ahl
+# install_ahl ARCHIVE [android | linux]: both halves below DESTDIR/PREFIX, or for a package one of them. Where AHL is and who updates it is said in one place, PREFIX/bin/ahl
 install_ahl() {
-  local f=$1 h=$2 P=${PREFIX:-/usr/local} ID=io.github.Jimbambuli.AHL d t a v x=()
-  case $h in ""|android|linux) ;; *) die "install: ARCHIVE [android | linux]";; esac
-  [ -f "$f" ] || die "install: the Android half: make-ahl install ahl-android-VERSION-$ARCH.tar.zst"
-  [ "$h" = android ] || [ -f $LX/out/components.txt ] || die "install: make-ahl linux first"
-  [[ $P = /* ]] && [[ $DESTDIR$P != *[[:space:]]* ]] || die "install: PREFIX is a path from / on, without spaces: $P"
-  d=$DESTDIR$P t=$DESTDIR$P/lib/ahl
-  [ ! -e $t/$([ "$h" != linux ] || echo own) ] || die "install: $t is there, remove it first"
-  (cd "$(dirname "$f")" && sha256sum -c > /dev/null 2>&1 "$(basename "$f").sha256") || die "install: $f is not what $f.sha256 says"
-  [ "$h" != linux ] || x=(lib/ahl/components.txt)
-  mkdir -p $d; zstd -dc < "$f" | tar -x -C $d --no-same-owner "${x[@]}" || die "install: $f is not readable"
-  [ "$h" != android ] || { rm $t/components.txt; return 0; }   # (it names both halves: the Linux half's)
-  read -r _ v a < $t/components.txt; read -r _ LV _ < $LX/out/components.txt
-  if [ "$v $a" != "$LV $ARCH" ]; then chmod -R u+w $t; rm -rf --one-file-system $t; die "install: the Android half is $v for $a, the Linux half $LV for $ARCH: both have to be the same"; fi
+  local archive=$1 half=$2 prefix=${PREFIX:-/usr/local} to t
+  to=$DESTDIR$prefix t=$DESTDIR$prefix/lib/ahl
+  case $half in ""|android|linux) ;; *) die "install: ARCHIVE [android | linux]";; esac
+  [ -f "$archive" ] || die "install: the Android half: make-ahl install ahl-android-VERSION-$ARCH.tar.zst"
+  [ "$half" = android ] || [ -f $LX/out/components.txt ] || die "install: make-ahl linux first"
+  [[ $prefix = /* ]] && [[ $to != *[[:space:]]* ]] || die "install: PREFIX is a path from / on, without spaces: $prefix"
+  [ ! -e $t/$([ "$half" != linux ] || echo own) ] || die "install: $t is there, remove it first"
+  install_android
+  [ "$half" != android ] || { rm $t/components.txt; return 0; }   # (it names both halves: the Linux half's)
+  install_linux
+  install_desktop
+  [ "${APPARMOR:-}" != 1 ] || install_apparmor
+}
+# (these four: with install_ahl's variables) of the archive, for the Linux half alone, only what says its version
+install_android() {
+  local only=(); [ "$half" != linux ] || only=(lib/ahl/components.txt)
+  (cd "$(dirname "$archive")" && sha256sum -c > /dev/null 2>&1 "$(basename "$archive").sha256") || die "install: $archive is not what $archive.sha256 says"
+  mkdir -p $to; zstd -dc < "$archive" | tar -x -C $to --no-same-owner "${only[@]}" || die "install: $archive is not readable"
+}
+install_linux() {
+  local version arch linux
+  read -r _ version arch < $t/components.txt; read -r _ linux _ < $LX/out/components.txt
+  if [ "$version $arch" != "$linux $ARCH" ]; then
+    chmod -R u+w $t; rm -rf --one-file-system $t; die "install: the Android half is $version for $arch, the Linux half $linux for $ARCH: both have to be the same"
+  fi
   cat $LX/out/components.txt $t/components.txt > $t/components.new; mv $t/components.new $t/components.txt
   cp -r $LX/out/{own,bin,venus} $t/
   # own/command: that the system updates it, and what menu entries call (rust/host/src/lib.rs)
-  mkdir -p $d/bin; ln -s ../lib/ahl/own/bin/ahl $d/bin/ahl; echo $P/bin/ahl > $t/own/command
-  install -Dm644 -t $d/share/applications $R/data/desktop/$ID.desktop
-  install -Dm644 -t $d/share/icons/hicolor/scalable/apps $R/data/desktop/$ID.svg; install -Dm644 -t $d/share/icons/hicolor/symbolic/apps $R/data/desktop/$ID-symbolic.svg
-  sed "s|@VERSION@|$v|" $R/data/desktop/$ID.metainfo.xml | install -Dm644 /dev/stdin $d/share/metainfo/$ID.metainfo.xml
-  # (as rust/host/src/root.rs makes it for an AppImage)
-  [ "${APPARMOR:-}" != 1 ] || printf 'abi <abi/4.0>,\nprofile ahl-package "%s/{bin/bwrap,own/bin/storagemount}" flags=(unconfined) {\n  userns,\n}\n' $P/lib/ahl | install -Dm644 /dev/stdin $DESTDIR/etc/apparmor.d/ahl-package
+  mkdir -p $to/bin; ln -s ../lib/ahl/own/bin/ahl $to/bin/ahl; echo $prefix/bin/ahl > $t/own/command
+}
+install_desktop() {
+  local id=io.github.Jimbambuli.AHL from=$R/data/desktop version
+  read -r _ version _ < $LX/out/components.txt
+  install -Dm644 -t $to/share/applications $from/$id.desktop
+  install -Dm644 -t $to/share/icons/hicolor/scalable/apps $from/$id.svg
+  install -Dm644 -t $to/share/icons/hicolor/symbolic/apps $from/$id-symbolic.svg
+  sed "s|@VERSION@|$version|" $from/$id.metainfo.xml | install -Dm644 /dev/stdin $to/share/metainfo/$id.metainfo.xml
+}
+# (as rust/host/src/root.rs makes it for an AppImage)
+install_apparmor() {
+  printf 'abi <abi/4.0>,\nprofile ahl-package "%s/{bin/bwrap,own/bin/storagemount}" flags=(unconfined) {\n  userns,\n}\n' $prefix/lib/ahl | install -Dm644 /dev/stdin $DESTDIR/etc/apparmor.d/ahl-package
 }
 
 # --- clean
-# remove PATH...: only below AHL_BASE (or AHL Settings' Gradle outputs); paths and sizes first, with AHL_CLEAN_ASK=1 only after a "yes"; mounts below are unmounted first and rm stays on its file system (tools/rmtree)
+# removable PATH...: those that are there, as REMOVE, without the ones below another one; only below AHL_BASE, or AHL Settings' Gradle outputs
+removable() {
+  local p q path below base=$(realpath -m $AHL_BASE) settings=$(realpath -m $SET) all=()
+  for p; do
+    path=$(realpath -m "$p")
+    case $path/ in "$base"/?*|"$settings"/app/build/|"$settings"/splitdemo/build/|"$settings"/.gradle/) ;; *) die "not removed, outside $AHL_BASE: $p";; esac
+    if [ -e "$path" ] || [ -L "$path" ]; then all+=("$path"); fi
+  done
+  REMOVE=()
+  for p in "${all[@]}"; do
+    below=; for q in "${all[@]}"; do [[ $p != "$q"/* ]] || below=1; done
+    [ -n "$below" ] || REMOVE+=("$p")
+  done
+}
+# remove PATH...: paths and sizes first, with AHL_CLEAN_ASK=1 only after a "yes"; mounts below are unmounted first and rm stays on its file system (tools/rmtree)
 remove() {
-  local p q r b=$(realpath -m $AHL_BASE) s=$(realpath -m $SET) all=() list=() t=0 k in a
-  for p in "$@"; do r=$(realpath -m "$p")
-    case $r/ in "$b"/?*|"$s"/app/build/|"$s"/splitdemo/build/|"$s"/.gradle/) ;; *) die "not removed, outside $AHL_BASE: $p";; esac
-    [ -e "$r" ] || [ -L "$r" ] && all+=("$r"); done
-  for p in "${all[@]}"; do in=; for q in "${all[@]}"; do [[ $p == "$q"/* ]] && in=1; done; [ -n "$in" ] || list+=("$p"); done
-  [ ${#list[@]} -gt 0 ] || { say "nothing to remove"; return 0; }
-  for p in "${list[@]}"; do k=$(du -sk --one-file-system "$p" 2> /dev/null | cut -f1); t=$((t + ${k:-0}))
-    printf '  %8s  %s\n' "$(numfmt --to=iec --from-unit=1024 ${k:-0})" "$p"; done
-  say "that is $(numfmt --to=iec --from-unit=1024 $t)"
+  local p size total=0 answer
+  human() { numfmt --to=iec --from-unit=1024 $1; }
+  removable "$@"
+  [ ${#REMOVE[@]} -gt 0 ] || { say "nothing to remove"; return 0; }
+  for p in "${REMOVE[@]}"; do
+    size=$(du -sk --one-file-system "$p" 2> /dev/null | cut -f1); total=$((total + ${size:-0}))
+    printf '  %8s  %s\n' "$(human ${size:-0})" "$p"
+  done
+  say "that is $(human $total)"
   if [ "${AHL_CLEAN_ASK:-}" = 1 ] && [ "${AHL_CLEAN_YES:-}" != 1 ]; then
     [ -t 0 ] || die "nothing removed: only in a terminal (a yes), or with AHL_CLEAN_YES=1"
-    read -r -p "make-ahl: remove these, the sources among them? type yes: " a; [ "$a" = yes ] || die "nothing removed"
+    read -r -p "make-ahl: remove these, the sources among them? type yes: " answer; [ "$answer" = yes ] || die "nothing removed"
   fi
-  rmtree "${list[@]}" || die "not everything was removed (above)"
+  rmtree "${REMOVE[@]}" || die "not everything was removed (above)"
   say "removed"
 }
+# clean [--all | --sources]
 clean() {
-  local lvl=${1:-} p
-  case $lvl in ""|--all|--sources) ;; *) die "clean [--all | --sources]";; esac
-  p="$C/store $C/tree-x86_64 $C/tree-aarch64 $C/build $C/log $C/appimage $C/appimage-aarch64 $C/linux-x86_64 $C/linux-aarch64 $C/android-x86_64 $C/android-aarch64 $O \
-     $SET/app/build $SET/splitdemo/build $SET/.gradle $X/out/soong/.intermediates/vendor/ahl $X/out-arm64/soong/.intermediates/vendor/ahl"
-  [ -z "$lvl" ] || p="$p $X/out $X/out-arm64 $C/ccache $C/ccache-aosp"
-  [ "$lvl" = --sources ] && { p="$p $X $X-patched-projects $X-series-added $X-tree.lock $C/src $C/bin $TL $AHL_BASE/gradle-home $AHL_BASE/chromium"
-    say "WARNING: --sources removes the fetched sources and tools too; the next make-ahl setup downloads AOSP again (about 30 GB)"; }
-  say "clean${lvl:+ $lvl}:"; AHL_CLEAN_ASK=$([ "$lvl" = --sources ] && echo 1) remove $p
+  local level=${1:-} ask= a paths
+  case $level in ""|--all|--sources) ;; *) die "clean [--all | --sources]";; esac
+  [ -x $AHL_BASE/bin/rmtree ] || own_rmtree
+  paths=($C/store $C/build $C/log $C/appimage $C/appimage-aarch64 $O $SET/app/build $SET/splitdemo/build $SET/.gradle
+    $X/out/soong/.intermediates/vendor/ahl $X/out-arm64/soong/.intermediates/vendor/ahl)
+  for a in x86_64 aarch64; do paths+=($C/tree-$a $C/linux-$a $C/android-$a); done
+  [ -z "$level" ] || paths+=($X/out $X/out-arm64 $C/ccache $C/ccache-aosp)
+  if [ "$level" = --sources ]; then
+    ask=1; paths+=($X $X-patched-projects $X-series-added $X-tree.lock $C/src $C/bin $TL $AHL_BASE/gradle-home $AHL_BASE/chromium)
+    say "WARNING: --sources removes the fetched sources and tools too; the next make-ahl setup downloads AOSP again (about 30 GB)"
+  fi
+  say "clean${level:+ $level}:"; AHL_CLEAN_ASK=$ask remove "${paths[@]}"
 }
+
+# --- the commands
+# timed NAME COMMAND...: and at the end that NAME is done, in what time and (BUILT) with what
+BUILT=
+timed() { local n=$1 t=$(date +%s); shift; "$@"; say "$n done in $(( $(date +%s) - t )) s$BUILT"; }
+package_command() { deliverable; appimage; BUILT=": $O/ahl-$ARCH.AppImage"; }
+android_command() { deliverable; android; BUILT=": $(ls $O/ahl-android-*-$ARCH.tar.zst)"; }
+packages_command() {
+  all_there both linux codecs || exit 1
+  [ "$1" != check ] || { say "packages: the libraries to build them are here"; exit; }
+  . $R/packaging/build.sh; packages "$1"; BUILT=": $O/packages"
+}
+usage() { sed -n '2,/^set -eo/p' $0 | sed '$d; s/^# \{0,1\}//'; exit 2; }
 
 case $1 in
   check) check;;
-  clean) [ -x $AHL_BASE/bin/rmtree ] || { mkdir -p $AHL_BASE/bin; install -m755 $R/tools/rmtree $AHL_BASE/bin/rmtree; }; clean "$2";;
-  setup)
-    t=$(date +%s); check
-    mkdir -p $AHL_BASE/bin; install -m755 $R/tools/rmtree $AHL_BASE/bin/rmtree
-    repo_tool; aosp_sources; virgl_source; sdk; settings_tools; settings_key
-    say "setup done in $(( $(date +%s) - t )) s";;
-  webview)
-    t=$(date +%s); webview "$2"
-    say "webview done in $(( $(date +%s) - t )) s";;
-  build)
-    t=$(date +%s)
-    [ -d $X/.repo ] || die "no AOSP tree at $X: make-ahl setup first"
-    if [ "${2:-}" = --only ]; then bash $R/build --arch $ARCH --only "${3:?--only which components?}"; say "build done in $(( $(date +%s) - t )) s"; exit; fi
-    bash $R/build --arch $ARCH --no-smoke
-    [ -d $SET/app ] || die "no AHL Settings at $SET (AHL_SETTINGS)"
-    settings_key_env; rm -f $O/ahl-settings.apk   # none of an earlier build if this one fails
-    say "AHL Settings: Gradle"
-    V=$(cat $T/data/version)   # AHL's version (build: VERSION), AHL Settings' too
-    (cd $SET && AHL_VERSION=$V JAVA_HOME=$AHL_JDK ANDROID_HOME=$TL/android-sdk GRADLE_USER_HOME=$AHL_BASE/gradle-home \
-      nice -n 10 $TL/$GRADLE/bin/gradle --no-daemon -q :app:assembleRelease) || die "AHL Settings: Gradle failed"
-    # not with grep -q: it ends the pipe early, and pipefail takes aapt2's SIGPIPE for a failure
-    A=$SET/app/build/outputs/apk/release/app-release.apk
-    B=$($TL/android-sdk/build-tools/35.0.0/aapt2 dump badging $A)
-    [[ $B == *"versionName='$V'"* ]] || die "AHL Settings: its versionName is not AHL's $V"
-    [[ $B != *application-debuggable* ]] || die "AHL Settings: debuggable"
-    mkdir -p $O; cp $A $O/ahl-settings.apk
-    say "build done in $(( $(date +%s) - t )) s: tree $T, AHL Settings $O/ahl-settings.apk";;
-  package)
-    t=$(date +%s)
-    [ -f $O/ahl-settings.apk ] && [ -d $T/broker ] || die "make-ahl build first"
-    release_ready
-    [ -z "${AHL_UPDATE_KEY:-}" ] || update_key
-    appimage
-    say "package done in $(( $(date +%s) - t )) s: $O/ahl-$ARCH.AppImage";;
-  android)
-    t=$(date +%s)
-    [ -f $O/ahl-settings.apk ] && [ -d $T/broker ] || die "make-ahl build first"
-    release_ready; [ -z "${AHL_UPDATE_KEY:-}" ] || update_key
-    android
-    say "android done in $(( $(date +%s) - t )) s: $(ls $O/ahl-android-*-$ARCH.tar.zst)";;
-  linux)
-    t=$(date +%s); LINUX_JOBS=$(nproc)
-    case ${2:-} in
-      check) all_there both linux || exit 1; say "linux: everything to build it is here"
-        lacking codecs; [ -z "$LACKS" ] || say "optional, missing:$LACKS (video decoding by the graphics card): $GET"
-        lacking run; [ -z "$LACKS" ] || say "to run AHL, missing:$LACKS: $GET"; exit;;
-      -j[0-9]*) LINUX_JOBS=${2#-j};; "") ;; *) die "linux [check | -jN]";;
-    esac
-    linux; say "linux done in $(( $(date +%s) - t )) s: $LX/out";;
-  packages)
-    all_there both linux codecs || exit 1; [ "$2" != check ] || { say "packages: the libraries to build them are here"; exit; }
-    t=$(date +%s); . $R/packaging/build.sh; packages "${2:-}"; say "packages done in $(( $(date +%s) - t )) s: $O/packages"; ls -l $O/packages;;
+  setup) timed setup setup;;
+  webview) timed webview webview "$2";;
+  build) shift; timed build build_all "$@";;
+  package) timed package package_command;;
+  pages) timed pages pages;;
+  sources) timed sources sources;;
+  android) timed android android_command;;
+  linux) timed linux linux_command "${2:-}";;
   install) install_ahl "${2:-}" "${3:-}"; say "installed: ${DESTDIR:-}${PREFIX:-/usr/local}/lib/ahl";;
-  pages)
-    t=$(date +%s); pages
-    say "pages done in $(( $(date +%s) - t )) s: $O/ahl-$(cat $T/data/version)-pages.tar (the site: $O/pages)";;
-  sources)
-    t=$(date +%s)
-    [ -f $T/device/licenses/sources.tsv ] || die "make-ahl build first"
-    for d in $R $SET; do [ -z "$(git -C $d status --porcelain -- . 2>&1)" ] || die "$d is no git clone, or has uncommitted changes"; done
-    eval "$(R=$R C=$C; source $R/components/venus.sh; declare -p VR VR_COMMIT)"
-    mkdir -p $C/src/chromium; python3 -I $R/tools/sources.py --aosp $X --world $T/device/licenses/sources.tsv $(for s in $R/aosp/security/*/series $R/aosp/patches/series; do [ ! -f $s ] || echo "--series ${s%/series}"; done) \
-      --virgl $VR --virgl-commit $VR_COMMIT --virgl-patches $R/components/venus --repo runtime=$R --repo settings=$SET \
-      --webview $R/data/webview-sources.txt --webview-apk $T/device/system/product/app/webview/webview.apk --cache $C/src/chromium \
-      --version "$(cat $T/data/version)" --out $O/sources
-    if [ -f $O/ahl-$ARCH.AppImage ]; then   # what the AppImage has beside the tree
-      printf '\nThe AppImage (runtime/appimage): the released archives, bubblewrap and AppImageUpdate with the .diff there; its programs are built by sdk.sh and updatetool.sh\n' >> $O/sources/SOURCES.txt
-      for f in $AI_SOURCES; do cp $TL/appimage/$f $O/sources/; echo "$f  ${AI_URL[$f]}" >> $O/sources/SOURCES.txt; done
-      (cd $O/sources && rm -f SHA256SUMS && sha256sum -- * > ../SHA256SUMS.new && mv ../SHA256SUMS.new SHA256SUMS)
-    fi
-    linux_sources; for f in $LINUX_SOURCES; do cp ${AHL_LINUX_SOURCES:-$TL/linux}/$f $O/sources/; done   # what the packages are built from, where the recipes and make-ahl linux look for it
-    (cd $O/sources && sha256sum $LINUX_SOURCES | sort -k2 - SHA256SUMS -u -o SHA256SUMS)
-    say "sources done in $(( $(date +%s) - t )) s: $O/sources";;
-  *) sed -n '2,/^set -eo/p' $0 | sed '$d; s/^# \{0,1\}//'; exit 2;;
+  packages) timed packages packages_command "${2:-}"; ls -l $O/packages;;
+  clean) clean "$2";;
+  *) usage;;
 esac

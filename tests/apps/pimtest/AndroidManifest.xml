@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Contacts, call log and calendar test app (tests/smoke/pim.sh): the providers of the system image (ContactsProvider,
      CalendarProvider) and the apps that answer PICK/INSERT (Contacts, Calendar). pim2 is the same app without its
-     permissions granted (components/broker.sh). -->
+     permissions granted (tests/apps/build.sh). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.pim"
     android:versionCode="1" android:versionName="1.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />

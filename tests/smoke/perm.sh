@@ -50,7 +50,7 @@ chk "the decisions are kept over a restart of the world" "grep -q '^Status: ok' 
 chk "an app's permission groups as PermissionController shows them: camera and audio of an app for Android 16, nothing allowed ($(grep ^groups= $O/groups-36.txt))" 'grep -qE "^groups=\[.*($CAMERA).*\]" $O/groups-36.txt && grep -qE "^groups=\[.*($AUDIO).*\]" $O/groups-36.txt && grep -q "^granted=\[\]" $O/groups-36.txt'
 chk "... the group Files, which Android does not show for such an app, is not among them; the same app built for Android 9 has it ($(grep ^groups= $O/groups-28.txt))" '! grep -qE "$FILES" $O/groups-36.txt && grep -qE "^groups=\[.*($FILES).*\]" $O/groups-28.txt'
 chk "... a granted group is allowed (audio); WRITE_EXTERNAL_STORAGE granted by the PackageManager still shows no group Files ($(grep ^granted= $O/groups-36g.txt))" 'grep -qE "^granted=\[($AUDIO)\]" $O/groups-36g.txt && ! grep -qE "$FILES" $O/groups-36g.txt && grep -q "android.permission.WRITE_EXTERNAL_STORAGE: granted=true" $O/package-files.txt'
-NG=13   # the groups of its permissions (components/broker.sh: st_groups)
+NG=13   # the groups of its permissions (tests/apps/build.sh: st_groups)
 NA=$(awk -F', ' -v n=$NG '/^groups=\[.+\]$/ && NF == n' $O/perms.txt | wc -l)
 chk "an app's permission groups right after its installation, 100 times: $NA of $(grep -c '^groups=' $O/perms.txt) answers with all its $NG groups ($(awk -F', ' -v n=$NG '!/^groups=\[.+\]$/ || NF != n' $O/perms.txt | head -2 | tr '\n' ' '))" "[ $NA = 100 ]"
 world_end
