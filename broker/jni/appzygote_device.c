@@ -336,7 +336,9 @@ int setresuid(uid_t r, uid_t e, uid_t s) {
     errno = 0;
     return 0;
 }
-uid_t getuid(void) { return isolated >= 0 ? (uid_t)isolated : own_uid >= 0 ? (uid_t)own_uid : (uid_t)syscall(SYS_getuid); }
+// AOSP's native zygote is root on a device until it specializes. With the system's uid (the shared sandbox) libstatssocket would write from a thread of
+// its own, and the zygote ends itself when it is not alone
+uid_t getuid(void) { return isolated >= 0 ? (uid_t)isolated : own_uid >= 0 ? (uid_t)own_uid : native_zygote && !specialized ? 0 : (uid_t)syscall(SYS_getuid); }
 uid_t geteuid(void) { return isolated >= 0 ? (uid_t)isolated : own_uid >= 0 ? (uid_t)own_uid : (uid_t)syscall(SYS_geteuid); }
 gid_t getgid(void) { return own_gid >= 0 ? (gid_t)own_gid : (gid_t)syscall(SYS_getgid); }
 gid_t getegid(void) { return own_gid >= 0 ? (gid_t)own_gid : (gid_t)syscall(SYS_getegid); }
@@ -759,6 +761,7 @@ static void native_zygote_service(void) {
     if (NEXT(prctl)(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 || syscall(SYS_capset, &h, none) != 0) { fprintf(stderr, "ahl-appzygote: zygote_next: %s\n", strerror(errno)); _exit(1); }
     none_left();
     setenv("AHL_NATIVE_ZYGOTE", "1", 1);
+    if (shared) setenv("AHL_UIDS", "1", 1);   // the program reads it anew: its processes report their own uids, too
     NEXT(prctl)(PR_SET_NAME, "zygote_next-init", 0, 0, 0);
     for (;; sleep(5)) {
         struct pollfd at = {.fd = fd, .events = POLLIN};
