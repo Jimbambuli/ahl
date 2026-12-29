@@ -45,12 +45,14 @@ tool() {
   A=$(one AppImageUpdate) Z=$(one zsync2) C=$(one cpr) E=$(echo /app/src/libappimage-*) G=$(one argagg) O=/app/src/tool
   mkdir -p $O/inc/cpr
   patch -d $A -p1 < /app/appimageupdate-signatures.diff
+  patch -d $Z -p1 < /app/zsync2-without-compressed-downloads.diff
+  rm -r $Z/lib/zlib $Z/lib/libzsync/zmap.c   # its own old zlib, which nothing uses then
   configured_headers
   compile_all
   g++ -o /app/bin/appimageupdatetool $O/*.o -static-libstdc++ -static-libgcc -Wl,--gc-sections,--as-needed -L$U/lib -lcurl -lssl -lcrypto -lgpgme -lassuan -lgcrypt -lgpg-error -lz -pthread
   /app/bin/appimageupdatetool --version
   text AppImageUpdate $A/LICENSE.txt; text zsync2 $Z/COPYING; text cpr $C/LICENSE; text libappimage $E/LICENSE; text argagg $G/LICENSE
-  text json /app/src/json/LICENSE.MIT; text zlib $Z/lib/zlib/README
+  text json /app/src/json/LICENSE.MIT
 }
 # what their configure scripts would make
 configured_headers() {
@@ -65,14 +67,13 @@ compile_all() {
   defines="-D_FILE_OFFSET_BITS=64 -DLARGEFILE_SOURCE -DAPPIMAGEUPDATE_UNIX -DAPPIMAGEUPDATE_LINUX -DHAVE_LIBCURL=1 -DAPPIMAGEUPDATE_VERSION=\"${A#*-}\" -DAPPIMAGEUPDATE_GIT_COMMIT=\"release\" -DBUILD_NUMBER=\"AHL\" -DBUILD_DATE=\"\""
   for h in INTTYPES_H MEMORY_H STDINT_H STDLIB_H STRINGS_H SYS_STAT_H SYS_TYPES_H UNISTD_H TIME_H FSEEKO GETADDRINFO MEMCPY MKSTEMP PREAD PWRITE; do defines+=" -DHAVE_$h=1"; done
   includes="-I$O/inc -I$C/include -I$Z/include -I$Z/lib -I$Z/lib/libzsync -I$Z/lib/librcksum -I$A/include -I$A/src -I$E/include -I$G/include -I/app/src/json/include -I$U/include"
-  for f in $Z/lib/zlib/{inflate,adler32,inftrees,zutil,crc32}.c $Z/lib/librcksum/{rsum,hash,state,range,md4}.c $Z/lib/libzsync/{zsync,zmap,sha1}.c $Z/src/legacy_{http,progress}.c \
+  for f in $Z/lib/librcksum/{rsum,hash,state,range,md4}.c $Z/lib/libzsync/{zsync,sha1}.c $Z/src/legacy_{http,progress}.c \
     $E/src/libappimage_shared/elf.c $Z/src/{zsclient,zsmake,zsutil}.cpp $(ls $C/cpr/*.cpp | grep -v threadpool_boost) $A/src/{signing,updateinformation,updater,util,cli}/*.cpp; do
     n=$((n + 1)); echo "$(compiler $f) $CFLAGS -w $defines $includes -c $f -o $O/$n.o"
   done | sed 's/"/\\"/g' | xargs -P $(nproc) -d '\n' -n1 sh -ec
 }
 compiler() {   # FILE
   case $1 in
-    */lib/zlib/*) echo "gcc -std=gnu99 -fvisibility=hidden";;   # zsync's own inflate, for its map of a compressed file: hidden, so that the system's zlib, which reads .gz files here, keeps to its own
     *libzsync/*) echo "gcc -std=gnu99 -D_GNU_SOURCE -D_XOPEN_SOURCE -Wno-error=incompatible-pointer-types";;
     *.c) echo "gcc -std=gnu99 -D_GNU_SOURCE";;
     *) echo "g++ -std=c++17";;
