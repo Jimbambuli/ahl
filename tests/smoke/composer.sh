@@ -5,11 +5,12 @@
 # usage: composer.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt); env COMPOSER_STEPS: only these steps (default: all, in this order)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.hello; N=io.github.jimbambuli.ahl.ndktest; F=$T/own/bin/fakein; X=$XDG_RUNTIME_DIR
-STEPS=" ${COMPOSER_STEPS:-slow task refused odd same many buffers layer held hang restart} "; STEPS=${STEPS//,/ }
+STEPS=" ${COMPOSER_STEPS:-slow task refused odd same many buffers layer pip held hang restart} "; STEPS=${STEPS//,/ }
 step() { [[ $STEPS = *" $1 "* ]]; }
 rm -f $O/fault.in; mkfifo $O/fault.in
 python3 -I $B/wlfault.py $X/ahlfault $X/ahlworld $O/fault.in > $O/fault.txt 2>&1 & FP=$!
 await 10 grep -q '^ready' $O/fault.txt
+command -v wayland-info > /dev/null && WAYLAND_DISPLAY=ahlworld wayland-info > $O/globals.txt 2>&1 || echo "time   the desktop's protocols: no wayland-info" >> $O/times.txt
 world_start --setenv WAYLAND_DISPLAY ahlfault
 drive() { local p=$1; shift; python3 -I $B/appdrive.py $O $L $O $F $p "$@" >> $O/drive.txt 2>&1; }   # KWin script steps on PACKAGE's windows
 seen() { spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; python3 -I $B/windowshot.py $O/shot-$1.png $2 > $O/areas-$1.txt 2>&1; grep -q '^area ' $O/areas-$1.txt; }   # NAME RRGGBB: that colour is on the screen
@@ -28,6 +29,7 @@ install_apks $B/hello.apk; sh package install --abi x86_64 -S $(stat -c %s $B/nd
 sh settings put global hidden_api_policy 1 > /dev/null 2>&1   # (the test app's SurfaceControl calls)
 start hello $P/.Main; waitfor "hwc3-wayland: -> broker: shown" 30; T1=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3}' | tr -d :)
 drive $P move:20,20; HP=$(world_pids "^$P\$" | head -1)
+chk "the buffers go to the desktop with explicit synchronization where it has that" "! grep -qs wp_linux_drm_syncobj_manager_v1 $O/globals.txt || grep -q 'buffers with explicit synchronization' $L"
 if step slow; then layers slow
   chk "a layer whose GPU work takes 200 ms a frame does not hold another one up ($R)" "sed -n 's/.* took ms //p' <<< '$R' | awk '{for (i = 1; i <= NF; i++) late += \$i > 60} END {exit !(NF > 40 && late <= 2)}'"
   layers quick; echo "time   a frame whose GPU work took 10 ms: $R" >> $O/times.txt; fi
@@ -61,6 +63,19 @@ if step layer; then
   waitfor 'a layer surface \(top' 20; sleep 2; seen pip d81b60; PIP=$?
   echo closelayer > $O/fault.in; await 5 grep -q '^closed' $O/fault.txt; sleep 3
   chk "picture-in-picture whose layer the desktop closed comes back" "[ $PIP = 0 ] && grep -q '^closed' $O/fault.txt && seen pip-back d81b60"
+  sh activity force-stop $N > /dev/null 2>&1
+fi
+if step pip; then   # its window was maximized: the next one waits for the task at that size. Into picture-in-picture just then, some ms after its first frame
+  C0=$(composer); HIT=0; BACK=0; TRIED=0
+  for ms in 20 14 26 17 23 32 40 8; do
+    layers small; drive $N maximize:1; sleep 2; sh activity force-stop $N > /dev/null 2>&1; sleep 1.5; NL=$(wc -l < $L); TRIED=$((TRIED + 1))
+    sh activity start-activity -W -n $N/.Main --es url layers --es what pipsoon --ei after $ms > $O/start-pipsoon.txt 2>&1; sleep 3
+    since | grep -oE 'waits for its restored size|picture-in-picture on|toplevel configured|layer surface configured' > $O/pipsoon-$ms.txt; seen pipsoon d81b60 && BACK=$((BACK + 1))
+    [ "$(composer)" = "$C0" ] || break
+    grep -A1 waits $O/pipsoon-$ms.txt | grep -q picture && HIT=$((HIT + 1)) && [ $HIT -ge 2 ] && break
+  done
+  echo "time   picture-in-picture while the window waited for its size: $HIT of $TRIED starts" >> $O/times.txt
+  chk "picture-in-picture while the window waits for its restored size: a layer each time ($BACK of $TRIED), the composer goes on" "[ -n '$C0' ] && [ \"\$(composer)\" = '$C0' ] && [ $BACK = $TRIED ]"
   sh activity force-stop $N > /dev/null 2>&1
 fi
 if step held; then

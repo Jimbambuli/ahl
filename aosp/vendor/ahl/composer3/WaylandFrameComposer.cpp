@@ -227,7 +227,7 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
     const auto current = state();
     State& s = *current;
     if (!s.connected) return HWC3::Error::None;
-    // the compositor gets buffers finished (no explicit sync protocol here): the layers' and the client target's
+    // the compositor gets buffers finished (its acquire points are signaled ones): the layers' and the client target's
     for (Layer* layer : display->getOrderedLayers()) {
         if (layer->getCompositionType() != Composition::DEVICE) continue;
         ::android::base::unique_fd acquire = layer->getBuffer().getFence();
@@ -322,19 +322,14 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
         shown++;
     }
     wl_display_flush(s.dpy);
-    // the fences: a buffer that this frame replaced is given back (wl_buffer.release) and the compositor's reads of it are
-    // done (the dma-buf's implicit fences as a sync_file): a layer's previous buffer as the layer's release fence, the
-    // previous client target as the present fence; SurfaceFlinger releases the buffers with them
+    // the fences: a layer's previous buffer as the layer's release fence, the previous client target as the present fence;
+    // SurfaceFlinger releases the buffers with them
     if (prev != nullptr && prev != target) replaced.emplace_back(-1, prev);
     if (!replaced.empty()) {
-        const auto idle = [&replaced] {
-            return std::none_of(replaced.begin(), replaced.end(), [](const auto& r) { return r.second->busy; });
-        };
-        if (s.released.wait_for(l, std::chrono::milliseconds(50), idle)) s.releasedInTime++;
-        for (auto& [layer, b] : replaced) {
-            dma_buf_export_sync_file e{.flags = DMA_BUF_SYNC_WRITE, .fd = -1};
-            if (ioctl(b->fd.get(), DMA_BUF_IOCTL_EXPORT_SYNC_FILE, &e) != 0 || e.fd < 0) continue;
-            if (layer < 0) outDisplayFence->reset(e.fd); else (*outLayerFences)[layer].reset(e.fd);
+        std::vector<::android::base::unique_fd> fences = s.releaseFences(&l, replaced);
+        for (size_t i = 0; i < replaced.size(); i++) {
+            if (!fences[i].ok()) continue;
+            (replaced[i].first < 0 ? *outDisplayFence : (*outLayerFences)[replaced[i].first]) = std::move(fences[i]);
             s.presentFences++;
         }
     }

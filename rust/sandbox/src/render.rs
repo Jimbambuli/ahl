@@ -44,8 +44,16 @@ fn server_sandbox(w: &World, cache: &Path) -> Result<(Args, PathBuf)> {
     Ok((a, venus))
 }
 
+/// Whose server it is. The composer's alone also makes DRM syncobjs, for the desktop's explicit synchronization: every command more
+/// of a server is one more that an app reaches.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Of {
+    Composer,
+    Other,
+}
+
 /// The server with its socket DIR/vtest and its cache in CACHE; both made here, DIR anew.
-fn server(w: &World, dir: &Path, cache: &Path) -> Result<Args> {
+fn server(w: &World, dir: &Path, cache: &Path, of: Of) -> Result<Args> {
     match std::fs::remove_dir_all(dir) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e).about(dir.display()),
         _ => {}
@@ -57,6 +65,9 @@ fn server(w: &World, dir: &Path, cache: &Path) -> Result<Args> {
     a.rw(cache, cache);
     a.add(&[&"--chdir", &dir, &venus.join("bin/virgl_test_server")]);
     a.options("--venus --no-virgl --socket-path=vtest");
+    if of == Of::Composer {
+        a.options("--sync-objects");
+    }
     Ok(a)
 }
 
@@ -71,13 +82,13 @@ pub struct Server {
 }
 
 impl Server {
-    pub fn start(w: &World, dir: PathBuf, cache: &Path) -> Result<Server> {
-        Server::begin(dir.clone(), server(w, &dir, cache)?)
+    pub fn start(w: &World, dir: PathBuf, cache: &Path, of: Of) -> Result<Server> {
+        Server::begin(dir.clone(), server(w, &dir, cache, of)?)
     }
 
-    /// ... whose sandbox gets its cache later: what bwrap says of it (--info-fd) in INFO, which the sandbox does not have.
+    /// An app's, whose sandbox gets its cache later: what bwrap says of it (--info-fd) in INFO, which the sandbox does not have.
     pub fn start_neutral(w: &World, dir: PathBuf, cache: &Path, info: &Path) -> Result<Server> {
-        let mut a = server(w, &dir, cache)?;
+        let mut a = server(w, &dir, cache, Of::Other)?;
         let fd = a.inherit(File::create(info).about(info.display())?)?;
         a.first(&[&"--info-fd", &fd]);
         Server::begin(dir, a)

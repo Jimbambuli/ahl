@@ -535,7 +535,7 @@ void State::commit(Task* t) {
         if (p->colour) {
             if (p->pixel.wl == nullptr && !makePixel(&p->pixel)) continue;
             *p->pixel.at = p->argb;
-            wl_surface_attach(p->surface, p->pixel.wl, 0, 0);
+            attach(p->surface, &p->sync, p->pixel);
             wl_surface_damage_buffer(p->surface, 0, 0, 1, 1);
             wp_viewport_set_source(p->viewport, wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1));
             wl_surface_set_buffer_transform(p->surface, WL_OUTPUT_TRANSFORM_NORMAL);
@@ -544,9 +544,8 @@ void State::commit(Task* t) {
             p->colorSurface = nullptr;
         } else {
             if (p->attached != p->current) {
-                wl_surface_attach(p->surface, p->current->wl, 0, 0);
+                attach(p->surface, &p->sync, p->current);
                 wl_surface_damage_buffer(p->surface, 0, 0, INT32_MAX, INT32_MAX);
-                p->current->busy = true;
                 p->attached = p->current;
             }
             // the crop in the buffer as the transform turns it (the viewport's source is in the surface's coordinates)
@@ -605,21 +604,19 @@ void State::commit(Task* t) {
         const common::FRect whole{separated ? 0.0f : static_cast<float>(t->x), separated ? 0.0f : static_cast<float>(t->y),
                                   static_cast<float>(t->w + (separated ? 0 : t->x)), static_cast<float>(t->h + (separated ? 0 : t->y))};
         const common::FRect c = part(whole, {0, 0, logical(t->w), logical(t->h)}, {t->cutX, t->cutY, t->cutX + t->cutW, t->cutY + t->cutH});
-        wl_surface_attach(t->target, target->wl, 0, 0);
+        attach(t->target, &t->targetSync, target);
         wp_viewport_set_source(t->targetViewport, wl_fixed_from_double(c.left), wl_fixed_from_double(c.top),
                                wl_fixed_from_double(c.right - c.left), wl_fixed_from_double(c.bottom - c.top));
         if (!separated) t->targetX = t->x, t->targetY = t->y, t->targetW = t->w, t->targetH = t->h;
         wp_viewport_set_destination(t->targetViewport, t->cutW, t->cutH);
         wl_surface_damage_buffer(t->target, 0, 0, INT32_MAX, INT32_MAX);
-        target->busy = true;
     } else if (target != nullptr && within) {
-        wl_surface_attach(t->target, target->wl, 0, 0);
+        attach(t->target, &t->targetSync, target);
         wp_viewport_set_source(t->targetViewport, wl_fixed_from_int(separated ? 0 : t->x), wl_fixed_from_int(separated ? 0 : t->y),
                                wl_fixed_from_int(t->w), wl_fixed_from_int(t->h));
         if (!separated) t->targetX = t->x, t->targetY = t->y, t->targetW = t->w, t->targetH = t->h;
         wp_viewport_set_destination(t->targetViewport, logical(t->w), logical(t->h));
         wl_surface_damage_buffer(t->target, 0, 0, INT32_MAX, INT32_MAX);
-        target->busy = true;
     } else {
         wl_surface_attach(t->target, nullptr, 0, 0);   // hidden
     }

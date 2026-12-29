@@ -35,10 +35,12 @@
 
 #include "Display.h"
 #include "Layer.h"
+#include "SyncObjects.h"
 #include "alpha-modifier-v1-client-protocol.h"
 #include "color-representation-v1-client-protocol.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "linux-dmabuf-unstable-v1-client-protocol.h"
+#include "linux-drm-syncobj-v1-client-protocol.h"
 #include "pointer-constraints-unstable-v1-client-protocol.h"
 #include "pointer-gestures-unstable-v1-client-protocol.h"
 #include "presentation-time-client-protocol.h"
@@ -137,9 +139,19 @@ struct WaylandFrameComposer::State {
         size_t exchangedSize = 0;
         ~Buffer() { if (exchanged != nullptr) munmap(exchanged, exchangedSize); }
         uint64_t used = 0;               // the last frame that had it (State::frames)
-        bool busy = false;               // attached and not yet released by the compositor
+        bool busy = false;               // attached without a release point, and not yet released by the compositor
         std::unique_ptr<BufferReader::Source> source;   // to read it (separate), once that was asked for
         bool unreadable = false;         // ... and could not be had
+        // where the compositor tells that it let go of the buffer on a surface: a timeline each, as surfaces may do so in any order
+        struct Release {
+            wl_surface* surface;   // nullptr: that is gone
+            wp_linux_drm_syncobj_timeline_v1* line;
+            uint32_t handle;
+            uint64_t point = 0;
+            bool pending = false;
+        };
+        bool gpu = false;   // a dma-buf: has fences
+        std::vector<Release> releases;
     };
     BufferReader reader;   // (before every Buffer: it ends after them)
     // A window's part of the client target without what other windows' layers left in it (wl_shm, premultiplied ARGB8888, the
@@ -206,6 +218,7 @@ struct WaylandFrameComposer::State {
         float alpha = 1.0f;
         uint32_t bufferWidth = 0, bufferHeight = 0;
         wp_alpha_modifier_surface_v1* alphaSurface = nullptr;
+        wp_linux_drm_syncobj_surface_v1* sync = nullptr;   // while its buffer has points
         // a YCbCr buffer's matrix coefficients and range (color-representation-v1, from its dataspace), 0: an RGB buffer
         uint32_t coefficients = 0, range = 0;
         wp_color_representation_surface_v1* colorSurface = nullptr;
@@ -314,6 +327,7 @@ struct WaylandFrameComposer::State {
         wl_surface* target = nullptr;
         wl_subsurface* targetSub = nullptr;
         wp_viewport* targetViewport = nullptr;
+        wp_linux_drm_syncobj_surface_v1* targetSync = nullptr;
         // while another window's layers lie in its part of the client target: the part without them (separate)
         std::unique_ptr<Sheets> sheets;
         bool separated = false;
@@ -355,6 +369,11 @@ struct WaylandFrameComposer::State {
     zwlr_layer_shell_v1* layerShell = nullptr;      // layers of the desktop (KWin; Mutter has none)
     xdg_session_manager_v1* sessionManager = nullptr;   // the desktop keeps a window's place per app (KWin, Mutter)
     wp_alpha_modifier_v1* alphaModifier = nullptr;   // a layer's plane alpha (a compositor without it: the client target)
+    // Explicit synchronization of dma-bufs. Without it a compositor waits for a buffer's implicit fences, and a finished one still had
+    // some of the GPU's queue there (seen with amdgpu): of an app that draws more than is shown most frames came too late
+    wp_linux_drm_syncobj_manager_v1* syncManager = nullptr;
+    std::unique_ptr<SyncObjects> syncs;
+    wp_linux_drm_syncobj_timeline_v1* finished = nullptr;   // point 1 is signaled: SurfaceFlinger's buffers are waited for before
     // a YCbCr layer's matrix and range (color-representation-v1) and the combinations the compositor takes (told at the bind);
     // a compositor without it, or another combination: the client target
     wp_color_representation_manager_v1* colorReps = nullptr;
@@ -980,6 +999,14 @@ struct WaylandFrameComposer::State {
     Buffer* import(std::map<BufferKey, std::unique_ptr<Buffer>>* cache, const cros_gralloc_handle* ch, bool opaque, int64_t layer);
     void update(Plane* p, Layer* layer, std::vector<std::pair<int64_t, Buffer*>>* replaced);
     void dropSurface(Plane* p);
+    void openSync();
+    void attach(wl_surface* surface, wp_linux_drm_syncobj_surface_v1** sync, Buffer* b);
+    void attach(wl_surface* surface, wp_linux_drm_syncobj_surface_v1** sync, const Pixel& pixel);
+    Buffer::Release* releaseOn(Buffer* b, wl_surface* surface);
+    void surfaceGone(wl_surface* surface, wp_linux_drm_syncobj_surface_v1** sync);
+    void drop(const Buffer::Release& r);
+    bool held(Buffer* b);
+    std::vector<::android::base::unique_fd> releaseFences(std::unique_lock<std::mutex>* l, const std::vector<std::pair<int64_t, Buffer*>>& replaced);
     void dropBuffer(Buffer* b);
     void dropBuffers(Plane* p);
     void dropUnused(std::map<BufferKey, std::unique_ptr<Buffer>>* cache, const Buffer* use, const Buffer* attached);

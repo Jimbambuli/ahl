@@ -25,6 +25,8 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/system_properties.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -286,7 +288,25 @@ static void walk(const char* path) {
     closedir(d);
 }
 
+// a new connection to the app's render server that has answered; WHAT is sent then, and once more a question: 1 it answers still, 0 it ended the connection, -1 no server
+static int32_t rendering(uint32_t what) {
+    struct sockaddr_un at = {.sun_family = AF_UNIX, .sun_path = "/dev/socket/venus"};
+    struct timeval bound = {.tv_sec = 5};
+    const uint32_t hello[] = {4, 8 /* VCMD_CREATE_RENDERER */, 0}, version[] = {1, 11 /* VCMD_PROTOCOL_VERSION */, 5}, ask[] = {1, what, 0};
+    uint32_t answer[3];
+    int32_t s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0), r = -1;
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &bound, sizeof(bound));
+    if (connect(s, (struct sockaddr*)&at, sizeof(at)) == 0 && send(s, hello, sizeof(hello), MSG_NOSIGNAL) > 0 && send(s, version, sizeof(version), MSG_NOSIGNAL) > 0 &&
+        recv(s, answer, sizeof(answer), MSG_WAITALL) == sizeof(answer) && answer[1] == 11) {
+        send(s, ask, sizeof(ask), MSG_NOSIGNAL);
+        r = recv(s, answer, sizeof(answer), MSG_WAITALL) == sizeof(answer);
+    }
+    close(s);
+    return r;
+}
+
 static void everything(void) {
+    say("C render server|asked again %d, DRM syncobj made %d\n", rendering(11), rendering(25 /* VCMD_DRM_SYNC_CREATE */));
     shared("C", libc);
     shared("D", sys);
     walk("/proc");
