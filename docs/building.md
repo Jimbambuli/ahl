@@ -36,11 +36,10 @@ already there and current is kept (a build after a change rebuilds only what the
   Android SDK, AHL Settings' libraries); later `setup` runs only check
 - Packages (`make-ahl check` names the missing ones with the command that installs them, from `data/packages.txt`):
   - Fedora: `git curl python3 python3-mako rsync unzip zip xz gcc cargo clang binutils meson ninja-build pkgconf-pkg-config
-    util-linux vulkan-loader-devel libdrm-devel libepoxy-devel mesa-libgbm-devel
-    libcap-devel flatpak squashfs-tools patch zstd`, recommended `ccache`; optional `libva-devel libavcodec-free-devel`
+    util-linux vulkan-loader-devel libepoxy-devel libcap-devel flatpak squashfs-tools patch zstd`, recommended `ccache`; optional `libva-devel libavcodec-free-devel`
     (without them the video codecs' program is only built for the package)
   - Debian/Ubuntu: `git curl python3 python3-mako rsync unzip zip xz-utils gcc cargo clang binutils meson ninja-build pkgconf
-    util-linux libvulkan-dev libdrm-dev libepoxy-dev libgbm-dev libcap-dev flatpak
+    util-linux libvulkan-dev libepoxy-dev libcap-dev flatpak
     squashfs-tools patch zstd ccache`, optional `libva-dev libavcodec-dev libavutil-dev`
 - Rust 1.85 or newer (`rust-version` in `rust/Cargo.toml`; Debian 13 has it). Where the system's `cargo` is older the build takes a newer one that is
   installed beside it, as Ubuntu 24.04 has with `cargo-1.89`, or the one named by `AHL_CARGO`
