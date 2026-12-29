@@ -22,7 +22,7 @@ awk bc bzip2 ziptool
 zygote_next libzygote_species_android_native libandroid_native_denylist
 # the service of that kind in the framework itself: an app's ImageDecoder.setSandboxEnabled
 libimagedecoder_sandbox
-# an app's zygote (AOSP's, box.sh appzygote): what ZygoteInit.preloadSharedLibraries loads that the world lacks
+# an app's zygote (AOSP's, ahl sandbox appzygote): what ZygoteInit.preloadSharedLibraries loads that the world lacks
 libcompiler_rt
 # JNI libraries of the system image that classes of a module's app load (base_system.mk): android.drm.DrmManagerClient in
 # MediaProvider's process (com.android.providers.media.module)
@@ -97,7 +97,7 @@ CredentialManager
 # the verifier of App Links (aosp_product.mk): asks a web site whether it belongs to an app that claims its links; without it no
 # app is ever verified and a link from app to app opens the browser
 StatementService privapp_whitelist_com.android.statementservice
-# the boot image relocated once per start of the world, for every process (art relocate-boot-image; broker/device-world.sh)
+# the boot image relocated once per start of the world, for every process (art relocate-boot-image; ahl world)
 relocate_boot_image
 # the overlays' idmaps (OverlayManagerService, data/system-services.txt: native idmap2d, step overlay)
 idmap2d
@@ -165,9 +165,9 @@ vendor/etc/permissions/android.software.secure_lock_screen.xml
 # companion devices (media_system.mk): the feature CompanionDeviceManagerService starts with (data/system-services.txt, step
 # companion) and the system app with the dialog of an association request, which CompanionDeviceManagerService starts
 vendor/etc/permissions/android.software.companion_device_setup.xml CompanionDeviceManager
-# init's role (device-world.sh): property area, linker configuration at run time is the built one, the log daemon
+# init's role (ahl world): property area, linker configuration at run time is the built one, the log daemon
 ahl_property_area logd logcat sh toybox
-# what the policy lets an app read of /proc (box.sh appzygote)
+# what the policy lets an app read of /proc (ahl sandbox appzygote)
 ahl_proc_view
 # ping (base_system.mk, iputils), which an app runs as on a device
 ping ping6
@@ -214,9 +214,9 @@ com.android.hardware.gatekeeper.nonsecure
 keylayout_data keychars_data idc_data
 # GLES over ANGLE; Vulkan from Mesa's Venus, which Soong does not build: components/device.sh mesa_venus
 libEGL_angle libGLESv1_CM_angle libGLESv2_angle
-# the Vulkan hardware features of the world, asked at its start (broker/device-world.sh)
+# the Vulkan hardware features of the world, asked at its start (ahl world)
 ahl_vulkan_features
-# the OpenGL ES version of the world (ro.opengles.version), asked at its start (broker/device-world.sh)
+# the OpenGL ES version of the world (ro.opengles.version), asked at its start (ahl world)
 ahl_gles_version
 # AOSP's reference audio effects HAL with its effect libraries and configuration: the vendor APEX com.android.hardware.audio
 # (audioserver's libaudiohal takes the AIDL core HAL only together with an AIDL effects HAL, FactoryHal.cpp); its core HAL is
@@ -248,14 +248,14 @@ ahl_media_profiles.xml
 # the camera HAL: AOSP's external camera HAL, unchanged, with the provider's VINTF fragment, its configuration
 # and the V4L2 capture devices AHL gives it from the desktop's cameras (aosp/vendor/ahl/hal/camera)
 android.hardware.camera.provider-V1-external-service ahl_camera_provider.xml ahl_external_camera_config.xml libahl_v4l2
-# the product's camera features (PRODUCT_COPY_FILES): camera.external and camera.any; camera and camera.front are the world's with a camera (device-world.sh)
+# the product's camera features (PRODUCT_COPY_FILES): camera.external and camera.any; camera and camera.front are the world's with a camera (ahl world)
 vendor/etc/permissions/android.hardware.camera.external.xml
 # the sensors HAL: AOSP's sensors multi-HAL, unchanged (ISensors/default, its VINTF fragment), with its list of
 # sub-HALs and AHL's sub-HAL, whose sensors are the desktop's (aosp/vendor/ahl/hal/sensors)
 android.hardware.sensors-service.multihal ahl_sensors_hals.conf libahl_sensors_subhal
 # Bluetooth (a deliberate deviation from a device: Bluetooth): AHL's stack app on the desktop's BlueZ in the place of AOSP's Bluetooth
 # app (aosp/vendor/ahl/bluetooth; the APEX com.android.bt above keeps the framework's and the system server's part), and the
-# service ahl.bluetooth between it and the Bluetooth helper (aosp/vendor/ahl/hal/bluetooth, native/bluetooth.c)
+# service ahl.bluetooth between it and the Bluetooth helper (aosp/vendor/ahl/hal/bluetooth, rust/bluetooth)
 AhlBluetooth ahl_bluetooth_service
 # the GNSS HAL (GeoClue): AHL's own implementation of AOSP's GNSS HAL interface (IGnss/default, its rc and VINTF
 # fragment), the world's GPS where it has one: the place set by hand with the switch "also as GPS", or the desktop's satellite
@@ -265,12 +265,12 @@ android.hardware.gnss-service.ahl
 # IRadioSim, IRadioNetwork, IRadioMessaging, its rc and VINTF fragment), whose modem is the desktop's (aosp/vendor/ahl/hal/radio);
 # the phone process of AOSP's handheld (handheld_system.mk: TeleService, persistent, uid radio, with telephony-common above), the
 # telephony provider it keeps the SIMs, the carriers' settings and the SMS in (TelephonyProvider, in the phone process) and the
-# carriers' default configuration (telephony_system_ext.mk: CarrierConfig); with the feature only (device-world.sh); the
+# carriers' default configuration (telephony_system_ext.mk: CarrierConfig); with the feature only (ahl world); the
 # packages of the uid radio are hidden at the start of a world without a modem (kept, not installed for the user) (ahl.SystemServices.hardwarePackages)
 android.hardware.radio-service.ahl TeleService TelephonyProvider CarrierConfig
 # the fingerprint HAL (fprintd): AHL's own implementation of AOSP's fingerprint HAL interface (IFingerprint/default,
 # its rc and VINTF fragment), whose sensor is the desktop's reader (aosp/vendor/ahl/hal/fingerprint); the feature only with a
-# device of fprintd (device-world.sh)
+# device of fprintd (ahl world)
 android.hardware.biometrics.fingerprint-service.ahl
 # the NFC HAL (NFC/pcscd): AHL's own implementation of AOSP's NFC HAL interface (INfc/default, its rc and VINTF fragment),
 # whose controller is the desktop's contactless smart card reader (aosp/vendor/ahl/hal/nfc), and the NFC stack's configuration for
@@ -297,14 +297,14 @@ absent */oat/* compiled code of a jar or app named below; of the world's own it 
 absent vendor/*_dlkm/*,vendor/etc/aconfig_flags.pb partitions of kernel modules; what developers read
 absent vendor/etc/NOTICE.xml.gz,vendor/etc/linker.config.pb the licences are in the list of the world (tools/licenses.py); no part of /vendor offers its libraries to others (PRODUCT_VENDOR_LINKER_CONFIG_FRAGMENTS is empty)
 # --- the kernel, storage and start of a device
-absent system/bin/init,system/bin/ueventd,system/bin/watchdogd,system/bin/servicemanager,system/bin/hwservicemanager,system/bin/hw/android.system.suspend-service,system/system_ext/bin/hw/android.hidl.allocator@1.0-service,system/system_ext/bin/hwservicemanager,system/system_ext/etc/vintf/manifest/android.hidl.allocator@1.0-service.xml,system/system_ext/lib64/hw/android.hidl.memory@1.0-impl.so init's and the service managers' roles are AHL's (device-world.sh, ahl.Broker, ahl.Hals)
+absent system/bin/init,system/bin/ueventd,system/bin/watchdogd,system/bin/servicemanager,system/bin/hwservicemanager,system/bin/hw/android.system.suspend-service,system/system_ext/bin/hw/android.hidl.allocator@1.0-service,system/system_ext/bin/hwservicemanager,system/system_ext/etc/vintf/manifest/android.hidl.allocator@1.0-service.xml,system/system_ext/lib64/hw/android.hidl.memory@1.0-impl.so init's and the service managers' roles are AHL's (ahl world, ahl.Broker, ahl.Hals)
 absent system/etc/init/*,system/system_ext/etc/init/*,system/system_ext/etc/gsi/*,system/etc/ueventd.rc,system/etc/fstab.postinstall init's scripts of services the world does not start; those it starts are there (data/system-services.txt)
 absent system/bin/vold,system/bin/vold_prepare_subdirs,system/bin/vdc,system/bin/secdiscard,system/bin/sdcard,system/bin/installd,system/bin/migrate_legacy_obb_data,system/bin/storaged,system/etc/vintf/manifest/* no vold, installd, netd and suspend service: stand-ins (data/system-services.txt)
-absent system/bin/apexd,system/bin/apexd-lsof.sh,system/bin/otapreopt_script,system/bin/cppreopts.sh,system/bin/preloads_copy.sh,system/bin/preopt2cachename,system/bin/odsign,system/bin/idmap2,system/apex/com.android.apex.cts.shim.apex,system/etc/apexd/empty_erofs.img APEXes are unpacked in the build; the boot image is device-world.sh's
+absent system/bin/apexd,system/bin/apexd-lsof.sh,system/bin/otapreopt_script,system/bin/cppreopts.sh,system/bin/preloads_copy.sh,system/bin/preopt2cachename,system/bin/odsign,system/bin/idmap2,system/apex/com.android.apex.cts.shim.apex,system/etc/apexd/empty_erofs.img APEXes are unpacked in the build; the boot image is ahl world's
 only aarch64 absent system/lib64/hwasan/*,system/lib64/bootstrap/hwasan/*,system/lib64/libclang_rt.hwasan-*,system/lib64/bootstrap/libclang_rt.hwasan-* HWASan: for apps built with it to find memory errors, none that is published
 absent system/bin/blkid,system/bin/e2*,system/bin/*f2fs*,system/bin/fsck*,system/bin/mk*fs*,system/bin/mke2fs,system/bin/newfs_msdos,system/bin/resize*,system/bin/tune2fs,system/bin/sgdisk,system/bin/dmctl,system/bin/dump.erofs,system/etc/mke2fs.conf,system/bin/casefolding_remover tools for file systems and partitions of a device
 absent system/bin/update_engine,system/bin/update_verifier,system/bin/gsi*,system/bin/snapuserd,system/bin/lpdump*,system/bin/uncrypt,system/bin/recovery-*,system/bin/misctrl,system/bin/mtectrl,system/bin/kcmdlinectrl,system/bin/tradeinmode,system/bin/bootstat,system/framework/tradeinmode.jar,system/etc/security/otacerts.zip updates, boot slots and recovery of a device
-absent system/bin/bootanimation,system/bin/charger,system/bin/blank_screen,system/etc/res/* the screen of a starting or charging device; AHL's start has its own (native/splash.c)
+absent system/bin/bootanimation,system/bin/charger,system/bin/blank_screen,system/etc/res/* the screen of a starting or charging device; AHL's start has its own (rust/splash)
 absent system/bin/usbd,system/bin/wificond,system/bin/dnsmasq,system/bin/netd,system/bin/ndc*,system/bin/netutils-wrapper-1.0,system/bin/ip,system/bin/ip6*,system/bin/iptables*,system/bin/ip-wrapper-1.0,system/bin/tc,system/bin/tc-wrapper-1.0,system/bin/ss,system/bin/ethtool,system/bin/tcpdump,system/etc/xtables.lock,system/system_ext/bin/wificond the network is the desktop's; its administration needs rights no app has
 absent system/bin/prng_seeder,system/bin/boringssl_self_test64,system/bin/credstore,system/bin/auditctl,system/bin/dmesgd,system/bin/llkd,system/bin/rss_hwm_reset,system/bin/extra_free_kbytes.sh,system/bin/settaskprofile,system/bin/prefetch,system/bin/sensorservice,system/bin/virtual_camera,system/bin/drmserver root's services and helpers for a device's kernel, identity documents, forward lock; none is started (data/system-services.txt)
 absent system/etc/bpf/*,system/etc/kernel/*,system/etc/cgroups.json,system/etc/task_profiles.json,system/etc/fs_config_*,system/*/etc/fs_config_*,system/etc/passwd,system/etc/group,system/*/etc/passwd,system/*/etc/group,system/lib/modules,system/vendor,system/bin/kcmdlinemodprobe,system/bin/modprobe,system/etc/hal_uuid_map_config.xml BPF programs, cgroups, file owners and kernel modules, which no sandbox sets (the task profiles without actions: components/device.sh); passwd and group name vendors' ids: none

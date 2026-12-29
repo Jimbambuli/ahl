@@ -3,7 +3,7 @@
 //! with the HAL.
 
 use crate::{About, Failed, Result};
-use rustix::io::{fcntl_dupfd_cloexec, fcntl_setfd, FdFlags};
+use rustix::io::{dup2, fcntl_dupfd_cloexec};
 use rustix::net::{socketpair, AddressFamily, SocketFlags, SocketType};
 use rustix::process::{getppid, set_parent_process_death_signal, Signal};
 use std::ffi::OsString;
@@ -42,24 +42,36 @@ const SERVE: &str = "--serve";
 /// Goes on as PROGRAM (its name, its arguments); returns only if it cannot. OWN: arguments for the helper itself, which served() returns.
 pub fn start(fd: i32, own: &[OsString], program: &[OsString]) -> Result<()> {
     let (Some((name, args)), true) = (program.split_first(), fd > 2) else { return Err(Failed::new("usage: FD PROGRAM ARG...")) };
+    let place = Place::keep(fd)?;
     // (the whole program anew, with its end as its standard input: a copy of this process would need unsafe code)
     let mut me = Command::new(std::env::current_exe().about("this program")?);
     me.arg0(std::env::args_os().next().unwrap_or_default()).arg(SERVE).arg(std::process::id().to_string()).args(own);
-    beside(fd, me)?;
+    beside(place, me)?;
     let e = Command::new(name).args(args).exec();
     Err(Failed { status: 127, text: format!("{}: {e}", name.to_string_lossy()) })
 }
 
-/// Starts HELPER beside this process, which is about to go on as the HAL: HELPER's standard input is one end of a socket pair, the HAL's is at FD.
-pub fn beside(fd: i32, mut helper: Command) -> Result<()> {
-    let (serve, hal) = socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, SocketFlags::CLOEXEC, None).about("a socket pair")?;
-    let hal = fcntl_dupfd_cloexec(&hal, fd).about("the HAL's descriptor")?;
-    if hal.as_raw_fd() != fd {
-        return Err(Failed::new(format!("descriptor {fd} is not free")));
+/// The number of a descriptor that is kept for the HAL's end of the socket: whoever opens others before beside() takes it first, or one of
+/// them has it by chance.
+pub struct Place(OwnedFd);
+
+impl Place {
+    pub fn keep(fd: i32) -> Result<Place> {
+        let null = std::fs::File::open("/dev/null").about("/dev/null")?;
+        let kept = fcntl_dupfd_cloexec(&null, fd).about("the HAL's descriptor")?;
+        if kept.as_raw_fd() != fd {
+            return Err(Failed::new(format!("descriptor {fd} is not free")));
+        }
+        Ok(Place(kept))
     }
+}
+
+/// Starts HELPER beside this process, which is about to go on as the HAL: HELPER's standard input is one end of a socket pair, the HAL's is at PLACE.
+pub fn beside(Place(mut place): Place, mut helper: Command) -> Result<()> {
+    let (serve, hal) = socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, SocketFlags::CLOEXEC, None).about("a socket pair")?;
     helper.stdin(Stdio::from(serve)).spawn().about("the helper beside the HAL")?;
-    fcntl_setfd(&hal, FdFlags::empty()).about("the HAL's descriptor")?;
-    std::mem::forget(hal); // (the HAL's from here on)
+    dup2(&hal, &mut place).about("the HAL's descriptor")?; // (inherited)
+    std::mem::forget(place); // (the HAL's from here on)
     Ok(())
 }
 

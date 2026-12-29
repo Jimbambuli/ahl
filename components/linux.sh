@@ -6,12 +6,11 @@ linux_build() {   # BUILD SOURCE ARGUMENTS...
   meson setup $([ ! -d $b ] || echo --reconfigure) $b $s --prefix=/ --libdir=lib "$@"
   meson compile -C $b -j ${LINUX_JOBS:-4}
 }
-# the helpers of the broker and of the HALs (native/, broker/jni): DESTDIR/bin
-linux_native() { local b=$1 o=$2; shift 2; linux_build $b $R/native "$@"; DESTDIR=$o meson install -C $b --no-rebuild --quiet; }
 # AHL's own programs in Rust (rust/), one of each crate that is one: DESTDIR/bin. Nothing is loaded from the network: the crates of Cargo.lock are taken from CRATES, a directory with
-# their archives (appimage/sources.sh: AI_CRATES), whose checksums Cargo.lock has. LINUX_TESTS=1: the tests' programs too. TARGET: another architecture's, with A_CC's compiler as the linker (build)
+# their archives (appimage/sources.sh: AI_CRATES), whose checksums Cargo.lock has. LINUX_TESTS=1: the tests' programs too. The video codecs' program only where FFmpeg and libva are;
+# AHL_FFMPEG=static: FFmpeg's libraries are archives. TARGET: another architecture's, with A_CC's compiler as the linker (build)
 linux_rust() {   # BUILD DESTDIR CRATES [TARGET]
-  local b=$1 o=$2 s=$3 t=${4:-} v=$1/vendor f n c x=()
+  local b=$1 o=$2 s=$3 t=${4:-} v=$1/vendor f n c x=() p
   c=$(linux_cargo) || return 1
   [ ! -e $v ] || rm -rf --one-file-system $v; mkdir -p $v $o/bin $o/licenses
   while read -r n f; do
@@ -21,13 +20,17 @@ linux_rust() {   # BUILD DESTDIR CRATES [TARGET]
   if [ -n "$t" ]; then
     printf '#!/bin/sh\nexec %s "$@"\n' "$A_CC" > $b/linker; chmod +x $b/linker
     x=(--target $t --config "target.$t.linker=\"$b/linker\"")
+    # (for the programs that ask the C compiler and pkg-config for a library)
+    local -x CC=$A_CC PKG_CONFIG_SYSROOT_DIR=$SYSROOT PKG_CONFIG_LIBDIR=$SYSROOT/usr/lib/${t%%-*}-linux-gnu/pkgconfig:$SYSROOT/usr/share/pkgconfig
   fi
   f=$b/${t:+$t/}release; [ ! -d $f ] || find $f -maxdepth 1 -type f -perm -u+x -delete   # (a program that is no more)
-  (cd $R/rust && RUSTC=${c/%cargo*/rustc${c##*cargo}} $c build ${LINUX_TESTS:+--workspace} --release --offline --locked --target-dir $b -j ${LINUX_JOBS:-4} "${x[@]}" \
-    --config 'source.crates-io.replace-with="ahl"' --config "source.ahl.directory=\"$v\"") || return 1
+  p=("${LINUX_TESTS:+--workspace --exclude ahl_vaapi_codec}")
+  ! ${PKG_CONFIG:-pkg-config} --exists libavcodec libavutil libva || p+=("-p ahl_vaapi_codec")
+  for n in "${p[@]}"; do (cd $R/rust && RUSTC=${c/%cargo*/rustc${c##*cargo}} $c build $n --release --offline --locked --target-dir $b -j ${LINUX_JOBS:-4} "${x[@]}" \
+    --config 'source.crates-io.replace-with="ahl"' --config "source.ahl.directory=\"$v\"") || return 1; done
   find $f -maxdepth 1 -type f -perm -u+x -exec install -t $o/bin {} +
   # the helpers are one program by the names of its table
-  for n in $(sed -n 's/^    ("\(ahl_[a-z]*\)", .*/\1/p' $R/rust/helpers/src/main.rs); do ln -sfn ahl_helpers $o/bin/$n; done
+  for n in $(sed -n 's/^    ("\(ahl_[a-z_]*\)", .*/\1/p' $R/rust/helpers/src/main.rs); do ln -sfn ahl_helpers $o/bin/$n; done
   # the licences of what is in the programs: Rust's own library and the crates, but those for other systems
   f=$(${c/%cargo*/rustc${c##*cargo}} --print sysroot); mkdir -p $o/licenses/rust-std
   for n in $f/share/doc/rust $f/share/licenses/rust /usr/share/licenses/rust /usr/share/doc/libstd-rust-dev; do [ ! -f $n/LICENSE-MIT ] || { cp $n/LICENSE-MIT $n/COPYRIGHT $o/licenses/rust-std/; break; }; done

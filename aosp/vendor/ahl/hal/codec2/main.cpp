@@ -2,7 +2,7 @@
  * AHL's Codec2 HAL: a vendor process of the device build as a device's codec HAL is (AOSP's example: frameworks/av/media/
  * codec2/hal/services/vendor.cpp), AOSP's AIDL ComponentStore unchanged as android.hardware.media.c2.IComponentStore/default
  * over a C2ComponentStore of the c2.ahl.* decoders and encoders. Decoding and encoding is on the GPU through the VA-API
- * helper (native/vaapi.c), which started this process with its control socket (box.sh hal); the store lists the codecs the
+ * helper (rust/vaapi_codec), which started this process with its control socket (ahl sandbox hal); the store lists the codecs the
  * helper has on this GPU, MediaCodec chooses them by the ranks of /vendor/etc/media_codecs.xml before the c2.android.*
  * ones of media.swcodec.
  *

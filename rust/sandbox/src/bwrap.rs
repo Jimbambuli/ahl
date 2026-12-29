@@ -31,6 +31,11 @@ impl Args {
         self.list.extend(args.iter().map(|a| a.as_ref().to_owned()));
     }
 
+    /// Before all others.
+    pub fn first(&mut self, args: &[Str]) {
+        self.list.splice(..0, args.iter().map(|a| a.as_ref().to_owned()));
+    }
+
     /// Bare options, as they are written.
     pub fn options(&mut self, words: &str) {
         self.list.extend(words.split_whitespace().map(OsString::from));
@@ -60,9 +65,9 @@ impl Args {
         self.add(&[&"--setenv", &name, &value]);
     }
 
-    /// FILE for the sandbox to inherit: its number there.
+    /// FILE for the sandbox to inherit: its number there, above those with a meaning (a HAL's socket is 9, helper::beside).
     pub fn inherit(&mut self, file: impl Into<OwnedFd>) -> Result<String> {
-        let fd = file.into();
+        let fd = fcntl_dupfd_cloexec(file.into(), 10).about("a descriptor for the sandbox")?;
         fcntl_setfd(&fd, FdFlags::empty()).about("a descriptor for the sandbox")?;
         let number = fd.as_raw_fd().to_string();
         self.held.push(fd);

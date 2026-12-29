@@ -1,4 +1,4 @@
-# The device world: /system, /vendor and /apex of the device build (bionic), as broker/device-world.sh runs it. Only what
+# The device world: /system, /vendor and /apex of the device build (bionic), as ahl world runs it. Only what
 # data/device-modules.txt installs, no 32-bit files, APEXes unpacked as apexd activates them; init's build-time role (linker
 # configuration with the world's real paths, as the linker checks namespaces at the realpath), composer3, the broker's natives.
 DEPS="aosp"

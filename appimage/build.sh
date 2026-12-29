@@ -34,7 +34,7 @@ if [ ! -f $S/done ]; then
 fi
 cp -P $S/files/own/bin/* $A/ahl/own/bin/
 cp $S/files/own/bwrap $S/files/bin/xdg-dbus-proxy $A/ahl/bin/
-cp $S/files/lib/libjpeg.so.62 $S/files/lib/libpcsclite.so.1 $S/files/lib/libpcsclite_real.so.1 $A/ahl/own/lib/; cp $S/files/lib/libepoxy.so.0 $A/ahl/venus/lib/
+cp $S/files/lib/libturbojpeg.so.0 $S/files/lib/libpcsclite.so.1 $S/files/lib/libpcsclite_real.so.1 $A/ahl/own/lib/; cp $S/files/lib/libepoxy.so.0 $A/ahl/venus/lib/
 # AppImageUpdate's tool (broker/update.sh); update/key: updates are possible
 mkdir $A/ahl/update; cp $S/files/bin/appimageupdatetool $A/ahl/update/
 [ -z "$AI_UPDATE" ] || [ -z "$AI_SIGN_KEY" ] || echo "$AI_SIGN_KEY" > $A/ahl/update/key

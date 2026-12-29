@@ -1,12 +1,17 @@
 # AHL's own programs of the desktop's side
 
-`base` is what they share, `ahl` the start, `sandbox` its part for the sandboxes. A helper of a HAL is a crate and a process of its own (`ahl_NAME`); those without a library of the desktop are one program,
+`base` is what they share, `ahl` the start, `sandbox` its part for the sandboxes. A helper of a HAL is a crate and a process of its own (`ahl_NAME`); those that link no library of the desktop are one program,
 `helpers`, by the name it is called by: their code is on the disk and in the memory once. Parts share code, not rights,
 and a library of the desktop is loaded where it is needed alone.
 
 | Crate, program | for | the desktop's side |
 |---|---|---|
 | `desktop`, `ahl_desktop` | the broker (`ahl.DesktopBridge`); AHL's start (`ask`) | the session and the system bus: portals, notifications, tray, media, settings |
+| `audio_pipewire`, `audio_pulse` (both on `audio`) | the audio HAL | the sound server |
+| `camera`, `ahl_camera` | the camera HAL | PipeWire's cameras |
+| `vaapi`, `ahl_vaapi`; `vaapi_codec`, its codec process, which links FFmpeg | the Codec2 HAL | the GPU's video codecs |
+| `midi`, `ahl_midi` | the broker (`ahl.DesktopMidi`) | PipeWire's MIDI ports |
+| `realtime`, `ahl_realtime` | the helpers of PipeWire | the Realtime portal |
 | `modem`, `ahl_modem` | the radio HAL | ModemManager |
 | `sensors`, `ahl_sensors` | the sensors HAL | iio-sensor-proxy, SensorFW |
 | `location`, `ahl_location` | the GNSS HAL | the location portal, or the place set by hand |
@@ -37,7 +42,7 @@ the start and the parts share. Besides `run`:
 ## One way to run
 One thread waits in `base::wait::any` for every descriptor the program serves (the HAL's socket, a library's descriptor, a pidfd, an inbox) and owns all state. No async runtime:
 Wayland, PipeWire's loop, FUSE and AHL's own sockets are descriptors already, a runtime would be a second loop around them and far more code than AHL's. A library with a loop of its
-own (D-Bus, PulseAudio's callbacks) runs in a thread that hands values to an inbox (`base::inbox`) and no state. A program with a descriptor per app may wait with epoll instead (`storage`), and give what waits for a disk to threads that know a file and no state.
+own (D-Bus) runs in a thread that hands values to an inbox (`base::inbox`) and no state. A program with a descriptor per app may wait with epoll instead (`storage`), and give what waits for a disk to threads that know a file and no state.
 
 - `splash` has GTK's loop instead of `wait::any`: the same shape, one thread that owns all state; `window` shows what `screen` says, which knows no GTK.
 - A helper starts with `base::helper`, its messages go through `base::message`; `base/examples/echo.rs` has the whole shape.
@@ -56,7 +61,10 @@ own (D-Bus, PulseAudio's callbacks) runs in a thread that hands values to an inb
 | Wayland | `wayland-client`, `wayland-protocols` | its Rust backend, no libwayland |
 | GTK 3, Vulkan's loader | none; `ash` | loaded, not linked: AHL is built and starts without them. GTK for `splash` alone: the desktop's fonts, theme, X11, keyboard and screen reader in Rust are almost 90 crates and up to 0.7 s for the first look at the fonts |
 | FUSE | none | `storage` is the kernel to MediaProvider and the file system to the kernel, and passes most messages on as they are; `fuser` mounts for itself and has the second half alone |
-| PipeWire, PulseAudio, PC/SC | `pipewire`, `libpulse-binding`, `pcsc` | bindings: their protocols have no other implementation to rely on |
+| PipeWire | none; `pw`, on `dl` | a binding of what is used, the library loaded at run time: a program starts without it, the build needs no headers. The crate `pipewire` links it, needs libclang and 47 crates more, and has no filters (MIDI) |
+| PulseAudio, PC/SC | none; `audio_pulse/src/pulse.rs`, `nfc/src/pcsc.rs` | as PipeWire |
+| JPEG | none; `camera/src/turbo.rs`, on `dl`: libjpeg-turbo | as PipeWire; `jpeg-encoder` takes 2 to 2.6 times as long for a frame |
+| FFmpeg, libva | none: `vaapi_codec/build.rs` asks the C compiler | the distributions have four versions of FFmpeg, whose structures differ; a binding crate needs libclang to build, or is for one of them |
 
 Another one only where it saves more code of AHL's than it brings. All have to build with the `rust-version` of `Cargo.toml` (Debian 13's compiler) and come from Cargo.lock:
 `cargo update -p NAME --precise VERSION` where the newest needs a later one. `components/linux.sh` builds without the network; `data/licenses.txt` names the licence of each.

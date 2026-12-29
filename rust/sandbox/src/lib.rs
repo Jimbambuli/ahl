@@ -5,8 +5,9 @@
 //!   adbd                          AOSP's adbd in the shell's sandbox, only in a CTS test world
 //!   reader SOCK                   read-only views of the storage and the apps' data
 //!   driver                        what the graphics driver says (ahl_check vulkan), asked in a render server's sandbox
+//!   connect SOCKET                beside a helper's sandbox: its connections to a service of the desktop
 //!   helper NAME [ARG...]         a helper of a HAL that has a sandbox of its own: what the desktop has for it
-//!   codec ARG...                  the VA-API helper's codec process (native/vaapi_helper.c)
+//!   codec                         the VA-API helper's codec process (rust/vaapi)
 //! Environment: AHL_TREE (the tree; default: the one this program is in), AHL_B and AHL_N (its broker and native parts), AHL_RUN or
 //! AHL_HOME (the data directory, base::layout), and what each role names.
 
@@ -14,6 +15,7 @@
 
 mod app;
 pub mod bwrap;
+mod connect;
 pub mod gpu;
 mod hal;
 mod helper;
@@ -41,8 +43,9 @@ pub fn run(args: Vec<OsString>) -> Result<()> {
         ("adbd", []) => shell::run(&w, &[], true),
         ("reader", [sock]) => reader::run(&w, Path::new(sock)),
         ("driver", []) => render::driver(&w),
+        ("connect", [socket]) => connect::run(Path::new(socket)),
         ("helper", [name, args @ ..]) => helper::run(&w, name, args),
-        ("codec", args) => render::codec(&w, args),
+        ("codec", []) => render::codec(&w),
         (role, _) => Err(usage(&format!("ROLE ARG...: no role {role} with these arguments"))),
     }
 }

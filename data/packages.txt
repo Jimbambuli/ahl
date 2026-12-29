@@ -21,9 +21,6 @@ both    pc:epoxy             libepoxy-dev          libepoxy-devel            lib
 both    pc:gbm               libgbm-dev            mesa-libgbm-devel         mesa                                mesa-dev              libgbm-devel
 both    pc:gio-unix-2.0      libglib2.0-dev        glib2-devel               glib2                               glib-dev              glib2-devel
 linux   pc:libcap            libcap-dev            libcap-devel              libcap                              libcap-dev            libcap-devel
-linux   pc:libjpeg           libjpeg-dev           libjpeg-turbo-devel       libjpeg-turbo                       libjpeg-turbo-dev     libjpeg8-devel
-linux   pc:libpipewire-0.3   libpipewire-0.3-dev   pipewire-devel            libpipewire                         pipewire-dev          pipewire-devel
-linux   pc:libpulse          libpulse-dev          pulseaudio-libs-devel     libpulse                            pulseaudio-dev        libpulse-devel
 codecs  pc:libva             libva-dev             libva-devel               libva                               libva-dev             libva-devel
 codecs  pc:libavcodec        libavcodec-dev        libavcodec-free-devel     ffmpeg                              ffmpeg-dev            ffmpeg-7-libavcodec-devel
 codecs  pc:libavutil         libavutil-dev         libavutil-free-devel      ffmpeg                              ffmpeg-dev            ffmpeg-7-libavutil-devel
@@ -44,6 +41,7 @@ run     lib:libvulkan.so.1   libvulkan1            vulkan-loader             vul
 run     lib:libgtk-3.so.0    libgtk-3-0t64|libgtk-3-0 gtk3                   gtk3                                gtk+3.0               libgtk-3-0
 wants   vulkan-driver        mesa-vulkan-drivers|vulkan-icd mesa-vulkan-drivers       vulkan-driver                       -                     -
 wants   sound,camera,MIDI    pipewire|pulseaudio   pipewire                  pipewire                            -                     pipewire
+wants   raw-cameras          libturbojpeg0|libturbojpeg turbojpeg             libjpeg-turbo                       libturbojpeg          libturbojpeg0
 wants   desktop-portals      xdg-desktop-portal    xdg-desktop-portal        xdg-desktop-portal                  -                     xdg-desktop-portal
 wants   the-desktop's-fonts  fontconfig            fontconfig                fontconfig                          fontconfig            fontconfig
 wants   the-folders'-names   xdg-user-dirs         xdg-user-dirs             xdg-user-dirs                       xdg-user-dirs         xdg-user-dirs

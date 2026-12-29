@@ -9,7 +9,7 @@
 # has init start them (ahl.Hals.startLazy).
 native surfaceflinger   DisplayManagerService's constructor waits for it (SurfaceFlingerAIDL); composer3 (ranchu with the Wayland
 #                       bridge: ro.vendor.hwcomposer.mode=wayland) and the allocator (minigbm) start as HALs when it asks for them
-#                       its RenderEngine: ANGLE on Venus with a render server of its own (broker/box.sh hal)
+#                       its RenderEngine: ANGLE on Venus with a render server of its own (ahl sandbox hal)
 native keystore2       LockSettingsService's synthetic password at "ready" (KeyStore2: AndroidKeyStore); its KeyMint HAL (the
 #                       non-secure reference KeyMint, class early_hal) starts when it asks for it
 native gatekeeperd     LockSettingsService's credentials (IGateKeeperService): enrols and verifies them at the gatekeeper HAL (AOSP's
@@ -39,9 +39,9 @@ native lmkd            AOSP's low memory killer daemon (init class core), unchan
 #                       /dev/socket/lmkd, where ActivityManagerService registers its processes with their oom adj. Under memory
 #                       pressure of the machine (/proc/pressure/memory) it ends cached apps first, as on a device, but none the user sees or hears, and reports
 #                       each kill (ApplicationExitInfo REASON_LOW_MEMORY); a deliberate deviation from a device. Its settings:
-#                       ro.lmk.* of the product (ahl.mk). In the world's pid namespace (capabilities KILL, box.sh hal)
+#                       ro.lmk.* of the product (ahl.mk). In the world's pid namespace (capabilities KILL, ahl sandbox hal)
 native tombstoned      an app's ANR report: ActivityManagerService asks it for the app's Java threads (SIGQUIT, /dev/socket/tombstoned_java_trace),
-#                       kept in /data/anr and told by ApplicationExitInfo.getTraceInputStream; knows an app by its pid (box.sh hal)
+#                       kept in /data/anr and told by ApplicationExitInfo.getTraceInputStream; knows an app by its pid (ahl sandbox hal)
 #                       and keeps the tombstones of native crashes in /data/tombstones, which it gets from the apps through ahl.Crashes
 step ctx                SystemServer.run (system context, SystemServiceManager, Perfetto, start count)
 step zygote             ZygoteProcess' socket /dev/socket/zygote: the app's process through AHL's app zygote (ahl.SystemZygote)
@@ -87,7 +87,7 @@ step schedulingpolicy   SchedulingPolicyService ("scheduling_policy"): audioserv
 step telecom            TelecomLoaderService: at "ready" it binds TelecomService (the app Telecom, in this process): the calls of
 #                       apps with a self-managed account; no dialer and no calls of a modem
 step telephonyregistry  TelephonyRegistry (the phone process, AOSP's TeleService, persistent, reports to it; it has the
-#                       desktop's modem with the features of telephony: device-world.sh, aosp/vendor/ahl/hal/radio); running
+#                       desktop's modem with the features of telephony: ahl world, aosp/vendor/ahl/hal/radio); running
 #                       at "ready" (systemRunning: the default subscription's changes)
 step accounts           AccountManagerService
 step content            startOtherServices ContentService
@@ -145,7 +145,7 @@ step hibernation        AppHibernationService
 step artmanager         DexOptHelper.initializeArtManagerLocal
 step updatepackages     PackageManagerService.updatePackagesIfNeeded: ART Service's boot dexopt at the first start of
 #                       the world and at the first after an update of it (DexOptHelper: reasons first-boot, boot-after-ota; the
-#                       world's fingerprints, device-world.sh), by artd; the apps of read-only partitions have the build's code
+#                       world's fingerprints, ahl world), by artd; the apps of read-only partitions have the build's code
 #                       (after an update pm.dexopt.boot-after-ota=skip: ahl.AppCode compiles beside the running world)
 step locksettings       LockSettingsService
 step devicepolicy       startOtherServices DevicePolicyManagerService
@@ -194,7 +194,7 @@ step location           LocationManagerService (LocationManager: PermissionContr
 #                       providers); its network provider AHL Settings' (the overlay's config_networkLocationProviderPackageName:
 #                       the desktop's location through the broker, ahl.HostLocation, or the place set by hand), its GNSS provider
 #                       on AHL's GNSS HAL only where the world has a GPS (the switch "also as GPS" or the desktop's satellite
-#                       receiver: device-world.sh, ahl.Hals, aosp/vendor/ahl/hal/gnss) and AOSP's FusedLocation
+#                       receiver: ahl world, ahl.Hals, aosp/vendor/ahl/hal/gnss) and AOSP's FusedLocation
 #                       as its fused provider
 step countrydetector    CountryDetectorService, its systemRunning at "ready"
 step timezonedetector   TimeZoneDetectorService (TimeManager's time zone: the desktop's, ahl.DesktopState, as the manual zone;
@@ -203,10 +203,10 @@ step search             SearchManagerService (not on a watch; SearchManager: an 
 step theme              ThemeManagerService: Android's colors from the theme setting (step desktoptheme); no window before they are there
 step audio              AudioService (the app buses of AHL's audio HAL with it: ahl.AppAudio)
 step soundtriggermiddleware SoundTriggerMiddlewareService (no sound trigger HAL: it has no module)
-step midi               MidiService: virtual devices of apps are its own, the desktop's come from PipeWire (ahl.DesktopMidi, native/midi.c)
+step midi               MidiService: virtual devices of apps are its own, the desktop's come from PipeWire (ahl.DesktopMidi, rust/midi)
 step adb                AdbService (IAdbManager, "adb"): Android's developer options ask it (AdbWireless-
 #                       DebuggingPreferenceController); the world has no adbd, so debugging over USB or Wi-Fi stays off
-step usb                UsbService (UsbManager: host devices) with FEATURE_USB_HOST, which device-world.sh declares when the
+step usb                UsbService (UsbManager: host devices) with FEATURE_USB_HOST, which ahl world declares when the
 #                       desktop's USB portal has a device at the world's start; without it no service, as a device without a USB
 #                       host port. Its devices are the portal's (frameworks/base usb-devices-of-a-portal, ahl.HostUsb): the portal's dialog is the
 #                       app's permission, openDevice hands out the portal's descriptor; no USB accessory mode, no USB port HAL
@@ -220,11 +220,11 @@ step appwidget          AppWidgetService (FEATURE_APP_WIDGETS: the product's and
 step sensornotification SensorNotificationService: the broadcast DYNAMIC_SENSOR_CHANGED when the sensors HAL's meta sensor
 #                       names a dynamic sensor that came or went (an app's DynamicSensorCallback and getDynamicSensorList)
 step certblocklister    CertBlocklister: the certificate blocklists of the settings (pubkey_blacklist, serial_blacklist)
-#                       written to /data/misc/keychain, which every app's Conscrypt reads (broker/box.sh shows it read only)
+#                       written to /data/misc/keychain, which every app's Conscrypt reads (ahl sandbox shows it read only)
 step blobstore          BlobStoreManagerService ("blob_store"; an app's BlobStoreManager: blobs shared between apps)
 step dream              DreamManagerService (UiModeManagerService asks it in every scheduled change of the night mode); the screen saver is
 #                       the desktop's: the overlay's config_dreamsSupported false
-step print              PrintManagerService (PrintManager) with FEATURE_PRINTING, which device-world.sh declares when the desktop has the
+step print              PrintManagerService (PrintManager) with FEATURE_PRINTING, which ahl world declares when the desktop has the
 #                       Print portal; the spooler is AOSP's with the desktop's print dialog (AhlPrintSpooler, ahl.DesktopPrint)
 step attestation        AttestationVerificationManagerService (CompanionDeviceManagerService's secure channel)
 step companion          CompanionDeviceManagerService (FEATURE_COMPANION_DEVICE_SETUP: the product's
@@ -242,7 +242,7 @@ step mediaresourcemonitor MediaResourceMonitorService (FEATURE_PICTURE_IN_PICTUR
 step mediarouter        MediaRouterService (MediaProjectionManagerService's constructor registers with it), its systemRunning at "ready"
 step biometric          BiometricService and AuthService (BiometricManager, BiometricPrompt, KeyguardManager's checks);
 #                       FaceService, IrisService and FingerprintService only with their feature: none without the sensor, as on a
-#                       device without one; FingerprintService with a reader of the desktop's fprintd (device-world.sh: the
+#                       device without one; FingerprintService with a reader of the desktop's fprintd (ahl world: the
 #                       feature; AHL's fingerprint HAL, aosp/vendor/ahl/hal/fingerprint); BiometricPrompt's dialog:
 #                       ahl.DesktopPrompt with AhlDesktopFiles' DesktopBiometricPrompt
 step authenticationpolicy AuthenticationPolicySettingsService, SecureLockDeviceService, AuthenticationPolicyService
@@ -261,7 +261,7 @@ step profiling          ProfilingService (service-profiling.jar): ActivityManage
 #                       the report and the dialog. Without traced a profile an app asks for fails with ProfilingManager's error
 step sdksandbox         SdkSandboxManagerService: an app's SdkSandboxManager (null without it: androidx's sdkruntime client crashed).
 #                       Its sandbox is off by AOSP's default (disable_sdk_sandbox): it answers LOAD_SDK_SDK_SANDBOX_DISABLED
-step mms                MmsServiceBroker ("imms") with the feature of telephony (a modem: device-world.sh), running at
+step mms                MmsServiceBroker ("imms") with the feature of telephony (a modem: ahl world), running at
 #                       "ready"; without AOSP's MMS app (com.android.mms.service: MMS over the carrier's mobile
 #                       data, which the world does not have): an app's MMS fail (aosp/vendor/ahl/hal/README.md)
 step autofill           AutofillManagerService (FEATURE_AUTOFILL: the product's android.software.autofill.xml)
@@ -303,11 +303,11 @@ step desktopclipboard   AHL: the desktop's clipboard as one more participant in 
 step desktopdrag        AHL: drag and drop between the desktop and the world's windows (the Wayland bridge's wl_data_device): the
 #                       desktop's drag as WindowManager's external drag, an app's drag that leaves its window as the desktop's
 #                       (frameworks/base drags-with-the-host); text, links, the desktop's files: ahl.DesktopDrag
-step desktopfolders     AHL: the desktop's folders Download, Documents, Pictures, Music and Videos as the shared storage's (device-world.sh, switches of AHL
+step desktopfolders     AHL: the desktop's folders Download, Documents, Pictures, Music and Videos as the shared storage's (ahl world, switches of AHL
 #                       Settings): what the desktop changes in them scanned by MediaProvider, as its FUSE daemon learns of changes on
 #                       a device, and all scanned after the boot: ahl.DesktopFolders
 step hostnfc            AHL: whether an app's window is shown, which AHL's NFC HAL looks for tags with (ahl.HostNfc, ahl.nfc.poll): the desktop's
-#                       contactless reader stays its own otherwise; nothing without the feature android.hardware.nfc (device-world.sh)
+#                       contactless reader stays its own otherwise; nothing without the feature android.hardware.nfc (ahl world)
 step sessionend         AHL: the world ends with the desktop session (logind PrepareForShutdown under a delay inhibitor):
 #                       AOSP's shutdown, no sandbox starts after it: ahl.SessionEnd
 step desktopapp         AHL: AHL's app ID on the session bus, org.freedesktop.Application: the desktop's «Quit» is AOSP's shutdown
@@ -371,7 +371,7 @@ omits detectSafeMode,setSafeMode,enterSafeMode,showSafeModeOverlay,setAirplaneMo
 omits RuntimeInit.setDefaultApplicationWtfHandler,schedulePendingSystemServerWtfs,StrictMode.initVmDefaults,VMDebug.isDebuggingEnabled,VMRuntime.addPostCleanupCallback,Debug.attachJvmtiAgent,Debug.waitForDebugger,Environment.setUserRequired reports of the platform's own errors to its developers
 omits SQLiteCompatibilityWalFlags.reset flags for devices upgraded from Android 8; without init they are read when the settings are there
 omits VMRuntime.getRuntime the broker's heap is set at its start
-omits Build.ensureFingerprintProperty,SystemTimeZone.initializeTimeZoneSettingsIfRequired the world's properties are made before its start (device-world.sh)
+omits Build.ensureFingerprintProperty,SystemTimeZone.initializeTimeZoneSettingsIfRequired the world's properties are made before its start (ahl world)
 omits Trace.registerWithPerfetto needs traced, which does not run here
 omits setStartInfo,isFirstBoot,isDeviceUpgrading,updateMetricsIfNeeded,OdsignStatsLogger.triggerStatsWrite,LogMteState.register statistics of a device's starts and updates
 omits performFstrimIfNeeded the disk is the desktop's
@@ -402,7 +402,7 @@ refused installd destroyPccData no data of the Private Compute Core: PackageMana
 standin vold android.os.IVold zero:supportsCheckpoint,needsCheckpoint,commitChanges,onUserAdded,setCeStorageProtection,fixupAppDir,onSecureKeyguardStateChanged,setMaxLockElapsedTime   no vold until CTS asks for it; StandIns.Vold (also the emulated volume of the shared storage: setListener, reset, onUserStarted/Stopped, mount with MediaProvider's FUSE session over a socket, unmount, setupAppDir; getStorageSize)
 refused vold createObb,destroyObb StorageManager.mountObb: OnObbStateChangeListener gets ERROR_COULD_NOT_MOUNT (a loop device needs root)
 refused vold openAppFuseFile StorageManager.openProxyFileDescriptor: its mount has ended already (mountAppFuse), IOException
-refused vold addAppIds,addSandboxIds,destroySandboxForApp,ensureAppDirsCreated,prepareSandboxForApp,remountAppStorageDirs,remountUid,unmountAppStorageDirs,bindMount,abortFuse mounts of the shared storage per app: box.sh makes them
+refused vold addAppIds,addSandboxIds,destroySandboxForApp,ensureAppDirsCreated,prepareSandboxForApp,remountAppStorageDirs,remountUid,unmountAppStorageDirs,bindMount,abortFuse mounts of the shared storage per app: ahl sandbox makes them
 refused vold benchmark,createStubVolume,destroyStubVolume,encryptFstab,forgetPartition,format,fstrim,moveStorage,mountFstab,partition disks and volumes are the desktop's
 refused vold controlAliasingSpace,getAliasingState,abortIdleMaint,getStorageLifeTime,getWriteAmount,getWriteBoosterBufferAvailablePercent,getWriteBoosterBufferSize,getWriteBoosterLifeTimeEstimate,refreshLatestWrite,runIdleMaint,setGCUrgentPace,setWriteBoosterBufferFlush,setWriteBoosterBufferOn the flash's upkeep is the desktop's
 refused vold syncStorage,abortChanges,isCheckpointing,markBootAttempt,needsRollback,prepareCheckpoint,resetCheckpoint,restoreCheckpoint,restoreCheckpointPart,startCheckpoint,supportsBlockCheckpoint,supportsFileCheckpoint no checkpoints of /data (supportsCheckpoint: false)

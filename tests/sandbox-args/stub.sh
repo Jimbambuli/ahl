@@ -91,6 +91,7 @@ case $N in
         while [ "$1" != --chdir ]; do shift; done; ln -f /sock $2/vtest; exec /usr/bin/sleep 80;;
       *" /proxy "*)   # the buses' filter
         for a; do case $a in */run/bus/*) ln -f /sock $a;; esac; done; exec /usr/bin/sleep 80;;
+      *"/own/bin/ahl_camera ") after ahl_camera; exec "${A[@]}";;   # the camera helper asked in its sandbox: the world's features and profiles follow
       *"/device-world.sh "*|*" /app/ahl/own/bin/ahl world "*)   # the world: its environment and its paths, then its init in this sandbox
         for ((i = 0; i < $#; i++)); do case ${A[i]} in --unsetenv) unset "${A[i+1]}";; --setenv) export "${A[i+1]}=${A[i+2]}";; env|/app/ahl/own/bin/ahl) break;; esac; done
         mkdir -p /run/ahl; ln -s /sys/fs/cgroup$(cat /scope 2> /dev/null) /run/ahl/cgroup

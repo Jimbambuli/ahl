@@ -2,7 +2,7 @@
  * AHL's radio HAL (ModemManager): AOSP's radio HAL interfaces (android.hardware.radio, AIDL V4) for one
  * SIM slot, on AOSP's minimal radio HAL library (hardware/interfaces/radio/aidl/minradio/libminradio: the HAL of a modem
  * that is not the device's own, its SIM's files and the requests AOSP answers itself), whose modem is the desktop's: what
- * ModemManager has of it, from the modem helper (native/modem.c) over the socket at fd 9 (ahl_modem.h).
+ * ModemManager has of it, from the modem helper (rust/modem) over the socket at fd 9 (ahl_modem.h).
  *
  * It has the SIM, the network, the signal and messages: IRadioConfig (the slot), IRadioModem (the modem, its IMEI and its
  * radio as Android switches it), IRadioSim (the card's state, ICCID, IMSI, the SIM's own number and its service provider's

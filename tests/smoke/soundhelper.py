@@ -1,9 +1,11 @@
 #!/usr/bin/python3 -I
-"""soundhelper.py PULSE_SOCKET SERVER_PID: in the audio HAL's place (ahl_audio_pulse 9 soundhelper.py ...), its requests by ahl_audio.h on fd 9.
+"""soundhelper.py PULSE_SOCKET SERVER_PID HELPER: in the audio HAL's place beside HELPER (ahl_audio_pulse), its requests by ahl_audio.h.
 Prints a line per finding (NAME VALUE...); ends SERVER_PID, a PulseAudio of the test's own."""
 import json, mmap, os, select, signal, socket, struct, subprocess, sys, time
 pulse, server = sys.argv[1], int(sys.argv[2])
-s = socket.socket(fileno=9)
+s, end = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+helper = subprocess.Popen([sys.argv[3], 'serve'], stdin=end, env={**os.environ, 'PULSE_SERVER': 'unix:' + pulse})
+end.close()
 HEAD, DEVICE, HDMI = struct.Struct('=IIiI7I'), struct.Struct('=BB128s128s64s'), 'alsa_output.pci-0000_00_1f.3-platform-skl_hda_dsp_generic.HiFi__hdmi-stereo-'
 devices, count = [], 0
 
@@ -64,3 +66,5 @@ print('no source', state())
 os.kill(server, signal.SIGKILL)
 until(5, lambda: state() != 1)
 print('no server', state())
+s.close()
+print('helper', helper.wait(5))

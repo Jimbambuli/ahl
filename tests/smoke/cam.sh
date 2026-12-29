@@ -141,9 +141,9 @@ echo "rc $?" >> $O/camerabuf.txt
 world_stop
 kill $(cat $O/cam-*.pid) 2>/dev/null
 cp $WL/vendor.camera.provider-ext.log $O/hal.log 2>/dev/null
-env -u PIPEWIRE_REMOTE timeout 30 $T/own/bin/ahl_camera 9 python3 -I $B/camhelper.py > $O/helper.txt 2>&1
+env -u AHL_PIPEWIRE_FD timeout 30 python3 -I $B/camhelper.py --none $T/own/bin/ahl_camera serve > $O/helper.txt 2>&1
 echo "rc $?" >> $O/helper.txt
-env -u PIPEWIRE_REMOTE timeout 30 $T/own/bin/ahl_camera --probe > $O/probe-none.txt 2>&1; echo "rc $?" >> $O/probe-none.txt
+env -u AHL_PIPEWIRE_FD timeout 30 $T/own/bin/ahl_camera > $O/probe-none.txt 2>&1; echo "rc $?" >> $O/probe-none.txt
 G=$O/granted.log
 # held FILE ENDS IDS: the device ended (ERE ENDS), at most the pipeline depth of frames after it (in flight), ids then (ERE IDS)
 held() { grep -E "CAM held ($2) frames after [0-9]+ in flight at most [0-9]+ ids $3\$" $1 | sed -E 's/.* frames after ([0-9]+) in flight at most ([0-9]+) .*/\1 \2/' | awk '$1 <= $2 {f = 1} END {exit !f}'; }
@@ -156,7 +156,7 @@ k = min(max(os.getloadavg()[0] / os.cpu_count(), 1), 3); r = re.compile(p.replac
 sys.exit(0 if any(m and lo / k <= float(m.group("r")) <= hi for m in map(r.search, open(f, errors="replace"))) else 1)' "$@"; }
 chk "a world that starts without a camera: no features camera and camera.front, camera.any and camera.external stay, not camera.autofocus" "grep -q 'CAM feature camera false' $O/nocam.log && grep -q 'CAM feature camera.front false' $O/nocam.log && grep -q 'CAM feature camera.any true' $O/nocam.log && grep -q 'CAM feature camera.external true' $O/nocam.log && grep -q 'CAM feature camera.autofocus false' $O/nocam.log"
 chk "... no camera: the list of camera2 and of the old API is empty" "! grep -q 'CAM id ' $O/nocam.log && ! grep -q 'CAM index ' $O/nocam.log && grep -q 'CAM done' $O/nocam.log"
-chk "... the camera helper: no device without a camera, nothing probed without PipeWire" "grep -qx 'rc 0' $O/helper.txt && ! grep -q '^added' $O/helper.txt && grep -qx 'rc 0' $O/probe-none.txt && ! grep -qx camera $O/probe-none.txt"
+chk "... the camera helper: no device without a camera, nothing probed without PipeWire" "grep -qx 'rc 0' $O/helper.txt && grep -qx 'no device within 3 s' $O/helper.txt && grep -qx 'rc 0' $O/probe-none.txt && ! grep -qx camera $O/probe-none.txt"
 chk "a camera that comes in a world that started without one is cameras 0 and 1 (its size), the helper is the same" "grep -q 'CAM id 0 facing 1 sizes \[640x480\]' $O/nocam-in.log && grep -q 'CAM id 1 facing 0 sizes \[640x480\]' $O/nocam-in.log && [ \$(grep -c 'CAM id ' $O/nocam-in.log) = 2 ] && grep -aq 'ahl_camera: camera 0: AHL-raw' $O/hal-nocam.log"
 chk "... it goes: none again, the helper did not end" "! grep -q 'CAM id ' $O/nocam-out.log && grep -q 'CAM done' $O/nocam-out.log && ! grep -aqE 'Fatal signal|tombstone' $O/hal-nocam.log"
 chk "the app lists the camera as two, ids 0 and 1 (the world started with it: the features camera, camera.front, camera.any and camera.external)" "grep -q 'CAM feature camera.any true ids \[0, 1\]' $G && grep -q 'CAM feature camera.external true' $O/list.log && grep -q 'CAM feature camera true' $O/list.log && grep -q 'CAM feature camera.front true' $O/list.log"

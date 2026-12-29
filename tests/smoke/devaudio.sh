@@ -2,6 +2,10 @@
 # Smoke test "devaudio": sound on the device-ART path, the broker started as ahl starts it (ahl world), with a private PipeWire whose default sink is a null sink "out" (AHL_PIPEWIRE).
 # AHL_TEST_SOUND=pulse: a private PulseAudio in PipeWire's place (AHL_PULSE); the app's node is its sink input then.
 # apprun plays 440 Hz through AAudio onto its own app bus of the audio HAL; checks the PipeWire node, desktop mute, level at the default media volume, audioserver restart.
+# the sound server's socket stays when the server ends, as with systemd (listening.py)
+[ -n "${SOUND_LISTENS:-}" ] || { mkdir -p $2/xdg/pulse; chmod 700 $2/xdg $2/xdg/pulse; s=$(readlink -f $2)/xdg/pipewire-0; [ "${AHL_TEST_SOUND:-}" != pulse ] || s=$(readlink -f $2)/xdg/pulse/native
+  SOUND_LISTENS=1 exec python3 -I $(dirname $(readlink -f $0))/listening.py $s 20 bash "$0" "$@"; }
+PW_PREFIX=(bash -c 'LISTEN_PID=$$ LISTEN_FDS=1 exec "$@" 3<&20 20<&-' bash)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker; DV=$(readlink -f $T/device)
 PKG=io.github.jimbambuli.ahl.apprun
 rm -f $O/done
@@ -28,7 +32,7 @@ stacks() {
   [ -e $O/stacks-taken ] && return; echo "$1" > $O/stacks-taken
   # eu-stack (gdb cannot read the device build's libraries); addresses resolved with eu-addr2line against the process' maps
   local p a f off
-  for p in $(pgrep -f '^/apex/com.android.hardware.audio/bin/hw/ahl_audio_hal') $(pgrep -f '/ahl_audio[a-z_]* 9 ') $(pgrep -x audioserver); do ours $p || continue
+  for p in $(pgrep -f '^/apex/com.android.hardware.audio/bin/hw/ahl_audio_hal') $(pgrep -f '/ahl_audio[a-z_]* serve') $(pgrep -x audioserver); do ours $p || continue
     cp /proc/$p/maps $O/maps-$p.txt
     { echo "== $(cat /proc/$p/comm) pid $p: $1"; for f in /proc/$p/task/*; do echo "${f##*/} $(cat $f/comm) $(cut -d' ' -f3 $f/stat) $(cat $f/wchan)"; done
       timeout 60 eu-stack -p $p 2>&1 | while read -r n a rest; do

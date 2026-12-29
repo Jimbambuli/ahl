@@ -4,7 +4,7 @@
 # packages.conf with fixed uids and permission decisions, the client `ahl sandbox am PACKAGE LOOPS`) or through gui.sh, which
 # adds the app process' test hooks (AHL_OUT: ready, the view dump for appdrive.py's clicks on a view's text) and waits for its
 # "TIME first_frame" line; several read that broker's log lines.
-# A part leaves this list when its function is there and its script starts the device world (broker/device-world.sh, commands
+# A part leaves this list when its function is there and its script starts the device world (ahl world, commands
 # through `ahl sandbox am cmd`) as window.sh (with a desktop session) or sysserv.sh (without) do.
 # Limits of the target system, not of the path (the parts record them, the self-test reports them):
 #   a kernel without CONFIG_ANON_VMA_NAME (Fedora 45's) keeps no names of anonymous mappings: Debug.MemoryInfo

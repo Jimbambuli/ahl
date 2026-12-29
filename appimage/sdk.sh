@@ -6,7 +6,7 @@ cd /app/src/xdg-dbus-proxy-*; meson setup b --prefix=/app -Dman=disabled -Dtests
 install -s b/xdg-dbus-proxy /app/bin/; install -Dm644 -t $L/xdg-dbus-proxy COPYING
 # glibc 2.44 has new versions of two functions of FFmpeg's expressions; the old ones are in every glibc
 printf '%s\n' '#ifndef __ASSEMBLER__' '#if defined(__x86_64__)' '#define V "GLIBC_2.2.5"' '#else' '#define V "GLIBC_2.17"' '#endif' '__asm__(".symver sinh,sinh@" V "\n.symver cosh,cosh@" V);' '#undef V' '#endif' > /app/src/oldglibc.h
-# FFmpeg: the parsers and decoders with VA-API, and the VA-API encoders, that native/vaapi.c names; nothing else, static
+# FFmpeg: the parsers and decoders with VA-API, and the VA-API encoders, that rust/vaapi_codec names; nothing else, static
 cd /app/src/ffmpeg-*
 D=h264,hevc,vp8,vp9,av1
 ./configure --prefix=/app/ff --disable-everything --disable-autodetect --disable-programs --disable-doc --disable-network --disable-avdevice --disable-avformat --disable-avfilter --disable-swscale \
@@ -15,14 +15,14 @@ D=h264,hevc,vp8,vp9,av1
 make -j$(nproc) install; install -Dm644 -t $L/ffmpeg COPYING.LGPLv2.1 LICENSE.md
 # AHL's own programs and bubblewrap: /app/own (build.sh takes them)
 (export PKG_CONFIG_PATH=/app/ff/lib/pkgconfig R=/app/ahl LINUX_JOBS=$(nproc); . $R/components/linux.sh
- linux_native /app/src/b-native /app/own -Dbundled=true -Dffmpeg_static=true; PATH=$PATH:/usr/lib/sdk/rust-stable/bin linux_rust /app/src/b-rust /app/own /app; linux_bwrap /app/src/b-bwrap /app/own $(ls /app/bubblewrap-*.tar.*))
+ PATH=$PATH:/usr/lib/sdk/rust-stable/bin AHL_FFMPEG=static linux_rust /app/src/b-rust /app/own /app; linux_bwrap /app/src/b-bwrap /app/own $(ls /app/bubblewrap-*.tar.*))
 cp -r /app/own/licenses/. $L/
-for p in vaapi_codec camera desktop audio_pulse; do [ -x /app/own/bin/ahl_$p ]; done   # (Meson leaves out what lacks a library)
+for p in vaapi_codec camera desktop; do [ -x /app/own/bin/ahl_$p ]; done   # (without FFmpeg the video codecs' program is left out)
 # pcsc-lite's client library, which not every desktop has (the NFC helper loads it): newer than the desktop's pcscd or older, both agree on the protocol
 cd /app/src/pcsc-lite-*; meson setup b --prefix=/app --libdir=lib -Dlibsystemd=false -Dlibudev=false -Dusb=false -Dserial=false -Dpolkit=false
 ninja -C b libpcsclite.so.1 libpcsclite_real.so.1; install -Dm755 -t /app/lib b/libpcsclite.so.1 b/libpcsclite_real.so.1; install -Dm644 -t $L/pcsc-lite COPYING
 cd /app/src/zsync-*; CFLAGS="-O2 -std=gnu89 -w" ./configure --prefix=/app; for d in librcksum libzsync zlib; do make -C $d; done; make zsyncmake; install zsyncmake /app/bin/
 # libraries that not every desktop has with this soname
-G=$(cc -print-multiarch); cp -L /usr/lib/$G/libjpeg.so.62 /usr/lib/$G/libepoxy.so.0 /app/lib/
+G=$(cc -print-multiarch); cp -L /usr/lib/$G/libturbojpeg.so.0 /usr/lib/$G/libepoxy.so.0 /app/lib/
 for p in jpeg libepoxy; do (cd /usr/share/licenses/freedesktop-sdk/$p && find . -type f -exec install -Dm644 {} $L/$p/{} \;); [ -d $L/$p ]; done
 bash /app/updatetool.sh

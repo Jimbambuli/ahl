@@ -1,6 +1,6 @@
 #!/bin/bash
-# Smoke test "midi": the desktop's MIDI devices as an app has them (ahl.DesktopMidi, native/midi.c), on world.sh with a private PipeWire and no
-# desktop session. The device is a test program (native/testmidi.c) with the ports WirePlumber's Midi-Bridge makes of a USB keyboard; never the machine's.
+# Smoke test "midi": the desktop's MIDI devices as an app has them (ahl.DesktopMidi, rust/midi), on world.sh with a private PipeWire and no
+# desktop session. The device is a test program (rust/testtools) with the ports WirePlumber's Midi-Bridge makes of a USB keyboard; never the machine's.
 # usage: midi.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2"
 P=io.github.jimbambuli.ahl.music; TM=$(readlink -f $T/own)/bin/testmidi
@@ -12,24 +12,24 @@ helpers() { pgrep -s $BW -x ahl_midi | wc -l; }
 got() { for i in $(seq ${2:-50}); do music | grep -qE "$1" && return 0; sleep 0.1; done; return 1; }   # REGEX [TENTHS]
 
 world_pipewire
-keys 1 "Test Keys" 1 2 24; exec 5> $O/k1
+keys 1 "Test Keys" 1 2 24; exec 15> $O/k1
 world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
 install_apks $B/musictest.apk
 sleep 3; H0=$(helpers)
 do_ list; H1=$(helpers)
 do_ 'open,Test Keys;sleep,300;send,0,903c40;sleep,300'
 HP=$(pgrep -s $BW -x ahl_midi); { ps -Lo pid,cls,rtprio,ni,comm -p $HP; grep -h '^Pss:' /proc/$HP/smaps_rollup; } > $O/helper.txt 2>&1
-echo '1 91 30 7f' >&5; got 'got 1 91 30 7f'
+echo '1 91 30 7f' >&15; got 'got 1 91 30 7f'
 do_ 'echo,200;exclusive,700;exclusive,3000' 60
 do_ 'later,0,b00740,600;sleep,900;send,0,9040404540;sleep,300;close;sleep,300'
 NODES=$(pw-dump | grep -c '"android.midi"')
 do_ 'native,Test Keys'
-keys 2 "Second" 0 1 25; exec 6> $O/k2; got 'added "Second" type 1 in 0 out 1' && A=yes
-kill $K2; exec 6>&-; got 'removed "Second"' && R=yes
-do_ 'open,Test Keys'; kill $K1; exec 5>&-; got 'removed "Test Keys"' && G=yes
-kill -9 $(pgrep -s $BW -x ahl_midi); rm $O/k1; keys 1 "Again" 1 1 26; exec 5> $O/k1; got 'added "Again"' 80 && X=yes
+keys 2 "Second" 0 1 25; exec 16> $O/k2; got 'added "Second" type 1 in 0 out 1' && A=yes
+kill $K2; exec 16>&-; got 'removed "Second"' && R=yes
+do_ 'open,Test Keys'; kill $K1; exec 15>&-; got 'removed "Test Keys"' && G=yes
+kill -9 $(pgrep -s $BW -x ahl_midi); rm $O/k1; keys 1 "Again" 1 1 26; exec 15> $O/k1; got 'added "Again"' 80 && X=yes
 sh activity force-stop $P; for i in $(seq 50); do [ $(helpers) = 0 ] && break; sleep 0.1; done; H2=$(helpers)
-kill $K1; exec 5>&-; world_stop; music > $O/m-app.txt; M=$O/m-app.txt
+kill $K1; exec 15>&-; world_stop; music > $O/m-app.txt; M=$O/m-app.txt
 
 chk "no helper process before an app asks for MIDI ($H0), one from then on ($H1)" "[ $H0 = 0 ] && [ $H1 = 1 ]"
 chk "the feature, and the device is there at the app's first question ($(grep -o 'devices . in .*' $M | head -1)): USB, its ports with their names" "grep -q 'feature true devices 1 ' $M && grep -qF 'device \"Test Keys\" type 1 in 1 out 2 ports in:Test Keys MIDI 1 out:Test Keys MIDI 1 out:Test Keys MIDI 2' $M"

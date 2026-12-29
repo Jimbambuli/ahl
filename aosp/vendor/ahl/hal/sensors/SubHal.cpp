@@ -3,7 +3,7 @@
  * multihal, unchanged: ISensors/default, the event and wake lock queues, the handles) are the desktop's.
  *
  * The desktop's sensors are those of iio-sensor-proxy, and SensorFW's magnetometer where SensorFW runs; the sensors helper
- * (native/sensors.c, glibc, outside the HAL's sandbox) reads them and talks to this library over a socket (ahl_sensors.h).
+ * (rust/sensors, glibc, outside the HAL's sandbox) reads them and talks to this library over a socket (ahl_sensors.h).
  * What the desktop gives is what the sensors here are, nothing made up from it:
  *   ambient light in lux             -> a light sensor
  *   near or not                      -> a proximity sensor with the two distances 0 and its maximum range, as Android has
