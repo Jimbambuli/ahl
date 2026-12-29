@@ -726,19 +726,21 @@ struct WaylandFrameComposer::State {
     zwp_text_input_manager_v3* textInputs = nullptr;
     zwp_text_input_v3* textInput = nullptr;
     wl_surface* textSurface = nullptr;   // the text input focus (enter), a window of Android's
-    bool textWanted = false, textEnabled = false, textApplied = false;   // an editor is on; enabled; a done applied since the last state
-    bool textComposing = false;          // the last done applied left a preedit
-    std::string textShown;               // ... this one, with its cursor
-    int32_t textShownBegin = 0, textShownEnd = 0;
-    uint32_t textHint = 0, textPurpose = 0, textCommits = 0;
-    std::string textAround;              // the text around the cursor (UTF-8), "" with textAroundKnown false: none told
-    bool textAroundKnown = false;
-    int32_t textCursor = 0, textAnchor = 0;
-    bool textCursorKnown = false;
-    int32_t textCx = 0, textCy = 0, textCw = 0, textCh = 0;   // the insertion marker (display pixels)
-    std::string textCommit, textPreedit;   // the pending state of the next done
-    int32_t textBegin = 0, textEnd = 0;
-    uint32_t textBefore = 0, textAfter = 0;
+    struct Text {   // the editor as the broker told it, and what the desktop's input method did
+        bool wanted = false, enabled = false, applied = false;   // an editor is on; enabled; a done applied since the last state
+        bool composing = false;          // the last done applied left a preedit
+        std::string shown;               // ... this one, with its cursor
+        int32_t shownBegin = 0, shownEnd = 0;
+        uint32_t hint = 0, purpose = 0, commits = 0;
+        std::string around;              // the text around the cursor (UTF-8), "" with aroundKnown false: none told
+        bool aroundKnown = false;
+        int32_t cursor = 0, anchor = 0;
+        bool cursorKnown = false;
+        int32_t cx = 0, cy = 0, cw = 0, ch = 0;   // the insertion marker (display pixels)
+        std::string commit, preedit;   // the pending state of the next done
+        int32_t begin = 0, end = 0;
+        uint32_t before = 0, after = 0;
+    } text;
     void textLine(const std::string& line);
     void textSync();
     void textState();
