@@ -7,7 +7,9 @@ namespace aidl::android::hardware::graphics::composer3::impl {
 
 namespace {
 
-// ---- presentation: the display's vsyncs on the grid of the output the window is shown on
+// ---- presentation: the display's vsyncs on the grid of the output the window is shown on, and its rate
+
+constexpr int64_t kRateStandsNs = 300000000;
 
 }  // namespace
 
@@ -55,12 +57,13 @@ void feedbackPresented(void* data, struct wp_presentation_feedback* f, uint32_t 
     const int32_t displayPeriod = st->displayPeriod;
     if (period <= 0 || st->display == nullptr || displayPeriod <= 0) return;
     if (std::llabs(period - displayPeriod) > displayPeriod / 200) {
-        // another rate than the display's mode (a window on another output, the output's mode changed): the display's
-        // vsyncs stay as they are; changing the display's mode is not built
-        if (st->grid.offRate != period)
-            ALOGW("hwc3-wayland: vsync: the window's output refreshes every %" PRId64 " ns, the display's mode every %d ns:"
-                  " the display's vsyncs keep its mode", period, displayPeriod);
-        st->grid.offRate = period;
+        // another rate than the display's mode: the window is on another output, or the output's mode changed. A window moved
+        // across two outputs is on either for a moment: the display follows (presentDisplay) once the rate stands
+        if (std::llabs(period - st->grid.offRate) > period / 200) st->grid.offRate = period, st->grid.offSince = shownAt;
+        if (shownAt - st->grid.offSince >= kRateStandsNs && st->newPeriod != period) {
+            st->newPeriod = period;
+            st->display->refresh();
+        }
         return;
     }
     st->grid.offRate = 0;

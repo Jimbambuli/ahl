@@ -774,10 +774,11 @@ struct WaylandFrameComposer::State {
     struct wp_presentation_feedback* feedback = nullptr;   // the one asked for (presentDisplay, mu); the event thread ends it
     int64_t feedbackAt = 0;   // ... when: one of a window no longer shown may never be answered
     Output* feedbackOutput = nullptr;               // its sync_output
+    int64_t newPeriod = 0;   // the vsync period the display is to have (presentDisplay gives it one), 0: it stays (mu)
     struct Grid {
         int64_t phase = 0, lastPresented = 0;           // the grid's vsync (CLOCK_MONOTONIC); the previous presentation
         uint64_t lastSeq = 0;
-        int64_t offRate = 0;   // the output period that differs from the display's (logged once per value)
+        int64_t offRate = 0, offSince = 0;   // the output period that differs from the display's, the first presentation with it
         uint64_t presented = 0, discarded = 0, anchored = 0;
         int64_t measured = 0;   // the period between the last two presentations, from their times and MSC
         int64_t meanFrom = 0;   // the presentation at the last line "vsync: presented", for the mean period since (its MSC: meanSeq)
@@ -1011,6 +1012,7 @@ struct FrameFeedback {
     int64_t input;
 };
 int64_t periodOfMhz(int32_t mhz);
+std::vector<DisplayConfig> displayConfigs(int32_t w, int32_t h, int64_t period);
 extern const wp_presentation_listener kPresentation;
 extern const wp_presentation_feedback_listener kFeedback;
 extern const wp_presentation_feedback_listener kFrameFeedback;
