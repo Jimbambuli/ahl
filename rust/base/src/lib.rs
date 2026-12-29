@@ -10,8 +10,8 @@ pub mod helper;
 pub mod inbox;
 pub mod layout;
 pub mod message;
-#[cfg(feature = "signals")]
 pub mod settled;
+#[cfg(feature = "signals")]
 pub mod signals;
 pub mod version;
 pub mod wait;
