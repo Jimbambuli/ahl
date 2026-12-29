@@ -1,0 +1,11 @@
+// The boot image relocated once per start of the world (art relocate-boot-image, whose module compiles this with ART's own libraries).
+// The licence is that of ART, which it is compiled into a program with.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+filegroup {
+    name: "ahl_relocate_boot_image_srcs",
+    srcs: ["relocate_boot_image.cc"],
+    visibility: ["//art/relocate_boot_image"],
+}
