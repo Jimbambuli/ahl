@@ -53,7 +53,7 @@ in_sdk() { flatpak build --unshare=network "$@"; }
 # In the SDK (sdk.sh): AHL's own programs, bwrap (a program of the AppImage's own, which AppArmor's profile of AHL covers), the D-Bus filter, an FFmpeg of only what
 # the VA-API helper uses, pcsc-lite's client library, zsyncmake and AppImageUpdate's tool. Kept as long as what it is made of is the same
 build_in_sdk() {
-  local key s parts="components/linux.sh appimage/*.diff rust broker/jni aosp/vendor/ahl/hal"
+  local key s parts="components/linux.sh appimage/*.diff data/logo.txt data/dbus-names.txt rust broker/jni aosp/vendor/ahl/hal"
   key=$(cd $R && { cat appimage/{sdk,sources,updatetool}.sh; find $parts -type f | LC_ALL=C sort | xargs sha256sum; } | sha256sum | cut -c1-16)
   SDK=$WK/sdk-$key
   [ ! -f $SDK/done ] || return 0
