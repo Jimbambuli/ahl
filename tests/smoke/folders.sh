@@ -90,7 +90,7 @@ start f2c $F2/$F1.Main --es url "seek:desk-song.wav:60,gone:desk-before.png:60,g
 cfg get $ST > $O/config-3.txt 2>&1
 world_stop
 kill $HS $NM 2>/dev/null; wait $HS $NM 2>/dev/null; rm -f $NMC $NMC.bus
-applog $F2 > $O/files2-2.log; sed -i "1,$(wc -l < $O/files2.log)d" $O/files2-2.log
+applog $F2 > $O/files2-2.log   # (each world has the app's log anew)
 chk "links in a circle in Music: its directories are watched once" "grep -qE 'desktop folders: Music is the desktop.s, 1 directories watched' $O/broker*.log && ! grep -q 'desktop folders: more than' $O/broker*.log"
 chk "all five folders are the desktop's at the start: the storage's Download, Documents, Pictures, Music and Movies link to them (broker: $(tr '\n' ';' < $O/folders-log.txt))" "[ '$L1' = '$DL' ] && [ '$L2' = '$DOC' ] && [ '$L4' = '$PIC' ] && [ '$L5' = '$MUS' ] && [ '$L6' = '$VID' ] && grep -q 'Download is the desktop.s' $O/folders-log.txt && grep -q 'Movies is the desktop.s' $O/folders-log.txt"
 chk "... the world's own Documents, Pictures and Movies kept aside with their files (storage/.world/0)" "[ '$K' = 'world own' ] && [ '$KP' = 'world own' ] && [ '$KM' = 'world own' ]"

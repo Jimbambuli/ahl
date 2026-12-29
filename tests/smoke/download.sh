@@ -27,10 +27,10 @@ WKEEP=1 world_stop; applog $P > $O/app.log; cp $L $O/logcat-1.txt
 rm -f $AHL_STORE/0/Download/ahl-download.txt
 WORLD_MAX_S=240 WH=$H world_start
 start dl2 $P/.Main --es io.github.jimbambuli.ahl.steps download --es io.github.jimbambuli.ahl.url http://127.0.0.1:$PORT/slow.txt
-waitfor "SYS download content|SYS download FAILED|SYS download row" 120 $(( $(grep -cE "SYS download content|SYS download FAILED|SYS download row" $O/app.log) + 1 ))
+waitfor "SYS download content|SYS download FAILED|SYS download row" 120
 world_stop
 kill $HS $NM 2>/dev/null; wait $HS $NM 2>/dev/null; rm -f $NMC $NMC.bus
-applog $P > $O/app2.log; sed -i "1,$(wc -l < $O/app.log)d" $O/app2.log
+applog $P > $O/app2.log   # (each world has the app's log anew)
 ID2=$(sed -n 's/.*SYS download enqueued id \([0-9]*\).*/\1/p' $O/app2.log | tail -1)
 J2=$(grep -c "DownloadManager: \[${ID2:-x}\] Starting" $L)
 B2=$(grep -oE 'UserController: Posting BOOT_COMPLETED' $L | head -1)

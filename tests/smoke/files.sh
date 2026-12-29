@@ -59,7 +59,8 @@ m=$(mark); start grant $F1/.Main -S --es url "own,next:$F2,probe:@URI"; until_si
 # free space
 m=$(mark); start space $F1/.Main -S --es url space; waitfor "FILES (space|space:.*error)" 30; since $m $O/space.log; df -B1 --output=avail $WH | tail -1 > $O/df.txt
 # the world anew on its data: the kept access alone opens it
-WKEEP=1 world_stop; world_start
+WKEEP=1 world_stop; applog io.github.jimbambuli.ahl.desktopfiles > $O/desktopfiles.log   # (the next world has the app's log anew)
+world_start
 m=$(mark); start reopen $F1/.Main -S --es url reopen; waitfor "FILES reopen" 30; since $m $O/reopen.log
 # the volume's FUSE session: a second mount of the mounted volume, as StorageManagerService asks when its reset meets the
 # user's unlock; MediaProvider killed; the session alone lost, which StorageManagerService does not see. After each the shell reads the volume
@@ -127,6 +128,6 @@ c "... Back out of the file picker: RESULT_CANCELED" 'FILES audio nothing 0' $O/
 chk "... Gallery2 has no icon" "grep -q '/' $O/launcher.txt && ! grep -q gallery3d $O/launcher.txt"
 chk "VIEW of a picture, a video, a sound (content, file, http, https): the desktop's programs alone, no question" \
   "[ \$(grep -c ' io.github.jimbambuli.ahl.desktopfiles/.DesktopOpen\$' $O/viewers.txt) = 12 ] && [ \$(wc -w < $O/viewers.txt) = 36 ]"
-c "... a picture by its path (file:) is read and handed over" 'desktop open: file desktop.png' $O/log/io.github.jimbambuli.ahl.desktopfiles.log
+c "... a picture by its path (file:) is read and handed over" 'desktop open: file desktop.png' $O/desktopfiles.log
 chk "no app crashed" "[ ! -s $O/fatal.txt ]"
 world_end
