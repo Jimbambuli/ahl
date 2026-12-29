@@ -7,6 +7,7 @@ import android.view.GestureDetector;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.PointerIcon;
 import android.view.ScaleGestureDetector;
 import android.view.View;
 
@@ -15,6 +16,7 @@ import android.view.View;
  * ScaleGestureDetector (span, factors, product), the two-finger turn (degrees, clockwise positive) and span, GestureDetector's onScroll and onLongPress. The view is one colour (3366cc) for screenshots.
  * Touch, hover, wheel and button lines have the first pointer's tool type and the buttons held (tool N buttons B).
  * For touch and Pointer Capture (touch.sh, capture.sh) a touch line also has its flags, device name and event time (dev NAME t NS); keys: C requests Pointer Capture, U releases it, D opens Desk,
+ * B: from now on a touch hides the pointer with an empty bitmap and the mouse's motion shows it, as game engines do ("pointer empty|default"), N hides it at once (TYPE_NULL);
  * each key a "key" line, capture changes "capture on|off", each captured event a "captured" line.
  */
 public final class Main extends Activity {
@@ -40,6 +42,15 @@ public final class Main extends Activity {
         double product = 1;
         boolean scrolled;
         double a0 = Double.NaN, span0, aLast, spanLast;
+        boolean hides, hidden;
+        float hoverX, hoverY;
+
+        void pointer(boolean empty) {
+            if (!hides || hidden == empty) return;
+            hidden = empty;
+            setPointerIcon(empty ? PointerIcon.create(android.graphics.Bitmap.createBitmap(32, 32, android.graphics.Bitmap.Config.ARGB_8888), 0, 0) : null);
+            log("pointer " + (empty ? "empty" : "default"));
+        }
 
         Surface(Activity a) {
             super(a);
@@ -79,6 +90,7 @@ public final class Main extends Activity {
 
         @Override public boolean onTouchEvent(MotionEvent e) {
             int action = e.getActionMasked();
+            if (e.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) pointer(true);
             if (action == MotionEvent.ACTION_DOWN) { scrolled = false; a0 = Double.NaN; }
             InputDevice d = e.getDevice();
             log("touch " + MotionEvent.actionToString(e.getAction()) + " n " + e.getPointerCount() + " " + source(e) + where(e) + " meta 0x" + Integer.toHexString(e.getMetaState())
@@ -104,6 +116,8 @@ public final class Main extends Activity {
 
         @Override public boolean onHoverEvent(MotionEvent e) {
             int action = e.getActionMasked();
+            if (action == MotionEvent.ACTION_HOVER_MOVE && (e.getX() != hoverX || e.getY() != hoverY)) pointer(false);
+            hoverX = e.getX(); hoverY = e.getY();
             if (action != MotionEvent.ACTION_HOVER_MOVE) log("hover " + MotionEvent.actionToString(action) + " " + source(e) + where(e) + tool(e));
             return true;
         }
@@ -112,6 +126,8 @@ public final class Main extends Activity {
             log("key down " + code);
             if (code == KeyEvent.KEYCODE_C) requestPointerCapture();
             if (code == KeyEvent.KEYCODE_U) releasePointerCapture();
+            if (code == KeyEvent.KEYCODE_B) hides = true;
+            if (code == KeyEvent.KEYCODE_N) { hides = false; setPointerIcon(PointerIcon.getSystemIcon(getContext(), PointerIcon.TYPE_NULL)); }
             if (code == KeyEvent.KEYCODE_D) getContext().startActivity(new android.content.Intent(getContext(), Desk.class));
             return true;
         }

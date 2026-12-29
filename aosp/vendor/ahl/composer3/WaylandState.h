@@ -99,7 +99,6 @@ struct WirePointer {
     int32_t width, height, hotX, hotY;
 };
 constexpr int32_t kPointerHidden = 0, kPointerOwnBitmap = -1;
-constexpr int32_t kPointerFaded = 1;   // width of kPointerHidden: AOSP faded the pointer (a touch, typing), not the app (TYPE_NULL)
 // ... or the reader's Pointer Capture (shape kPointerCapture, width its PointerCaptureMode: 0 none, else captured)
 constexpr int32_t kPointerCapture = -2;
 
@@ -530,6 +529,7 @@ struct WaylandFrameComposer::State {
     std::set<int32_t> fingers;
     bool finger() const { return pointerTask != nullptr && fingers.count(pointerTask->id) != 0; }
     bool fingerOn = false;   // the left button (kLeft of buttons) is down as that finger
+    bool fingerLast = false;   // no motion of the mouse since that finger: an app that hides the pointer meanwhile does so for a touch
     void contactPut(int32_t device, int64_t when, int32_t major, int32_t minor) {
         inputAt(when, device, EV_ABS, ABS_MT_TOUCH_MAJOR, major);
         inputAt(when, device, EV_ABS, ABS_MT_TOUCH_MINOR, minor);
