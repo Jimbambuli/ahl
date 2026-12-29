@@ -801,6 +801,10 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     unsetenv("PWD");   // the sandbox starter's
     unsetenv("AHL_ZYGOTE_SOCKETS");   // the zygote's own, not its children's (they do not exec anyway)
     zygote_process = 1;
+    // the sandbox's starter says what fails until here (ahl sandbox); from here on as init gives it to a zygote
+    const int32_t null = open("/dev/null", O_RDWR | O_CLOEXEC);
+    if (null < 0 || dup2(null, STDOUT_FILENO) < 0 || dup2(null, STDERR_FILENO) < 0) abort();
+    if (null > STDERR_FILENO) close(null);
     // init starts the zygote with every signal's default; a shell that started the world in the background leaves SIGINT and SIGQUIT ignored
     for (int32_t i = 1; i < 32; i++) {
         struct sigaction a, d = {.sa_handler = SIG_DFL};

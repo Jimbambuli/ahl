@@ -152,7 +152,7 @@ pub fn real(path: &Path) -> Result<PathBuf> {
 }
 
 /// Goes on as COMMAND, whose further arguments are the sandbox's command, or as the sandbox: no return but for a failure. quiet: with no
-/// input and no output.
+/// input and no output; what goes wrong until the sandbox runs is said, what runs in it closes the standard error itself (jni/appzygote_device.c).
 pub fn exec(command: Option<Command>, args: Args, quiet: bool) -> Result<()> {
     let (list, _held) = args.into_list();
     let mut c = match command {
@@ -167,7 +167,7 @@ pub fn exec(command: Option<Command>, args: Args, quiet: bool) -> Result<()> {
         eprintln!("ahl: {c:?}"); // every sandbox into its log (debugging)
     }
     if quiet {
-        c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        c.stdin(Stdio::null()).stdout(Stdio::null());
     }
     let e = c.exec();
     Err(Failed { status: 127, text: format!("{}: {e}", c.get_program().to_string_lossy()) })
