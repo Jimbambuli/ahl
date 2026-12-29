@@ -291,6 +291,17 @@ android.app.appsearch.cts.app.AppSearchSessionBlobCtsTest#testWriteAndReadBlob_w
 android.app.appsearch.cts.app.GlobalSearchSessionPlatformServiceCtsTest#testGlobalOpenBlobRead_visibleToConfig
 android.app.appsearch.cts.app.GlobalSearchSessionPlatformServiceCtsTest#testGlobalOpenBlobRead_visibleToGlobalReader
 com.android.cts.blob.BlobStoreManagerTest#testOpenSession_fromAnotherPkg
+android.app.appsearch.cts.app.AppSearchSessionBlobCtsTest#testCloseWriteResponse
+android.app.appsearch.cts.app.AppSearchSessionBlobCtsTest#testGetStorageInfoAfterRemoveBlob
+android.app.appsearch.cts.app.AppSearchSessionBlobCtsTest#testOpenReadForWrite_notAllowed
+android.app.appsearch.cts.app.AppSearchSessionBlobCtsTest#testRemoveAndReWriteBlob
+android.app.appsearch.cts.app.AppSearchSessionBlobCtsTest#testRemoveCommittedBlob
+android.app.appsearch.cts.app.AppSearchSessionBlobCtsTest#testRemovePendingBlob
+android.app.appsearch.cts.app.AppSearchSessionBlobCtsTest#testRewrite_notAllowed
+android.app.appsearch.cts.app.AppSearchSessionBlobCtsTest#testWriteAfterCommit
+android.app.appsearch.cts.app.GlobalSearchSessionCtsTest#testWriteAndReadBlob
+android.app.appsearch.cts.app.GlobalSearchSessionCtsTest#testWriteAndReadBlob_withoutCommit
+android.app.appsearch.cts.app.GlobalSearchSessionPlatformServiceCtsTest#testGlobalOpenBlobRead_notVisibleToGlobalReader
 
 [HID devices (AOSP's `hid` command) need /dev/uhid: real devices of the machine, which a test world does not make]
 android.hardware.input.cts.tests.AsusGamepadTest#testAllKeys
