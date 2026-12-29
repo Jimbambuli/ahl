@@ -252,8 +252,7 @@ void State::loop() {
                       (now - t->seenAt) / 1000000);
             }
         }
-        if (activateId != 0 && now >= activateDeadline) {   // what the compositor did is what holds
-            std::unique_lock l(mu);
+        if (std::scoped_lock l(mu); activateId != 0 && now >= activateDeadline) {   // what the compositor did is what holds
             auto it = tasks.find(activateId);
             if (it != tasks.end() && it->second->system()) {   // the broker knows no such task
                 ALOGI("hwc3-wayland: task %d: %s", activateId, it->second->activated ? "activated" : "activation refused");
