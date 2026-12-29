@@ -6,6 +6,7 @@ filegroup {
         "BrokerLines.cpp",
         "BufferReader.cpp",
         "Buffers.cpp",
+        "Connection.cpp",
         "DataDevice.cpp",
         "Gestures.cpp",
         "Keyboard.cpp",
