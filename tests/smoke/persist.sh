@@ -21,7 +21,7 @@ cycle 2 SIGTERM 'kill -TERM $(broker_pid)'
 world_stop
 # the world as ahl starts it, a data directory of its own
 all() { echo $1; local c; for c in $(pgrep -P $1); do all $c; done; }   # PID and every process below it, those in its sandboxes too
-boot() { timeout 100 bash $B/ahl boot >> $O/boot.txt 2>&1; }
+boot() { timeout 100 $T/own/bin/ahl boot >> $O/boot.txt 2>&1; }
 H=$(mktemp -d /tmp/ahl-world.XXXXXX); export AHL_HOME=$H AHL_TREE=$T AHL_STARTER_APK=$B/ststarter.apk AHL_LOGS=verbose; ahl_layout $H; mkdir -p $AHL_RUN
 broker_sh() { local p; for p in $(pgrep -f "/ahl broker\$"); do grep -zqx "AHL_HOME=$H" /proc/$p/environ 2> /dev/null && echo $p && return; done; }
 boot; install_apks $B/hello.apk; A=$(all $(broker_sh))
@@ -31,7 +31,7 @@ for i in $(seq 300); do kill -0 $A 2> /dev/null || break; sleep 0.1; done; echo 
 N=$(wc -w <<< "$A") LEFT=$(ps -o pid=,args= -p $(tr ' \n' ',' <<< "$A" | sed 's/,$//') | cut -c1-160)
 echo "time   the world's end by SIGTERM to its $N processes: $(cat $O/ms3.txt) ms" >> $O/times.txt
 cp $H/log/broker.log $O/broker3.log; boot; state > $O/state3.txt 2> $O/state3.err
-timeout 60 bash $B/ahl stop >> $O/boot.txt 2>&1; mkdir -p $O/log3; cp -r $H/log/. $O/log3/; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
+timeout 60 $T/own/bin/ahl stop >> $O/boot.txt 2>&1; mkdir -p $O/log3; cp -r $H/log/. $O/log3/; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
 chk "before: nothing of it, mod's persisted job set" "grep -qx 'setting null' $O/state0.txt && grep -qx 'camera false' $O/state0.txt && grep -q '^job [1-9]' $O/state0.txt"
 chk "shutdown: every change is there at the next start (lost: $(lost $O/state1.txt 1))" "[ -s $O/state1.txt ] && [ -z \"\$(lost $O/state1.txt 1)\" ]"
 chk "SIGTERM: every change is there at the next start (lost: $(lost $O/state2.txt 2))" "[ -s $O/state2.txt ] && [ -z \"\$(lost $O/state2.txt 2)\" ]"

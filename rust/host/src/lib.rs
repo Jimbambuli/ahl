@@ -83,7 +83,7 @@ impl Install {
             (None, Some(command)) => (Kind::Package, command),
             (None, None) => (Kind::Tree, tree.join(PROGRAM)),
         };
-        let part = |name: &str| tree.join(name).canonicalize().about(tree.join(name).display());
+        let part = |name: &str| sandbox::bwrap::real(&tree.join(name));
         let menu = match std::env::var_os("AHL_DESKTOP_DATA") {
             Some(named) => Some(PathBuf::from(named)).filter(|d| d.is_absolute()),
             None => Some(data),
