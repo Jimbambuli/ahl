@@ -39,6 +39,13 @@ final class Try {
         call(3, s);
     }
 
+    /** The lowest of its descriptors that is a socket: a connection to the broker, whatever number it has. */
+    static int socket() {
+        for (int fd = 3; fd < 1024; fd++) try { if (android.system.OsConstants.S_ISSOCK(android.system.Os.stat("/proc/self/fd/" + fd).st_mode)) return fd; } catch (android.system.ErrnoException e) { }
+        out.append("FAILED no socket\n");
+        return -1;
+    }
+
     static String all(Bundle b) {
         out.setLength(0);
         int app = b.getInt("app"), zyg = b.getInt("zygote"), sib = b.getInt("sibling");
@@ -84,7 +91,7 @@ final class Try {
         t("kill-all", call(62, -1, 0)); t("kill-group", call(62, 0, 0)); t("tkill", call(200, app, 0));
         // sockets, the broker as somebody else
         t("tcp", call(41, 2, 1, 0)); t("udp", call(41, 2, 2, 0)); t("tcp6", call(41, 10, 1, 0)); t("raw", call(41, 2, 3, 1)); t("netlink", call(41, 16, 3, 0)); t("vsock", call(41, 40, 1, 0));
-        unix("broker-again", "/proc/self/fd/5", 0); unix("broker-path", "/run/ahl/broker.sock", 0); unix("broker-of-app", "/proc/" + app + "/fd/5", 0); unix("broker-of-zygote", "/proc/" + zyg + "/fd/5", 0);
+        unix("broker-again", "/proc/self/fd/" + socket(), 0); unix("broker-path", "/run/ahl/broker.sock", 0); unix("broker-of-app", "/proc/" + app + "/fd/5", 0); unix("broker-of-zygote", "/proc/" + zyg + "/fd/5", 0);
         unix("broker-app-path", b.getString("run") + "/sock/" + b.getInt("uid") + ".sock", 0);
         unix("wayland", "/run/ahl/xdg/" + b.getString("wayland"), 0); unix("sound", "/run/ahl/pulse/native", 0); unix("system-bus", "/run/ahl/system_bus_socket", 0); unix("system-bus-host", "/run/dbus/system_bus_socket", 0); unix("abstract", "\0ahl-iso", 1);
         // device-world sockets in the app's sandbox (ahl sandbox appzygote); at its broker socket a new RPC session is refused to a process not forked for the app's uid

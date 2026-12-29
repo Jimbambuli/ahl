@@ -39,7 +39,7 @@ D=$DATA/applications/io.github.Jimbambuli.AHL
 $CLI install $B/win.apk > $O/install3.txt 2>&1; C=io.github.jimbambuli.ahl.win
 for i in $(seq 100); do [ ! -e $D.$C.desktop ] || break; sleep 0.1; done; had=$(ls $D.$C.desktop 2> /dev/null)
 $CLI uninstall $P >> $O/install3.txt 2>&1
-$CLI restore $F > $O/restore3.txt 2>&1; echo "rc $?" >> $O/restore3.txt; E=$(sed -n 's/^earlier //p' $TWO/backup)
+$CLI restore $F > $O/restore3.txt 2>&1; echo "rc $?" >> $O/restore3.txt; E=$(sed -n 's/^earlier //p' $TWO.outside/backup)
 chk "over an existing one: what was there is kept in $E, with its app" "grep -q 'rc 0' $O/restore3.txt && [ -n '$had' ] && [ ! -e $D.$C.desktop ] && grep -q '^$C ' $TWO/$E/broker/system/packages.list"
 look three look; $CLI shell cmd package list packages > $O/three-list.txt 2>&1
 chk "... the app is back with its keys, the other is gone" "[ '$(val three aes)$(val three ec)$(val three file)' = \"keptkept$(val one file)\" ] && ! grep -q $C $O/three-list.txt"

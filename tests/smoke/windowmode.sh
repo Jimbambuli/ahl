@@ -13,7 +13,7 @@ if [ -z "$AHL_WINDOW_SESSION" ]; then   # the test session's bus (no service act
 fi
 [ "$XDG_RUNTIME_DIR" = $O/xdg ] || exit 2   # never the desktop's own session
 ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png
-H=$(mktemp -d /tmp/ahl-wmode.XXXXXX)   # short: its sockets' paths have at most 108 bytes
+H=$(mktemp -d /tmp/ahl-wmode.XXXXXX); mkdir -p $H.outside/log; : >> $H.outside/cmd.lock   # short: its sockets' paths have at most 108 bytes
 mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings
 printf '[Windows]\nFocusStealingPreventionLevel=2\n' > $XDG_CONFIG_HOME/kwinrc
 UR=/run/user/$(id -u); MS=()
@@ -29,7 +29,7 @@ for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done
 export WAYLAND_DISPLAY=ahlwin
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
-  --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
+  --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --bind $H.outside $H.outside --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as window.sh
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
 setsid nice -n 19 "${SB[@]}" bash -c '/app/ahl/own/bin/ahl world & w=$!
@@ -417,6 +417,6 @@ chk "a window with a remembered size (1100x800 dp, $(( 1100 * DPI / 160 )) px wi
 chk "a game its first activity starts anew in the task (CLEAR_TASK) stays a window of the desktop (${BW1}x$BH1 of 1600x1000)" "[ -n '$TB' ] && grep -qE '#$TB .*mode=freeform' $O/activities-boot.txt && [ -n '$BW1' ] && [ '$BW1' -lt 1600 ]"
 chk "... and takes the size the desktop gives it (${BW2}x$BH2)" "[ -n '$BW2' ] && [ '$BW2' != '$BW1' ]"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
-mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
+mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H $H.outside
 cat $O/summary.txt
 exit $ok

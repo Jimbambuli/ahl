@@ -163,21 +163,21 @@ fn the_desktops_portal() {
 fn requests_are_answered() {
     let m = Made::new("serve");
     let at = Layout::at(m.at.clone(), None);
-    std::fs::create_dir(&at.run).unwrap();
-    std::fs::write(at.run.join("check.4"), "old").unwrap();
-    std::fs::write(at.run.join("check.new"), "").unwrap();
+    std::fs::create_dir(&at.outside).unwrap();
+    std::fs::write(at.outside.join("check.4"), "old").unwrap();
+    std::fs::write(at.outside.join("check.new"), "").unwrap();
     let (stop, end) = std::os::unix::net::UnixStream::pair().unwrap();
     std::thread::scope(|s| {
         s.spawn(|| m.check(|c| c.serve(&at, stop.as_fd()).unwrap()));
-        let there = |name: &str| wait::until_there(&[&at.run.join(name)], None, Duration::from_secs(20)).unwrap() == wait::Came::There(0);
+        let there = |name: &str| wait::until_there(&[&at.outside.join(name)], None, Duration::from_secs(20)).unwrap() == wait::Came::There(0);
         assert!(there("check.fifo"));
-        std::fs::write(at.run.join("check.fifo"), format!("../x\n{}\n\n17\n", "9".repeat(5000))).unwrap();
+        std::fs::write(at.outside.join("check.fifo"), format!("../x\n{}\n\n17\n", "9".repeat(5000))).unwrap();
         assert!(there("check.17"));
-        let text = std::fs::read_to_string(at.run.join("check.17")).unwrap();
+        let text = std::fs::read_to_string(at.outside.join("check.17")).unwrap();
         assert!(text.starts_with("AHL 1.0, Linux ") && text.lines().skip(1).all(|l| l.split('\t').count() == 5) && text.lines().count() == 15);
         drop(end);
     });
-    assert_eq!(std::fs::read_dir(&at.run).unwrap().count(), 1);
+    assert_eq!(std::fs::read_dir(&at.outside).unwrap().count(), 1);
 }
 
 #[test]

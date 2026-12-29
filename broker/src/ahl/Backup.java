@@ -24,6 +24,7 @@ final class Backup {
     private static final int PICKED = 0, CANCELLED = 1, FAILED = 2;
 
     private static Path home(String name) { return Paths.get(System.getenv("AHL_HOME"), name); }
+    private static final java.util.regex.Pattern DOCUMENT = java.util.regex.Pattern.compile("[0-9A-Za-z_-]+");
 
     /**
      * x: "do" pick ("restore": a file to restore, else "name" for a new one; "title"; the answer comes to "messenger"), start ("restore" or not, "data", "path"), delete ("earlier": data kept by
@@ -42,7 +43,7 @@ final class Backup {
 
     private static Bundle state() {
         Bundle r = new Bundle();
-        try { fill(r, Files.readAllLines(home("backup"))); }
+        try { fill(r, Files.readAllLines(Paths.get(System.getenv("AHL_OUTSIDE"), "backup"))); }
         catch (IOException e) { }   // none yet
         ArrayList<String> l = new ArrayList<>();
         String[] names = home("").toFile().list();
@@ -96,9 +97,12 @@ final class Backup {
         try { to.send(m); } catch (android.os.RemoteException e) { }
     }
 
+    /** ahl is told the document of the portal the user picked, RUNTIME/doc/DOCUMENT/NAME, not a path: it asks the portal itself for its file. */
     private static void start(boolean restore, boolean data, String path) {
-        if (!path.startsWith("/") || path.indexOf('\n') >= 0) throw new IllegalArgumentException("backup: path");
-        try { Files.write(Paths.get(System.getenv("AHL_RUN"), "backup"), ((restore ? "restore" : "backup") + "\n" + (data ? "yes" : "no") + "\n" + path + "\n").getBytes(StandardCharsets.UTF_8)); }
+        Path up = Paths.get(path).getParent();
+        String document = up == null || up.getFileName() == null ? "" : up.getFileName().toString();
+        if (!DOCUMENT.matcher(document).matches()) throw new IllegalArgumentException("backup: no document");
+        try { Files.write(Paths.get(System.getenv("AHL_RUN"), "backup"), ((restore ? "restore" : "backup") + "\n" + (data ? "yes" : "no") + "\n" + document + "\n").getBytes(StandardCharsets.UTF_8)); }
         catch (IOException e) { throw new IllegalStateException("backup: " + e, e); }
         D.log("backup: the world restarts for a " + (restore ? "restore" : "backup"));
         android.os.PowerManager power = SystemServices.ctx.getSystemService(android.os.PowerManager.class);

@@ -12,6 +12,7 @@ file ahl/device/system/lib64/libahl_d_*.so                           vendor/ahl
 file ahl/device/system/system_ext/bin/ahl_resolv                     vendor/ahl
 file ahl/device/system/system_ext/etc/init/ahl_resolv.rc             vendor/ahl
 file ahl/device/vendor/etc/init/ahl_*.rc                             vendor/ahl
+file ahl/device/vendor/lib64/libahl_d_prio.so                        vendor/ahl
 file ahl/device/vendor/etc/vintf/manifest/ahl_*.xml                  vendor/ahl
 file ahl/device/vendor/etc/permissions/ahl_desktop.xml               vendor/ahl
 file ahl/device/vendor/etc/primary_audio_policy_configuration.xml    vendor/ahl
@@ -64,12 +65,11 @@ file ahl/own/bin/ahl_vaapi          ahl rust-std rust-rustix rust-bitflags rust-
 file ahl/own/bin/ahl_vaapi_codec    ahl rust-std rust-rustix rust-bitflags rust-linux-raw-sys ffmpeg
 file ahl/own/lib/libturbojpeg.so.*  libjpeg
 file ahl/own/lib/libpcsclite*.so*   pcsc-lite
-file ahl/venus/lib/libepoxy.so.*    libepoxy
 file ahl/broker/broker.dex ahl frameworks/libs/systemui external/libmonet
 file ahl/broker/*.svg               ahl
 file ahl/broker/*                   ahl
 file ahl/own/*                      ahl
-file ahl/data/logo-text.pgm         ahl external/noto-fonts
+file ahl/data/logo-text.pgm         ahl noto-sans
 file ahl/data/*                     ahl
 file ahl/components.txt             ahl
 file ahl/update/key                 ahl
@@ -154,8 +154,8 @@ text rust-wayland-client share/licenses/io.github.Jimbambuli.AHL/rust-wayland-cl
 text rust-wayland-protocols share/licenses/io.github.Jimbambuli.AHL/rust-wayland-protocols/LICENSE.txt
 text rust-wayland-scanner share/licenses/io.github.Jimbambuli.AHL/rust-wayland-scanner/LICENSE.txt
 text rust-wayland-sys share/licenses/io.github.Jimbambuli.AHL/rust-wayland-sys/LICENSE.txt
-text libepoxy        share/licenses/io.github.Jimbambuli.AHL/libepoxy/COPYING
 text virglrenderer   ahl/venus/licenses/COPYING
+text noto-sans       ahl/data/logo-text.LICENSE
 # AOSP's color library in the broker (components/broker.sh), both parts Apache 2.0
 text external/libmonet            ahl/broker/licenses/libmonet
 text frameworks/libs/systemui     ahl/broker/licenses/libmonet

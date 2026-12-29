@@ -2,6 +2,7 @@
 //!   portal NAME...               the portals (org.freedesktop.portal.NAME) the desktop has, a line "NAME VERSION" for each
 //!   usb                          the USB devices of the desktop's portal, one id per line
 //!   documents                    where the document portal has its files
+//!   document ID read|write       the file of a document the user gave AHL (by the file dialog) with that right, by its path in the document portal
 //!   scope UNIT DESCRIPTION PID...  these processes in a scope of their own of the user's systemd; done when systemd has taken it on
 //!   message urgent|normal TITLE TEXT [BUTTON]
 //!                                a notification of AHL; urgent: it stays until it is closed. With BUTTON it is a question, done when it is pressed (exit status 10), closed, or
@@ -18,10 +19,13 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io::Write;
 use std::os::fd::AsFd;
-use std::os::unix::ffi::OsStringExt;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
+/// AHL's name for the portals (host::ID).
+const ID: &str = "io.github.Jimbambuli.AHL";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 const DOCUMENTS: &str = "org.freedesktop.portal.Documents";
 const SYSTEMD: &str = "org.freedesktop.systemd1";
@@ -40,7 +44,8 @@ fn failed(e: &CallError) -> Failed {
 pub fn run(args: &[String]) -> Result<()> {
     let usage = || Failed {
         status: 2,
-        text: "usage: ask SECONDS portal NAME... | usb | documents | scope UNIT DESCRIPTION PID... | message urgent|normal TITLE TEXT [BUTTON] | look | icons"
+        text: "usage: ask SECONDS portal NAME... | usb | documents | document ID read|write | scope UNIT DESCRIPTION PID... | \
+               message urgent|normal TITLE TEXT [BUTTON] | look | icons"
             .into(),
     };
     let args: Vec<&str> = args.iter().map(|a| &**a).collect();
@@ -64,11 +69,10 @@ pub fn run(args: &[String]) -> Result<()> {
             }
             Ok(())
         }
-        ("documents", []) => {
-            let call = Call::new(DOCUMENTS, "/org/freedesktop/portal/documents", DOCUMENTS, "GetMountPoint").within(limit);
-            let mut path = bus.ask(call, &()).and_then(|m| body::<Vec<u8>>(&m)).map_err(|e| failed(&e))?;
-            path.truncate(path.iter().position(|b| *b == 0).unwrap_or(path.len()));
-            writeln!(out, "{}", std::path::Path::new(&OsString::from_vec(path)).display()).about("the output")
+        ("documents", []) => writeln!(out, "{}", documents(&mut bus, limit)?.display()).about("the output"),
+        ("document", [id, right @ ("read" | "write")]) => {
+            let path = document(&mut bus, id, right, limit)?;
+            out.write_all(path.as_os_str().as_bytes()).and_then(|()| out.write_all(b"\n")).about("the output")
         }
         ("scope", [unit, description, pids @ ..]) => {
             let pids = pids.iter().map(|p| p.parse::<u32>().ok()).collect::<Option<Vec<_>>>().filter(|p| !p.is_empty()).ok_or_else(usage)?;
@@ -86,6 +90,35 @@ pub fn run(args: &[String]) -> Result<()> {
         }
         _ => Err(usage()),
     }
+}
+
+const DOCUMENTS_PATH: &str = "/org/freedesktop/portal/documents";
+
+/// A path of the document portal's: bytes with a zero at their end.
+fn path_of(mut path: Vec<u8>) -> PathBuf {
+    path.truncate(path.iter().position(|b| *b == 0).unwrap_or(path.len()));
+    OsString::from_vec(path).into()
+}
+
+fn documents(bus: &mut Bus<usize>, limit: Duration) -> Result<PathBuf> {
+    let call = Call::new(DOCUMENTS, DOCUMENTS_PATH, DOCUMENTS, "GetMountPoint").within(limit);
+    bus.ask(call, &()).and_then(|m| body::<Vec<u8>>(&m)).map(path_of).map_err(|e| failed(&e))
+}
+
+/// Of ID nothing but the portal's answer to it is taken: AHL has RIGHT to it, and the name of its file.
+fn document(bus: &mut Bus<usize>, id: &str, right: &str, limit: Duration) -> Result<PathBuf> {
+    let none = |why: &str| Failed::new(format!("the document {id}: {why}"));
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b)) {
+        return Err(Failed::new("a document's name has letters, digits, _ and -"));
+    }
+    let call = Call::new(DOCUMENTS, DOCUMENTS_PATH, DOCUMENTS, "Info").within(limit);
+    let (path, apps) = bus.ask(call, &(id,)).and_then(|m| body::<(Vec<u8>, HashMap<String, Vec<String>>)>(&m)).map_err(|e| failed(&e))?;
+    if !apps.get(ID).is_some_and(|rights| rights.iter().any(|r| r == right)) {
+        return Err(none(&format!("not AHL's to {right}")));
+    }
+    let file = path_of(path);
+    let name = file.file_name().ok_or_else(|| none("no file"))?;
+    Ok(documents(bus, limit)?.join(id).join(name))
 }
 
 fn message(bus: &mut Bus<usize>, urgent: bool, title: &str, text: &str, button: Option<&str>, end: Instant) -> Result<()> {

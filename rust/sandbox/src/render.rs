@@ -83,7 +83,19 @@ pub struct Server {
 
 impl Server {
     pub fn start(w: &World, dir: PathBuf, cache: &Path, of: Of) -> Result<Server> {
-        let (args, _held) = server(w, &dir, cache, of)?.into_list();
+        Server::begin(dir.clone(), server(w, &dir, cache, of)?)
+    }
+
+    /// An app's, whose sandbox gets its cache later: what bwrap says of it (--info-fd) in INFO, which the sandbox does not have.
+    pub fn start_neutral(w: &World, dir: PathBuf, cache: &Path, info: &Path) -> Result<Server> {
+        let mut a = server(w, &dir, cache, Of::Other)?;
+        let fd = a.inherit(File::create(info).about(info.display())?)?;
+        a.first(&[&"--info-fd", &fd]);
+        Server::begin(dir, a)
+    }
+
+    fn begin(dir: PathBuf, args: Args) -> Result<Server> {
+        let (args, _held) = args.into_list();
         let log = log(&dir)?;
         let mut c = Command::new("bwrap");
         c.args(args).stderr(log.try_clone().about("server.log")?).stdout(log);

@@ -84,7 +84,7 @@ static int32_t seal_rule_make(int32_t rs, const char* path, uint64_t make) {
     return e;
 }
 
-// The /sys of an app's sandbox: a Landlock layer set once by the sandbox' zygote (single-threaded) before it forks, so every process has it and none can loosen it.
+// The /sys of an app's sandbox: a Landlock layer set once by the sandbox' zygote on its main thread, the one that forks, before it does, so every process has it and none can loosen it.
 // It limits /sys to the parts an app domain reads on a device (parts: names below /sys, ':' between; ahl sandbox appzygote has the list) and /usr, should the sandbox
 // have one; no app process needs it. No boundary between apps, replaces no mount.
 // Landlock only allows: the ruleset handles reading files, listing directories and refer (ABI 2: rename/link across directories, refused otherwise), so

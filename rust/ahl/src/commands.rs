@@ -3,9 +3,10 @@
 use crate::install::{self, Apks};
 use crate::start::{failed, stop, wrong, Command, Done, End, Input};
 use crate::{parts, sha256};
+use base::dir::Dir;
 use base::{About, Result};
+use host::data::Lock;
 use host::message::Message;
-use host::world::Ended;
 use host::{data, menu, root, Install, Kind, STARTER};
 use rustix::fs::FlockOperation;
 use std::ffi::{OsStr, OsString};
@@ -59,11 +60,18 @@ pub fn prepare(ahl: &Install) -> Result<bool> {
     // one command at a time, never under a running broker
     let dir = File::open(up).about(up.display())?;
     data::locked(&dir, FlockOperation::LockExclusive).about(up.display())?;
-    std::fs::create_dir_all(home).about(home.display())?;
-    base::dir::Dir::at(home)?.chmod(0o700)?; // (what an app leaves there is no other user's to run or read)
-    if !ahl.broker_lock().exists() || !ahl.running() {
+    Dir::top(home)?.chmod(0o700)?; // (what an app leaves there is no other user's to run or read)
+    Dir::top(&ahl.at.said)?;
+    Dir::top(&ahl.at.outside)?.chmod(0o700)?;
+    if !ahl.running() {
         let aside = data::settle(&ahl.at)?;
-        if home.join("restore").exists() {
+        // (once, not while an earlier AHL still runs: so by a mark, not by whether outside/ is new)
+        let removed = ahl.at.outside.join("earlier-removed");
+        if !removed.exists() {
+            data::earlier_files(&ahl.at)?;
+            std::fs::write(&removed, "").about(removed.display())?;
+        }
+        if Dir::top(home)?.kind("restore")?.is_some() {
             parts::settle(ahl)?;
         }
         if let Some(aside) = aside {
@@ -75,8 +83,11 @@ pub fn prepare(ahl: &Install) -> Result<bool> {
             }
         }
     }
-    for d in [&ahl.at.reg, &ahl.at.run, &ahl.at.log] {
-        std::fs::create_dir_all(d).about(d.display())?;
+    // (made here: the world only reads there)
+    data::lock(&ahl.at.outside.join("cmd.lock"), FlockOperation::NonBlockingLockShared)?;
+    // (the sandboxes need them there)
+    for d in ["reg", "run", "log", "shell"] {
+        ahl.data()?.own(d, 0o777)?;
     }
     Ok(first)
 }
@@ -110,7 +121,7 @@ fn command(c: &mut Command, args: &[OsString]) -> Done<()> {
         }
         ["shell", ..] => {
             c.start()?;
-            pass(c, rest)
+            status(c.run(rest, &mut Input::Own, None)?)
         }
         ["list", ..] => {
             c.start()?;
@@ -139,7 +150,7 @@ fn println(text: &[u8]) -> Done<()> {
 
 /// COMMAND... in the world, whose output and exit status are this command's.
 fn pass(c: &mut Command, command: &[OsString]) -> Done<()> {
-    status(c.run(command, &mut Input::Own, None)?)
+    status(c.run(command, &mut Input::Nothing, None)?)
 }
 
 fn status(status: u8) -> Done<()> {
@@ -164,10 +175,9 @@ fn config(c: &mut Command, words: &[&str]) -> Done<()> {
 }
 
 /// No world runs from here on until the returned lock goes.
-fn end(ahl: &Install) -> Result<Ended> {
+fn end(ahl: &Install) -> Result<Lock> {
     stop(ahl)?;
-    let lock = data::lock(&ahl.broker_lock(), FlockOperation::NonBlockingLockExclusive)?;
-    lock.map(|l| Ended(l.into())).ok_or_else(|| base::Failed::new("the broker still runs"))
+    ahl.lock_broker(FlockOperation::NonBlockingLockExclusive)?.ok_or_else(|| base::Failed::new("the broker still runs"))
 }
 
 /// WxH, each with DIGITS to four digits, the first none 0.
@@ -198,7 +208,7 @@ fn screenshot(c: &mut Command, file: &OsStr) -> Done<()> {
         return failed(1, "AHL does not run");
     }
     let mut out = vec![];
-    let status = c.run(&["screenshot".into()], &mut Input::Own, Some(&mut out))?;
+    let status = c.run(&["screenshot".into()], &mut Input::Nothing, Some(&mut out))?;
     let picture = Some(&out).filter(|_| status == 0).and_then(|o| base64(o));
     let Some(picture) = picture else { return failed(1, format!("no screenshot: {}", String::from_utf8_lossy(&out).trim_end())) };
     match file == "-" {
@@ -231,26 +241,27 @@ fn base64(text: &[u8]) -> Option<Vec<u8>> {
 
 fn debug(ahl: &Install, package: Option<&OsString>) -> Done<()> {
     let log = ahl.at.log.display();
-    let mut all = format!("broker: {}; log {log}/broker.log\n", if ahl.running() { "running" } else { "not running" });
+    let data = ahl.data()?;
+    let mut all = format!("broker: {}; log {}/broker.log\n", if ahl.running() { "running" } else { "not running" }, ahl.at.said.display());
     all += &format!("apps: logs in {log}/PACKAGE.log; data in {}/PACKAGE/\n", ahl.at.apps.display());
-    let file = package.filter(|p| !p.is_empty() && !p.as_bytes().contains(&b'/')).map(|p| ahl.at.log.join(format!("{}.log", p.to_string_lossy())));
-    if let Some((file, Ok(said))) = file.map(|f| (f.clone(), std::fs::read(f))) {
-        let said = String::from_utf8_lossy(&said).into_owned();
+    let file = package.filter(|p| !p.is_empty() && !p.as_bytes().contains(&b'/')).map(|p| format!("{}.log", p.to_string_lossy()));
+    if let Some((file, Some(said))) = file.map(|f| (ahl.at.log.join(&f), data.end_of(&format!("log/{f}"), 1 << 16))) {
+        let said = base::plain(&said);
         let lines: Vec<&str> = said.lines().collect();
         all += &format!("--- {} (end)\n", file.display());
         lines[lines.len().saturating_sub(20)..].iter().for_each(|l| all += &format!("{l}\n"));
     }
-    let names = |dir: &Path| {
-        let mut names: Vec<String> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    let names = |dir: &str| {
+        let all = data.below(dir).ok().flatten().and_then(|d| d.names().ok()).unwrap_or_default();
+        let mut names: Vec<String> = all.iter().map(|(n, _)| base::plain(n.as_bytes())).collect();
         names.sort();
         names
     };
     all += &format!("recordings (Debug in the starter app's settings of the app): {log}/debug\n");
-    names(&ahl.at.log.join("debug")).iter().for_each(|n| all += &format!("{n}\n"));
+    names("log/debug").iter().for_each(|n| all += &format!("{n}\n"));
     all += "JDWP sockets of the processes of debuggable apps (process -> socket; ahl --debug PACKAGE):\n";
-    let sockets = ahl.at.run.join("jdwp");
-    for n in names(&sockets) {
-        if let (true, Ok(to)) = (sockets.join(&n).is_symlink(), sockets.join(&n).canonicalize()) {
+    for n in names("run/jdwp") {
+        if let Some(to) = jdwp_socket(ahl, &n) {
             all += &format!("  {n} -> {}\n", to.display());
         }
     }
@@ -393,7 +404,7 @@ fn options(c: &mut Command, args: &[OsString]) -> Done<()> {
             c.start()?;
             // the starter app downloads and installs it; the last line is its outcome
             let mut out = vec![];
-            let code = c.run(&words(&["setup", app.trim_start_matches("--setup-")]), &mut Input::Own, Some(&mut out))?;
+            let code = c.run(&words(&["setup", app.trim_start_matches("--setup-")]), &mut Input::Nothing, Some(&mut out))?;
             let said = String::from_utf8_lossy(&out).trim_end_matches('\n').to_string();
             let last = said.rsplit('\n').next().unwrap_or_default();
             if code != 0 {
@@ -449,7 +460,7 @@ fn open(c: &mut Command, mut o: Options) -> Done<()> {
     }
     c.for_desktop = true;
     // a file of the desktop (--uri %u, file:// URI or path): opened here and given as stdin for reading and writing (ahl.Shell.startFile)
-    let mut input = Input::Own;
+    let mut input = Input::Nothing;
     if let Some(f) = o.uri.as_deref().and_then(file_of) {
         let readable = File::options().read(true).write(true).open(&f).or_else(|_| File::open(&f)).ok().filter(|_| f.is_file());
         input = Input::File(readable.map_or_else(|| failed(3, format!("{}: no such file", f.display())), Ok)?);
@@ -492,17 +503,26 @@ fn file_of(uri: &OsStr) -> Option<PathBuf> {
     Some(OsString::from_vec(all).into())
 }
 
+/// Where run/jdwp/PROCESS leads, one of the sockets beside it (their names are process numbers).
+fn jdwp_socket(ahl: &Install, process: &str) -> Option<PathBuf> {
+    let dir = ahl.at.run.join("jdwp");
+    let to = std::fs::read_link(dir.join(process)).ok()?;
+    let number = to.file_name()?.to_str().filter(|n| n.bytes().all(|b| b.is_ascii_digit()))?;
+    ahl.data().ok()?.socket(&format!("run/jdwp/{number}")).map(|_| dir.join(number))
+}
+
 /// The JDWP socket of the app's process (run/jdwp/PROCESS), once the process is there.
 fn jdwp(ahl: &Install, process: &str) -> Done<()> {
-    let link = ahl.at.run.join("jdwp").join(process);
     let until = Instant::now() + Duration::from_secs(20);
-    while !sandbox::is_socket(&link) {
+    let socket = loop {
+        if let Some(s) = jdwp_socket(ahl, process) {
+            break s;
+        }
         if Instant::now() > until {
             return failed(1, format!("{process}: no JDWP socket (its process did not start?)"));
         }
         std::thread::sleep(Duration::from_millis(50));
-    }
-    let socket = link.canonicalize().about(process)?;
+    };
     let socket = socket.display();
     println(
         format!(

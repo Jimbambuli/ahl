@@ -3,9 +3,9 @@
 use base::signals::arrive;
 use base::{Failed, Result};
 use checks::{Checks, Host};
+use host::data::Lock;
 use host::message::Message;
 use host::need::{self, Lack};
-use host::world::Ended;
 use host::{data, gpu, menu, view, window, Install, Kind, STARTER};
 use rustix::process::Signal;
 use std::collections::HashSet;
@@ -39,7 +39,7 @@ pub fn update(ahl: &Install, args: &[OsString]) -> Result<()> {
 
 /// The AppImage the last update replaced.
 pub fn replaced(ahl: &Install) -> Option<PathBuf> {
-    update::replaced(&ahl.at.home)
+    update::replaced(&ahl.at.outside)
 }
 
 // --- check
@@ -155,13 +155,21 @@ fn left_out(done: &backup::Done) {
 
 /// What AHL Settings asked for between two worlds.
 pub fn asked(ahl: &Install, stop: BorrowedFd) -> Result<()> {
-    let done = backup_of(ahl, Some(stop)).asked(&mut |packages| entries(ahl, packages))?;
+    let Some(request) = ahl.asked("backup") else { return Ok(()) };
+    let done = backup_of(ahl, Some(stop)).asked(&request, &|id, write| document(ahl, id, write), &mut |packages| entries(ahl, packages))?;
     done.iter().for_each(left_out);
     Ok(())
 }
 
+/// The file of the document ID, which the user has picked for AHL in the desktop's dialog, to read or to write: the document portal says so, not the world.
+fn document(ahl: &Install, id: &str, write: bool) -> Option<PathBuf> {
+    let said = ahl.ask(10, &["document", id, if write { "write" } else { "read" }]).output().ok()?;
+    let path = said.status.success().then_some(said.stdout)?;
+    Some(PathBuf::from(OsStr::from_bytes(path.strip_suffix(b"\n")?)))
+}
+
 /// [--without-data] FILE; end: ends the world, whose place is then held.
-pub fn backup(ahl: &Install, file: &OsStr, data: bool, end: &dyn Fn() -> Result<Ended>) -> Result<()> {
+pub fn backup(ahl: &Install, file: &OsStr, data: bool, end: &dyn Fn() -> Result<Lock>) -> Result<()> {
     let file = backup::file_of(Path::new(file))?;
     if !ahl.at.sys.is_dir() {
         return Err(Failed::new(format!("there is nothing to back up in {}", ahl.at.home.display())));
@@ -178,7 +186,7 @@ pub fn backup(ahl: &Install, file: &OsStr, data: bool, end: &dyn Fn() -> Result<
 }
 
 /// FILE in the place of what is there.
-pub fn restore(ahl: &Install, file: &OsStr, end: &dyn Fn() -> Result<Ended>) -> Result<()> {
+pub fn restore(ahl: &Install, file: &OsStr, end: &dyn Fn() -> Result<Lock>) -> Result<()> {
     let file = std::path::absolute(file).map_err(|e| Failed::new(format!("{}: {e}", Path::new(file).display())))?;
     // (a file that will not do does not end the apps)
     backup_of(ahl, None).fits(&file)?;

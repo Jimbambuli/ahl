@@ -165,6 +165,7 @@ build_properties() {
   . $R/components/version.sh
   ahl_version > $TREE/data/version
   python3 -I $R/tools/logo-text.py $(ahl_version) > $TREE/data/logo-text.pgm   # below the logo at the start (rust/splash)
+  cp $R/data/logo-letters.LICENSE $TREE/data/logo-text.LICENSE
   art=$(project_commit art < $STORE/aosp-$ARCH/${KEY[aosp]}/.keytext)
   [ $ARCH != x86_64 ] || digitalis=$(tr '\n' ' ' < $R/aosp/local_manifests/ahl.xml | project_commit frameworks/libs/binary_translation)
   { echo "ro.ahl.build.version=$(ahl_version)"

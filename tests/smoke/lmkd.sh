@@ -14,7 +14,7 @@ if [ "$mode" = in ]; then
   . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
   sh() { timeout 120 /app/ahl/own/bin/ahl sandbox am cmd cmd "$@"; }
   dumpsys() { timeout 60 /app/ahl/own/bin/ahl sandbox am cmd dumpsys "$@"; }
-  exec 9> $AHL_RUN/cmd.lock; flock -s 9   # a command's lock as ahl sandbox am holds it: the broker stays while no app runs (ahl.DeviceLife)
+  exec 9> $AHL_OUTSIDE/cmd.lock; flock -s 9   # a command's lock as ahl sandbox am holds it: the broker stays while no app runs (ahl.DeviceLife)
   broker() { for p in /proc/[0-9]*; do case "$(readlink $p/exe)" in */system/bin/app_process64) tr '\0' ' ' < $p/cmdline 2>/dev/null | grep -q 'ahl.D broker' && echo ${p#/proc/};; esac; done | head -1; }
   lmkd() { for p in /proc/[0-9]*; do [ "$(tr '\0' ' ' < $p/cmdline)" = "/system/bin/lmkd " ] && echo ${p#/proc/}; done 2>/dev/null | head -1; }
   triggers() { local f n=0; for f in /proc/$1/fd/*; do [ "$(readlink $f)" = /proc/pressure/memory ] && grep -q '^flags:.*1$' /proc/$1/fdinfo/${f##*/} && n=$((n + 1)); done 2>/dev/null; echo $n; }
@@ -41,8 +41,9 @@ if [ "$mode" = in ]; then
   grep -a 'ahl_property_area: \(permission denied\|invalid permissions\)' $AHL_LOG/device.log > $O/props-denied.txt
   # LowMemDetector's level after a process ended that it did not end itself: four system processes killed 3 s apart, level 0.6 s after each (0: normal) against the machine's stall growth
   tot() { sed -n 's/^some .*total=//p' /proc/pressure/memory; }; T0=$(tot); LV=
-  for k in 1 2 3 4; do p=$(dumpsys activity processes | grep -oE 'ProcessRecord\{[0-9a-f]+ [0-9]+:[^/ ]+/u0a[0-9]+' | sed 's/.* \([0-9]*\):.*/\1/' | head -1)
-    [ -n "$p" ] && kill -KILL $p; sleep 0.6
+  # (one that is still being started has the number 0 there: to kill that would be to kill this script and the world with it)
+  for k in 1 2 3 4; do for i in $(seq 50); do p=$(dumpsys activity processes | grep -oE 'ProcessRecord\{[0-9a-f]+ [1-9][0-9]*:[^/ ]+/u0a[0-9]+' | sed 's/.* \([0-9]*\):.*/\1/' | head -1); [ -n "$p" ] && break; sleep 0.1; done
+    kill -KILL ${p:?no process of an app}; sleep 0.6
     LV="$LV$(dumpsys activity -a processes | sed -n 's/.* mLastMemoryLevel=\([0-9]*\) .*/\1/p' | head -1)"; sleep 2.4; done
   echo "levels: after-kills ${LV:-none} stall-us $(( $(tot) - T0 ))" >> $O/lmkd.txt
   dumpsys activity lmk > $O/lmk-1.txt 2>&1

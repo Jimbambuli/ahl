@@ -139,6 +139,18 @@ const POINTS: [(&str, &str, Point); 15] = [
     ("disk", "Free space", |c, k| c.disk(k)),
 ];
 
+/// Who asked only reads its answer: it goes once it is older than AGE.
+fn old_answers(dir: &Path, age: Duration) {
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = e.file_name();
+        let answer = name.to_str().and_then(|n| n.strip_prefix("check.")).is_some_and(|n| n.starts_with(|c: char| c.is_ascii_digit()));
+        let old = || e.metadata().and_then(|m| m.modified()).is_ok_and(|m| m.elapsed().is_ok_and(|a| a >= age));
+        if answer && old() {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
 impl Checks<'_> {
     pub fn all(&self) -> Vec<Said> {
         let mut known = Known { kernel: self.ask("kernel").1, ..Known::default() };
@@ -165,17 +177,12 @@ impl Checks<'_> {
         format!("AHL {}, Linux {number} {}, {system}", self.version, u.machine().to_string_lossy())
     }
 
-    /// Beside the broker, whose sandbox does not see the machine: a request at run/check.fifo is a number N, the answer the file run/check.N (ahl.AppConfig). Until STOP has
+    /// Beside the broker, whose sandbox does not see the machine: a request at outside/check.fifo is a number N, the answer the file outside/check.N (ahl.AppConfig). Until STOP has
     /// something to read or the process that started this one ends.
     pub fn serve(&self, at: &Layout, stop: BorrowedFd) -> Result<()> {
-        let fifo = at.run.join("check.fifo");
-        for e in std::fs::read_dir(&at.run).about(at.run.display())?.flatten() {
-            let name = e.file_name();
-            let old = name.to_str().and_then(|n| n.strip_prefix("check.")).is_some_and(|n| n == "fifo" || n.starts_with(|c: char| c.is_ascii_digit()));
-            if old {
-                let _ = std::fs::remove_file(e.path());
-            }
-        }
+        let fifo = at.outside.join("check.fifo");
+        let _ = std::fs::remove_file(&fifo);
+        old_answers(&at.outside, Duration::ZERO);
         let above = pidfd_open(getppid().ok_or_else(|| Failed::new("no process above"))?, PidfdFlags::empty()).about("the process above")?;
         mknodat(CWD, &fifo, FileType::Fifo, Mode::from_raw_mode(0o600), 0).about(fifo.display())?;
         // (to write too: so it has no end)
@@ -191,7 +198,7 @@ impl Checks<'_> {
             let n = from.read(&mut buffer).unwrap_or(0);
             for c in &buffer[..n] {
                 match c {
-                    b'\n' => self.answer(&at.run, &String::from_utf8_lossy(&std::mem::take(&mut begun))),
+                    b'\n' => self.answer(&at.outside, &String::from_utf8_lossy(&std::mem::take(&mut begun))),
                     c if begun.len() < 20 => begun.push(*c),
                     _ => begun = b"too long".to_vec(),
                 }
@@ -204,6 +211,7 @@ impl Checks<'_> {
             return;
         }
         let text: String = std::iter::once(self.head() + "\n").chain(self.all().iter().map(Said::line)).collect();
+        old_answers(run, Duration::from_secs(60));
         let new = run.join("check.new");
         let _ = std::fs::write(&new, text).and_then(|()| std::fs::rename(&new, run.join(format!("check.{number}"))));
     }

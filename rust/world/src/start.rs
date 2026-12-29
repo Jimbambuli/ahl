@@ -397,7 +397,7 @@ impl Start<'_> {
             }
             let servers = [self.properties.as_ref(), self.logd.as_ref()].into_iter().flatten();
             let programs = self.programs.iter().map(|(_, c)| c).chain(servers).chain(desktop.children());
-            let until = if self.open.is_empty() { asked } else { Some(self.begun + SERVER) };
+            let until = until(asked, self.begun + SERVER, Instant::now());
             if self.events.wait(programs, until)? {
                 return Err(Failed::new("SIGTERM: the world does not start"));
             }
@@ -440,7 +440,7 @@ impl Start<'_> {
     /// The image one of this start in a view, relocated at a random address: the broker and every zygote load it as it is and share its pages; else
     /// each would relocate its own. None: there is none to make.
     fn boot_image(&mut self) -> Result<Option<Command>> {
-        let art = Dir::at(&self.p.w.at.sys.join("misc/apexdata/com.android.art"))?;
+        let art = self.p.w.at.dir(&self.p.w.at.sys.join("misc/apexdata/com.android.art"))?;
         art.no_link("dalvik-cache")?;
         if std::fs::read_to_string(self.p.v.join("kernel")).is_ok_and(|k| k.lines().any(|l| l == "userfaultfd no")) {
             self.compiled_image(&art)?;
@@ -575,6 +575,12 @@ fn copy(from: &Path, to: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// How long the next wait is, at NOW: until the servers' time is over (SERVER, then servers() decides) or the desktop's, ASKED; none of the two to come: until
+/// something happens. A step may take longer than the servers, and a time that is over ends no wait.
+fn until(asked: Option<Instant>, servers: Instant, now: Instant) -> Option<Instant> {
+    [asked, Some(servers)].into_iter().flatten().filter(|t| now < *t).min()
 }
 
 pub fn append(log: &Path) -> Result<File> {
@@ -766,5 +772,15 @@ mod tests {
         }
         assert_eq!(at.metadata().unwrap().mode() & 0o777, 0o222);
         std::fs::remove_file(at).unwrap();
+    }
+
+    /// A step that takes longer than the servers have does not make the wait end again and again.
+    #[test]
+    fn a_time_that_is_over_ends_no_wait() {
+        let now = Instant::now();
+        let (before, soon, later) = (now - Duration::from_secs(1), now + Duration::from_secs(1), now + Duration::from_secs(2));
+        assert_eq!((until(None, soon, now), until(None, before, now), until(None, now, now)), (Some(soon), None, None));
+        assert_eq!((until(Some(soon), before, now), until(Some(before), before, now)), (Some(soon), None));
+        assert_eq!((until(Some(later), soon, now), until(Some(soon), later, now)), (Some(soon), Some(soon)));
     }
 }

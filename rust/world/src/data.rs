@@ -43,7 +43,7 @@ fn is_own_dir(p: &Path) -> bool {
 
 pub fn prepare(p: &Paths) -> Result<()> {
     let sys = &p.w.at.sys;
-    for d in [sys, &p.w.at.reg, &p.w.at.apps, &p.w.at.store, &p.w.at.log, &p.w.at.run.join("sock"), &p.w.at.shell.join("local/tmp")] {
+    for d in [sys, &p.w.at.reg, &p.w.at.apps, &p.w.at.store, &p.w.at.log, &p.w.at.run.join("sock"), &p.w.at.shell.join("local/tmp"), &p.w.at.outside] {
         mkdir(d)?;
     }
     // the place set by hand was beside the system server's files, where its helper would have seen them too

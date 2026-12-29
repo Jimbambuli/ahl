@@ -3,6 +3,7 @@
 use crate::{gpu, Install};
 use base::{About, Result};
 use sandbox::bwrap::{real, Args};
+use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::process::Command;
 
@@ -65,6 +66,52 @@ const SYS: [&str; 9] = [
 
 /// ... and the devices the world may name for its render servers (AHL_GPU_DEVICES).
 pub fn world(ahl: &Install) -> Result<(Args, String)> {
+    let mut a = system(ahl)?;
+    let named = gpu::list();
+    for d in sandbox::gpu::devices_and(&named) {
+        a.add(&[&"--dev-bind-try", &d, &d]);
+    }
+    Ok((a, named))
+}
+
+/// AHL's data, by its path and its real one; of what is outside the world only to look.
+pub fn data(ahl: &Install, a: &mut Args) -> Result<()> {
+    let home = &ahl.at.home;
+    let is = real(home)?;
+    a.rw(&is, &is);
+    if is != *home {
+        a.rw(&is, home);
+    }
+    a.ro(real(&ahl.at.outside)?, &ahl.at.outside);
+    Ok(())
+}
+
+/// `ahl sandbox am cmd COMMAND...`: what a command at the terminal runs in the world. Its sandbox is made of paths in the data directory and by the world's word, so it
+/// is made where the world's are, in this view: wherever those lead, nothing else of the user is there. What runs in it may be the world's too (its /data, the linker's
+/// configuration): of the user's terminal it has only what TERMINAL says, the input and output of a command he gave, and types nothing into it. The
+/// descriptors are its own until it runs.
+pub fn shell(ahl: &Install, terminal: bool) -> Result<(Command, Vec<OwnedFd>)> {
+    let mut a = Args::new();
+    if !terminal {
+        a.options("--new-session");
+    }
+    let filter = a.data(&world::filter::terminal())?;
+    a.add(&[&"--seccomp", &filter]);
+    a.options("--unshare-pid --unshare-ipc --unshare-uts --die-with-parent --cap-drop ALL");
+    a.all(system(ahl)?.into_list().0);
+    a.options("--dev-bind-try /dev/fuse /dev/fuse");
+    data(ahl, &mut a)?;
+    for (name, value) in [("AHL_TREE", "/app/ahl"), ("AHL_B", "/app/ahl/broker"), ("AHL_N", "/app/ahl/own")] {
+        a.set(name, value);
+    }
+    a.options("/app/ahl/own/bin/ahl sandbox am cmd");
+    let (args, held) = a.into_list();
+    let mut c = Command::new("bwrap");
+    c.args(args).envs(ahl.at.environment()).env_remove("WAYLAND_DISPLAY");
+    Ok((c, held))
+}
+
+fn system(ahl: &Install) -> Result<Args> {
     let mut a = Args::new();
     a.options("--tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr");
     a.system_dir(&["lib", "lib64", "bin", "sbin"]);
@@ -73,12 +120,8 @@ pub fn world(ahl: &Install) -> Result<(Args, String)> {
     for d in SYS.map(|d| format!("/sys/{d}")) {
         a.try_ro(&d, &d);
     }
-    let named = gpu::list();
-    for d in sandbox::gpu::devices_and(&named) {
-        a.add(&[&"--dev-bind-try", &d, &d]);
-    }
     tree(&mut a, &ahl.tree)?;
-    Ok((a, named))
+    Ok(a)
 }
 
 /// `ahl sandbox driver` in this view: the driver as the render server finds it.

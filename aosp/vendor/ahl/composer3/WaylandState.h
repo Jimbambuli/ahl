@@ -50,6 +50,7 @@
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include "xdg-activation-v1-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
+#include "xdg-dialog-v1-client-protocol.h"
 #include "xdg-foreign-unstable-v2-client-protocol.h"
 #include "xdg-output-unstable-v1-client-protocol.h"
 #include "xdg-session-management-v1-client-protocol.h"
@@ -269,6 +270,8 @@ struct WaylandFrameComposer::State {
         std::set<int32_t> uids;   // a task's: the app uids of its layers (in its last frame with layers)
         wp_viewport* viewport = nullptr;
         zxdg_toplevel_decoration_v1* decoration = nullptr;
+        bool attached = false;              // the child of another task's window (attachDialog)
+        xdg_dialog_v1* dialog = nullptr;    // ... and modal to it, where the compositor has xdg-dialog
         bool configured = false, activated = false, shown = false;
         // a system dialog's place and size on the display at its window's last commit
         int32_t placedX = 0, placedY = 0, committedW = 0, committedH = 0;
@@ -379,6 +382,7 @@ struct WaylandFrameComposer::State {
     wl_pointer* pointer = nullptr;
     wp_cursor_shape_manager_v1* cursorShapes = nullptr;
     wl_keyboard* keyboard = nullptr;
+    xdg_wm_dialog_v1* wmDialog = nullptr;
     wp_presentation* presentation = nullptr;
     zxdg_output_manager_v1* xdgOutputs = nullptr;
     struct Output {
@@ -455,6 +459,7 @@ struct WaylandFrameComposer::State {
     // come again after its window went (Android hid it: an opaque task above it fills the display, TaskFragment.getVisibility)
     // gets a window again, without a new word from the broker (it tells "app" once, and again only on a new title)
     std::map<int32_t, std::pair<std::string, std::string>> told;
+    std::map<int32_t, int32_t> dialogOf;   // a dialog's task and the task it asks for (the broker's "parent"); no circle in it
     std::map<int32_t, Asked> asked;   // activations of windows not yet configured
     std::string systemAppId, systemTitle;   // the system dialogs' windows' (the broker's "system APPID TITLE")
     // the tasks' minimal sizes (the broker's "minsize ID W H DPI", display pixels): their windows' (xdg_toplevel.set_min_size)
@@ -1023,6 +1028,9 @@ struct WaylandFrameComposer::State {
     void placeOverlays(const std::map<int32_t, std::array<int32_t, 5>>& seen);
     void destroyToplevel(Task* t);
     void activateWith(Task* t);
+    void attachDialog(Task* t);
+    void attachDialogsOf(int32_t id);
+    void detachDialog(Task* t);
     void askToken(int32_t id, int32_t by, bool grace);
     void refuse(int32_t id);
     bool connect();

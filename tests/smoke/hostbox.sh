@@ -23,7 +23,7 @@ $CLI --install $B/hello.apk > $O/install.txt 2>&1; echo "rc $?" >> $O/install.tx
 $CLI start $P > $O/start.txt 2>&1; echo "rc $?" >> $O/start.txt
 waitlog $APPSLOG/$P.log . 30 > /dev/null; sleep 2
 BP=$(pgrep -f "ahl.D broker $AHL_RUN/sock" | head -1) R=/proc/$BP/root
-[ -n "$BP" ] || { echo "FAIL no broker" | tee -a $O/summary.txt; kill $FS $PI $RK $DB; wait $PI; rm -f $X; tail -5 $AHL_LOG/broker.log; return 1; }
+[ -n "$BP" ] || { echo "FAIL no broker" | tee -a $O/summary.txt; kill $FS $PI $RK $DB; wait $PI; rm -f $X; tail -5 $AHL_OUTSIDE/log/broker.log; return 1; }
 # in PROGRAM...: run in the broker's mount namespace with its environment's buses
 in_world() { nsenter -t $BP -U --preserve-credentials -m env $(tr '\0' '\n' < /proc/$BP/environ | grep '^DBUS_') "$@"; }
 see() { [ -e "$R$1" ] && echo yes || echo no; }
@@ -41,7 +41,7 @@ in_world gdbus call --session --timeout 5 --dest org.freedesktop.portal.Desktop 
 in_world gdbus call --session --timeout 5 --dest org.freedesktop.portal.Flatpak --object-path /org/freedesktop/portal/Flatpak --method org.freedesktop.DBus.Peer.Ping > $O/flatpak.txt 2>&1
 in_world gdbus call --session --timeout 5 --dest org.freedesktop.systemd1 --object-path /org/freedesktop/systemd1 --method org.freedesktop.DBus.Peer.Ping > $O/systemd.txt 2>&1
 # through each helper's own socket: a name of the system bus that no helper has (the stand-in for rtkit), and of the portals one that is not the helper's
-on_bus() { in_world gdbus call --address unix:path=$AHL_RUN/bus/$1 --timeout 5 "${@:2}" 2>&1 | head -1; }
+on_bus() { in_world gdbus call --address unix:path=$AHL_OUTSIDE/bus/$1 --timeout 5 "${@:2}" 2>&1 | head -1; }
 for h in bluetooth modem fprint sensors system; do echo "$h: $(on_bus $h --dest org.freedesktop.RealtimeKit1 --object-path /org/freedesktop/RealtimeKit1 --method org.freedesktop.DBus.Peer.Ping)"; done > $O/filters.txt
 for p in "FileChooser.OpenFile '' x {}" "OpenURI.OpenURI '' file:///x {}"; do set -- $p; echo "location: $(on_bus location --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.portal.$1 "" "$3" {})"; done >> $O/filters.txt
 echo "location: $(on_bus location --dest org.freedesktop.portal.Documents --object-path /org/freedesktop/portal/documents --method org.freedesktop.portal.Documents.GetMountPoint)" >> $O/filters.txt
@@ -56,6 +56,9 @@ if [ "$HOSTBOX_LOOK" != 1 ]; then
   H=$(getent passwd $(id -u) | cut -d: -f6)   # (the test's directory may be below it)
   chk "not in the world: the user's home ($(ls -A $R$H | tr '\n' ' '))" "[ $(ls -A $R$H 2> /dev/null | wc -l) -le 1 ]"
   chk "the runtime directory has only AHL's sockets ($(ls -A $R$XDG_RUNTIME_DIR | tr '\n' ' '))" "[ -z \"\$(ls -A $R$XDG_RUNTIME_DIR | grep -vxE 'ahl|doc|pipewire-0')\" ]"
+  D=$AHL_OUTSIDE; seen() { (cd $D && ls -A . bus; cat version updates cmd.lock 2> /dev/null) | cksum; }; D0=$(seen)
+  chk "what is outside the world it reads ($(ls -A $R$D 2> /dev/null | tr '\n' ' '))" "[ -s $R$D/version ] && in_world grep -q serving $D/log/broker.log"
+  chk "... and changes nothing of it: no file new, written, removed or renamed, it and its directory not either" "! in_world sh -c 'echo x > $D/new || echo x > $D/version || : >> $D/log/message.log || rm $D/version || mv $D/version $D/v || mkdir $D/d || mv $D $D-2 || mv $D $AHL_HOME/o || rmdir $D/bus' 2> /dev/null && [ '$D0' = \"\$(seen)\" ]"
   chk "a folder switched on is there, for writing" "[ \"\$(cat $R$HOME/Documents/d.txt)\" = $M ] && in_world sh -c 'echo w > $HOME/Downloads/w.txt' && [ -s $HOME/Downloads/w.txt ]"
   chk "a folder switched off is an empty one, still offered" "[ -d $R$HOME/Pictures ] && [ -z \"\$(ls -A $R$HOME/Pictures)\" ]"
   chk "the home has nothing else ($(ls -A $R$HOME | tr '\n' ' '))" "[ -z \"\$(ls -A $R$HOME | grep -vxE '\.local|\.config|\.cache|Documents|Downloads|Pictures')\" ]"
@@ -76,12 +79,13 @@ if [ "$HOSTBOX_LOOK" != 1 ]; then
   nsenter -t $BP -U --preserve-credentials -m -p env $(tr '\0' '\n' < /proc/$BP/environ | grep '^DBUS_') python3 -I -c "$(< $B/hostboxportal.py)" thread > $O/thread.txt 2>&1
   chk "the Realtime portal takes a thread of the world and names the machine's to rtkit ($(tr '\n' ' ' < $O/thread.txt); $(tail -1 $O/rtkit.txt))" \
     "grep -q granted $O/thread.txt && [ \"\$(sed -n 's/^thread //p' $O/thread.txt)\" = \"\$(sed -n 's/.*in-world //p' $O/rtkit.txt | tail -1)\" ]"
-  # a helper with a real-time thread is in the world's pid namespace: testconfined in the place of ahl_midi, in that one's sandbox
+  # a helper with a real-time thread is in the world's pid namespace: testconfined in the place of ahl_midi, in that one's sandbox (the tree's: the
+  # AppImage has no test programs)
   mapfile -d '' -t E < <(grep -zE '^(DBUS_|AHL_|PATH=)' /proc/$BP/environ)
-  nsenter -t $BP -U --preserve-credentials -m -p env -i "${E[@]}" bash -c 'N=$(mktemp -d); mkdir $N/bin; for i in ahl ahl_helpers ahl_realtime; do cp -P $AHL_N/bin/$i $N/bin/; done; cp $AHL_N/bin/testconfined $N/bin/ahl_midi
-    sleep 60 & P=$!; T=$AHL_N/bin/testconfined
+  nsenter -t $BP -U --preserve-credentials -m -p env -i "${E[@]}" bash -c 'N=$(mktemp -d); mkdir $N/bin; for i in ahl ahl_helpers ahl_realtime; do cp -P $AHL_N/bin/$i $N/bin/; done; T=$N/bin/ahl_midi; cp /proc/self/fd/3 $T; chmod 755 $T
+    sleep 60 & P=$!
     for i in here landlock; do echo $P | $T $i > $N/$i 2>&1; done; echo $P | AHL_N=$N timeout 30 $AHL_N/bin/ahl sandbox helper midi serve > $N/serve 2>&1
-    kill $P; for i in here landlock serve; do sed "s/^/$i /" $N/$i; done; rm -r $N' > $O/confined.txt 2>&1
+    kill $P; for i in here landlock serve; do sed "s/^/$i /" $N/$i; done; rm -r $N' 3< $(readlink -f $T/own)/bin/testconfined > $O/confined.txt 2>&1
   ways="kill tkill tgkill sigqueue tgsigqueue pidfd owner limit read trace cmdline environ mem"
   chk "the ways to another process are ones, without a sandbox" "[ \"\$(sed -n 's/^here \([a-z]*\) ok$/\1/p' $O/confined.txt | tr '\n' ' ')\" = '$ways ' ]"
   chk "a helper with a real-time thread: no signal to a process of the world, by no way, no limit, no memory, no command line of its ($(grep -c '^serve .*\(not permitted\|No such file\)' $O/confined.txt) of 13)" \

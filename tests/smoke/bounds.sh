@@ -37,10 +37,11 @@ if [ "$mode" = in ] || [ "$mode" = link ]; then
   b $A dns; b $A shrink; b $A tempo
   # user namespaces
   b $A userns
-  # the zygote's socket under another meaning, then the zygote stopped: its app's next process; the other app starts meanwhile
+  # the zygote's socket under another meaning; its app stops the zygote, which goes on; then one that is stopped from outside: its app's next process; the other app starts meanwhile
   b $A rename; sleep 5; threads renamed
   sh activity force-stop $AB; b $A connect --es socket /dev/socket/zygote --ei n 0
-  sh activity force-stop $A; sleep 1; run $A mark --es step mark; b $A stop; sleep 1; t=$SECONDS
+  sh activity force-stop $A; sleep 1; run $A mark --es step mark; b $A stop
+  Z=$(sed -n "s/.*system zygote: $A uid .*, here \([0-9]*\) .*/\1/p" $O/broker.log | tail -1); Z=$(sed -n 's/^PPid:\s*//p' /proc/$Z/status); kill -STOP $Z; b $A second; sleep 1; t=$SECONDS
   run $AB mark --es step mark && echo "served stopped $((SECONDS - t))" >> $O/bounds.txt
   run $A mark --es step mark && echo "again" >> $O/bounds.txt
   # 3000 binders another app keeps, whose process ends: the broker's most threads meanwhile
@@ -78,8 +79,8 @@ chk "3000 binders of a process that ends, kept by another app ($(sed -n 's/^NSP 
 chk "an app that reads nothing gets 10 broadcasts of 400 KB: the others are served ($(sed -n 's/^served deaf //p' $g) s), it is there again once started anew" "[ \"\$(sed -n 's/^served deaf //p' $g)\" -lt 15 ] && grep -qx hears $g"
 chk "an app makes no user namespace ($(sed -n 's/^NSP bounds userns //p' $O/app-a.txt))" "grep -q '^NSP bounds userns rc [1-9]' $O/app-a.txt"
 chk "the zygote is reached whatever its socket's name leads to" "grep -q '^NSP bounds rename true 0\$' $O/app-a.txt && grep -q '^NSP bounds second' $O/app-a.txt && [ $(( $(n renamed) - $(n released) )) -lt 60 ]"
-chk "a stopped zygote: the other app starts all the same ($(sed -n 's/^served stopped //p' $g) s), its sandbox ends and starts again" \
-  "grep -q '^NSP bounds stop 0\$' $O/app-a.txt && grep -q '^served stopped ' $g && grep -q 'ended: no answer of its zygote' $O/broker-in.log && grep -qx again $g"
+chk "an app cannot stop its zygote; one that is stopped: the other app starts all the same ($(sed -n 's/^served stopped //p' $g) s), its sandbox ends and starts again" \
+  "grep -q '^NSP bounds stop -1 state S' $O/app-a.txt && grep -q '^NSP bounds asked' $O/app-a.txt && grep -q '^served stopped ' $g && grep -q 'ended: no answer of its zygote' $O/broker-in.log && grep -qx again $g"
 # the second run
 mkdir -p $O/desk/app; echo keep > $O/desk/app/keep; WKEEP=1
 Z=$B/appzygote-abi0.so

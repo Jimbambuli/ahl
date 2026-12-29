@@ -2,7 +2,7 @@
 # the next one comes by itself, shows no window of its own, and the app opens again. The end of the world the user asked for brings no next one.
 ok=0; : > $O/summary.txt
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
-P=io.github.jimbambuli.ahl.hello; BL=$AHL_HOME/log/broker.log
+P=io.github.jimbambuli.ahl.hello; BL=$AHL_HOME.outside/log/broker.log
 broker() { ! flock -n $AHL_HOME/broker.lock true; }
 shown() { spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; python3 -I $T/broker/windowshot.py $O/shot-$1.png 2a7f62 > $O/areas-$1.txt 2>&1; grep -q '^area ' $O/areas-$1.txt; }   # hello's colour is on the screen
 await() { local t=$((SECONDS + $1)); shift; until "$@"; do [ $SECONDS -lt $t ] || return 1; sleep 0.2; done; }

@@ -1,6 +1,7 @@
 //! The sandboxes of the Android world's processes, each a bwrap sandbox with the device's layout: ahl sandbox ROLE ARG...
 //!   hal SOCK UID PROGRAM ARG...   a native process of the Android world (ahl.Hals)
-//!   appzygote PACKAGE UID SOCK    an app's sandbox with AOSP's zygote (ahl.SystemZygote)
+//!   neutral NAME                  a sandbox with AOSP's zygote before its app is known (ahl.SystemZygote)
+//!   appzygote PACKAGE UID SOCK    makes such a one the app's (AHL_APP_INTO)
 //!   am [cmd] COMMAND...           the shell client (ahl.Shell), uid 2000, only the shell's socket
 //!   adbd                          AOSP's adbd in the shell's sandbox, only in a CTS test world
 //!   reader SOCK                   read-only views of the storage and the apps' data
@@ -23,6 +24,7 @@ mod reader;
 pub mod render;
 mod shell;
 
+use base::dir::Dir;
 use base::layout::Layout;
 use base::{env, About, Failed, Result};
 use bwrap::Args;
@@ -38,7 +40,8 @@ pub fn run(args: Vec<OsString>) -> Result<()> {
     let w = World::of_environment()?;
     match (role.to_str().unwrap_or(""), args) {
         ("hal", [sock, uid, program @ ..]) if !program.is_empty() => hal::run(&w, Path::new(sock), uid, program),
-        ("appzygote", [package, uid, sock]) => app::run(&w, package, uid, Path::new(sock)),
+        ("appzygote", [package, uid, sock]) => app::assign(&w, package, uid, Path::new(sock)),
+        ("neutral", [name]) => app::neutral(&w, name),
         ("am", command) => shell::run(&w, command, false),
         ("adbd", []) => shell::run(&w, &[], true),
         ("reader", [sock]) => reader::run(&w, Path::new(sock)),
@@ -127,6 +130,14 @@ impl World {
         c
     }
 
+    /// PATH of the data directory, by its path or its real one, held; made where it is missing, never through a link.
+    pub fn dir(&self, path: &Path) -> Result<Dir> {
+        match path.strip_prefix(&self.real) {
+            Ok(below) => self.at.dir(&self.at.home.join(below)),
+            Err(_) => self.at.dir(path),
+        }
+    }
+
     /// aconfigd's flag storage, read only in every process as on a device, else an app reads no flag of the new storage.
     pub fn flags(&self, a: &mut Args) {
         for d in ["maps", "boot"] {
@@ -196,7 +207,7 @@ pub fn bus_socket(address: &OsStr) -> Option<PathBuf> {
 
 /// The bus for HELPER: the filter with its services alone (host/src/buses.rs), where the world has one; a test's world has the environment's, VARIABLE.
 fn bus_address(w: &World, helper: &str, variable: &str) -> OsString {
-    let own = w.at.run.join("bus").join(helper);
+    let own = w.at.outside.join("bus").join(helper);
     if !is_socket(&own) {
         // (the libraries look for a system bus at its place, for a session's in more than one)
         let none = if variable.contains("SYSTEM") { "unix:path=/run/dbus/system_bus_socket" } else { "disabled:" };

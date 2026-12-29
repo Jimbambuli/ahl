@@ -5,7 +5,7 @@ sh() { timeout 120 $CLI shell cmd "$@"; }; dumpsys() { timeout 60 $CLI shell dum
 views() { sh window dump-visible-window-views > $O/views.zip 2>/dev/null; python3 -I $B/viewdump.py $O/views.zip "${1:-.}"; }
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 . $B/settingsdrive.sh
-ended() { sed -n "s/^$1 //p" $K/backup 2> /dev/null; }
+ended() { sed -n "s/^$1 //p" $K.outside/backup 2> /dev/null; }
 tap_() { local v; v=$(views . | python3 -I $B/viewdump.py --pick $1) && sh input tap $v; }   # in any window (a dialog's)
 yes_() { waitany button1 15; sleep 1; shot $1; tap_ android:id/button1 || tap_ id/button1; }   # NAME: the dialog's picture, then its first button
 mkdir -p $O/saved $O/bin; rm -f $O/saved/*; F=$O/saved/AHL.tar   # (the file the user picks in every dialog)
@@ -21,7 +21,7 @@ chk "the check of the computer: a row for each point ($(grep -c . $O/check.txt) 
 chk "... without the user's name, home or the computer's name" "! grep -qwE '$(id -un)|$(uname -n)' $O/check.txt && ! grep -q '/home/' $O/check.txt"
 
 open_page storage && waitview storage_total 20; sleep 1; shot storage
-taprow backup_all; yes_ backup-dialog; until_ 60 '[ -e $K/run/work ]'; spectacle -b -n -f -o $O/shot-backup-window.png > /dev/null 2>&1
+taprow backup_all; yes_ backup-dialog; until_ 60 '[ -e $K.outside/work ]'; spectacle -b -n -f -o $O/shot-backup-window.png > /dev/null 2>&1
 until_ 60 '[ "$(ended state)" = done ]'
 chk "Back up everything: the file is where the user picked it, whole ($F)" "[ '$(ended what) $(ended state)' = 'backup done' ] && tar -tf '$F' | grep -q '^apps/$H/' && [ \$(stat -c %a '$F') = 600 ] && [ \"\$(ls -A $O/saved)\" = AHL.tar ]"
 waitany button1 60; yes_ backup-done; seen page_storage; back=$?

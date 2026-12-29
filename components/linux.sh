@@ -73,11 +73,12 @@ linux_bwrap() {   # BUILD DESTDIR ARCHIVE
   linux_build $b/b $b --buildtype=release -Dselinux=disabled -Dman=disabled -Dtests=false -Dbash_completion=disabled -Dzsh_completion=disabled "$@"
   install -D $b/b/bwrap $o/bwrap; install -Dm644 -t $o/licenses/bubblewrap $b/COPYING*
 }
-# Venus' render server: DESTDIR/{bin,lib,libexec}; what it is: venus.sh
+# Venus' render server: DESTDIR/{bin,lib,libexec}; what it is: venus.sh. No platform: AHL runs it without the GL renderer (--no-virgl), so no EGL, GLX, GBM
+# and X11, nor (vrend) that renderer itself with libepoxy
 linux_venus() {   # BUILD DESTDIR ARCHIVE
   local b=$1 o=$2 a=$3; shift 3
   linux_source $b "$a" $R/components/venus/*.diff
-  linux_build $b/b $b --buildtype=release -Dvenus=true -Dtests=false "$@"
+  linux_build $b/b $b --buildtype=release -Dvenus=true -Dplatforms= -Dvrend=false -Dtests=false "$@"
   DESTDIR=$o meson install -C $b/b --no-rebuild --quiet; rm -rf $o/include $o/lib/pkgconfig; install -Dm644 $b/COPYING $o/licenses/COPYING
 }
 linux_source() {   # DIR ARCHIVE PATCH...: unpacked anew, with the patches

@@ -86,8 +86,8 @@ zsyncmake() {
 # libraries that not every desktop has with this soname
 sdk_libraries() {
   local p from=/usr/lib/$(cc -print-multiarch)
-  cp -L $from/libturbojpeg.so.0 $from/libepoxy.so.0 /app/lib/
-  for p in jpeg libepoxy; do
+  cp -L $from/libturbojpeg.so.0 /app/lib/
+  for p in jpeg; do
     (cd /usr/share/licenses/freedesktop-sdk/$p && find . -type f -exec install -Dm644 {} $L/$p/{} \;)
     [ -d $L/$p ]
   done

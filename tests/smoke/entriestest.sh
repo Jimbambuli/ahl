@@ -11,7 +11,7 @@ chk "an icon written: hicolor is touched, its old cache renewed ($(stat -c %y $I
 chk "... and KDE told, from the world and from the command ($(grep -c iconChanged $O/iconsignal.txt))" "[ \$(grep -c iconChanged $O/iconsignal.txt) -ge 2 ]"; kill $DM
 chk "AHL's icons, coloured and symbolic, are the desktop's" "[ -s $I/scalable/apps/$ID.svg ] && [ -s $I/symbolic/apps/$ID-symbolic.svg ]"
 $CLI stop > /dev/null 2>&1; sed -i "/^$P offered/d" $K/broker/system/app-config; rm -f $E
-$CLI > $O/again.txt 2>&1 < /dev/null; chk "an installed app that was never offered: its entry at the start ($(grep -a 'desktop entr' $K/log/broker.log | cut -c1-120 | tr '\n' ';'))" "until_ 15 '[ -f $E ]'"
+$CLI > $O/again.txt 2>&1 < /dev/null; chk "an installed app that was never offered: its entry at the start ($(grep -a 'desktop entr' $K.outside/log/broker.log | cut -c1-120 | tr '\n' ';'))" "until_ 15 '[ -f $E ]'"
 # the user locked by a PIN, as before the desktop's keyring opened it
 $CLI shell cmd lock_settings set-pin 1234 > $O/pin.txt 2>&1; $CLI stop > /dev/null 2>&1; sed -i "/^$P offered/d" $K/broker/system/app-config; rm -f $E
 timeout 100 $CLI > $O/locked.txt 2>&1 < /dev/null & LP=$!
@@ -24,7 +24,7 @@ $CLI stop > /dev/null 2>&1; mv $K/dalvik-cache $K/dc; echo x > $K/dalvik-cache
 Q=$(sed -n 's/^Exec=//p' $D/applications/$ID.desktop); (eval "${Q/\%u /}" > $O/fail.txt 2>&1 < /dev/null; echo "rc $?" >> $O/fail.txt) & F=$!
 told() { grep -c '^NOTIFY .*|the Android services did not start.*urgency=2' $O/notify.log; }
 wait $F; chk "the services do not start: a notification says it and stays" "[ \$(told) = 1 ] && grep -qx 'rc 1' $O/fail.txt"
-tail -5 $K/log/broker.log > $O/fail-broker.txt; rm $K/dalvik-cache; mv $K/dc $K/dalvik-cache
+tail -5 $K.outside/log/broker.log > $O/fail-broker.txt; rm $K/dalvik-cache; mv $K/dc $K/dalvik-cache
 # without the splash screen (switched off): all the same
 echo "io.github.jimbambuli.ahl.settings splash off" >> $K/broker/system/app-config; mv $K/dalvik-cache $K/dc; echo x > $K/dalvik-cache
 (eval "${Q/\%u /}" > $O/fail2.txt 2>&1 < /dev/null) & F=$!

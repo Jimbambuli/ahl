@@ -30,7 +30,7 @@ t=$(date +%s%N); kill -TERM $A 2> /dev/null
 for i in $(seq 300); do kill -0 $A 2> /dev/null || break; sleep 0.1; done; echo $(( ($(date +%s%N) - t) / 1000000 )) > $O/ms3.txt
 N=$(wc -w <<< "$A") LEFT=$(ps -o pid=,args= -p $(tr ' \n' ',' <<< "$A" | sed 's/,$//') | cut -c1-160)
 echo "time   the world's end by SIGTERM to its $N processes: $(cat $O/ms3.txt) ms" >> $O/times.txt
-cp $H/log/broker.log $O/broker3.log; boot; state > $O/state3.txt 2> $O/state3.err
+cp $H.outside/log/broker.log $O/broker3.log; boot; state > $O/state3.txt 2> $O/state3.err
 timeout 60 $T/own/bin/ahl stop >> $O/boot.txt 2>&1; mkdir -p $O/log3; cp -r $H/log/. $O/log3/; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
 chk "before: nothing of it, mod's persisted job set" "grep -qx 'setting null' $O/state0.txt && grep -qx 'camera false' $O/state0.txt && grep -q '^job [1-9]' $O/state0.txt"
 chk "shutdown: every change is there at the next start (lost: $(lost $O/state1.txt 1))" "[ -s $O/state1.txt ] && [ -z \"\$(lost $O/state1.txt 1)\" ]"

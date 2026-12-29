@@ -2,7 +2,7 @@
 //! layout, uid 2000, no network, nothing of the user. Its /data is AHL_SHELL, where the broker puts the shell's socket; the shared storage
 //! as an app has it (MediaProvider decides for uid 2000), but the volume's Android itself, as vold binds them for a device's shell, and the
 //! installed APKs read only. Standard input and output and the exit status are the command's; 68: there is no broker, nothing was done;
-//! 69: it ended meanwhile (ahl.D).
+//! 69: it ended meanwhile (ahl.D). For a command at the terminal ahl starts it in the world's view (host/src/view.rs).
 //! adbd: AOSP's adbd in this very sandbox, only in a CTS test world: its program and what it has beyond the shell are arguments in the
 //! tree's test part (tests/cts/adbd), which the package does not have.
 
@@ -27,7 +27,7 @@ pub fn run(w: &World, command: &[OsString], adbd: bool) -> Result<()> {
     };
     let mut a = Args::new();
     // the broker does not end meanwhile (ahl.DeviceLife)
-    let lock = std::fs::File::create(w.at.run.join("cmd.lock")).about("cmd.lock")?;
+    let lock = std::fs::File::open(w.at.outside.join("cmd.lock")).about("cmd.lock")?; // (ahl makes it: here it is read only)
     flock(&lock, FlockOperation::LockShared).about("cmd.lock")?;
     a.inherit(lock)?;
     mkdir(&w.at.shell)?;

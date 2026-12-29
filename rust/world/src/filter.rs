@@ -44,7 +44,7 @@ const X86_64: Calls = Calls {
     clone: 56,
     prctl: 157,
     open: &[(2, 1), (257, 2)],                                                  // open, openat
-    mode: &[(90, 1), (91, 1), (268, 2), (452, 2), (85, 1), (133, 1), (259, 2)], // chmod, fchmod, fchmodat, fchmodat2, creat, mknod, mknodat (io_uring: AOSP's own filter)
+    mode: &[(90, 1), (91, 1), (268, 2), (452, 2), (85, 1), (133, 1), (259, 2)], // chmod, fchmod, fchmodat, fchmodat2, creat, mknod, mknodat (io_uring: REFUSED)
     refused: [272, 308, 165, 166, 155, 161],
 };
 const AARCH64: Calls = Calls {
@@ -56,8 +56,9 @@ const AARCH64: Calls = Calls {
     mode: &[(52, 1), (53, 2), (452, 2), (33, 2)],
     refused: [97, 268, 40, 39, 41, 51],
 };
-/// The same numbers everywhere: open_tree, move_mount, fsopen, fsconfig, fsmount, fspick, mount_setattr, open_tree_attr.
-const REFUSED: [u32; 8] = [428, 429, 430, 431, 432, 433, 442, 467];
+/// The same numbers everywhere: open_tree, move_mount, fsopen, fsconfig, fsmount, fspick, mount_setattr, open_tree_attr; io_uring_setup, io_uring_enter,
+/// io_uring_register, by which every other call goes past this filter (AOSP's own refuses them to apps, a helper of Linux has none).
+const REFUSED: [u32; 11] = [428, 429, 430, 431, 432, 433, 442, 467, 425, 426, 427];
 
 #[derive(Default)]
 struct Program(Vec<(u16, u8, u8, u32)>);
@@ -122,15 +123,43 @@ pub fn others(names: bool) -> Vec<u8> {
     p.bytes()
 }
 
+/// For a command at the user's terminal (host/src/view.rs), beside others(): no input typed into it (TIOCSTI, and TIOCLINUX, which pastes on the console).
+pub fn terminal() -> Vec<u8> {
+    let mut p = Program::default();
+    // an x32 call; the other architectures have the same calls by other numbers
+    p.load(NUMBER);
+    p.unless(AT_LEAST, 0x4000_0000, 3);
+    p.load(ARCH);
+    p.unless(EQUAL, X86_64.arch, 1);
+    p.result(errno(ENOSYS));
+    for (arch, ioctl) in [(X86_64.arch, 16), (AARCH64.arch, 29)] {
+        let mut part = Program::default();
+        part.load(NUMBER);
+        part.unless(EQUAL, ioctl, 5);
+        part.load(arg(1));
+        for refused in [0x5412, 0x541c] {
+            part.unless(EQUAL, refused, 1);
+            part.result(errno(EPERM));
+        }
+        part.result(ALLOW);
+        p.load(ARCH);
+        p.unless(EQUAL, arch, part.0.len() as u8);
+        p.0.extend(part.0);
+    }
+    p.result(errno(ENOSYS));
+    p.bytes()
+}
+
 /// Beside apps() for a helper that is in the world's pid namespace (sandbox/src/helper.rs): no signal to any process, by no way (a descriptor's owner, a limit
-/// of another's), and no hand on another process or its memory. The program cannot tell the caller's own number: it has none of this either,
+/// of another's), and no hand on another process, its memory or when and where it runs. The program cannot tell the caller's own number: it has none of this either,
 /// but its own limits.
 pub fn alone() -> Vec<u8> {
-    // kill, tkill, tgkill, rt_sigqueueinfo, rt_tgsigqueueinfo, ptrace, process_vm_readv, process_vm_writev, setpriority, ioprio_set; prlimit64, fcntl, ioctl
-    let x86_64 = ([62, 200, 234, 129, 297, 101, 310, 311, 141, 251], 302, 72, 16);
-    let aarch64 = ([129, 130, 131, 138, 240, 117, 270, 271, 140, 30], 261, 25, 29);
+    // kill, tkill, tgkill, rt_sigqueueinfo, rt_tgsigqueueinfo, ptrace, process_vm_readv, process_vm_writev, setpriority, ioprio_set; of the caller alone (0):
+    // prlimit64, sched_setparam, sched_setscheduler, sched_setaffinity, sched_setattr; fcntl, ioctl
+    let x86_64 = ([62, 200, 234, 129, 297, 101, 310, 311, 141, 251], [302, 142, 144, 203, 314], 72, 16);
+    let aarch64 = ([129, 130, 131, 138, 240, 117, 270, 271, 140, 30], [261, 118, 119, 122, 274], 25, 29);
     let mut p = Program::default();
-    for (arch, (refused, prlimit, fcntl, ioctl)) in [(X86_64.arch, x86_64), (AARCH64.arch, aarch64)] {
+    for (arch, (refused, own, fcntl, ioctl)) in [(X86_64.arch, x86_64), (AARCH64.arch, aarch64)] {
         let mut part = Program::default();
         part.load(NUMBER);
         // pidfd_send_signal, pidfd_getfd, process_madvise
@@ -138,11 +167,13 @@ pub fn alone() -> Vec<u8> {
             part.unless(EQUAL, *n, 1);
             part.result(errno(EPERM));
         }
-        part.unless(EQUAL, prlimit, 4);
-        part.load(arg(0));
-        part.unless(EQUAL, 0, 1);
-        part.result(ALLOW);
-        part.result(errno(EPERM));
+        for call in own {
+            part.unless(EQUAL, call, 4);
+            part.load(arg(0));
+            part.unless(EQUAL, 0, 1);
+            part.result(ALLOW);
+            part.result(errno(EPERM));
+        }
         // F_SETOWN, F_SETSIG, F_SETOWN_EX; FIOSETOWN, SIOCSPGRP
         for (call, wrong) in [(fcntl, &[8, 10, 15][..]), (ioctl, &[0x8901, 0x8902])] {
             part.unless(EQUAL, call, 2 + 2 * wrong.len() as u8);
@@ -166,6 +197,12 @@ pub fn alone() -> Vec<u8> {
 fn calls(c: &Calls, names: bool) -> Program {
     let mut p = Program::default();
     p.load(NUMBER);
+    // unshare(CLONE_NEWNET) alone: the zygote takes the network from an app without INTERNET, which every process it forks is refused (jni/appzygote_device.c)
+    p.unless(EQUAL, c.refused[0], 4);
+    p.load(arg(0));
+    p.unless(EQUAL, 0x4000_0000, 1);
+    p.result(ALLOW);
+    p.result(errno(EPERM));
     for n in c.refused.iter().chain(&REFUSED) {
         p.unless(EQUAL, *n, 1);
         p.result(errno(EPERM));
@@ -258,8 +295,10 @@ mod tests {
                 assert_eq!(run(&p, arch, n, &[]), errno(EPERM), "{arch:#x} {n}");
             }
         }
-        for (arch, prlimit, fcntl, ioctl) in [(x, 302, 72, 16), (a, 261, 25, 29)] {
-            assert_eq!((run(&p, arch, prlimit, &[0]), run(&p, arch, prlimit, &[7])), (ALLOW, errno(EPERM)));
+        for (arch, own, fcntl, ioctl) in [(x, [302, 142, 144, 203, 314], 72, 16), (a, [261, 118, 119, 122, 274], 25, 29)] {
+            for n in own {
+                assert_eq!((run(&p, arch, n, &[0]), run(&p, arch, n, &[7])), (ALLOW, errno(EPERM)), "{arch:#x} {n}");
+            }
             for (c, r) in [(8, errno(EPERM)), (10, errno(EPERM)), (15, errno(EPERM)), (4, ALLOW), (1030, ALLOW)] {
                 assert_eq!(run(&p, arch, fcntl, &[0, c]), r);
             }
@@ -282,13 +321,34 @@ mod tests {
     }
 
     #[test]
+    fn nothing_typed_into_a_terminal() {
+        let p = terminal();
+        for (arch, ioctl) in [(X86_64.arch, 16), (AARCH64.arch, 29)] {
+            for (request, is) in [(0x5412, errno(EPERM)), (0x541c, errno(EPERM)), (0x5401, ALLOW), (0x5413, ALLOW)] {
+                assert_eq!(run(&p, arch, ioctl, &[0, request]), is, "{arch:#x} {request:#x}");
+            }
+            assert_eq!(run(&p, arch, 0, &[0, 0x5412]), ALLOW);
+        }
+        assert_eq!((run(&p, X86_64.arch, 0x4000_0010, &[0, 0x5412]), run(&p, 0x4000_0003, 54, &[0, 0x5412])), (errno(ENOSYS), errno(ENOSYS)));
+    }
+
+    #[test]
     fn decisions() {
         let p = apps(false);
         let (x, a) = (X86_64.arch, AARCH64.arch);
         let cases: &[(u32, u32, &[u32], u32)] = &[
             (x, 0, &[], ALLOW),
             (x, 165, &[], errno(EPERM)),
+            (x, 272, &[0x4000_0000], ALLOW),
+            (x, 272, &[0x4002_0000], errno(EPERM)),
+            (x, 272, &[0x1000_0000], errno(EPERM)),
+            (x, 272, &[], errno(EPERM)),
+            (a, 97, &[0x4000_0000], ALLOW),
+            (a, 97, &[0x2_0000], errno(EPERM)),
             (x, 428, &[], errno(EPERM)),
+            (x, 425, &[], errno(EPERM)),
+            (a, 426, &[], errno(EPERM)),
+            (a, 427, &[], errno(EPERM)),
             (x, 435, &[], errno(ENOSYS)),
             (x, 437, &[], errno(ENOSYS)),
             (x, 157, &[0x5356_4d41], errno(0)),

@@ -1,8 +1,11 @@
 //! The one place that names the paths of AHL's data directory. All in one file system: the sandboxes' views have hard links of sockets.
+//! Whatever is in it the Android world may change, also into links: what is outside the world's sandbox (rust/host, rust/ahl) reads and writes there by dir()
+//! alone. What only that side writes, or trusts, is in a directory of its own beside it (`outside`).
 //! Beside those below: links/ (a link to the menu entry of each app dragged to the desktop), dalvik-cache/, keychain/, resource-cache/ and
 //! shared_relro/ (SHARED), and the file `layout`, the layout of the directory (host/src/data.rs).
 
-use crate::env;
+use crate::dir::Dir;
+use crate::{env, Failed, Result};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -19,13 +22,18 @@ pub struct Layout {
     pub sys: PathBuf,
     /// the shared storage of each user: storage/N is /storage/emulated/N
     pub store: PathBuf,
-    /// broker.log, shell-CMD.log, PKG.log, system.log, the native services' logs. broker.log and PKG.log begin anew with each broker (the run before:
-    /// NAME.log.1), shell-CMD.log with each command
+    /// PKG.log, system.log, the native services' logs. PKG.log begins anew with each world (the run before: NAME.log.1), as broker.log in `said`;
+    /// shell-CMD.log there with each command
     pub log: PathBuf,
     /// only what lives while the broker runs (sockets, locks)
     pub run: PathBuf,
     /// the shell's /data (ahl sandbox am)
     pub shell: PathBuf,
+    /// HOME.outside, which the world sees read only: the locks, `version`, `update`, the state of the updates and the last backup, the filtered buses
+    /// (bus/), requests' pipes. (On NFS the world cannot lock cmd.lock, which it has for reading alone: there it does not end by itself.) Not in the data directory: whoever may write there puts another directory in its place, a mount point of his or not
+    pub outside: PathBuf,
+    /// outside/log: broker.log, message.log, shell-CMD.log and the other logs written there
+    pub said: PathBuf,
 }
 
 /// The world's /data directories that are directly in the data directory, by their last name.
@@ -49,6 +57,9 @@ impl Layout {
     /// Of the data directory HOME; run: another run directory than its own.
     pub fn at(home: PathBuf, run: Option<PathBuf>) -> Layout {
         let at = |name: &str| home.join(name);
+        let mut outside = home.clone().into_os_string();
+        outside.push(".outside");
+        let outside = PathBuf::from(outside);
         Layout {
             reg: at("reg"),
             apps: at("apps"),
@@ -57,7 +68,19 @@ impl Layout {
             log: at("log"),
             run: run.unwrap_or_else(|| at("run")),
             shell: at("shell"),
+            said: outside.join("log"),
+            outside,
             home,
+        }
+    }
+
+    /// PATH below the data directory, or it itself, made where it is missing; a link in its place or on the way is an error.
+    pub fn dir(&self, path: &Path) -> Result<Dir> {
+        let top = Dir::top(&self.home)?;
+        match path.strip_prefix(&self.home).ok().and_then(Path::to_str) {
+            Some("") => Ok(top),
+            Some(below) => top.make(below, 0o777),
+            None => Err(Failed::new(format!("{} is not in {}", path.display(), self.home.display()))),
         }
     }
 
@@ -78,6 +101,7 @@ impl Layout {
             ("AHL_LOG", of(&self.log)),
             ("AHL_RUN", of(&self.run)),
             ("AHL_SHELL", of(&self.shell)),
+            ("AHL_OUTSIDE", of(&self.outside)),
             ("AHL_VIEW", of(&self.view(""))),
         ]
     }

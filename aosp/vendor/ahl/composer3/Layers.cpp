@@ -669,6 +669,7 @@ void State::commit(Task* t) {
     keepSize(t);
     if (t->shown) return;
     t->shown = true;
+    attachDialogsOf(t->id);
     ALOGI("hwc3-wayland: task %d: first frame %.1f ms after its first layers", t->id,
           static_cast<double>(nowNs() - t->seenAt) / 1e6);
     if (t->system()) return;   // the broker knows no such task

@@ -41,7 +41,7 @@ chk "ahl check: the card is missing in the sandbox, with its device file" "grep 
 chk "... the environment names no device" "grep -q '^missing  Graphics ' $O/checkenv.txt"
 chk "the start ends with the same words ($r1, $t s)" "[ $r1 = 1 ] && grep -q '^ahl: The driver finds your graphics card, but not in AHL.s sandbox.*(/dev/dri/render' $O/closed.txt"
 chk "with the file: ahl check finds the card, and names the lines without effect" "grep -q '^good     Graphics ' $O/check2.txt && grep '^limited  Graphics devices' $O/check2.txt | grep -q ' 4 (/dev/input/event0)'"
-chk "... AHL starts and draws on it ($r2; $(grep -m1 '^area ' $O/areas.txt))" "[ $r2 = 0 ] && grep -aq 'vulkan: devices [1-9].*level' $H/ahl/log/broker.log && grep -q '^area ' $O/areas.txt"
+chk "... AHL starts and draws on it ($r2; $(grep -m1 '^area ' $O/areas.txt))" "[ $r2 = 0 ] && grep -aq 'vulkan: devices [1-9].*level' $H/ahl.outside/log/broker.log && grep -q '^area ' $O/areas.txt"
 chk "the world has the devices named and no camera ($(paste -sd ' ' $O/dri.txt))" "grep -q '^render' $O/dri.txt && ! grep -q card $O/dri.txt && [ ! -s $O/video.txt ]"
 chk "... and neither sees nor changes the file" "[ \"\$(cat $O/world.txt)\" = $R/app/ahl ] && [ \"\$(sha256sum < $H/home/.config/ahl/gpu-devices)\" = '$sum' ]"
 cat $O/summary.txt; exit $ok

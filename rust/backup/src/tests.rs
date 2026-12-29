@@ -35,7 +35,7 @@ impl At {
     fn fresh(&self) -> PathBuf {
         let to = self.0.join("to");
         if to.exists() {
-            crate::files::remove(&crate::files::top(&self.0).unwrap(), b"to").unwrap();
+            base::dir::Dir::top(&self.0).unwrap().remove("to").unwrap();
         }
         std::fs::create_dir(&to).unwrap();
         to

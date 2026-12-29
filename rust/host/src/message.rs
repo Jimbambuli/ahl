@@ -1,4 +1,4 @@
-//! What AHL tells its user, and asks: notifications of the desktop, in its language. Every text is on the standard error too, and the last one in log/message.log.
+//! What AHL tells its user, and asks: notifications of the desktop, in its language. Every text is on the standard error too, and the last one in outside/log/message.log.
 
 use crate::need::Lack;
 use crate::texts::{self, with};
@@ -106,7 +106,7 @@ impl Message {
 
     /// Shows it. A failure is seen on a desktop without notifications too, by a mark in AHL's window; its text is in the log.
     pub fn show(&self, ahl: &Install) -> Answer {
-        let _ = std::fs::write(ahl.at.log.join("message.log"), format!("{}\n", self.text));
+        let _ = std::fs::write(ahl.at.said.join("message.log"), format!("{}\n", self.text));
         self.send(&ahl.tree).unwrap_or_else(|| {
             if self.failed {
                 window::failed(ahl);

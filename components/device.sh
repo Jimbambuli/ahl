@@ -234,6 +234,7 @@ bionic_programs() {
       -L$S/usr/lib/$ARCH-linux-android/35 -lc -ldl $(ls $S/usr/lib/$ARCH-linux-android/35/crtend_so.o \
         $X/$A_OUT/soong/.intermediates/bionic/libc/crtend_so/android_$A_VARIANT/crtend_so.o 2>/dev/null | head -1) || return 1
   done
+  cp $OUT/system/lib64/libahl_d_prio.so $OUT/vendor/lib64/ || return 1   # for the vendor's HALs, whose namespace does not reach /system/lib64
   mkdir -p $OUT/system/system_ext/bin $OUT/system/system_ext/etc/init
   $CL --target=$ARCH-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $OUT/system/system_ext/bin/ahl_resolv \
     $R/broker/jni/resolv_device.c $X/$A_OUT/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_$A_VARIANT/crtbegin_dynamic.o \

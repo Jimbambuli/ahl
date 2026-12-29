@@ -16,11 +16,11 @@ waitfor 'PT api done failures' 60
 TK=$(dumpsys activity activities | grep -oE "#[0-9]+ type=standard A=[0-9]+:$P" | head -1 | cut -d' ' -f1 | tr -d '#')
 [ -n "$TK" ] && sh activity task resize $TK 100 100 800 600 > $O/resize.txt 2>&1; waitfor 'PT Main destroy \(changing configurations\)' 10
 dumpsys package $P > $O/package.txt 2>&1
-cp $L $O/logcat-1.txt; WKEEP=1 world_stop; N1=$(applog $P | wc -l)
+cp $L $O/logcat-1.txt; WKEEP=1 world_stop
 # a restart: the same data
 WH=$H WORLD_MAX_S=420 world_start   # the steps below take up to a few minutes on a busy machine
-start again $P/.Main; for i in $(seq 300); do applog $P | tail -n +$((N1 + 1)) | grep -q 'PT check' && break; sleep 0.1; done
-applog $P | tail -n +$((N1 + 1)) > $O/app-again.log
+start again $P/.Main; await 30 grep -aq 'PT check' $L
+grep -a 'PT ' $L > $O/app-again.log   # (each world has its own logcat)
 PF=io.github.jimbambuli.ahl.stfiles; FILES='Files|Dateien'; AUDIO='Music and audio|Musik und Audio'; CAMERA='Camera|Kamera'
 groups() { timeout 60 $T/own/bin/ahl sandbox am cmd instrument -w --no-hidden-api-checks -e package $1 $P/.Groups 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p'; }
 sh package install -S $(stat -c %s $B/st_files.apk) < $B/st_files.apk >> $O/install-files.txt 2>&1

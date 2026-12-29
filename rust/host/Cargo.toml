@@ -11,4 +11,5 @@ workspace = true
 [dependencies]
 base.workspace = true
 sandbox.workspace = true
+world.workspace = true   # its filters of system calls
 rustix = { workspace = true, features = ["system"] }

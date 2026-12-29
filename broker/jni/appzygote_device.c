@@ -1,5 +1,5 @@
 // LD_PRELOAD of AOSP's app zygote and its forked app processes (bionic, device ART; ahl sandbox appzygote): the app's sandbox
-// maps one uid and gives only the zygote two capabilities (ahl sandbox; in a Flatpak none), so calls AOSP's zygote makes as root are reported as success without effect
+// maps one uid and gives only the zygote two capabilities, until its first fork a third (settle), so calls AOSP's zygote makes as root are reported as success without effect
 // (NAMED DEVIATION): unshare(NEWNS), mount MS_SLAVE, PR_CAPBSET_DROP, setgroups, setresuid/gid, setpriority,
 // PR_SET_DUMPABLE 1 of an isolated process while it is specialized, capset, chown,
 // chmod on read-only mounts.
@@ -10,7 +10,7 @@
 // process is so only until its own prctl, as on a device.
 // Each forked process hands its /proc/self/smaps over on /dev/socket/ahl_smaps (ahl.ProcessMemory; it is not dumpable at its start).
 // AHL_SYS/AHL_STORE_FD/AHL_HANDED_FD: Landlock layer limiting /sys (seal_sys_view). AHL_UIDS: shared sandbox of the system's packages,
-// where each process reports its uid and uses /dev/socket/uid/UID. AHL_ZYGOTE_SOCKETS: make init's zygote sockets here.
+// where each process reports its uid and uses /dev/socket/uid/UID. AHL_ZYGOTE_SOCKETS: make init's zygote sockets here; this zygote is no app's until its first connection says so (assigned).
 // AHL_ZYGOTE_SOCKETS also leaves a process that starts AOSP's native zygote (zygote_next, for services of native code alone) with the first
 // request at its socket, as init does; AHL_NATIVE_ZYGOTE: this is that zygote, and all said here of the zygote holds for it and its processes.
 // binfmt_misc entries of the native bridge are applied at libc's execve (the world may not register with the kernel).
@@ -23,6 +23,9 @@
 #include <inttypes.h>
 #include <limits.h>
 #include <linux/capability.h>
+#include <linux/filter.h>
+#include <linux/seccomp.h>
+#include <net/if.h>
 #include <poll.h>
 #include <sched.h>
 #include <stdarg.h>
@@ -32,6 +35,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/system_properties.h>
 #include <sys/prctl.h>
@@ -73,6 +77,7 @@ static struct {
     int (*open)(const char*, int, ...);
     int (*open_2)(const char*, int);   // bionic's __open_2 (FORTIFY)
     int (*clone3)(struct clone_args*, size_t, int (*)(void*), void*);
+    pid_t (*fork)(void);
 } next;
 
 static int32_t resolved;
@@ -103,6 +108,7 @@ static void resolve_next(void) {
     next.open = (int (*)(const char*, int, ...))dlsym(RTLD_NEXT, "open");
     next.open_2 = (int (*)(const char*, int))dlsym(RTLD_NEXT, "__open_2");
     next.clone3 = (int (*)(struct clone_args*, size_t, int (*)(void*), void*))dlsym(RTLD_NEXT, "clone3");
+    next.fork = (pid_t (*)(void))dlsym(RTLD_NEXT, "fork");
     __atomic_store_n(&resolved, 1, __ATOMIC_RELEASE);
 }
 #define NEXT(f) (__atomic_load_n(&resolved, __ATOMIC_ACQUIRE) != 0 ? next.f : (resolve_next(), next.f))
@@ -121,6 +127,12 @@ static int32_t shared;          // AHL_UIDS: the sandbox of the system's package
 static int32_t own_uid = -1;    // there: the uid this process was specialized to, or -1 (the zygote)
 static int32_t own_gid = -1;
 static int32_t is_isolated(uid_t u) { return u % 100000 >= 90000 && u % 100000 <= 99999; }   // AID_ISOLATED_START..END (app zygotes' and others)
+static int32_t unassigned;       // the zygote of a sandbox that is no app's yet
+static void assigned(int32_t fd);
+static struct assignment { char is[4]; uint32_t net, properties, size; char own[4000]; } app;   // the head of what an assigner says (rust/storage/src/join.rs), then SIZE bytes of names
+#define ASSIGNMENT_HEAD offsetof(struct assignment, own)
+static int32_t for_native[2] = {-1, -1};   // a pipe: the assignment goes on to the process that waits for the native zygote's start
+static int32_t settled;          // the zygote has the network its app may have
 static int32_t specialized;   // the uid change of the zygote's specialization was made
 static int32_t zygote_process;   // the zygote (AHL_ZYGOTE_SOCKETS, AHL_NATIVE_ZYGOTE) or a process it forked
 static int32_t native_zygote;    // ... AOSP's native one
@@ -398,8 +410,13 @@ char* getcwd(char* buf, size_t n) {
 
 // JDWP transport of a debuggable app only: adbd's abstract "jdwp-control" socket is the broker's /dev/socket/jdwp-control; init.svc.adbd reads running; the connected descriptor is tracked by inode
 static const char jdwp_name[] = "\0jdwp-control";
-static int32_t jdwp_here;    // /dev/socket/jdwp-control is there (the constructor)
+static int32_t jdwp_here;    // /dev/socket/jdwp-control is there
 static ino_t jdwp_ino;       // the socket connected there, or 0
+static void debugger(void) {
+    struct stat s;
+    jdwp_here = stat("/dev/socket/jdwp-control", &s) == 0 && S_ISSOCK(s.st_mode);
+    if (jdwp_here) strcpy(own_value[0], "running");
+}
 static ino_t ino_of(int fd) { struct stat st; return fstat(fd, &st) == 0 ? st.st_ino : 0; }
 int connect(int fd, const struct sockaddr* a, socklen_t len) {
     int (*f)(int, const struct sockaddr*, socklen_t) = NEXT(connect);
@@ -551,6 +568,7 @@ int accept(int s, struct sockaddr* a, socklen_t* l) {
     }
 }
 int getsockopt(int fd, int level, int name, void* value, socklen_t* len) {
+    if (unassigned && level == SOL_SOCKET && name == SO_PEERCRED) assigned(fd);   // the zygote's first question about its first connection
     int32_t rc = NEXT(getsockopt)(fd, level, name, value, len);
     if (rc != 0 || level != SOL_SOCKET || name != SO_PEERCRED || len == NULL || *len < sizeof(struct ucred)) return rc;
     struct ucred* c = (struct ucred*)value;
@@ -723,6 +741,108 @@ int execve(const char* path, char* const argv[], char* const envp[]) {
     return NEXT(execve)(f->interpreter, (char* const*)run, envp);
 }
 
+static void ends(const char* what) {
+    if (NEXT(log_print) != NULL) next.log_print(6 /* ANDROID_LOG_ERROR */, "ahl-appzygote", "pid %d: %s: %s: ends", getpid(), what, strerror(errno));
+    fprintf(stderr, "ahl-appzygote: %s: %s: ends\n", what, strerror(errno));
+    _exit(1);
+}
+// Out of the machine's network into one of its own with nothing but a loopback device. CLONE_NEWNET moves the calling thread alone, and a socket stays in the network it was made
+// in: with another thread or a socket of any family but AF_UNIX the process ends. AF_UNIX ones pass, though they still reach the machine's abstract names: the zygote's own, which
+// AOSP closes or opens anew in each process it forks (tests/smoke/reserve.sh looks in the app)
+static void leave_network(void) {
+    int32_t threads = 0;
+    DIR* d = opendir("/proc/self/task");
+    for (struct dirent* e; d != NULL && (e = readdir(d)) != NULL;) threads += e->d_name[0] != '.';
+    if (d != NULL) closedir(d);
+    if (threads != 1) { errno = EBUSY; ends("the network: another thread"); }
+    if ((d = opendir("/proc/self/fd")) == NULL) ends("the network: the descriptors");
+    for (struct dirent* e; (e = readdir(d)) != NULL;) {
+        int32_t family = AF_UNIX;
+        socklen_t n = sizeof(family);
+        if (e->d_name[0] != '.' && NEXT(getsockopt)((int32_t)strtol(e->d_name, NULL, 10), SOL_SOCKET, SO_DOMAIN, &family, &n) == 0 && family != AF_UNIX) { errno = EBUSY; ends("the network: a socket"); }
+    }
+    closedir(d);
+    if (syscall(SYS_unshare, CLONE_NEWNET) != 0) ends("the network");
+    struct ifreq lo = {.ifr_name = "lo"};
+    const int32_t s = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (s < 0 || ioctl(s, SIOCGIFFLAGS, &lo) != 0) ends("the loopback device");
+    lo.ifr_flags |= IFF_UP;
+    if (ioctl(s, SIOCSIFFLAGS, &lo) != 0) ends("the loopback device");
+    close(s);
+}
+// For every process the zygote forks, before anything else in it. EPERM for unshare(CLONE_NEWNET), which the sandbox' filter (ahl world) lets pass for the zygote alone, and for a
+// signal to the zygote, the sandbox' first process: on a device it is another user's. The kernel keeps from it only those it has no handler for, and AOSP's has some, for a crash's report
+static void close_calls(void) {
+    static int32_t closed;   // (a child zygote's: it has it already)
+    if (closed) return;
+    struct sock_filter f[] = {BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+                              BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_unshare, 8, 0),
+                              BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_kill, 4, 0), BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_tkill, 3, 0),
+                              BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_tgkill, 2, 0), BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_rt_sigqueueinfo, 1, 0),
+                              BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_rt_tgsigqueueinfo, 0, 2),
+                              BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])),   // (little endian: the process, its low half)
+                              BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 1, 1, 0),
+                              BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM)};
+    const struct sock_fprog p = {.len = sizeof(f) / sizeof(f[0]), .filter = f};
+    if (syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0, &p) != 0) ends("the filter");
+    closed = 1;
+}
+// Before the first fork, so before anything of the app runs: the network taken from an app without INTERNET (LEAVE), then for every app CAP_NET_ADMIN, which the loopback device takes
+static void settle(int32_t leave) {
+    if (leave) leave_network();
+    struct __user_cap_header_struct h = {_LINUX_CAPABILITY_VERSION_3, 0};
+    struct __user_cap_data_struct c[2] = {{0}};
+    const uint32_t net = 1u << CAP_NET_ADMIN;
+    if (syscall(SYS_capget, &h, c) != 0) ends("the capabilities");
+    c[0].effective &= ~net; c[0].permitted &= ~net; c[0].inheritable &= ~net;
+    if (NEXT(prctl)(PR_CAPBSET_DROP, CAP_NET_ADMIN, 0, 0, 0) != 0 || syscall(SYS_capset, &h, c) != 0) ends("the capabilities");
+    settled = 1;
+}
+// AOSP's zygote stops its other threads before it forks (ZygoteHooks.preFork): its first fork is where the network goes. None is made in a sandbox that is no app's
+pid_t fork(void) {
+    if (zygote_process && !native_zygote && !settled) {
+        if (unassigned) { errno = EPERM; ends("a fork before the sandbox is an app's"); }
+        settle(!app.net);
+    }
+    const pid_t p = NEXT(fork)();
+    if (p == 0 && zygote_process && !native_zygote && !specialized) close_calls();
+    return p;
+}
+// The zygote is its sandbox' first process and leads its session, so also its group: the kernel refuses such a one the call by which AOSP's makes itself its group's leader
+int setpgid(pid_t p, pid_t group) {
+    const int32_t rc = (int32_t)syscall(SYS_setpgid, p, group);
+    if (rc == 0 || errno != EPERM || !zygote_process || specialized || p != 0 || group != 0 || getpgid(0) != getpid()) return rc;
+    errno = 0;
+    return 0;
+}
+
+// The Landlock layer of an app's sandbox (seal_sys_view) for the packages OWN, before any app code; the shared storage's descriptor (files MediaProvider hands over open again)
+// is closed regardless. It holds for the calling thread: the zygote's main one, which forks every process
+static void app_view(char* own) {
+    char* parts = getenv("AHL_SYS");
+    const char* v = getenv("AHL_STORE_FD");
+    const int32_t store = v != NULL ? (int32_t)strtol(v, NULL, 10) : -1;
+    v = getenv("AHL_HANDED_FD");
+    const int32_t hfd = v != NULL ? (int32_t)strtol(v, NULL, 10) : -1, handed = hfd >= 0 && fcntl(hfd, F_GETFD) >= 0 ? hfd : -1;
+    // the registry by the kernel's /data/app name (readlink would give the device path), not to be listed
+    char reg[PATH_MAX], fdp[40];
+    const char* rp = NULL;
+    const int32_t af = open("/data/app", O_PATH | O_DIRECTORY | O_CLOEXEC);
+    if (af >= 0) {
+        snprintf(fdp, sizeof(fdp), "/proc/self/fd/%d", af);
+        const ssize_t r = NEXT(readlinkat)(AT_FDCWD, fdp, reg, sizeof(reg) - 1);
+        if (r > 1 && reg[0] == '/') { reg[r] = '\0'; rp = reg; }
+        close(af);
+    }
+    const int32_t view = seal_sys_view(parts != NULL ? parts : "", store, handed, rp, own);
+    if (store >= 0) close(store);
+    if (handed >= 0) close(handed);
+    unsetenv("AHL_SYS"); unsetenv("AHL_STORE_FD"); unsetenv("AHL_HANDED_FD");
+    if (view < 0) {
+        ends("the view of /sys: Landlock");
+    }
+}
+
 // init's part of init.zygote64.rc and zygote_next64.rc: a listening socket NAME at /dev/socket/NAME, descriptor in ANDROID_SOCKET_NAME
 static int32_t init_socket(const char* name, int32_t type) {
     int32_t fd = socket(AF_UNIX, type, 0);   // not close-on-exec, as init hands it on
@@ -740,26 +860,34 @@ static int32_t init_socket(const char* name, int32_t type) {
     return fd;
 }
 // init's service zygote_next (zygote_next64.rc: disabled, started when ActivityManager first needs it): a process of its own waits at the socket and
-// starts the program with the first connection, again if it has ended (init: 5 s later at the earliest). No child of the app's zygote, which would count it as an app's process
+// starts the program with the first connection, again if it has ended (init: 5 s later at the earliest)
 static void native_zygote_service(void) {
     const int32_t fd = init_socket("zygote_next", SOCK_SEQPACKET);
-    const pid_t p = fork();
-    if (p < 0) { fprintf(stderr, "ahl-appzygote: zygote_next: %s\n", strerror(errno)); _exit(1); }
+    if (pipe2(for_native, O_CLOEXEC) != 0) ends("a pipe");
+    const pid_t p = NEXT(fork)();
+    if (p < 0) ends("zygote_next");
     if (p > 0) {
         close(fd);
+        close(for_native[0]);
         unsetenv("ANDROID_SOCKET_zygote_next");
-        while (waitpid(p, NULL, 0) < 0 && errno == EINTR) { }
         return;
     }
-    if (fork() != 0) _exit(0);
+    close(for_native[1]);
+    setenv("AHL_NATIVE_ZYGOTE", "1", 1);
+    NEXT(prctl)(PR_SET_NAME, "zygote_next-init", 0, 0, 0);
+    ssize_t n;
+    do n = read(for_native[0], &app, sizeof(app)); while (n < 0 && errno == EINTR);
+    if (n < (ssize_t)ASSIGNMENT_HEAD) _exit(1);
+    close(for_native[0]);
+    settle(!app.net);
+    close_calls();
     // all that comes from here is isolated: no_new_privs, with which the filters need no capability of the app's zygote
     for (int32_t i = 0, b; (b = NEXT(prctl)(PR_CAPBSET_READ, i, 0, 0, 0)) >= 0; i++) if (b > 0) NEXT(prctl)(PR_CAPBSET_DROP, i, 0, 0, 0);
     struct __user_cap_header_struct h = {_LINUX_CAPABILITY_VERSION_3, 0};
     struct __user_cap_data_struct none[2] = {{0}};
-    if (NEXT(prctl)(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 || syscall(SYS_capset, &h, none) != 0) { fprintf(stderr, "ahl-appzygote: zygote_next: %s\n", strerror(errno)); _exit(1); }
+    if (NEXT(prctl)(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 || syscall(SYS_capset, &h, none) != 0) ends("zygote_next");
     none_left();
-    setenv("AHL_NATIVE_ZYGOTE", "1", 1);
-    NEXT(prctl)(PR_SET_NAME, "zygote_next-init", 0, 0, 0);
+    app_view(shared ? NULL : app.own);
     for (;; sleep(5)) {
         struct pollfd at = {.fd = fd, .events = POLLIN};
         while (poll(&at, 1, -1) <= 0) { }
@@ -780,6 +908,26 @@ static void not_dumpable(void) {
     fprintf(stderr, "ahl-appzygote: PR_SET_DUMPABLE 0 failed\n");
     _exit(1);
 }
+// The first who connects to the zygote is the broker's assigner (storagemount --into), which makes the sandbox an app's while the zygote waits here, its preload done: nothing in it
+// looks for a file while the mounts change. Whoever else asks first, or an assigner that ends before its last word, ends the sandbox; no process was forked in it
+static void assigned(int32_t fd) {
+    const struct timeval limit = {.tv_sec = 30}, none = {0};
+    struct ucred c = {.pid = -1};
+    socklen_t n = sizeof(c);
+    if (NEXT(getsockopt)(fd, SOL_SOCKET, SO_PEERCRED, &c, &n) != 0 || c.pid != 0) ends("no assigner");   // (0: outside this pid namespace)
+    if (syscall(SYS_gettid) != getpid() || setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof(limit)) != 0 || send(fd, "r", 1, MSG_NOSIGNAL) != 1) ends("the assigner");
+    if (recv(fd, &app, ASSIGNMENT_HEAD, MSG_WAITALL) != ASSIGNMENT_HEAD || memcmp(app.is, "AHL1", 4) != 0 || app.size == 0 || app.size > sizeof(app.own)
+        || recv(fd, app.own, app.size, MSG_WAITALL) != (ssize_t)app.size || app.own[app.size - 1] != '\0') ends("no assignment");
+    const size_t all = ASSIGNMENT_HEAD + app.size;
+    if (write(for_native[1], &app, all) != (ssize_t)all) ends("zygote_next");
+    close(for_native[1]);
+    unassigned = 0;
+    debugger();
+    if (app.properties != 0 && (NEXT(properties_init) == NULL || next.properties_init() != 0)) ends("the property areas");   // its domain reads others
+    app_view(shared ? NULL : app.own);
+    if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &none, sizeof(none)) != 0 || send(fd, "k", 1, MSG_NOSIGNAL) != 1) ends("the assigner");
+}
+
 __attribute__((constructor)) static void zygote_sockets(void) {
     resolve_next();
     read_formats();
@@ -789,9 +937,7 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     if (getenv("AHL_UIDS") != NULL) { shared = 1; unsetenv("AHL_UIDS"); }
     const char* v = getenv("AHL_OWN_UID");   // a program run by a process of the shared sandbox: that process' uid
     if (v != NULL) { shared = 1; own_uid = own_gid = (int32_t)strtol(v, NULL, 10); }
-    struct stat js;
-    jdwp_here = stat("/dev/socket/jdwp-control", &js) == 0 && S_ISSOCK(js.st_mode);
-    if (jdwp_here) strcpy(own_value[0], "running");
+    debugger();
     if (getenv("AHL_NATIVE_ZYGOTE") != NULL) {
         unsetenv("AHL_NATIVE_ZYGOTE");
         zygote_process = native_zygote = 1;
@@ -803,35 +949,16 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     unsetenv("PWD");   // the sandbox starter's
     unsetenv("AHL_ZYGOTE_SOCKETS");   // the zygote's own, not its children's (they do not exec anyway)
     zygote_process = 1;
+    // the sandbox's starter says what fails until here (ahl sandbox); from here on as init gives it to a zygote
+    const int32_t null = open("/dev/null", O_RDWR | O_CLOEXEC);
+    if (null < 0 || dup2(null, STDOUT_FILENO) < 0 || dup2(null, STDERR_FILENO) < 0) abort();
+    if (null > STDERR_FILENO) close(null);
     // init starts the zygote with every signal's default; a shell that started the world in the background leaves SIGINT and SIGQUIT ignored
     for (int32_t i = 1; i < 32; i++) {
         struct sigaction a, d = {.sa_handler = SIG_DFL};
         if (sigaction(i, NULL, &a) == 0 && a.sa_handler == SIG_IGN) sigaction(i, &d, NULL);
     }
-    // the sandbox's /sys view, single-threaded before any app code; the shared storage's descriptor (files MediaProvider hands over open again) is closed regardless
-    char* parts = getenv("AHL_SYS");
-    v = getenv("AHL_STORE_FD");
-    const int32_t store = v != NULL ? (int32_t)strtol(v, NULL, 10) : -1;
-    v = getenv("AHL_HANDED_FD");
-    const int32_t hfd = v != NULL ? (int32_t)strtol(v, NULL, 10) : -1, handed = hfd >= 0 && fcntl(hfd, F_GETFD) >= 0 ? hfd : -1;
-    // the registry by the kernel's /data/app name (readlink would give the device path), not to be listed
-    char reg[PATH_MAX], fdp[40];
-    const char* rp = NULL;
-    const int32_t af = open("/data/app", O_PATH | O_DIRECTORY | O_CLOEXEC);
-    if (af >= 0) {
-        snprintf(fdp, sizeof(fdp), "/proc/self/fd/%d", af);
-        const ssize_t r = NEXT(readlinkat)(AT_FDCWD, fdp, reg, sizeof(reg) - 1);
-        if (r > 1 && reg[0] == '/') { reg[r] = '\0'; rp = reg; }
-        close(af);
-    }
-    const int32_t view = seal_sys_view(parts != NULL ? parts : "", store, handed, rp, getenv("AHL_OWN"));
-    if (store >= 0) close(store);
-    if (handed >= 0) close(handed);
-    unsetenv("AHL_SYS"); unsetenv("AHL_STORE_FD"); unsetenv("AHL_HANDED_FD"); unsetenv("AHL_OWN");
-    if (view < 0) {
-        fprintf(stderr, "ahl-appzygote: the view of /sys: Landlock ABI %ld refused\n", seal_landlock_abi());
-        _exit(1);
-    }
+    unassigned = 1;
     not_dumpable();
     // directory of the app's child zygote sockets, which they cannot make themselves
     if (mkdir(CHILD_SOCKETS, 0700) != 0 && errno != EEXIST) {

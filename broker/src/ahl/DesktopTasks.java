@@ -45,6 +45,28 @@ final class DesktopTasks {
     /** the system's next start of pkg is a dialog for the app of uid: activated like that app's own start if it is the active one */
     static void systemStartFor(String pkg, int uid) { if (uid < 0) startsFor.remove(pkg); else startsFor.put(pkg, uid); }
 
+    // the system's dialogs for an app: the task of the app that asked, by the dialog's activity until its task is told, then by its task
+    private static final java.util.Map<ComponentName, Integer> asking = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<Integer, Integer> parents = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** the system's next start of dialog is one the app pkg asked for: its window belongs to that app's window, the one used last */
+    static void dialogFor(ComponentName dialog, String pkg) {
+        asking.remove(dialog);
+        if (served == null) return;
+        for (ActivityManager.RunningTaskInfo i : served.getTasks(Integer.MAX_VALUE))
+            if (i.topActivity != null && i.topActivity.getPackageName().equals(pkg) && kind(i) != WindowConfiguration.ACTIVITY_TYPE_HOME) {
+                asking.put(dialog, i.taskId);
+                return;
+            }
+    }
+
+    private static void tellParent(int id, ComponentName activity) {
+        Integer of = asking.remove(activity);
+        if (of != null && of != id) parents.put(id, of);
+        of = parents.get(id);
+        if (of != null) send("parent " + id + " " + of);
+    }
+
     // the activation token of the user's click on a notification while its PendingIntent is sent: the start runs on this thread
     private static final ThreadLocal<String> clickToken = new ThreadLocal<>();
 
@@ -140,6 +162,7 @@ final class DesktopTasks {
                 TASKS.execute(() -> {
                     remember(id);
                     forgetBounds(atm, pkgOf.get(id));
+                    parents.remove(id);
                     own.remove(id);
                     grown.remove(id);
                     placed.remove(id);
@@ -175,6 +198,7 @@ final class DesktopTasks {
             @Override public ActivityInterceptResult onInterceptActivityLaunch(ActivityInterceptorInfo info) { return null; }
             @Override public void onActivityLaunched(android.app.TaskInfo task, android.content.pm.ActivityInfo a, ActivityInterceptorInfo info) {
                 final int id = task.taskId, caller = info.getRealCallingUid();
+                final ComponentName started = a.getComponentName();   // (a dialog's task that was there already)
                 final String pkg = a.packageName, clicked = clickToken.get();
                 final boolean home = task.configuration.windowConfiguration.getActivityType() == WindowConfiguration.ACTIVITY_TYPE_HOME;
                 if (!home) placeFirst(atm, id);   // (a new task that did not come to the front)
@@ -182,7 +206,7 @@ final class DesktopTasks {
                 final ActivityManager.RunningTaskInfo by = home ? null : activeTask(atm);
                 final boolean front = (info.getIntent().getFlags() & android.content.Intent.FLAG_ACTIVITY_NEW_TASK) != 0;
                 final boolean up = raised.remove(id);
-                TASKS.execute(() -> { if (home) home(id); else launched(atm, ctx, id, pkg, caller, by, clicked, front, up); });
+                TASKS.execute(() -> { if (asking.containsKey(started)) tellParent(id, started); if (home) home(id); else launched(atm, ctx, id, pkg, caller, by, clicked, front, up); });
             }
         });
         D.thread("desktop-tasks", () -> {
@@ -393,6 +417,7 @@ final class DesktopTasks {
         if (line.startsWith("app ") && base != null && icons.add(i.taskId)) tellIcon(ctx, i.taskId, base);   // before "app": its toplevel has it from the start
         if (line.startsWith("app ") && base != null && fresh && !pkgOf.containsKey(i.taskId)) tellWindow(i.taskId, base.getPackageName());
         D.log("desktop tasks: told " + line + " at uptime " + android.os.SystemClock.uptimeMillis() + " ms");
+        if (line.startsWith("app ") && base != null) tellParent(i.taskId, base);   // before "app": its window has it from the start
         send(line);
         if (line.startsWith("app ") && base != null)
             send("pointer " + i.taskId + (AppConfig.mouseAsTouch(base.getPackageName()) ? " touch" : " mouse"));

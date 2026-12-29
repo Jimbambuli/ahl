@@ -47,6 +47,7 @@ def limit():
         return 'OPEN'
     except OSError as e: return 'e%d' % e.errno
 a = sys.argv[1:]
+while not open('/proc/self/uid_map').read(): time.sleep(0.05)   # (a uid that is told from outside)
 if a[:1] == ['zygote']:
     a.pop(0); say('zygote', status()); ways('zygote')
     for c in range(64): C.prctl(24, c, 0, 0, 0)   # PR_CAPBSET_DROP

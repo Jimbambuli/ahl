@@ -36,7 +36,11 @@ final class Bounds {
             case "tempo": tempo(); break;
             case "cast": cast(a, other, i.getIntExtra("n", 0)); break;
             case "userns": NsProbe.log("bounds userns " + run("/system/bin/unshare", "-U", "/system/bin/true")); break;
-            case "stop": NsProbe.log("bounds stop " + Try.call(KILL, Os.getppid(), 19)); second(a); break;
+            case "stop": {   // the zygote, its sandbox' first process, does not hear it
+                long r = Try.call(KILL, Os.getppid(), 19); Thread.sleep(300);
+                NsProbe.log("bounds stop " + r + " state " + NsProbe.field("/proc/" + Os.getppid() + "/status", "State")); break;
+            }
+            case "second": second(a); NsProbe.log("bounds asked"); break;
             case "rename":
                 NsProbe.log("bounds rename " + new File("/dev/socket/zygote").delete() + " " + Try.call(SYMLINKAT, "/dev/socket/zygote", -100, "/dev/socket/zygote"));
                 second(a); break;

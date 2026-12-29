@@ -135,7 +135,7 @@ final class Machine {
     /** The card's own memory (vram, i915's local0); else main memory the driver lent it, all there is on an integrated chip. */
     private static boolean own(String region) { return region.startsWith("vram") || region.startsWith("local"); }
 
-    /** The DRM descriptors of the render servers (rust/sandbox/src/render.rs: each works in its directory, venus or venus-app-UID). */
+    /** The DRM descriptors of the render servers (rust/sandbox/src/render.rs: each works in its directory, venus or venus-app-nNUMBER, the number its sandbox has. */
     private static List<Client> scan() {
         List<Client> l = new ArrayList<>();
         String[] pids = new File("/proc").list();
@@ -143,7 +143,7 @@ final class Machine {
             if (p.charAt(0) > '9' || !line("/proc/" + p + "/comm").startsWith("virgl-")) continue;   // (one per context, "virgl-ID-NAME")
             String dir = link("/proc/" + p + "/cwd");
             int uid = -1, at = dir.lastIndexOf("venus-app-");
-            if (at >= 0) try { uid = Integer.parseInt(dir.substring(at + 10)); } catch (NumberFormatException e) { continue; }
+            if (at >= 0) uid = SystemZygote.AppZygote.uidOf(dir.substring(at + 10));
             String[] fds = new File("/proc/" + p + "/fd").list();
             if (fds != null) for (String n : fds) {
                 if (!link("/proc/" + p + "/fd/" + n).startsWith("/dev/dri/")) continue;
