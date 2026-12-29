@@ -32,7 +32,7 @@ stacks() {
   [ -e $O/stacks-taken ] && return; echo "$1" > $O/stacks-taken
   # eu-stack (gdb cannot read the device build's libraries); addresses resolved with eu-addr2line against the process' maps
   local p a f off
-  for p in $(pgrep -f '^/apex/com.android.hardware.audio/bin/hw/ahl_audio_hal') $(pgrep -f '/ahl_audio[a-z_]* serve') $(pgrep -x audioserver); do ours $p || continue
+  for p in $(pgrep -f '^/vendor/bin/hw/ahl_audio_hal') $(pgrep -f '/ahl_audio[a-z_]* serve') $(pgrep -x audioserver); do ours $p || continue
     cp /proc/$p/maps $O/maps-$p.txt
     { echo "== $(cat /proc/$p/comm) pid $p: $1"; for f in /proc/$p/task/*; do echo "${f##*/} $(cat $f/comm) $(cut -d' ' -f3 $f/stat) $(cat $f/wchan)"; done
       timeout 60 eu-stack -p $p 2>&1 | while read -r n a rest; do

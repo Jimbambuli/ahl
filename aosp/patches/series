@@ -112,7 +112,6 @@ frameworks/opt/telephony frameworks-opt-telephony-0001-phone-lock-in-a-file.diff
 hardware/interfaces hardware-interfaces-0001-bufferpool-connection-ids.diff pid-namespaces
 hardware/interfaces hardware-interfaces-0002-external-camera-facing.diff camera
 hardware/interfaces hardware-interfaces-0003-external-camera-late-buffers.diff camera
-hardware/interfaces hardware-interfaces-0004-audio-apex-with-ahl-hal.diff sound
 hardware/interfaces hardware-interfaces-0005-bass-boost-on-a-bus.diff sound
 hardware/interfaces hardware-interfaces-0006-equalizer-band-headroom.diff sound
 packages/apps/DeskClock packages-apps-DeskClock-0001-launcher-icon-alias.diff desktop-services
