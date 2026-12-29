@@ -38,7 +38,6 @@ frameworks/base frameworks-base-0017-size-compat-fills-a-freeform-window.diff wi
 frameworks/base frameworks-base-0018-size-compat-below-the-caption.diff windows
 frameworks/base frameworks-base-0019-picture-in-picture-without-a-shell.diff windows
 frameworks/base frameworks-base-0020-dumps-of-the-systems-windows.diff faults
-frameworks/base frameworks-base-0021-clipboard-in-the-background.diff desktop-services
 frameworks/base frameworks-base-0022-usb-devices-of-a-portal.diff desktop-services
 frameworks/base frameworks-base-0023-keyboard-with-the-desktops-keymap.diff input
 frameworks/base frameworks-base-0024-fingerprints-enrolled-by-the-host.diff desktop-services
