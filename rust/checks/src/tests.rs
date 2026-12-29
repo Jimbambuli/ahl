@@ -12,7 +12,7 @@ struct Made {
 
 impl Host for Made {
     fn libc(&self) -> std::result::Result<String, String> {
-        self.missing.map_or(Ok("2.41".into()), |m| Err(m.into()))
+        self.missing.map_or(Ok("glibc 2.41".into()), |m| Err(m.into()))
     }
     fn programs(&self) -> std::result::Result<(), String> {
         self.libc().map(drop)
