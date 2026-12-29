@@ -108,7 +108,7 @@ AHL has no account, no telemetry and no advertising. Apps talk to their own serv
 ## Build it yourself
 
 The branch `main` is on its way to Android 17 and to Beta 2: it changes daily and is not finished. For the released Beta 1 (Android 16) check out the tag
-`v1.0.0-beta.1`.
+`v1.0.0-beta.1`. For `main` you also need Rust 1.85 or newer; `runtime/make-ahl check` names what is missing.
 
 ```
 git clone https://github.com/Jimbambuli/ahl

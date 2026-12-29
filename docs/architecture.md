@@ -4,6 +4,8 @@ AHL runs Android apps as windows of a Linux desktop. It does not imitate Android
 Android Open Source Project (AOSP), and gives them what they expect of a device from the Linux desktop below. There is no virtual machine, no root and no
 kernel module. This page explains the parts and how they work together. Paths are those of this repository.
 
+*This page describes 1.0 Beta 2. In Beta 1 the parts were the same, but the programs of the Linux side were C and shell scripts, in other folders.*
+
 ![The parts of AHL: the Linux desktop with compositor, sound server, D-Bus services and GPU; below it AHL's sandbox with the composer HAL, helpers, render servers, Android's native services, the broker, and a sandbox for each app](img/architecture.svg)
 
 Blue: AHL's own programs. Green: Android's, some with a part of AHL's own in them. Purple: the app's own code. Grey: the desktop.
@@ -14,13 +16,26 @@ Three rules explain most of the design:
 2. **The desktop decides what the desktop decides.** Focus, where windows are, the screen lock, sleep, networks, Bluetooth: Android follows.
 3. **No special rules for single apps.**
 
+## Three languages
+
+| Where | Language | Why |
+| --- | --- | --- |
+| the Linux side: the command `ahl`, the sandboxes, the helpers, the shared storage, the start window (`runtime/rust/`) | Rust | it handles data from apps, which nobody can trust |
+| the broker and AHL Settings (`runtime/broker/src/`, `settings/`) | Java | they live among AOSP's services and apps |
+| inside Android: HALs, the composer, libraries loaded into Android's processes (`runtime/aosp/vendor/ahl/`, `runtime/broker/jni/`) | C++ and C | AOSP's interfaces and build system |
+
+Programs of others are used as they are, with small patches where needed: bubblewrap, the D-Bus filter xdg-dbus-proxy and virglrenderer. Shell scripts build and test AHL, none runs on your computer
+when AHL does.
+
 ## The parts
 
 ### The world
 
-"World" is our word for one running Android system. `runtime/broker/ahl` usually starts it when the first app is opened, and it ends by itself some time after the last one. It lives in a sandbox
-made with bubblewrap (`runtime/broker/host.sh`), which shows it AHL's own data, the shared folders the user has switched on, the GPU and the few sockets it needs, not
-the rest of the home. Inside, `runtime/broker/device-world.sh` does what `init` does on a device: properties, logging, the class path, and then the broker. Android's own files
+"World" is our word for one running Android system. The command `ahl` usually starts it when the first app is opened, and it ends by itself some time after the last one. It lives in a sandbox
+made with bubblewrap (`runtime/rust/host/`), which shows it AHL's own data, the shared folders the user has switched on, the GPU and the few sockets it needs, not
+the rest of the home. Menu entries and the autostart are written outside, by `ahl`, when the world asks for one.
+
+Inside, `ahl world` (`runtime/rust/world/`) does what `init` does on a device: properties, logging, the class path, and then the broker. Each step begins as soon as what it needs is there. Android's own files
 (`/system`, `/vendor`, `/apex`) are read only and the same for all apps. `runtime/components/device.sh` builds them, and `runtime/data/device-modules.txt` lists what is in them and why.
 
 ### The broker
@@ -29,11 +44,11 @@ The broker is the process that is called `system_server` on a device, and the se
 ActivityManager, WindowManager and PackageManager, in the order AOSP's `SystemServer` does. `runtime/data/system-services.txt` lists each service, and for those left out the reason.
 Beside them are AHL's own classes, which connect them to the desktop: notifications, clipboard, menu entries, networks and so on.
 Interfaces of daemons that make no sense here (disks, firewall) have stand-ins, which refuse what they cannot do.
-The code is in `runtime/broker/src/ahl/`, its native parts in `runtime/broker/jni/` and `runtime/aosp/vendor/ahl/rpc/`.
+The code is in `runtime/broker/src/ahl/`, its native part in `runtime/aosp/vendor/ahl/rpc/`.
 
 ### A sandbox for each app
 
-Every installed app gets a sandbox of its own (`runtime/broker/box.sh`): its own process numbers, its own view of the files and, without the INTERNET permission, no network.
+Every installed app gets a sandbox of its own (`ahl sandbox`, `runtime/rust/sandbox/`): its own process numbers, its own view of the files and, without the INTERNET permission, no network.
 The data of other apps is not forbidden there but absent. In the sandbox runs AOSP's Zygote, the process that starts the app's others when ActivityManager asks for them.
 Packages that share a user id share a sandbox, and so do the packages of the Android system.
 Isolated processes, for example those in which the WebView handles web pages, are confined further when they start (`runtime/broker/jni/seal.h`).
@@ -42,7 +57,7 @@ Isolated processes, for example those in which the WebView handles web pages, ar
 
 Android's side has no access to the GPU's device. Vulkan calls go through Mesa's Venus driver over a socket to a render server, a Linux program from virglrenderer
 that uses the system's Vulkan driver. Every app sandbox has one of its own, and so has each native service that draws; it serves each process with a process of its own. So a crash there takes no other app along. OpenGL ES comes from ANGLE, which draws with Vulkan.
-Code: `runtime/broker/render-server.sh`, `runtime/components/venus.sh` and `runtime/components/venus/`.
+Code: `runtime/rust/sandbox/src/render.rs` starts it, `runtime/components/venus/` has our patches.
 
 ### SurfaceFlinger and the composer HAL
 
@@ -60,9 +75,14 @@ Code: `runtime/aosp/vendor/ahl/hal/`; its [README](../runtime/aosp/vendor/ahl/ha
 ### Helpers on the Linux side
 
 Android programs use Android's C library, and cannot load the desktop's libraries. So whatever needs PipeWire, D-Bus or VA-API is a small Linux program
-beside the HAL, with a socket and a small protocol between the two (the `ahl_*.h` beside each HAL). One helper serves the broker: it carries D-Bus for it.
+beside the HAL, with a socket and a small protocol between the two (the `ahl_*.h` beside each HAL).
 Helpers have no rules: they carry data. If one is missing or its service does not run, Android sees a device without that hardware.
-Code: `runtime/native/`.
+
+Each helper of a HAL is a process in a sandbox of its own, without a network, with the one way to the desktop it is there for: the Bluetooth helper reaches BlueZ, the audio helper the sound server, and
+neither reaches anything else of the desktop. One more helper serves the broker and carries D-Bus for it: notifications, portals, media controls.
+
+Each is written the same way: one thread waits for everything the program serves and owns all state, and what comes from the other side is checked before it is used.
+Code: `runtime/rust/`; its [README](../runtime/rust/README.md) lists the programs and the rules for them.
 
 ### ARM apps on a PC
 
@@ -102,7 +122,7 @@ Android input method (`runtime/aosp/vendor/ahl/inputmethod/`).
 4. Objects one process hands another go through the broker, which forwards the calls with the identity of the caller.
 
 System calls to the kernel are not intercepted: the app makes them itself, and the walls of its sandbox apply. For ARM code on a PC the translator makes them. Files in the shared storage
-are a FUSE file system: every open is answered by AOSP's MediaProvider, which decides what the app may see (`runtime/broker/jni/storage.c` carries the requests).
+are a FUSE file system: every open is answered by AOSP's MediaProvider, which decides what the app may see (`runtime/rust/storage/` carries the requests).
 
 ### A sound
 
@@ -116,8 +136,14 @@ Recording goes the same way back.
 
 *This is the one place that describes it; the other sections do not repeat it.*
 
-- **Picture buffers** come from AOSP's allocator with a backend of AHL's (`runtime/aosp/vendor/ahl/gralloc/`): ordinary memory (a memfd) that `/dev/udmabuf` turns into a dma-buf, which GPU drivers and
-  the desktop's compositor can take. The app's Vulkan driver says which layout the GPU wants.
+- **Picture buffers** come from AOSP's allocator with a backend of AHL's (`runtime/aosp/vendor/ahl/gralloc/`), which gets them from the desktop's Vulkan driver, through the same render server as an app's
+  drawing. One place chooses the memory:
+  - With a graphics card, a buffer that only the card and the desktop touch lies in the card's own memory, in a layout that driver and desktop both take. One that a program also reads or writes (camera,
+    video, screenshots) lies in ordinary memory, row by row. Both are passed on as dma-bufs.
+  - Without one, a driver on the processor (Mesa's lavapipe) draws, and every buffer is plain shared memory: a memfd that nobody can cut any more. One that could still be cut is refused, since whoever
+    reads it would crash. The desktop gets it over `wl_shm`, as it is, or as a copy with red and blue exchanged where the compositor does not take Android's order (KWin).
+
+  No kernel module and no device of its own is needed for that, so AHL also runs in a virtual machine, or on a server without a desktop (`ahl headless`).
 - **Other shared memory**: where Android expects `ashmem`, AOSP's libraries use a memfd.
 
 ## What keeps things apart
@@ -125,8 +151,9 @@ Recording goes the same way back.
 | Between | What separates them |
 | --- | --- |
 | the world and your desktop | the outer sandbox: only what [runtime/README.md](../runtime/README.md) lists under "What AHL sees of the desktop"; D-Bus through a filter with a list of names |
+| a helper of a HAL and the rest | a sandbox of its own, no network, one service of the desktop |
 | two apps | separate namespaces for processes, files and, without INTERNET, the network; no capabilities, a filter for system calls, no further namespaces |
-| an app and its isolated processes | seccomp and, as far as the kernel has it, Landlock |
+| an app and its isolated processes | seccomp and Landlock |
 | an app and the hardware | render servers, HALs and helpers in processes of their own |
 | what an app may ask of Android | Android's permissions, checked by AOSP's services |
 
@@ -168,4 +195,5 @@ Each patch says at its top what AOSP does, why that does not fit and what stays 
 
 - Build it: [runtime/docs/building.md](../runtime/docs/building.md)
 - Change something: [CONTRIBUTING.md](../CONTRIBUTING.md)
+- The programs of the Linux side: [runtime/rust/README.md](../runtime/rust/README.md)
 - Test it: [runtime/docs/tests.md](../runtime/docs/tests.md)

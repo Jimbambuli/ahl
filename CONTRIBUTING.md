@@ -23,9 +23,9 @@ After a change `runtime/make-ahl build` builds again only what the change touche
 
 | You change | Enough to see whether it builds |
 | --- | --- |
-| `runtime/native/`, `runtime/broker/jni/` (the parts for Linux) | `runtime/make-ahl linux`: a minute, without AOSP |
-| `runtime/broker/` | `runtime/make-ahl build --only broker` |
-| `runtime/aosp/vendor/ahl/`, `runtime/aosp/patches/` | `runtime/make-ahl build --only device` |
+| `runtime/rust/` (the Linux side; from Beta 2 on) | `runtime/make-ahl linux`: a minute or two, without AOSP; needs Rust 1.85 or newer |
+| `runtime/broker/src/` | `runtime/make-ahl build --only broker` |
+| `runtime/aosp/vendor/ahl/`, `runtime/aosp/patches/`, `runtime/broker/jni/` | `runtime/make-ahl build --only device` |
 | `settings/` | Gradle alone: [settings/README.md](settings/README.md), "Building" |
 
 More: [runtime/docs/building.md](runtime/docs/building.md).
@@ -39,6 +39,8 @@ export AHL_JDK=${AHL_BASE:-$HOME/ahl-build}/work/aosp17/prebuilts/jdk/jdk21/linu
 runtime/build --parts clipboard,dnd
 ```
 
+The Linux side has tests of its own: `cargo test` in `runtime/rust/` needs neither AOSP nor a running AHL.
+
 [runtime/docs/tests.md](runtime/docs/tests.md) says what they need, where the results are and how to write one. A new function comes with a part of its own, a corrected fault with a check that
 failed before. A change to a sandbox, or to who may reach what, needs a test that shows that the forbidden thing fails. Never make a test weaker so that it passes.
 
@@ -48,7 +50,7 @@ Say in the pull request what you ran and on which desktop and GPU, and what you 
 
 **Leave Android unchanged.** Look for the first of these places where the problem can be solved properly:
 
-1. a helper on the Linux side (`runtime/native/`), a HAL (`runtime/aosp/vendor/ahl/hal/`) or the broker (`runtime/broker/`)
+1. a helper on the Linux side (`runtime/rust/`), a HAL (`runtime/aosp/vendor/ahl/hal/`) or the broker (`runtime/broker/`)
 2. Android's own configuration: a property, a resource overlay or a flag (`runtime/aosp/vendor/ahl/product/`, `overlay/`, `release/`)
 3. a patch of AOSP (`runtime/aosp/patches/`), if nothing else is right
 
@@ -59,7 +61,7 @@ And:
 
 - **No special rules for single apps.** If one app does not work, find what AHL does differently from a device, and correct that. Others will need it too.
 - **No rules of our own where Android has some.** Permissions, the life of processes and access to files are decided by AOSP's services.
-- **No new rights without need.** What the world sees of the desktop is in `runtime/broker/host.sh` and `runtime/data/dbus-names.txt`. A pull request that adds to it has to say why nothing less will do.
+- **No new rights without need.** What the world sees of the desktop is in `runtime/rust/host/` and `runtime/data/dbus-names.txt`. A pull request that adds to it has to say why nothing less will do.
 - **No hardware that is not there.** Android learns of the devices the desktop has. The few exceptions are named in the [HAL README](runtime/aosp/vendor/ahl/hal/README.md).
 - **No files of Google's.** Nothing from Google's apps, Play services or devices' images, neither in the repository nor in a build. AOSP's code is fine.
 - **No getting around protection.** AHL does not deceive Play Integrity, copy protection or the checks of apps.
@@ -68,7 +70,9 @@ And:
 ## Style
 
 - Write as the file around it is written. In AOSP patches that is the style of AOSP's file.
-- C and C++ use integer types of a fixed width (`int32_t`, `uint64_t`), except where an interface asks for another.
+- The Linux side is Rust, the rules are in [runtime/rust/README.md](runtime/rust/README.md): what comes from outside never ends a program, `unsafe` only at the border to a C library, a new crate only if
+  it saves more code than it brings. `cargo fmt --check` and `cargo clippy --all-targets` have nothing to say. No new C for the Linux side, and no script that runs on the user's computer.
+- Inside Android, C and C++ use integer types of a fixed width (`int32_t`, `uint64_t`), except where an interface asks for another.
 - Comments are short, mostly one line, and say why. What the code does, the code says.
 - Everything in the repository is in English: code, comments, messages of commits.
 - A commit does one thing. Its first line says what and where, for example `composer: the pointer's shape follows the theme`.
