@@ -87,7 +87,7 @@ frameworks/libs/binary_translation frameworks-libs-binary_translation-0035-guest
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0036-add-support-for-execveat-syscall.diff translator
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0037-kernel-api-run-a-guest-s-execveat-of-a-path-through-the.diff translator
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0038-android-bp-ask-for-the-shared-variants-of-the-guest-s.diff translator
-frameworks/libs/native_bridge_support frameworks-libs-native_bridge_support-0001-ndk-functions-of-egl-and-mediandk.diff foreign-apps
+frameworks/libs/native_bridge_support frameworks-libs-native_bridge_support-0001-client-buffer-of-egl.diff foreign-apps
 frameworks/native frameworks-native-0001-rpc-append-fd-index.diff rpc-binder
 frameworks/native frameworks-native-0002-rpc-client-gone-while-connecting.diff rpc-binder
 frameworks/native frameworks-native-0003-rpc-oneway-numbering-of-a-new-node.diff rpc-binder

@@ -1,7 +1,7 @@
-native_bridge_support: missing NDK functions of libEGL and libmediandk
+native_bridge_support: eglCreateNativeClientBufferANDROID() for guest code
 
-Guest code that calls eglCreateNativeClientBufferANDROID() or newer AImage and
-AImageReader functions of the NDK finds no trampoline. Add them.
+The NDK has this function in libEGL since API 26, the bridge's libEGL does not:
+an arm64 library that is linked to it does not load. Add its trampoline.
 
 A gap of AOSP's own, independent of AHL.
 
