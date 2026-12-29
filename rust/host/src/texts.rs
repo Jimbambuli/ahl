@@ -1,17 +1,11 @@
-//! What the window says, in the desktop's language. %s: the one value a text has.
+//! What a message says, in the desktop's language. %s: the one value a text has.
 
 use std::env;
 
 #[derive(Clone, Copy)]
 pub struct Texts {
     pub language: &'static str,
-    pub start: &'static str,
-    pub starting: &'static str,
-    pub app: &'static str,
     pub failed: &'static str,
-    pub close: &'static str,
-    pub version: &'static str,
-    pub first: &'static str,
     pub allow: &'static str,
     pub allow_do: &'static str,
     pub programs: &'static str,
@@ -58,7 +52,6 @@ fn named(locale: &str) -> Option<Texts> {
     match (language, territory) {
         ("zh", "" | "CN" | "SG") => Some(texts),
         ("zh", _) => None, // (the texts are in simplified characters)
-        ("de", "CH") => Some(Texts { close: "Schliessen", ..texts }),
         _ => Some(texts),
     }
 }
@@ -66,13 +59,7 @@ fn named(locale: &str) -> Option<Texts> {
 const ALL: &[Texts] = &[
     Texts {
         language: "en",
-        start: "Starting AHL …",
-        starting: "Starting %s …",
-        app: "Opening the app …",
         failed: "AHL could not start",
-        close: "Close",
-        version: "Version %s",
-        first: "The first start takes a little longer. AHL is then in the desktop's app menu.",
         allow: "This system lets only programs it knows make sandboxes, and AHL runs every app in one. Allow it once; the system asks for your password.",
         allow_do: "Allow",
         programs: "These programs are missing: %s. Install them with the desktop's software centre and start AHL again.",
@@ -91,13 +78,7 @@ const ALL: &[Texts] = &[
     },
     Texts {
         language: "cs",
-        start: "Spouští se AHL …",
-        starting: "Spouští se %s …",
-        app: "Otevírá se aplikace …",
         failed: "AHL se nepodařilo spustit",
-        close: "Zavřít",
-        version: "Verze %s",
-        first: "První spuštění trvá trochu déle. AHL pak najdete v nabídce aplikací.",
         allow: "Tento systém dovoluje sandboxy jen programům, které zná, a AHL v nich spouští každou aplikaci. Povolte to jednou; systém se zeptá na heslo.",
         allow_do: "Povolit",
         programs: "Chybí tyto programy: %s. Nainstalujte je ve správci softwaru a spusťte AHL znovu.",
@@ -116,13 +97,7 @@ const ALL: &[Texts] = &[
     },
     Texts {
         language: "de",
-        start: "AHL wird gestartet …",
-        starting: "%s wird gestartet …",
-        app: "App wird geöffnet …",
         failed: "AHL konnte nicht starten",
-        close: "Schließen",
-        version: "Version %s",
-        first: "Der erste Start dauert etwas länger. Danach steht AHL im App-Menü des Desktops.",
         allow: "Dieses System erlaubt Sandboxes nur Programmen, die es kennt, und AHL führt jede App in einer aus. Einmal erlauben; das System fragt nach deinem Passwort.",
         allow_do: "Erlauben",
         programs: "Diese Programme fehlen: %s. In der Software-Verwaltung installieren und AHL neu starten.",
@@ -141,13 +116,7 @@ const ALL: &[Texts] = &[
     },
     Texts {
         language: "es",
-        start: "Iniciando AHL …",
-        starting: "Iniciando %s …",
-        app: "Abriendo la aplicación …",
         failed: "No se pudo iniciar AHL",
-        close: "Cerrar",
-        version: "Versión %s",
-        first: "El primer inicio tarda un poco más. Después AHL está en el menú de aplicaciones.",
         allow: "Este sistema solo permite sandboxes a los programas que conoce, y AHL ejecuta cada app en una. Permítelo una vez; el sistema pide tu contraseña.",
         allow_do: "Permitir",
         programs: "Faltan estos programas: %s. Instálalos en el centro de software y vuelve a iniciar AHL.",
@@ -166,13 +135,7 @@ const ALL: &[Texts] = &[
     },
     Texts {
         language: "fr",
-        start: "Démarrage d'AHL …",
-        starting: "Démarrage de %s …",
-        app: "Ouverture de l'application …",
         failed: "AHL n'a pas pu démarrer",
-        close: "Fermer",
-        version: "Version %s",
-        first: "Le premier démarrage prend un peu plus de temps. AHL se trouve ensuite dans le menu des applications.",
         allow: "Ce système n'autorise les sandbox qu'aux programmes qu'il connaît, et AHL exécute chaque appli dans une sandbox. Autorisez-le une fois ; le système demande votre mot de passe.",
         allow_do: "Autoriser",
         programs: "Ces programmes manquent : %s. Installez-les avec le gestionnaire de logiciels et relancez AHL.",
@@ -191,13 +154,7 @@ const ALL: &[Texts] = &[
     },
     Texts {
         language: "it",
-        start: "Avvio di AHL …",
-        starting: "Avvio di %s …",
-        app: "Apertura dell'app …",
         failed: "Impossibile avviare AHL",
-        close: "Chiudi",
-        version: "Versione %s",
-        first: "Il primo avvio dura un po' di più. Poi AHL si trova nel menu delle applicazioni.",
         allow: "Questo sistema consente le sandbox solo ai programmi che conosce, e AHL esegue ogni app in una sandbox. Consentilo una volta; il sistema chiede la password.",
         allow_do: "Consenti",
         programs: "Mancano questi programmi: %s. Installali dal centro software e riavvia AHL.",
@@ -216,13 +173,7 @@ const ALL: &[Texts] = &[
     },
     Texts {
         language: "ja",
-        start: "AHL を起動しています…",
-        starting: "%s を起動しています…",
-        app: "アプリを開いています…",
         failed: "AHL を起動できませんでした",
-        close: "閉じる",
-        version: "バージョン %s",
-        first: "初回の起動には少し時間がかかります。その後、AHL はアプリメニューに表示されます。",
         allow: "このシステムは登録されたプログラムにのみサンドボックスを許可します。AHL は各アプリをサンドボックスで実行します。一度だけ許可してください。パスワードの入力が求められます。",
         allow_do: "許可",
         programs: "次のプログラムがありません: %s。ソフトウェアセンターでインストールし、AHL をもう一度起動してください。",
@@ -241,13 +192,7 @@ const ALL: &[Texts] = &[
     },
     Texts {
         language: "nl",
-        start: "AHL wordt gestart …",
-        starting: "%s wordt gestart …",
-        app: "App wordt geopend …",
         failed: "AHL kon niet starten",
-        close: "Sluiten",
-        version: "Versie %s",
-        first: "De eerste start duurt iets langer. Daarna staat AHL in het toepassingenmenu.",
         allow: "Dit systeem staat sandboxes alleen toe aan programma's die het kent, en AHL voert elke app in een sandbox uit. Sta het één keer toe; het systeem vraagt om je wachtwoord.",
         allow_do: "Toestaan",
         programs: "Deze programma's ontbreken: %s. Installeer ze via het softwarecentrum en start AHL opnieuw.",
@@ -266,13 +211,7 @@ const ALL: &[Texts] = &[
     },
     Texts {
         language: "pl",
-        start: "Uruchamianie AHL …",
-        starting: "Uruchamianie: %s …",
-        app: "Otwieranie aplikacji …",
         failed: "Nie udało się uruchomić AHL",
-        close: "Zamknij",
-        version: "Wersja %s",
-        first: "Pierwsze uruchomienie trwa trochę dłużej. Potem AHL jest w menu aplikacji.",
         allow: "Ten system pozwala tworzyć piaskownice tylko znanym programom, a AHL uruchamia w nich każdą aplikację. Zezwól na to raz; system zapyta o hasło.",
         allow_do: "Zezwól",
         programs: "Brakuje programów: %s. Zainstaluj je w centrum oprogramowania i uruchom AHL ponownie.",
@@ -291,13 +230,7 @@ const ALL: &[Texts] = &[
     },
     Texts {
         language: "pt",
-        start: "Iniciando o AHL …",
-        starting: "Iniciando %s …",
-        app: "Abrindo o app …",
         failed: "Não foi possível iniciar o AHL",
-        close: "Fechar",
-        version: "Versão %s",
-        first: "O primeiro início demora um pouco mais. Depois o AHL fica no menu de aplicativos.",
         allow: "Este sistema só permite sandboxes a programas que conhece, e o AHL executa cada app em uma. Permita uma vez; o sistema pede sua senha.",
         allow_do: "Permitir",
         programs: "Faltam estes programas: %s. Instale-os na central de programas e inicie o AHL novamente.",
@@ -316,13 +249,7 @@ const ALL: &[Texts] = &[
     },
     Texts {
         language: "ru",
-        start: "Запуск AHL …",
-        starting: "Запуск %s …",
-        app: "Открытие приложения …",
         failed: "Не удалось запустить AHL",
-        close: "Закрыть",
-        version: "Версия %s",
-        first: "Первый запуск длится немного дольше. Затем AHL появится в меню приложений.",
         allow: "Эта система разрешает песочницы только известным ей программам, а AHL запускает в них каждое приложение. Разрешите один раз; система спросит пароль.",
         allow_do: "Разрешить",
         programs: "Не хватает программ: %s. Установите их в центре приложений и запустите AHL снова.",
@@ -341,13 +268,7 @@ const ALL: &[Texts] = &[
     },
     Texts {
         language: "uk",
-        start: "Запуск AHL …",
-        starting: "Запуск %s …",
-        app: "Відкриття застосунку …",
         failed: "Не вдалося запустити AHL",
-        close: "Закрити",
-        version: "Версія %s",
-        first: "Перший запуск триває трохи довше. Потім AHL буде в меню програм.",
         allow: "Ця система дозволяє пісочниці лише відомим їй програмам, а AHL запускає в них кожен застосунок. Дозвольте один раз; система запитає пароль.",
         allow_do: "Дозволити",
         programs: "Бракує програм: %s. Установіть їх у центрі програм і запустіть AHL знову.",
@@ -366,13 +287,7 @@ const ALL: &[Texts] = &[
     },
     Texts {
         language: "zh",
-        start: "正在启动 AHL…",
-        starting: "正在启动 %s…",
-        app: "正在打开应用…",
         failed: "无法启动 AHL",
-        close: "关闭",
-        version: "版本 %s",
-        first: "首次启动需要稍长时间。之后可在应用菜单中找到 AHL。",
         allow: "此系统只允许已知程序创建沙盒,而 AHL 在沙盒中运行每个应用。请允许一次;系统会要求输入密码。",
         allow_do: "允许",
         programs: "缺少以下程序:%s。请在软件中心安装后重新启动 AHL。",
@@ -398,36 +313,33 @@ mod tests {
     #[test]
     fn the_desktops_language() {
         for (locale, languages, want) in [
-            ("", "", "Close"),
-            ("C.UTF-8", "de", "Close"),
-            ("POSIX", "de", "Close"),
-            ("de_DE.UTF-8", "", "Schließen"),
-            ("de_CH.UTF-8", "", "Schliessen"),
-            ("de", "", "Schließen"),
-            ("en_US.UTF-8", "fr_CH:de", "Fermer"),
-            ("en_US.UTF-8", "tr:it", "Chiudi"),
-            ("de_DE.UTF-8", "tr", "Schließen"),
-            ("de_DE.UTF-8", "en:de", "Close"),
-            ("tr_TR.UTF-8", "", "Close"),
-            ("den_XX", "", "Close"),
-            ("zh_CN.UTF-8", "", "关闭"),
-            ("zh", "", "关闭"),
-            ("zh_TW.UTF-8", "", "Close"),
-            ("uk_UA@x", "", "Закрити"),
+            ("", "", "Cancel"),
+            ("C.UTF-8", "de", "Cancel"),
+            ("POSIX", "de", "Cancel"),
+            ("de_DE.UTF-8", "", "Abbrechen"),
+            ("de", "", "Abbrechen"),
+            ("en_US.UTF-8", "fr_CH:de", "Annuler"),
+            ("en_US.UTF-8", "tr:it", "Annulla"),
+            ("de_DE.UTF-8", "tr", "Abbrechen"),
+            ("de_DE.UTF-8", "en:de", "Cancel"),
+            ("tr_TR.UTF-8", "", "Cancel"),
+            ("den_XX", "", "Cancel"),
+            ("zh_CN.UTF-8", "", "取消"),
+            ("zh", "", "取消"),
+            ("zh_TW.UTF-8", "", "Cancel"),
+            ("uk_UA@x", "", "Скасувати"),
         ] {
-            assert_eq!(of(locale, languages).close, want, "{locale} {languages}");
+            assert_eq!(of(locale, languages).cancel, want, "{locale} {languages}");
         }
     }
 
     #[test]
     fn each_value_has_its_place() {
         for t in ALL {
-            for text in [t.starting, t.version, t.programs, t.glibc, t.userns, t.fuse, t.removed_file, t.closed] {
+            for text in [t.programs, t.glibc, t.userns, t.fuse, t.removed_file, t.closed] {
                 assert_eq!(text.matches("%s").count(), 1, "{}: {text}", t.language);
             }
-            for text in
-                [t.start, t.app, t.failed, t.close, t.first, t.allow, t.allow_do, t.vulkan, t.removed, t.updated, t.restart_do, t.backup, t.restore, t.cancel]
-            {
+            for text in [t.failed, t.allow, t.allow_do, t.vulkan, t.removed, t.updated, t.restart_do, t.backup, t.restore, t.cancel] {
                 assert!(!text.is_empty() && !text.contains('%'), "{}: {text}", t.language);
             }
         }

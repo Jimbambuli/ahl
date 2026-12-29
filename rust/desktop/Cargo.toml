@@ -9,7 +9,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-base = { workspace = true, features = ["bus"] }
+base = { workspace = true, features = ["bus", "signals"] }
 rustix.workspace = true
 zbus.workspace = true
 serde = { version = "1", default-features = false }

@@ -2,7 +2,7 @@
 # build.sh TREE WORK SRC: AHL as an AppImage from a build tree (parts may be links into build's store): WORK/ahl-ARCH.AppImage and its .zsync
 #   SRC: the sources and the AppImage runtime (sources.sh, fetched by make-ahl). What links the desktop's libraries, and what a desktop may lack or has with
 #   another soname, is built in or taken from org.freedesktop.Sdk (AI_SDK), whose programs run from glibc 2.39 on (checked below); the rest is the system's:
-#   glibc, the Vulkan driver, libva, PipeWire's, PulseAudio's and GTK's libraries.
+#   glibc, the Vulkan driver, libva, PipeWire's and PulseAudio's libraries.
 # env:
 #   AI_ARCH: the tree's architecture (default: this machine's); another one's SDK runs with qemu-user (binfmt_misc)
 #   AI_STARTER: AHL Settings' APK (default: the tree's starter/, if any)

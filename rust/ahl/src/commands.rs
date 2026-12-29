@@ -4,6 +4,7 @@ use crate::install::{self, Apks};
 use crate::start::{failed, stop, wrong, Command, Done, End, Input};
 use crate::{parts, sha256};
 use base::{About, Result};
+use host::message::Message;
 use host::world::Ended;
 use host::{data, menu, root, Install, Kind, STARTER};
 use rustix::fs::FlockOperation;
@@ -23,7 +24,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
         Err(e) => {
             eprintln!("ahl: {}", e.text);
             if let (false, Ok(tree)) = (std::io::stderr().is_terminal(), base::env("AHL_TREE").map_or_else(host::tree_of_program, |t| Ok(t.into()))) {
-                host::notify(&tree, &e.text);
+                Message::failed(&e.text).send(&tree);
             }
             return e.status.into();
         }
@@ -70,7 +71,7 @@ pub fn prepare(ahl: &Install) -> Result<bool> {
                 format!("The data in {} are of another version of AHL. They are kept unchanged in {}; AHL starts empty.", home.display(), aside.display());
             eprintln!("ahl: {text}");
             if !std::io::stderr().is_terminal() {
-                ahl.notify(&text);
+                Message::note(&text).show(ahl);
             }
         }
     }

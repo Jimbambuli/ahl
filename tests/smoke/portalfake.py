@@ -46,7 +46,7 @@ def look():
     for l in lines:
         if l.startswith('~ '): l = l[2:]; QUIET.add(tuple(l.split(None, 2)[:2]))
         ns, k, t, v = l.split(None, 3)
-        d[(ns, k)] = GLib.Variant(t, float(v) if t == 'd' else int(v) if t in ('u', 'i') else tuple(float(x) for x in v.split()) if t == '(ddd)' else v)
+        d[(ns, k)] = GLib.Variant(t, float(v) if t == 'd' else v == 'true' if t == 'b' else int(v) if t in ('u', 'i') else tuple(float(x) for x in v.split()) if t == '(ddd)' else v)
     return d
 seen = [look() if LOOK else {}]
 def settings(c, sender, path, itf, m, p, inv):

@@ -9,5 +9,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-base.workspace = true
+base = { workspace = true, features = ["wayland"] }
 rustix.workspace = true
+wayland-client.workspace = true
+wayland-protocols.workspace = true
