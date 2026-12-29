@@ -1,8 +1,8 @@
 # Smoke test "restore" (sourced by pkg.sh): a backup file that somebody changed (badbackup.py). What AHL does not write itself is left out, and with a link of AHL's own places that leads elsewhere no app starts
 ok=0; : > $O/summary.txt
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
-B=$T/broker P=io.github.jimbambuli.ahl.backup ONE=$AHL_HOME TWO=$O/run/second A=$O/run/documents
-export XDG_DOCUMENTS_DIR=$A; mkdir -p $A $O/saved   # (the world sees it, as the desktop's)
+B=$T/broker P=io.github.jimbambuli.ahl.backup ONE=$AHL_HOME TWO=$O/run/second A=$O/run/music
+export XDG_MUSIC_DIR=$A; mkdir -p $A $O/saved   # (the world sees it, as the desktop's)
 do_app() { $CLI start $P > $O/$1-start.txt 2>&1; $CLI $P -- -e do $2 >> $O/$1-start.txt 2>&1; waitlog $AHL_HOME/log/$P.log "BACKUP done $2" ${3:-60}; }
 $CLI install $B/backuptest.apk > $O/install.txt 2>&1; do_app one make
 S=$(grep -a 'BACKUP suid ' $APPSLOG/$P.log | tail -1 | sed 's/.*BACKUP suid //')

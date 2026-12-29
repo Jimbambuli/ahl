@@ -172,7 +172,7 @@ impl<'a> Outside<'a> {
         let mut world = world?;
         drop(held);
         let process = pidfd_open(Pid::from_child(&world), PidfdFlags::empty()).about("the world's sandbox")?;
-        beside(&process, autostart.as_ref())?;
+        beside(&process, autostart.as_ref());
         world.wait().about("the world's sandbox")?;
         Ok(())
     }
@@ -202,27 +202,30 @@ impl<'a> Outside<'a> {
 }
 
 /// While the world runs the session's autostart entry follows the broker's.
-fn beside(world: &OwnedFd, autostart: Option<&Autostart>) -> Result<()> {
-    let watch = inotify::init(inotify::CreateFlags::CLOEXEC | inotify::CreateFlags::NONBLOCK).about("inotify")?;
-    if let Some(a) = autostart {
+fn beside(world: &OwnedFd, autostart: Option<&Autostart>) {
+    // (a user has few inotify instances, 128 with some systems: without one the entry follows at the next look)
+    let watch = autostart.and_then(|a| {
         use inotify::WatchFlags as W;
-        inotify::add_watch(&watch, a.dir(), W::CLOSE_WRITE | W::DELETE | W::MOVED_TO | W::MOVED_FROM).about(a.dir().display())?;
-    }
-    let mut again = None;
+        let watch = inotify::init(inotify::CreateFlags::CLOEXEC | inotify::CreateFlags::NONBLOCK).ok()?;
+        inotify::add_watch(&watch, a.dir(), W::CLOSE_WRITE | W::DELETE | W::MOVED_TO | W::MOVED_FROM).ok()?;
+        Some(watch)
+    });
+    let mut failed = false;
     loop {
-        let fds: [BorrowedFd; 2] = [world.as_fd(), watch.as_fd()];
-        let ready = wait::any(&fds, again).about("waiting")?;
+        let look = autostart.filter(|_| failed || watch.is_none()).map(|_| Instant::now() + Duration::from_secs(60));
+        let fds: Vec<BorrowedFd> = std::iter::once(world.as_fd()).chain(watch.as_ref().map(|w| w.as_fd())).collect();
+        let ended = wait::any(&fds, look).is_ok_and(|r| r[0].input);
         let mut events = [0u8; 4096];
-        while rustix::io::read(&watch, &mut events[..]).is_ok_and(|n| n > 0) {}
+        while watch.as_ref().is_some_and(|w| rustix::io::read(w, &mut events[..]).is_ok_and(|n| n > 0)) {}
         let followed = autostart.map_or(Ok(()), Autostart::follow);
-        if let Err(e) = &followed {
+        // (a disk that is full, a directory that is closed: tried again, said once)
+        if let (Err(e), false) = (&followed, failed) {
             eprintln!("ahl: autostart: {}", e.text);
         }
-        if ready[0].input {
-            return Ok(());
+        failed = followed.is_err();
+        if ended {
+            return;
         }
-        // (a disk that is full, a directory that is closed: tried again)
-        again = followed.is_err().then(|| Instant::now() + Duration::from_secs(300));
     }
 }
 
