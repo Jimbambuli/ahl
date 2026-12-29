@@ -133,8 +133,9 @@ strokes() { stroke $1 | wc -l; }
 val() { stroke $1 | tail -1 | awk -v k=$2 '{for (i = 1; i <= NF; i++) if ($i == k) {print $(i + 1); exit}}'; }
 centred() { stroke $1 | tail -1 | grep -oE 'centre [-0-9.]+,[-0-9.]+' | tr ',' ' ' | awk -v x=$RX -v y=$RY '{d = ($2 - x) ^ 2 + ($3 - y) ^ 2; exit !(d <= 4 * 4)}'; }
 near() { awk -v a="$1" -v b="$2" -v t="$3" 'BEGIN {exit !(a != "" && b != "" && (a - b) <= t && (b - a) <= t)}'; }
-# what the app's ScaleGestureDetector scaled by in STEP, over all its strokes
-product() { awk '/scale end/ {p = (p ? p : 1) * $4} END {if (p) printf "%.4f", p}' $O/$1.txt 2>/dev/null; }
+# what the app's ScaleGestureDetector scaled by in STEP, over all its strokes; from where the fingers were in the first sample of the event it began with: an app that draws
+# late gets the stroke's start and the first steps in one event, of which the detector sees the last alone
+product() { awk '/^touch ACTION_MOVE n 2/ {first = $NF} /^scale begin/ {late = $4 / first} /^scale end/ {p = (p ? p : 1) * $4 * late} END {if (p) printf "%.4f", p}' $O/$1.txt 2>/dev/null; }
 scaled() { near "$(product $1)" $2 $(awk -v z=$2 'BEGIN {print z * 0.015}'); }   # STEP FACTOR
 zoom() { grep -oE 'zoom now [0-9.]+' $O/$1.bridge 2>/dev/null | tail -1 | awk '{print $3}'; }
 order() {   # the stroke's events in order: the mouse's hover exit, DOWN, POINTER_DOWN, a MOVE, POINTER_UP, UP (touchscreen), the hover again
