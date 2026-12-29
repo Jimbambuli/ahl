@@ -48,43 +48,43 @@ void feedbackPresented(void* data, struct wp_presentation_feedback* f, uint32_t 
     const int64_t period = refresh > 0 ? refresh : st->feedbackOutput ? periodOfMhz(st->feedbackOutput->mhz) : 0;
     std::scoped_lock l(st->mu);
     if (st->feedback == f) st->feedback = nullptr;
-    st->presented++;
-    if (st->lastPresented != 0 && seq > st->lastSeq && shownAt > st->lastPresented)
-        st->measured = (shownAt - st->lastPresented) / static_cast<int64_t>(seq - st->lastSeq);
-    st->lastPresented = shownAt, st->lastSeq = seq;
+    st->grid.presented++;
+    if (st->grid.lastPresented != 0 && seq > st->grid.lastSeq && shownAt > st->grid.lastPresented)
+        st->grid.measured = (shownAt - st->grid.lastPresented) / static_cast<int64_t>(seq - st->grid.lastSeq);
+    st->grid.lastPresented = shownAt, st->grid.lastSeq = seq;
     const int32_t displayPeriod = st->displayPeriod;
     if (period <= 0 || st->display == nullptr || displayPeriod <= 0) return;
     if (std::llabs(period - displayPeriod) > displayPeriod / 200) {
         // another rate than the display's mode (a window on another output, the output's mode changed): the display's
         // vsyncs stay as they are; changing the display's mode is not built
-        if (st->offRate != period)
+        if (st->grid.offRate != period)
             ALOGW("hwc3-wayland: vsync: the window's output refreshes every %" PRId64 " ns, the display's mode every %d ns:"
                   " the display's vsyncs keep its mode", period, displayPeriod);
-        st->offRate = period;
+        st->grid.offRate = period;
         return;
     }
-    st->offRate = 0;
+    st->grid.offRate = 0;
     // the grid: snapped to a presentation that is off by more than a quarter period, else moved an eighth of the way
     // (the times of one output are on its grid; a single late one does not move it)
-    const int64_t off = st->phase == 0 ? period : (shownAt - st->phase) % period;
+    const int64_t off = st->grid.phase == 0 ? period : (shownAt - st->grid.phase) % period;
     const int64_t error = off > period / 2 ? off - period : off < -period / 2 ? off + period : off;
-    if (st->phase == 0 || std::llabs(error) > period / 4) {
-        st->phase = shownAt;
+    if (st->grid.phase == 0 || std::llabs(error) > period / 4) {
+        st->grid.phase = shownAt;
     } else {
-        st->phase = shownAt - error + error / 8;
+        st->grid.phase = shownAt - error + error / 8;
     }
-    if (st->display->setVsyncTimeline(st->phase, period) == HWC3::Error::None) st->anchored++;
-    if (st->anchored == 1)
+    if (st->display->setVsyncTimeline(st->grid.phase, period) == HWC3::Error::None) st->grid.anchored++;
+    if (st->grid.anchored == 1)
         ALOGI("hwc3-wayland: vsync from the desktop: presentation clock %u, refresh %u ns (output mode %d mHz), flags 0x%x:"
               " the display's vsyncs every %" PRId64 " ns on the output's grid",
               st->presentationClock, refresh, st->feedbackOutput ? st->feedbackOutput->mhz : 0, flags, period);
-    if (st->presented % 120 == 1) {   // with the output's mean period since the last line: the desktop's pace (tests: under load)
-        const uint64_t over = st->meanFrom != 0 && seq > st->meanSeq ? seq - st->meanSeq : 0;   // 0: none since (another output)
-        const int64_t mean = over > 0 ? (shownAt - st->meanFrom) / static_cast<int64_t>(over) : 0;
+    if (st->grid.presented % 120 == 1) {   // with the output's mean period since the last line: the desktop's pace (tests: under load)
+        const uint64_t over = st->grid.meanFrom != 0 && seq > st->grid.meanSeq ? seq - st->grid.meanSeq : 0;   // 0: none since (another output)
+        const int64_t mean = over > 0 ? (shownAt - st->grid.meanFrom) / static_cast<int64_t>(over) : 0;
         ALOGI("hwc3-wayland: vsync: presented %" PRIu64 " (discarded %" PRIu64 "), anchored %" PRIu64 ", period %" PRId64
               " ns, measured %" PRId64 " ns, phase error %" PRId64 " ns, mean %" PRId64 " ns over %" PRIu64,
-              st->presented, st->discarded, st->anchored, period, st->measured, error, mean, over);
-        st->meanFrom = shownAt, st->meanSeq = seq;
+              st->grid.presented, st->grid.discarded, st->grid.anchored, period, st->grid.measured, error, mean, over);
+        st->grid.meanFrom = shownAt, st->grid.meanSeq = seq;
     }
 }
 void feedbackDiscarded(void* data, struct wp_presentation_feedback* f) {
@@ -92,7 +92,7 @@ void feedbackDiscarded(void* data, struct wp_presentation_feedback* f) {
     wp_presentation_feedback_destroy(f);
     std::scoped_lock l(st->mu);
     if (st->feedback == f) st->feedback = nullptr;
-    st->discarded++;
+    st->grid.discarded++;
 }
 
 }  // namespace

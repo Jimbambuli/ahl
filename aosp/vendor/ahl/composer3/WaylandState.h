@@ -772,13 +772,15 @@ struct WaylandFrameComposer::State {
     struct wp_presentation_feedback* feedback = nullptr;   // the one asked for (presentDisplay, mu); the event thread ends it
     int64_t feedbackAt = 0;   // ... when: one of a window no longer shown may never be answered
     Output* feedbackOutput = nullptr;               // its sync_output
-    int64_t phase = 0, lastPresented = 0;           // the grid's vsync (CLOCK_MONOTONIC); the previous presentation
-    uint64_t lastSeq = 0;
-    int64_t offRate = 0;   // the output period that differs from the display's (logged once per value)
-    uint64_t presented = 0, discarded = 0, anchored = 0;
-    int64_t measured = 0;   // the period between the last two presentations, from their times and MSC
-    int64_t meanFrom = 0;   // the presentation at the last line "vsync: presented", for the mean period since (its MSC: meanSeq)
-    uint64_t meanSeq = 0;
+    struct Grid {
+        int64_t phase = 0, lastPresented = 0;           // the grid's vsync (CLOCK_MONOTONIC); the previous presentation
+        uint64_t lastSeq = 0;
+        int64_t offRate = 0;   // the output period that differs from the display's (logged once per value)
+        uint64_t presented = 0, discarded = 0, anchored = 0;
+        int64_t measured = 0;   // the period between the last two presentations, from their times and MSC
+        int64_t meanFrom = 0;   // the presentation at the last line "vsync: presented", for the mean period since (its MSC: meanSeq)
+        uint64_t meanSeq = 0;
+    } grid;
 
     void tell(const char* fmt, ...) __attribute__((format(printf, 2, 3))) {
         char line[256];
