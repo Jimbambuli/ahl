@@ -118,8 +118,6 @@ struct WirePointer {
     int32_t width, height, hotX, hotY;
 };
 constexpr int32_t kHidden = 0, kDefault = 1, kOwnBitmap = -1;
-// kHidden with this width: AOSP faded the pointer (a touch, typing); without it the app's own TYPE_NULL or Pointer Capture
-constexpr int32_t kFaded = 1;
 // ... or Pointer Capture's state (shape kCapture, width the reader's PointerCaptureMode: 0 none, else captured)
 constexpr int32_t kCapture = -2;
 
@@ -1024,16 +1022,23 @@ public:
         // RGBA or BGRA bytes -> ARGB8888 words (wl_shm), premultiplied
         const bool premultiplied = (info.flags & ANDROID_BITMAP_FLAGS_ALPHA_MASK) != ANDROID_BITMAP_FLAGS_ALPHA_UNPREMUL;
         auto* to = static_cast<uint32_t*>(at);
+        uint32_t seen = 0;
         for (uint32_t y = 0; y < info.height; y++) {
             const uint8_t* p = from + size_t{y} * info.stride;
             for (uint32_t x = 0; x < info.width; x++, p += 4) {
                 uint32_t r = p[rgba ? 0 : 2], g = p[1], b = p[rgba ? 2 : 0];
                 const uint32_t a = p[3];
+                seen |= a;
                 if (!premultiplied) r = r * a / 255, g = g * a / 255, b = b * a / 255;
                 to[size_t{y} * info.width + x] = a << 24 | r << 16 | g << 8 | b;
             }
         }
         munmap(at, size);
+        if (seen == 0) {   // nothing to see: how game engines hide the pointer, as TYPE_NULL
+            mShape = {.shape = kHidden};
+            sendLocked();
+            return;
+        }
         // its size fixed (the compositor maps the pool writable: no F_SEAL_WRITE)
         (void)fcntl(fd.get(), F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL);
         mShape = {.shape = kOwnBitmap, .width = static_cast<int32_t>(info.width), .height = static_cast<int32_t>(info.height),
@@ -1061,7 +1066,7 @@ private:
         if (gSource == nullptr || (mViewport.displayId.isValid() && mViewport.displayId != ui::LogicalDisplayId::DEFAULT)) return;
         base::unique_fd pixels;
         if (mVisible && mShape.shape == kOwnBitmap) pixels.reset(dup(mPixels.get()));
-        gSource->pointer(mVisible ? mShape : WirePointer{.shape = kHidden, .width = kFaded}, std::move(pixels));
+        gSource->pointer(mVisible ? mShape : WirePointer{.shape = kHidden}, std::move(pixels));
     }
 
     mutable std::mutex mLock;
