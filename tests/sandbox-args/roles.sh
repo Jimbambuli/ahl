@@ -41,15 +41,22 @@ for h in CAMERA SENSORS BLUETOOTH LOCATION MODEM FPRINT NFC; do hal ${h,,} AHL_H
 # --- the apps' zygotes
 for s in 10100 10101 10102 10103 10104 10105 sys.uid; do ln -f /sock $S/$s$([[ $s = *.uid ]] || echo .sock); done
 mkdir -p $S/10101.iso $S/sys.iso; for s in dns logdr smaps jdwp; do ln -f /sock $S/10101.$s; done
-# (root/system: ahl.SystemZygote.reportExits)
+role neutral box neutral n1
+role neutral-world AHL_STORAGE_SYSTEM=/proc/1/root/x AHL_ZYGOTE_PRELOAD=lazy AHL_WEBVIEW_ADDRESS=1 box neutral n1
+role neutral-nothing AHL_BOOT_IMAGE= AHL_CGROUP= AHL_FOLDERS= AHL_WEBVIEW_ADDRESS= box neutral n1
+role neutral-system AHL_APP_SHARED=1 box neutral n1
+role neutral-system-folderless AHL_APP_SHARED=1 AHL_FOLDERS= box neutral n1
+# (root/system: ahl.SystemZygote.reportExits; what is made the app's: a sandbox' bwrap 11, its zygote 12)
+export AHL_APP_INTO="11 12 n1"
 app() { local n=$1 p=$2 u=$3; shift 3; [ -L $AHL_APPS/$p ] || mkdir -p $AHL_APPS/$([[ " $* " = *AHL_APP_PACKAGES* ]] && echo uid-$u || echo $p)/root/system; role app-$n "$@" box appzygote $p $u $S/$u.sock; }
 app plain a.plain 10100 AHL_APP_DOMAIN=untrusted_app
 app again a.plain 10100 AHL_APP_DOMAIN=untrusted_app
 app all a.all 10101 AHL_APP_NET=1 AHL_APP_DNS=$S/10101.dns AHL_APP_LOGDR=$S/10101.logdr AHL_APP_SMAPS=$S/10101.smaps AHL_APP_JDWP=$S/10101.jdwp \
-  AHL_APP_DOMAIN=priv_app AHL_STORAGE_SYSTEM=/proc/1/root/x AHL_ZYGOTE_PRELOAD=lazy
+  AHL_APP_DOMAIN=priv_app
 app shareduid a.one 10102 "AHL_APP_PACKAGES=a.one a.two a.three" AHL_APP_NET=1
 app nodata a.nodata 10103 AHL_APP_NO_DATA=1
-app nothing a.nothing 10104 AHL_BOOT_IMAGE= AHL_CGROUP= AHL_FOLDERS= AHL_WEBVIEW_ADDRESS=
+app nothing a.nothing 10104 AHL_BOOT_IMAGE= AHL_CGROUP= AHL_FOLDERS=
+app nowhere a.plain 10100 AHL_APP_INTO=11
 app cts a.cts 10104 AHL_TEST_ADBD=1
 # what an app has left: links in the place of its directories, an older layout
 O=$AHL_APPS/a.old; mkdir -p $O/root/{user/0/x,misc} $AHL_STORE/0/Android/data/a.old/kept
@@ -63,6 +70,8 @@ rmdir $O/de; ln -s ../a.all/ce $O/de; app stray a.old 10105
 printf 'com.android.one\ncom.android.two\n' > /shared; mkdir -p $AHL_APPS/sys
 mkdir -p $AHL_APPS/sys/root/system $AHL_APPS/sys/root/root/system; role app-system AHL_APP_SHARED=/shared AHL_APP_DIR=$AHL_APPS/sys/root AHL_APPS=$AHL_APPS/sys/pkg AHL_APP_NET=1 box appzygote sys 1000 $S/sys.uid
 role app-system-folderless AHL_APP_SHARED=/shared AHL_FOLDERS= box appzygote sys 1000 $S/sys.uid
+
+unset AHL_APP_INTO
 
 # --- the shell, from the desktop as ahl calls it: nothing of the world's environment; the reader's was ahl world's
 sh() { local n=$1 e=(); shift; while [[ $1 = *=* ]]; do e+=("$1"); shift; done

@@ -88,6 +88,7 @@ case $N in
   bwrap)
     case " $* " in
       *" --socket-path=vtest "*)   # a render server
+        [ "$1" != --info-fd ] || echo '{ "child-pid": 13 }' >&$2
         while [ "$1" != --chdir ]; do shift; done; ln -f /sock $2/vtest; exec /usr/bin/sleep 80;;
       *" /proxy "*)   # the buses' filter
         for a; do case $a in */run/bus/*|*.outside/bus/*) ln -f /sock $a;; esac; done; exec /usr/bin/sleep 80;;
@@ -103,12 +104,14 @@ case $N in
   ahl_vaapi) [ "$1" = 9 ] || { echo vaapi; exit; }
     C=(); while [ "$2" != -- ]; do C+=("$2"); shift; done; S_ROLE=$S_ROLE-codec "${C[@]}" < /dev/null; shift 2; exec "$@";;
   setpriv) exec "${A[@]:1}";;
-  storagemount) mkdir -p $3/0; while [ "$1" != -- ]; do shift; done; shift; exec "$@";;
+  storagemount) [[ " $* " != *" --into "* ]] || exit 0   # (what a sandbox that is there gets)
+    [ "$1" != neutral ] || { shift 2; exec "$@"; }
+    mkdir -p $3/0; while [ "$1" != -- ]; do shift; done; shift; exec "$@";;
   ahl_audio_pulse) [ "$1" != --server ] || { echo "pulseaudio 17"; exit; }; after bwrap; exec "${A[@]}";;
   ahl_*) case $N in
       ahl_property_area) : > "/dev/__properties__/u:object_r:odsign_prop:s0"; : > $2/untrusted_app/x
         exec python3 -I /src/test/propd.py >> /out/set;;
-      ahl_proc_view) shift 2; for a; do mkdir -p /appviews/$a; printf '%s\n' --tmpfs /proc/for-$a > /appviews/$a/args; done; exit;;
+      ahl_proc_view) shift 2; for a; do mkdir -p /appviews/$a; printf '%s\n' --ro-bind /appviews/$a/none /proc/for-$a > /appviews/$a/args; done; exit;;
       ahl_vulkan_features) printf 'level 1\nversion 4206592\n'; exit;;
       ahl_gles_version) printf 'version 196610\naep 1\n'; exit;;
     esac
