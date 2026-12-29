@@ -132,7 +132,7 @@ static void assigned(int32_t fd);
 static struct assignment { char is[4]; uint32_t net, properties, size; char own[4000]; } app;   // the head of what an assigner says (rust/storage/src/join.rs), then SIZE bytes of names
 #define ASSIGNMENT_HEAD offsetof(struct assignment, own)
 static int32_t for_native[2] = {-1, -1};   // a pipe: the assignment goes on to the process that waits for the native zygote's start
-static int32_t settled;          // the zygote has the network its app may have and no right to another
+static int32_t settled;          // the zygote has the network its app may have
 static int32_t specialized;   // the uid change of the zygote's specialization was made
 static int32_t zygote_process;   // the zygote (AHL_ZYGOTE_SOCKETS, AHL_NATIVE_ZYGOTE) or a process it forked
 static int32_t native_zygote;    // ... AOSP's native one
@@ -770,8 +770,24 @@ static void leave_network(void) {
     if (ioctl(s, SIOCSIFFLAGS, &lo) != 0) ends("the loopback device");
     close(s);
 }
-// Before anything of the app runs: the network taken from an app without INTERNET (LEAVE), then for every app the right to do so, twice: CAP_NET_ADMIN, which the loopback device
-// takes, and unshare(CLONE_NEWNET), which the sandbox' filter (ahl world) lets pass for this alone
+// For every process the zygote forks, before anything else in it. EPERM for unshare(CLONE_NEWNET), which the sandbox' filter (ahl world) lets pass for the zygote alone, and for a
+// signal to the zygote, the sandbox' first process: on a device it is another user's. The kernel keeps from it only those it has no handler for, and AOSP's has some, for a crash's report
+static void close_calls(void) {
+    static int32_t closed;   // (a child zygote's: it has it already)
+    if (closed) return;
+    struct sock_filter f[] = {BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+                              BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_unshare, 8, 0),
+                              BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_kill, 4, 0), BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_tkill, 3, 0),
+                              BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_tgkill, 2, 0), BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_rt_sigqueueinfo, 1, 0),
+                              BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_rt_tgsigqueueinfo, 0, 2),
+                              BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])),   // (little endian: the process, its low half)
+                              BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 1, 1, 0),
+                              BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM)};
+    const struct sock_fprog p = {.len = sizeof(f) / sizeof(f[0]), .filter = f};
+    if (syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0, &p) != 0) ends("the filter");
+    closed = 1;
+}
+// Before the first fork, so before anything of the app runs: the network taken from an app without INTERNET (LEAVE), then for every app CAP_NET_ADMIN, which the loopback device takes
 static void settle(int32_t leave) {
     if (leave) leave_network();
     struct __user_cap_header_struct h = {_LINUX_CAPABILITY_VERSION_3, 0};
@@ -779,11 +795,7 @@ static void settle(int32_t leave) {
     const uint32_t net = 1u << CAP_NET_ADMIN;
     if (syscall(SYS_capget, &h, c) != 0) ends("the capabilities");
     c[0].effective &= ~net; c[0].permitted &= ~net; c[0].inheritable &= ~net;
-    struct sock_filter f[] = {BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)), BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_unshare, 0, 1),
-                              BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)};
-    const struct sock_fprog p = {.len = sizeof(f) / sizeof(f[0]), .filter = f};
     if (NEXT(prctl)(PR_CAPBSET_DROP, CAP_NET_ADMIN, 0, 0, 0) != 0 || syscall(SYS_capset, &h, c) != 0) ends("the capabilities");
-    if (syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0, &p) != 0) ends("the filter");
     settled = 1;
 }
 // AOSP's zygote stops its other threads before it forks (ZygoteHooks.preFork): its first fork is where the network goes. None is made in a sandbox that is no app's
@@ -792,7 +804,9 @@ pid_t fork(void) {
         if (unassigned) { errno = EPERM; ends("a fork before the sandbox is an app's"); }
         settle(!app.net);
     }
-    return NEXT(fork)();
+    const pid_t p = NEXT(fork)();
+    if (p == 0 && zygote_process && !native_zygote && !specialized) close_calls();
+    return p;
 }
 // The zygote is its sandbox' first process and leads its session, so also its group: the kernel refuses such a one the call by which AOSP's makes itself its group's leader
 int setpgid(pid_t p, pid_t group) {
@@ -866,6 +880,7 @@ static void native_zygote_service(void) {
     if (n < (ssize_t)ASSIGNMENT_HEAD) _exit(1);
     close(for_native[0]);
     settle(!app.net);
+    close_calls();
     // all that comes from here is isolated: no_new_privs, with which the filters need no capability of the app's zygote
     for (int32_t i = 0, b; (b = NEXT(prctl)(PR_CAPBSET_READ, i, 0, 0, 0)) >= 0; i++) if (b > 0) NEXT(prctl)(PR_CAPBSET_DROP, i, 0, 0, 0);
     struct __user_cap_header_struct h = {_LINUX_CAPABILITY_VERSION_3, 0};

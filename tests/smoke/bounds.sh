@@ -80,7 +80,7 @@ chk "an app that reads nothing gets 10 broadcasts of 400 KB: the others are serv
 chk "an app makes no user namespace ($(sed -n 's/^NSP bounds userns //p' $O/app-a.txt))" "grep -q '^NSP bounds userns rc [1-9]' $O/app-a.txt"
 chk "the zygote is reached whatever its socket's name leads to" "grep -q '^NSP bounds rename true 0\$' $O/app-a.txt && grep -q '^NSP bounds second' $O/app-a.txt && [ $(( $(n renamed) - $(n released) )) -lt 60 ]"
 chk "an app cannot stop its zygote; one that is stopped: the other app starts all the same ($(sed -n 's/^served stopped //p' $g) s), its sandbox ends and starts again" \
-  "grep -q '^NSP bounds stop 0 state S' $O/app-a.txt && grep -q '^NSP bounds asked' $O/app-a.txt && grep -q '^served stopped ' $g && grep -q 'ended: no answer of its zygote' $O/broker-in.log && grep -qx again $g"
+  "grep -q '^NSP bounds stop -1 state S' $O/app-a.txt && grep -q '^NSP bounds asked' $O/app-a.txt && grep -q '^served stopped ' $g && grep -q 'ended: no answer of its zygote' $O/broker-in.log && grep -qx again $g"
 # the second run
 mkdir -p $O/desk/app; echo keep > $O/desk/app/keep; WKEEP=1
 Z=$B/appzygote-abi0.so

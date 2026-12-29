@@ -197,7 +197,7 @@ pub fn alone() -> Vec<u8> {
 fn calls(c: &Calls, names: bool) -> Program {
     let mut p = Program::default();
     p.load(NUMBER);
-    // unshare(CLONE_NEWNET) alone: the zygote takes the network from an app without INTERNET, and then the call from everything (jni/appzygote_device.c)
+    // unshare(CLONE_NEWNET) alone: the zygote takes the network from an app without INTERNET, which every process it forks is refused (jni/appzygote_device.c)
     p.unless(EQUAL, c.refused[0], 4);
     p.load(arg(0));
     p.unless(EQUAL, 0x4000_0000, 1);

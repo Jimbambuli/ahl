@@ -54,7 +54,7 @@ def load(f):
             if not re.match(r'NStgid=|NSsid=|SigBlk=' if who == 'zygote_next' else r'NStgid=|NSsid=', f): n[k, f'{who} {f}'] += 1
     return collections.Counter({k: 1 if 'socket:[N]' in k[1] else v for k, v in n.items()})   # (how many calls to the broker are under way)
 a, b = load(sys.argv[1]), load(sys.argv[2]); bad = 0
-# one filter more is the one that refuses unshare(CLONE_NEWNET); any other number counts
+# one filter more is the one that refuses unshare(CLONE_NEWNET) and signals to the zygote; any other number counts
 for k, t in list(a):
     if m := re.match(r'(.*[ _]filters[= ])(\d+)$', t) if k in ('process', 'app', 'zygote') else None:
         more = (k, m[1] + str(int(m[2]) + 1))
