@@ -12,4 +12,7 @@ workspace = true
 base.workspace = true
 sandbox.workspace = true
 world.workspace = true
+backup.workspace = true
+update.workspace = true
+checks.workspace = true
 rustix.workspace = true

@@ -1,0 +1,88 @@
+//! AHL's versions in their order: 1.0.0-beta.2-dev+COMMIT < 1.0.0-beta.2 < 1.0.0-beta.10 < 1.0.0-rc.1 < 1.0.0
+
+use std::cmp::Ordering;
+
+/// Is version A before B? Builds of one version (what is after the +) are equal.
+pub fn older(a: &str, b: &str) -> bool {
+    let of = |v: &str| v.split('+').next().unwrap_or_default().replace('-', "~").into_bytes();
+    let (a, b) = (of(a), of(b));
+    compare(&a, &b).then_with(|| a.cmp(&b)) == Ordering::Less
+}
+
+/// As `sort -V` has it: numbers by their value, ~ before everything, even the end.
+fn compare(mut a: &[u8], mut b: &[u8]) -> Ordering {
+    let digit = |s: &[u8]| s.first().is_some_and(u8::is_ascii_digit);
+    let rank = |s: &[u8]| match s.first() {
+        None => -1,
+        Some(c) if c.is_ascii_digit() => 0,
+        Some(b'~') => -2,
+        Some(c) if c.is_ascii_alphabetic() => i32::from(*c),
+        Some(c) => i32::from(*c) + 256,
+    };
+    while !a.is_empty() || !b.is_empty() {
+        while (!a.is_empty() && !digit(a)) || (!b.is_empty() && !digit(b)) {
+            match rank(a).cmp(&rank(b)) {
+                Ordering::Equal => (a, b) = (&a[1..], &b[1..]),
+                other => return other,
+            }
+        }
+        let (x, y);
+        ((x, a), (y, b)) = (number(a), number(b));
+        match x.len().cmp(&y.len()).then_with(|| x.cmp(y)) {
+            Ordering::Equal => {}
+            other => return other,
+        }
+    }
+    Ordering::Equal
+}
+
+/// The digits S begins with, without leading zeros, and what is behind them.
+fn number(s: &[u8]) -> (&[u8], &[u8]) {
+    let (digits, rest) = s.split_at(s.iter().position(|c| !c.is_ascii_digit()).unwrap_or(s.len()));
+    (&digits[digits.iter().position(|c| *c != b'0').unwrap_or(digits.len())..], rest)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn versions_in_their_order() {
+        let order =
+            ["1.0.0-beta.1", "1.0.0-beta.2-dev+0a", "1.0.0-beta.2", "1.0.0-beta.9", "1.0.0-beta.10", "1.0.0-rc.1", "1.0.0", "1.0.1-beta.1", "1.9.0", "1.10.0"];
+        for (i, a) in order.iter().enumerate() {
+            for (j, b) in order.iter().enumerate() {
+                assert_eq!(older(a, b), i < j, "{a} {b}");
+            }
+        }
+        assert!(!older("1.0.0-dev+0a", "1.0.0-dev+ff") && !older("1.0.0-dev+ff", "1.0.0-dev+0a"));
+    }
+
+    /// Against coreutils' sort where it is there.
+    #[test]
+    fn as_sort_has_it() {
+        let mut seed = 7u64;
+        let mut next = |n: usize| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as usize % n
+        };
+        let mut version = || {
+            let mut v = format!("{}.{}", next(3), next(12));
+            for _ in 0..next(4) {
+                v += [".0", ".00", ".1", ".10", "-beta.2", "-rc.1", "-dev", "-beta.09", ".7a1"][next(9)];
+            }
+            v
+        };
+        for _ in 0..300 {
+            let (a, b) = (version(), version());
+            let (x, y) = (a.replace('-', "~"), b.replace('-', "~"));
+            let script = r#"printf '%s\n' "$1" "$2" | LC_ALL=C sort -V | head -1"#;
+            let Ok(o) = std::process::Command::new("sh").args(["-c", script, "sh", &x, &y]).output() else { return };
+            if o.stdout.is_empty() {
+                return;
+            }
+            let first = String::from_utf8(o.stdout).unwrap();
+            assert_eq!(older(&a, &b), x != y && first.trim_end() == x, "{a} {b}");
+        }
+    }
+}

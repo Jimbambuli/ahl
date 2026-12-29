@@ -6,9 +6,12 @@ version = 4
 name = "ahl"
 version = "1.0.0"
 dependencies = [
+ "backup",
  "base",
+ "checks",
  "rustix",
  "sandbox",
+ "update",
  "world",
 ]
 
@@ -207,12 +210,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
+name = "backup"
+version = "1.0.0"
+dependencies = [
+ "base",
+ "rustix",
+ "sandbox",
+ "tz-rs",
+]
+
+[[package]]
 name = "base"
 version = "1.0.0"
 dependencies = [
  "futures-lite",
  "rustix",
  "serde",
+ "signal-hook",
  "wayland-client",
  "zbus",
 ]
@@ -266,6 +280,14 @@ name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
+
+[[package]]
+name = "checks"
+version = "1.0.0"
+dependencies = [
+ "base",
+ "rustix",
+]
 
 [[package]]
 name = "concurrent-queue"
@@ -880,6 +902,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
+name = "tz-rs"
+version = "0.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4fc6c929ffa10fb34f4a3c7e9a73620a83ef2e85e47f9ec3381b8289e6762f42"
+
+[[package]]
 name = "uds_windows"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -895,6 +923,14 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "update"
+version = "1.0.0"
+dependencies = [
+ "base",
+ "rustix",
+]
 
 [[package]]
 name = "uuid"

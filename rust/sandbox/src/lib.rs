@@ -13,7 +13,7 @@
 #![forbid(unsafe_code)]
 
 mod app;
-mod bwrap;
+pub mod bwrap;
 mod hal;
 mod helper;
 mod reader;
