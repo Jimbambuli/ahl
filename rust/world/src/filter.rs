@@ -123,6 +123,33 @@ pub fn others(names: bool) -> Vec<u8> {
     p.bytes()
 }
 
+/// For a command at the user's terminal (host/src/view.rs), beside others(): no input typed into it (TIOCSTI, and TIOCLINUX, which pastes on the console).
+pub fn terminal() -> Vec<u8> {
+    let mut p = Program::default();
+    // an x32 call; the other architectures have the same calls by other numbers
+    p.load(NUMBER);
+    p.unless(AT_LEAST, 0x4000_0000, 3);
+    p.load(ARCH);
+    p.unless(EQUAL, X86_64.arch, 1);
+    p.result(errno(ENOSYS));
+    for (arch, ioctl) in [(X86_64.arch, 16), (AARCH64.arch, 29)] {
+        let mut part = Program::default();
+        part.load(NUMBER);
+        part.unless(EQUAL, ioctl, 5);
+        part.load(arg(1));
+        for refused in [0x5412, 0x541c] {
+            part.unless(EQUAL, refused, 1);
+            part.result(errno(EPERM));
+        }
+        part.result(ALLOW);
+        p.load(ARCH);
+        p.unless(EQUAL, arch, part.0.len() as u8);
+        p.0.extend(part.0);
+    }
+    p.result(errno(ENOSYS));
+    p.bytes()
+}
+
 /// Beside apps() for a helper that is in the world's pid namespace (sandbox/src/helper.rs): no signal to any process, by no way (a descriptor's owner, a limit
 /// of another's), and no hand on another process, its memory or when and where it runs. The program cannot tell the caller's own number: it has none of this either,
 /// but its own limits.
@@ -285,6 +312,18 @@ mod tests {
             assert_eq!(run(&others(true), arch, prctl, &[0x5356_4d41]), ALLOW);
         }
         assert_eq!(run(&others(false), 0x4000_0003, 157, &[0x5356_4d41]), ALLOW);
+    }
+
+    #[test]
+    fn nothing_typed_into_a_terminal() {
+        let p = terminal();
+        for (arch, ioctl) in [(X86_64.arch, 16), (AARCH64.arch, 29)] {
+            for (request, is) in [(0x5412, errno(EPERM)), (0x541c, errno(EPERM)), (0x5401, ALLOW), (0x5413, ALLOW)] {
+                assert_eq!(run(&p, arch, ioctl, &[0, request]), is, "{arch:#x} {request:#x}");
+            }
+            assert_eq!(run(&p, arch, 0, &[0, 0x5412]), ALLOW);
+        }
+        assert_eq!((run(&p, X86_64.arch, 0x4000_0010, &[0, 0x5412]), run(&p, 0x4000_0003, 54, &[0, 0x5412])), (errno(ENOSYS), errno(ENOSYS)));
     }
 
     #[test]
