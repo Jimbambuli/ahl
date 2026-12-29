@@ -13,6 +13,7 @@ both    meson                meson                 meson                     mes
 both    ninja                ninja-build           ninja-build               ninja                               samurai               ninja
 both    pkg-config           pkgconf               pkgconf-pkg-config        pkgconf                             pkgconf               pkgconf-pkg-config
 both    python3              python3               python3                   python                              python3               python3
+both    py:yaml              python3-yaml          python3-pyyaml            python-yaml                         py3-yaml              python3-PyYAML
 both    patch                patch                 patch                     patch                               patch                 patch
 both    xz                   xz-utils              xz                        xz                                  xz                    xz
 both    zstd                 zstd                  zstd                      zstd                                zstd                  zstd
