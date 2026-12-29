@@ -8,7 +8,7 @@ unpacks it, `squashfs-root/AppRun` starts it).
 
 - Starting the file is the installation. Every start sets the link `~/.local/share/ahl.AppImage` to the file and writes AHL's menu entry (also for opening APK
   files); this and the apps' entries call the link. After moving or renaming the file, start it once by itself.
-- What the system lacks (programs, a Vulkan driver, user namespaces, glibc) is said in a window with what to do. Without FUSE 3 not even that: the file system is
+- What the system lacks (programs, a Vulkan driver, user namespaces, glibc) is said in a window with what to do. For this `ahl` itself needs no library of the system: it is linked statically. Without FUSE 3 not even that: the file system is
   mounted before anything of AHL runs, so there is only the message of the AppImage runtime at a terminal.
 - Ubuntu lets only programs with an AppArmor profile make sandboxes. At the first start AHL offers, in a window with the desktop's password dialog, to set one up for its
   file; it takes effect at once, without a restart. The profile holds for all that AHL starts: like any bubblewrap the system allows, AHL's lets every program of yours make
@@ -20,7 +20,7 @@ unpacks it, `squashfs-root/AppRun` starts it).
 ## Packages of a distribution
 
 AHL has two halves. The Android half (the world with its WebView, the broker, AHL Settings) is the same on every distribution: `make-ahl android` makes one
-archive of it. The Linux half (the helpers in `native/` and `broker/jni/`, bubblewrap and Venus' render server with our patches) is built against the
+archive of it. The Linux half (AHL's own programs in `rust/`, bubblewrap and Venus' render server with our patches) is built against the
 distribution's own libraries, glibc or musl, in about a minute. No AOSP, no root rights:
 
 ```
@@ -30,7 +30,8 @@ DESTDIR=$pkg PREFIX=/usr runtime/make-ahl install ahl-android-VERSION-ARCH.tar.z
 ```
 
 - The archive and its `.sha256` lie side by side; a release's `.asc` is its signature (`gpg --verify`, the key in `data/release-keys.txt`).
-- Without the network: the two source archives named in `appimage/sources.sh` (`LINUX_SOURCES`) in a directory, `AHL_LINUX_SOURCES=DIR`. `AHL_BASE=DIR` is where it builds.
+- It takes Rust 1.85 or newer (`AHL_CARGO` names another cargo than the system's).
+- Without the network: the source archives named in `appimage/sources.sh` (`LINUX_SOURCES`: bubblewrap, virglrenderer and the crates of `rust/Cargo.lock`) in a directory, `AHL_LINUX_SOURCES=DIR`. `AHL_BASE=DIR` is where it builds.
 - `AHL_RELEASE=1` for a released version. Both halves have to be of the same version: `install` checks it, and AHL at each start. From an archive of the sources
   without git, `AHL_RUNTIME_COMMIT` names the commit of a version in development.
 - It installs `PREFIX/lib/ahl`, `PREFIX/bin/ahl`, the menu entry with its icons and metainfo. `APPARMOR=1` adds AppArmor's profile in `/etc/apparmor.d` (Ubuntu).

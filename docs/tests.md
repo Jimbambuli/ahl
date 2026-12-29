@@ -27,7 +27,7 @@ with `--keep-going` a failure does not end the run.
   `tests/smoke/pwprivate.sh` starts a PipeWire that knows neither your devices nor the network.
 - Needed beside AHL's own requirements: `kwin_wayland`, `dbus-run-session`, PipeWire with WirePlumber, `ffmpeg`, `spectacle`, Python with PyGObject, NumPy and Pillow, and a Vulkan driver.
   Parts whose name ends in `mutter` need GNOME's `mutter`, those ending in `pulse` PulseAudio.
-- `tests/smoke/new-path-open.txt` names the parts that are not run, each with the reason.
+- `tests/smoke/new-path-open.txt` names what the parts do not cover yet, and the parts that are there but not run, each with the reason.
 
 The branch `main` changes daily, and not every part passes at every commit. Compare with a run without your change before you look for the fault in it.
 
@@ -44,11 +44,15 @@ it. Test apps are never part of a package.
 
 ## Tests without a world
 
+The programs of the Linux side have their own tests: `cargo test` in `rust/` (needs `dbus-daemon`).
+
 | Script | Checks |
 | --- | --- |
-| `tests/tools.sh` | small pieces of the tools and of the command line |
+| `tests/tools.sh` | small pieces of the tools and of the command `ahl` (built with cargo, or `AHL_PROGRAM=FILE`) |
 | `tests/release.sh` | the checks of a release and the update site, on a made-up tree |
 | `tests/updates.sh` | AHL's updates, with the real update tool on made-up AppImages |
+| `tests/backup.sh` | `ahl backup` and `ahl restore`, on a made-up data directory |
+| `tests/sandbox-args.sh` | what a change does to the sandboxes: `compare REV` shows each argument that differs |
 | `tests/webview-choice.sh` | which WebView a build takes |
 | `tests/redaction.sh` | what the error report leaves out |
 | `tests/aosp-series.sh` | how patches are put on the AOSP tree and taken off again |

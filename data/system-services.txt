@@ -339,7 +339,7 @@ absent BinaryTransparencyService measures the system's binaries for the maker's 
 absent DeviceConfigInit takes the maker's flags from its server and restarts the device for them
 absent SignedConfigService configuration signed by the maker for its own packages
 absent RemoteProvisioningService the maker's server for attestation keys: the software KeyMint has none
-absent startIStatsService,StatsPullAtomService,StatsBootstrapAtomService statistics for the maker: statsd does not run here (its socket drops what is sent: broker/jni/discard.c)
+absent startIStatsService,StatsPullAtomService,StatsBootstrapAtomService statistics for the maker: statsd does not run here (its socket drops what is sent: rust/world)
 absent startMemtrackProxyService,CachedDeviceStateService,BinderCallsStatsService,LooperStatsService,GraphicsStatsService,PowerStatsService statistics for the maker; without a power meter SystemHealthManager itself answers with no monitors
 absent DiskStatsService,RuntimeService,ProtoLogConfigurationServiceImpl a developer's dumps: no manager asks them
 absent BugreportManagerService,IncidentCompanionService bug reports for the maker (dumpstate, incidentd do not run here)

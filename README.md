@@ -47,11 +47,11 @@ ahl screenshot picture.png
 | --- | --- |
 | `make-ahl`, `build`, `components/` | the command for people, the build system below it, and a recipe for each component |
 | `aosp/` | the pinned AOSP (`manifest.xml`, `local_manifests/`), the security fixes (`security/`), our patches (`patches/`), our modules (`vendor/ahl/`) |
-| `broker/` | the start of the world, the sandboxes (`*.sh`), the broker (`src/ahl/`), its native parts and small programs (`jni/`), classes for the compiler alone (`stubs/`) |
-| `rust/` | AHL's programs on the Linux side: the start, the sandboxes, the helpers, the window |
+| `broker/` | the broker, in Java (`src/ahl/`), the small C libraries loaded into Android's processes (`jni/`), classes for the compiler alone (`stubs/`) |
+| `rust/` | AHL's programs on the Linux side, all in Rust: the command `ahl` with the start and the sandboxes, the helpers of the HALs, the shared storage, the start window ([rust/README.md](rust/README.md)) |
 | `data/` | lists and settings: which Android services and modules are in the world and why, D-Bus names, licences, packages, CTS lists, desktop files |
 | `appimage/`, `packaging/` | how the AppImage and the packages of the distributions are made |
-| `cross/` | Meson's settings for building the Linux side for arm64 |
+| `cross/` | Meson's settings for building bubblewrap and the render server for arm64 |
 | `tools/` | programs of the build and of a release ([tools/README.md](tools/README.md)); `tools/pages/` is the project's web page |
 | `tests/` | the tests ([docs/tests.md](docs/tests.md)) |
 

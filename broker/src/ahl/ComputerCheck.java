@@ -14,7 +14,7 @@ final class ComputerCheck {
         String n = String.valueOf(android.os.SystemClock.elapsedRealtimeNanos());
         File f = new File(System.getenv("AHL_RUN"), "check." + n);
         if (!AppConfig.tell("check.fifo", n)) return new String[0];
-        for (int i = 0; i < 300 && !f.exists(); i++) android.os.SystemClock.sleep(100);   // (a driver or a portal that hangs: check.sh's own limits)
+        for (int i = 0; i < 300 && !f.exists(); i++) android.os.SystemClock.sleep(100);   // (a driver or a portal that hangs: the check's own limits)
         try {
             Redaction r = new Redaction(System.getenv("AHL_DESKTOP_HOME") != null ? System.getenv("AHL_DESKTOP_HOME") : System.getenv("HOME"), System.getenv("USER"), System.getenv("HOSTNAME"));
             return r.text(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)).split("\n");

@@ -15,5 +15,6 @@ Programs of the build and of a release. Each says at its top how it is used; peo
 | `github-pages.yml`, `pages/` | the workflow of the update site and the project's web page ([updates.md](../docs/updates.md)) |
 | `sysroot-aarch64.sh` | the libraries for building the Linux side for arm64 |
 | `rmtree` | removes directories without touching what is mounted below them |
-| `slotq.sh`, `wd.sh`, `appscope.sh` | the queue of builds that run at the same time, the watchdog that ends what hangs, a test in a systemd scope of its own |
+| `buildqueue.sh`, `slotq.sh` | `build`: several builds on one machine at the same time |
+| `smoke.sh`, `wd.sh`, `appscope.sh` | `build`: the run of the smoke parts, the watchdog that ends what hangs, a test in a systemd scope of its own |
 | `test-pcscd.sh` | builds the card reader daemon of the smoke part `nfc` |
