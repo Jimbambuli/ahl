@@ -28,6 +28,7 @@ use base::dir::Dir;
 use base::layout::Layout;
 use base::{env, About, Failed, Result};
 use bwrap::Args;
+use rustix::process::{getrlimit, setrlimit, Resource, Rlimit};
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::MetadataExt;
@@ -51,6 +52,15 @@ pub fn run(args: Vec<OsString>) -> Result<()> {
         ("codec", []) => render::codec(&w),
         (role, _) => Err(usage(&format!("ROLE ARG...: no role {role} with these arguments"))),
     }
+}
+
+/// init.rc's nofile limit, which every process inherits: a desktop session's soft limit of 1024 makes the bionic linker answer EMFILE with
+/// "library ... not found" (hwui's EGL wrapper, the broker aborts); the broker also holds every session's descriptors. And the kernel refuses to
+/// send a descriptor (ETOOMANYREFS) while the user's programs have more than this under way, all of them together: Binder calls fail then.
+pub fn open_files() -> Result<()> {
+    let files = getrlimit(Resource::Nofile);
+    let most = Some(files.maximum.map_or(32768, |m| m.min(32768)));
+    setrlimit(Resource::Nofile, Rlimit { current: most, ..files }).about("the limit of open files")
 }
 
 /// Where everything is.

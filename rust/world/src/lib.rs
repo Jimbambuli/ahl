@@ -17,7 +17,7 @@ mod start;
 use base::dir::Dir;
 use base::layout::Layout;
 use base::{env, About, Failed, Result};
-use rustix::process::{getrlimit, setrlimit, Resource, Rlimit};
+use rustix::process::{setrlimit, Resource, Rlimit};
 use sandbox::World;
 use std::ffi::OsString;
 use std::os::unix::fs::{symlink, PermissionsExt};
@@ -55,13 +55,9 @@ fn init() -> Result<()> {
     start::world(&p, numbers)
 }
 
-/// init.rc's nofile limit, which every process inherits: a desktop session's soft limit of 1024 makes the bionic linker answer EMFILE with
-/// "library ... not found" (hwui's EGL wrapper, the broker aborts); the broker also holds every session's descriptors. No core files, as
-/// on a device: a crash is reported by debuggerd, not to the desktop's crash reporting (a HAL crash loop flooded it).
+/// No core files, as on a device: a crash is reported by debuggerd, not to the desktop's crash reporting (a HAL crash loop flooded it).
 fn limits() -> Result<()> {
-    let files = getrlimit(Resource::Nofile);
-    let most = Some(files.maximum.map_or(32768, |m| m.min(32768)));
-    setrlimit(Resource::Nofile, Rlimit { current: most, ..files }).about("the limit of open files")?;
+    sandbox::open_files()?;
     setrlimit(Resource::Core, Rlimit { current: Some(0), maximum: Some(0) }).about("the limit of core files")
 }
 

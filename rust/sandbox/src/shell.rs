@@ -25,6 +25,7 @@ pub fn run(w: &World, command: &[OsString], adbd: bool) -> Result<()> {
         Some((first, rest)) if first == "cmd" => rest,
         _ => command,
     };
+    crate::open_files()?;
     let mut a = Args::new();
     // the broker does not end meanwhile (ahl.DeviceLife)
     let lock = std::fs::File::open(w.at.outside.join("cmd.lock")).about("cmd.lock")?; // (ahl makes it: here it is read only)
