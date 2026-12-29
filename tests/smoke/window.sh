@@ -115,10 +115,11 @@ tail -n +$((NYV + 1)) $L | grep -E 'hwc3-wayland: layer' > $O/yuv-log.txt
 sh activity broadcast -a io.github.jimbambuli.ahl.hello.YUV -p $P >> $O/yuv.txt 2>&1
 waitfor "HELLO yuv removed task $T1" 10; sleep 0.5
 # a second app started by the shell (no token) while the user clicks into hello: own toplevel, no focus
-sh activity start-activity -W -n $E/.Main --ei wait 1000 > $O/start-2.txt 2>&1 & SP=$!   # (its window after the click, however fast an app starts)
-for i in $(seq 300); do grep -qE "desktop tasks: onTaskCreated [0-9]+ $E" $O/broker.log && break; sleep 0.1; done   # its start is under way
-read -r _ x y w h < <(grep -m1 '^area' $O/areas-one.txt 2>/dev/null)
-[ -n "$h" ] && click $((x + w / 2)) $((y + h / 2)) > $O/input-0.txt 2>&1
+sh activity start-activity -W -n $E/.Main --ez held true > $O/start-2.txt 2>&1 & SP=$!   # (its window after the click, however fast an app starts)
+waitfor "PAD held\$" 30   # its start is under way
+nd=$(grep -c "HELLO touch ACTION_UP" $L); read -r _ x y w h < <(grep -m1 '^area' $O/areas-one.txt 2>/dev/null)
+[ -n "$h" ] && click $((x + w / 2)) $((y + h / 2)) > $O/input-0.txt 2>&1; waitfor "HELLO touch ACTION_UP" 5 $((nd + 1))
+sh activity broadcast -a $E.GO -p $E > $O/go.txt 2>&1
 waitfor "hwc3-wayland: task [0-9]+: app $E " 30
 T2=$(task $E); waitfor "hwc3-wayland: -> broker: shown $T2( |\$)" 30; wait $SP
 for i in $(seq 100); do grep -q "desktop tasks: task $T2 started without the user" $O/broker.log && break; sleep 0.1; done; sleep 0.5
