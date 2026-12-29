@@ -176,13 +176,13 @@ hidden() {
   policy smart; closeall; sh appops set $FX SYSTEM_ALERT_WINDOW allow; o=$(open $P/.Main); n=$(wc -l < $L); t=$(open "$FX/.Later --es plan 15000:dialog"); minimized $t; clickon hidden-hello 2a7f62 corner
   for i in $(seq 200); do tail -n +$((n + 1)) $L | grep -q "later starts dialog" && break; sleep 0.1; done; sleep 4; shot hidden-dialog; echo "dialog $t $o $(window $FX "Fix Game") $(focus)" >> $O/hidden.txt; sh appops set $FX SYSTEM_ALERT_WINDOW default
 }
-# ahl start PACKAGE, the way the command line asks the broker (AHL_START_ACTIVATION: the launcher's token)
+# ahl start PACKAGE, the way the command line asks the broker (XDG_ACTIVATION_TOKEN: the launcher's token)
 ahlstart() { timeout 60 $T/own/bin/ahl ask $(find $H -name ahl.sock | head -1) start $1 >> $O/ahlstart.txt 2>&1 || echo "rc $?" >> $O/ahlstart.txt; }
 # the user closes a minimized window (also: the world ends with it minimized), then opens the app again: ahl start in a terminal (shell, no token), from the launcher; back: from the launcher while it is minimized
 again_minimized() {
   local t h n; for h in shell launcher back; do policy smart; closeall; t=$(open $P/.Main); waitfor "keyboard focus on task $t\$" 10; minimized $t; [ $h = back ] || closeall; n=$(wc -l < $L)
     if [ $h = shell ]; then ahlstart $P; else $T/own/bin/testlaunch $P > $O/token.txt 2> $O/token.log & LP=$!; for i in $(seq 100); do grep -q '^token ' $O/token.txt && break; sleep 0.1; done
-      AHL_START_ACTIVATION=$(sed -n 's/^token //p' $O/token.txt) ahlstart $P; sleep 1; kill $LP; wait $LP 2>/dev/null; fi
+      XDG_ACTIVATION_TOKEN=$(sed -n 's/^token //p' $O/token.txt) ahlstart $P; sleep 1; kill $LP; wait $LP 2>/dev/null; fi
     [ $h = back ] || t=$(newtask $n $P); sleep 3; shot closed-$h
     echo "$h $t $(window $P Hello) $(focus) $(python3 -I $B/windowshot.py $O/shot-closed-$h.png 2a7f62 | awk '/^areas/ {print $2}')" >> $O/closed.txt; done
 }
