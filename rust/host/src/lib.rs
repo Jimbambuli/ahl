@@ -106,7 +106,7 @@ impl Install {
 
     /// The build of the world that runs or ran last.
     pub fn running_build(&self) -> Vec<u8> {
-        std::fs::read(self.at.run.join("version")).unwrap_or_default()
+        std::fs::read(self.at.outside.join("version")).unwrap_or_default()
     }
 
     /// The AppImage's file or, of another AHL, its command: what goes on after this process with the rights of its file.
@@ -148,10 +148,11 @@ impl Install {
     /// A switch of AHL Settings: is the line NAME VALUE there?
     pub fn set(&self, switch: &str) -> bool {
         let line = format!("{STARTER} {switch}");
-        std::fs::read_to_string(self.settings()).is_ok_and(|all| all.lines().any(|l| l == line))
+        self.settings().is_some_and(|all| all.lines().any(|l| l == line))
     }
-    pub fn settings(&self) -> PathBuf {
-        self.at.sys.join("system/app-config")
+    /// What AHL Settings has written, the world's word: a line APP KEY VALUE for each.
+    pub fn settings(&self) -> Option<String> {
+        String::from_utf8(self.data().ok()?.read("broker/system/app-config", 1 << 24)?).ok()
     }
 
     /// A question to the desktop's bus (ahl_desktop ask), its answer to be read.

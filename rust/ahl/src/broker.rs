@@ -4,43 +4,53 @@
 use crate::ask::{self, With};
 use crate::parts;
 use crate::start::{await_serving, World};
+use base::dir::held;
 use base::{wait, About, Failed, Result};
+use host::data::Lock;
 use host::message::Message;
 use host::world::Outside;
 use host::{data, root, Install, Kind, STARTER};
 use rustix::fs::FlockOperation;
 use rustix::process::Signal;
 use std::fs::File;
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::AsFd;
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
+
+/// In outside/ while a backup or a restore works between two worlds, which takes as long as it takes.
+pub const BACKUP: &str = "backup-works";
 
 pub fn run(next: bool) -> Result<()> {
     host::kernel::keep_inherited();
     let _ = rustix::process::setsid(); // (it is one already where it was not started by a command)
     let ahl = crate::find()?;
     crate::commands::prepare(&ahl)?;
-    let run = &ahl.at.run;
-    let lock = match next {
+    let outside = &ahl.at.outside;
+    let earlier = ahl.earlier_runs();
+    let mut lock = match next {
         false => first_lock(&ahl)?,
         true => match next_lock(&ahl)? {
             Some(l) => l,
             None => return Ok(()),
         },
     };
+    lock.mine()?;
     // (ahl stop looks for the processes that have it at this number)
-    let lock = data::at_number(lock, 7)?;
+    lock.world = data::at_number(lock.world, data::WORLD)?;
+    let _ = std::fs::remove_file(outside.join(BACKUP));
     let term = base::signals::arrive(&[Signal::TERM])?;
     if next {
-        // stopped meanwhile, or another version is newer
-        if std::fs::read(run.join("update")).ok() != Some(ahl.build()) {
+        // stopped meanwhile, or another version is newer; an earlier AHL's world, which the user ended, has removed its own run/update
+        let ended = ahl.asked("quit").is_some() || earlier && ahl.data()?.kind("run/update")?.is_none();
+        if ended || std::fs::read(outside.join("update")).ok() != Some(ahl.build()) {
             return Ok(());
         }
         new_logs(&ahl)?;
     } else {
-        let _ = std::fs::remove_file(run.join("uninstall"));
+        drop(ahl.asked("uninstall"));
+        drop(ahl.asked("quit"));
     }
-    let _ = std::fs::remove_file(run.join("restart"));
+    drop(ahl.asked("restart"));
 
     let outside = Outside::new(&ahl, lock, term);
     let beside = [("update", "update.log"), ("check", "")].map(|(part, log)| beside(&ahl, part, log));
@@ -52,11 +62,11 @@ pub fn run(next: bool) -> Result<()> {
     removal(&ahl, outside.lock)
 }
 
-fn first_lock(ahl: &Install) -> Result<File> {
+fn first_lock(ahl: &Install) -> Result<Lock> {
     // (a command that looks whether one runs has the lock for a moment)
     let until = Instant::now() + Duration::from_millis(300);
     loop {
-        match data::lock(&ahl.broker_lock(), FlockOperation::NonBlockingLockExclusive)? {
+        match ahl.lock_broker(FlockOperation::NonBlockingLockExclusive)? {
             Some(l) => return Ok(l),
             None if Instant::now() < until => std::thread::sleep(Duration::from_millis(5)),
             None => return Err(Failed::new("")),
@@ -65,16 +75,16 @@ fn first_lock(ahl: &Install) -> Result<File> {
 }
 
 /// One waits for the end of the world before; the others go.
-fn next_lock(ahl: &Install) -> Result<Option<File>> {
-    let Some(_only) = data::lock(&ahl.at.run.join("next.lock"), FlockOperation::NonBlockingLockExclusive)? else { return Ok(None) };
-    data::lock(&ahl.broker_lock(), FlockOperation::LockExclusive)
+fn next_lock(ahl: &Install) -> Result<Option<Lock>> {
+    let Some(_only) = data::lock(&ahl.at.outside.join("next.lock"), FlockOperation::NonBlockingLockExclusive)? else { return Ok(None) };
+    ahl.lock_broker(FlockOperation::LockExclusive)
 }
 
 /// The parts beside the world, whose sandbox does not see the machine or AHL's file.
 fn beside(ahl: &Install, part: &str, log: &str) -> Option<Child> {
     let mut c = ahl.itself_as(part);
     c.arg("serve").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    if let Some(log) = Some(log).filter(|l| !l.is_empty()).and_then(|l| File::create(ahl.at.log.join(l)).ok()) {
+    if let Some(log) = Some(log).filter(|l| !l.is_empty()).and_then(|l| File::create(ahl.at.said.join(l)).ok()) {
         if let Ok(both) = log.try_clone() {
             c.stdout(both).stderr(log);
         }
@@ -84,20 +94,18 @@ fn beside(ahl: &Install, part: &str, log: &str) -> Option<Child> {
 
 /// This process' own output goes on in the new log.
 fn new_logs(ahl: &Install) -> Result<()> {
-    data::new_logs(&ahl.at)?;
-    let log = File::options().append(true).open(ahl.at.log.join("broker.log")).about("broker.log")?;
+    data::new_log(&ahl.at)?;
+    let log = File::options().append(true).open(ahl.at.said.join("broker.log")).about("broker.log")?;
     rustix::stdio::dup2_stderr(&log).about("broker.log")
 }
 
 fn worlds(o: &Outside) {
     let ahl = o.ahl;
-    let restart = ahl.at.run.join("restart");
     let mut begun = Instant::now();
     let mut pause = Duration::ZERO;
     world(o);
     while !o.ended() {
-        let Ok(reason) = std::fs::read_to_string(&restart) else { return };
-        let _ = std::fs::remove_file(&restart);
+        let Some(reason) = ahl.asked("restart") else { return };
         let reason = reason.trim_end();
         if reason == "zygote" {
             // SurfaceFlinger ended (ahl.Hals): without a window, as a device comes back; again and again: ever later, as Hals
@@ -115,7 +123,9 @@ fn worlds(o: &Outside) {
         }
         begun = Instant::now();
         if reason == "clear-cache" {
-            data::clear_caches(&ahl.at);
+            if let Err(e) = data::clear_caches(&ahl.at) {
+                eprintln!("ahl: {}", e.text);
+            }
         }
         if reason == "backup" {
             backup(o);
@@ -134,9 +144,9 @@ fn world(o: &Outside) {
     if ahl.kind == Kind::Package {
         base::settled::settled(&ahl.tree, Some(&o.term));
     }
-    let run = &ahl.at.run;
-    let written = std::fs::write(run.join("version"), ahl.build()).about("run/version");
-    let _ = std::fs::remove_file(run.join("update"));
+    let outside = &ahl.at.outside;
+    let written = std::fs::write(outside.join("version"), ahl.build()).about("version");
+    let _ = std::fs::remove_file(outside.join("update"));
     if let Err(e) = written.and_then(|_| o.run()) {
         eprintln!("ahl: {}", e.text);
     }
@@ -144,9 +154,11 @@ fn world(o: &Outside) {
 
 /// What AHL Settings asked for between two worlds.
 fn backup(o: &Outside) {
-    if let Err(e) = parts::asked(o.ahl, o.term.as_fd()) {
+    let busy = o.ahl.at.outside.join(BACKUP);
+    if let Err(e) = std::fs::write(&busy, "").about(busy.display()).and_then(|()| parts::asked(o.ahl, o.term.as_fd())) {
         eprintln!("ahl: {}", e.text);
     }
+    let _ = std::fs::remove_file(busy);
 }
 
 fn show_starter(ahl: &Install) {
@@ -154,18 +166,15 @@ fn show_starter(ahl: &Install) {
     if await_serving(ahl) != World::Serves {
         return;
     }
-    let socket = ahl.at.run.join("sock/ahl.sock");
-    let watched = wait::until_there(&[&socket], None, Duration::from_secs(180));
-    if watched.is_ok_and(|w| w == wait::Came::There(0)) {
-        let _ = ask::ask(&socket, &With::default(), &["start".into(), STARTER.into()], &mut std::io::sink());
+    let watched = wait::until_there(&[&ahl.at.run.join("sock/ahl.sock")], None, Duration::from_secs(180));
+    if let Some(socket) = watched.ok().and_then(|_| ahl.socket("ahl.sock")) {
+        let _ = ask::ask(&held(&socket), &With::default(), &["start".into(), STARTER.into()], &mut std::io::sink());
     }
 }
 
 /// AHL Settings' «Remove AHL» (ahl.AppConfig: quit), once the world has ended.
-fn removal(ahl: &Install, lock: OwnedFd) -> Result<()> {
-    let asked = ahl.at.run.join("uninstall");
-    let Ok(how) = std::fs::read_to_string(&asked) else { return Ok(()) };
-    let _ = std::fs::remove_file(asked);
+fn removal(ahl: &Install, lock: Lock) -> Result<()> {
+    let Some(how) = ahl.asked("uninstall") else { return Ok(()) };
     let purge = match how.trim_end() {
         "keep" => false,
         "purge" => true,

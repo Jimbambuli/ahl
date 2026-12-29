@@ -1,7 +1,7 @@
 # Smoke test "quit" (sourced by pkg.sh): AHL as an application of the desktop session (ahl.DesktopApp): the broker owns io.github.Jimbambuli.AHL (org.freedesktop.Application); an unknown action is refused; Plasma's quit and ActivateAction("quit") shut the world down as `ahl stop`, no error.
 ok=0; : > $O/summary.txt
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
-NAME=io.github.Jimbambuli.AHL OBJ=/io/github/Jimbambuli/AHL BL=$AHL_HOME/log/broker.log
+NAME=io.github.Jimbambuli.AHL OBJ=/io/github/Jimbambuli/AHL BL=$AHL_HOME.outside/log/broker.log
 owner() { gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner $NAME 2>&1; }
 act() { timeout 30 gdbus call --session --dest $NAME --object-path $OBJ --method org.freedesktop.Application.ActivateAction "$1" '[]' '{}' 2>&1; echo "rc $?"; }
 broker() { ! flock -n $AHL_HOME/broker.lock true; }   # the world runs (as ahl sees it: its sandbox holds the lock until it ended)

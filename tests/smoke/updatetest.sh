@@ -9,7 +9,7 @@ views() { sh window dump-visible-window-views > $O/views.zip 2>/dev/null; python
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 . $B/settingsdrive.sh
 until_() { local i; for i in $(seq $(($1 * 5))); do eval "$2" && return 0; sleep 0.2; done; return 1; }
-state() { sed -n "s/^$1 //p" $K/updates 2> /dev/null; }
+state() { sed -n "s/^$1 //p" $K.outside/updates 2> /dev/null; }
 same() { cmp -s "$1" "$2"; }
 page() { open_page updates && waitview update_state 10; }
 serve new; rate
@@ -20,7 +20,7 @@ chk "Yes: once a week, and the first look finds the new version ($(state state))
 taprow first_done; sleep 1; page; sleep 1; shot found; texts; cp $O/texts.txt $O/texts-found.txt
 chk "the page Updates offers it" "seen update_go && seen update_often"
 taprow update_often; sleep 1; shot often; tap_() { v=$(views . | python3 -I $B/viewdump.py --pick $1) && sh input tap $v; }; tap_ android:id/button2 || tap_ id/button2; sleep 1
-$K.AppImage --install $B/hello.apk > $O/install.txt 2>&1; $K.AppImage $Q > /dev/null 2>&1; sleep 2; W0=$(cat $K/run/version | sha256sum); pid=$(pgrep -f "ahl.D broker $K" | head -1)
+$K.AppImage --install $B/hello.apk > $O/install.txt 2>&1; $K.AppImage $Q > /dev/null 2>&1; sleep 2; W0=$(cat $K.outside/version | sha256sum); pid=$(pgrep -f "ahl.D broker $K" | head -1)
 serve foreign; waitview update_go 10; taprow update_go; until_ 120 '[[ "$(state state)" = failed ]]'; sleep 1; shot foreign
 chk "one signed with another key is refused, and said ($(state why); $(txt update_state | head -1))" "[ \"$(state why)\" = signature ] && same $A $AHL_TEST_CLI && [ \"\$(ls -A $O/app)\" = ahl.AppImage ]"
 serve older; : > $O/web.txt; taprow update_go; until_ 5 '[ "$(state state)" = loading ]'; until_ 120 '[[ "$(state state)" = failed ]]'; sleep 1; shot older
@@ -31,7 +31,7 @@ taprow update_go; until_ 10 '[ "$(state state)" = found ]'; chk "cancelled: AHL'
 rate; : > $O/web.txt; sleep 1; taprow update_go; until_ 120 '[ "$(state state)" = ready ]'; sleep 1; shot ready
 S=$(awk '$1 == "GET" && $2 == "ahl.AppImage" {n += $5} END {print n + 0}' $O/web.txt)
 chk "loaded: $S of $(stat -c %s $A) bytes; the new file in place, the old one beside it" "[ \"$(state state)\" = ready ] && same $A $AHL_UPDATE_DIR/new.AppImage && same $O/app/ahl-old.AppImage $AHL_TEST_CLI"
-chk "the world goes on, its app too" "[ \"\$(pgrep -f 'ahl.D broker $K' | head -1)\" = $pid ] && dumpsys activity processes | grep -q $Q && [ \"\$(sha256sum < $K/run/version)\" = \"$W0\" ]"
+chk "the world goes on, its app too" "[ \"\$(pgrep -f 'ahl.D broker $K' | head -1)\" = $pid ] && dumpsys activity processes | grep -q $Q && [ \"\$(sha256sum < $K.outside/version)\" = \"$W0\" ]"
 sh activity force-stop $Q; $K.AppImage $Q > $O/again.txt 2>&1; chk "... and starts apps anew from the old file" "until_ 20 'dumpsys activity activities | grep ResumedActivity | grep -q $Q'"
 $K.AppImage stop > /dev/null 2>&1; $K.AppImage > $O/start2.txt 2>&1 < /dev/null; waitview page_apps 30
 chk "the next start is the new version ($V1 -> $V2)" "[ \"\$($K.AppImage --version)\" = \"$V2\" ] && [ \"$V1\" != \"$V2\" ] && $K.AppImage list | grep -q $Q"

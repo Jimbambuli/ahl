@@ -4,6 +4,7 @@
 
 use crate::autostart::Autostart;
 use crate::buses::Filter;
+use crate::data::Lock;
 use crate::entries::Entries;
 use crate::{data, kernel, need, scope, sound, view, Install, ID};
 use base::{env, wait, About, Result};
@@ -20,14 +21,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// broker.lock, held: no world runs, and none starts meanwhile.
-pub struct Ended(pub OwnedFd);
-
 /// What the worlds of one `ahl broker` share.
 pub struct Outside<'a> {
     pub ahl: &'a Install,
-    /// every process of the world's sandbox holds it too: whoever is left of a broker that was killed keeps the next one away
-    pub lock: OwnedFd,
+    pub lock: Lock,
     /// becomes readable with SIGTERM, which systemd sends to all at the end of a session's or an app's scope: the broker writes first, this one ends with it
     pub term: UnixStream,
     scope: Option<scope::Scope>,
@@ -67,7 +64,7 @@ impl Variables {
 }
 
 impl<'a> Outside<'a> {
-    pub fn new(ahl: &'a Install, lock: OwnedFd, term: UnixStream) -> Outside<'a> {
+    pub fn new(ahl: &'a Install, lock: Lock, term: UnixStream) -> Outside<'a> {
         Outside { ahl, lock, term, scope: scope::enter(ahl) }
     }
 
@@ -144,7 +141,7 @@ impl<'a> Outside<'a> {
             vars.set("VK_DRIVER_FILES", &driver); // (for the render servers)
         }
         // of the world, not of what is outside
-        let bus = ahl.at.run.join("bus");
+        let bus = ahl.at.outside.join("bus");
         for (name, value) in [
             ("DBUS_SESSION_BUS_ADDRESS", address(&bus.join("session"))),
             ("DBUS_SYSTEM_BUS_ADDRESS", address(&bus.join("system"))),
@@ -166,9 +163,9 @@ impl<'a> Outside<'a> {
         c.args(first.into_list().0).args(rest).env_clear().envs(vars.0);
         // its bwrap goes on at SIGTERM, whose end would be the world's at once; `ahl world` in it takes the signal
         kernel::goes_on(&mut c).stdin(Stdio::null()).stdout(Stdio::null());
-        fcntl_setfd(&self.lock, FdFlags::empty()).about("broker.lock")?;
+        fcntl_setfd(&self.lock.world, FdFlags::empty()).about("broker.lock")?;
         let world = c.spawn().about("bwrap");
-        fcntl_setfd(&self.lock, FdFlags::CLOEXEC).about("broker.lock")?;
+        fcntl_setfd(&self.lock.world, FdFlags::CLOEXEC).about("broker.lock")?;
         let mut world = world?;
         drop(held);
         let process = pidfd_open(Pid::from_child(&world), PidfdFlags::empty()).about("the world's sandbox")?;
@@ -208,12 +205,7 @@ impl<'a> Outside<'a> {
 
     /// AHL's data, and the desktop's folders; one that is switched off is an empty directory by its name, so that AHL Settings still offers it.
     fn data(&self, a: &mut Args, vars: &mut Variables) -> Result<()> {
-        let home = &self.ahl.at.home;
-        let is = real(home)?;
-        a.rw(&is, &is);
-        if is != *home {
-            a.rw(&is, home);
-        }
+        view::data(self.ahl, a)?;
         let mut off = vec![];
         for (key, name) in FOLDERS {
             let variable = format!("XDG_{key}_DIR");

@@ -59,9 +59,9 @@ fn groups(names: &str) -> Vec<Group> {
 }
 
 impl Filter {
-    /// The sockets are run/bus/NAME. instance: the world's name among Flatpak's, by which the portals find its pid namespace (world.rs).
+    /// The sockets are outside/bus/NAME, which nobody but the proxy changes. instance: the world's name among Flatpak's, by which the portals find its pid namespace (world.rs).
     pub fn start(ahl: &Install, instance: &str) -> Result<Filter> {
-        let dir = ahl.at.run.join("bus");
+        let dir = ahl.at.outside.join("bus");
         std::fs::create_dir_all(&dir).about(dir.display())?;
         for old in std::fs::read_dir(&dir).about(dir.display())?.flatten() {
             let _ = std::fs::remove_file(old.path());
@@ -102,7 +102,7 @@ impl Filter {
             a.all(g.rules.iter().map(OsString::from));
         }
         let (args, _held) = a.into_list();
-        let log = ahl.at.log.join("buses.log");
+        let log = ahl.at.said.join("buses.log");
         let mut c = Command::new("bwrap");
         c.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(File::create(&log).about(log.display())?);
         // (at the session's end the broker still writes)

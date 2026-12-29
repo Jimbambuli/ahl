@@ -14,7 +14,7 @@ if [ "$mode" = in ]; then
   . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
   sh() { timeout 120 /app/ahl/own/bin/ahl sandbox am cmd cmd "$@"; }
   dumpsys() { timeout 60 /app/ahl/own/bin/ahl sandbox am cmd dumpsys "$@"; }
-  exec 9> $AHL_RUN/cmd.lock; flock -s 9   # a command's lock as ahl sandbox am holds it: the broker stays while no app runs (ahl.DeviceLife)
+  exec 9> $AHL_OUTSIDE/cmd.lock; flock -s 9   # a command's lock as ahl sandbox am holds it: the broker stays while no app runs (ahl.DeviceLife)
   broker() { for p in /proc/[0-9]*; do case "$(readlink $p/exe)" in */system/bin/app_process64) tr '\0' ' ' < $p/cmdline 2>/dev/null | grep -q 'ahl.D broker' && echo ${p#/proc/};; esac; done | head -1; }
   lmkd() { for p in /proc/[0-9]*; do [ "$(tr '\0' ' ' < $p/cmdline)" = "/system/bin/lmkd " ] && echo ${p#/proc/}; done 2>/dev/null | head -1; }
   triggers() { local f n=0; for f in /proc/$1/fd/*; do [ "$(readlink $f)" = /proc/pressure/memory ] && grep -q '^flags:.*1$' /proc/$1/fdinfo/${f##*/} && n=$((n + 1)); done 2>/dev/null; echo $n; }

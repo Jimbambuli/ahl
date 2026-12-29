@@ -12,7 +12,7 @@ run || bad=1; front ahl.settings
 run --install $IN/hello.apk || bad=1; run $H || bad=1; front ahl.hello
 n=$(timeout 30 ahl shell dumpsys gfxinfo $H < /dev/null 2> /dev/null | grep -m1 'Total frames'); chk "$n" '[[ $n = *[1-9]* ]]'
 chk "the app's menu entry starts /usr/bin/ahl" 'grep -qE "^Exec=\"?/usr/bin/ahl" $XDG_DATA_HOME/applications/*hello*.desktop'
-chk "updates come with the system" 'grep -q "state system" $XDG_DATA_HOME/ahl/updates'
+chk "updates come with the system" 'grep -q "state system" $XDG_DATA_HOME/ahl.outside/updates'
 run stop; left
 add_files $(pkgs $V2) > $O/update 2>&1; r=$?; chk "updated to $V2" "[ $r = 0 ]"; [ $r = 0 ] || tail $O/update
 v=$(ahl --version); chk "$v" '[[ $v = "ahl $V2 "* ]]'
@@ -25,10 +25,10 @@ within() { local i; for i in $(seq $1); do ! eval "$2" || return 0; sleep 1; don
 chk "the running AHL sees it" 'within 60 "grep -q has.to.restart $A/log/update.log"'; chk "the open app goes on" 'pgrep -f "^$H" > /dev/null'
 run && bad=1; chk "no other app starts" 'grep -q "has to restart" $O/out'
 run stop; left; chk "the state is written" 'grep -q "pending state written" $A/log/broker.log'
-run $H || bad=1; front ahl.hello; chk "now $V1" 'grep -q " $V1 " $A/run/version'
+run $H || bad=1; front ahl.hello; chk "now $V1" 'grep -q " $V1 " $A.outside/version'
 # and with none open: the new version takes over by itself
 timeout 60 ahl shell cmd activity force-stop $H < /dev/null; add_files $(pkgs $V2) > $O/update2 2>&1; r=$?; chk "updated under an AHL without an open app" "[ $r = 0 ]"
-chk "$V2 took over by itself" 'within 90 "grep -q \" $V2 \" $A/run/version && [ -S $A/run/sock/shell.sock ]"'
+chk "$V2 took over by itself" 'within 90 "grep -q \" $V2 \" $A.outside/version && [ -S $A/run/sock/shell.sock ]"'
 run $H || bad=1; front ahl.hello; run stop; left
 # an AppImage beside it
 printf '#!/bin/sh\n' > $HOME/ahl-x86_64.AppImage; ln -s $HOME/ahl-x86_64.AppImage $XDG_DATA_HOME/ahl.AppImage; echo x > $XDG_DATA_HOME/applications/io.github.Jimbambuli.AHL.desktop

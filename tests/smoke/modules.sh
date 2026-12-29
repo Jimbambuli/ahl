@@ -35,9 +35,9 @@ life() {
   cli install $B/mod.apk > $O/install.txt 2>&1; cli install --allow-old-target $B/mod2.apk >> $O/install.txt 2>&1   # targetSdk 23
   cli $P -- --es url job,finish > $O/start1.txt 2>&1; has 'MOD job set 1' 20 $A
   sleep 8; [ -f $E ] && echo "entry for a job" >> $O/out.txt   # DeviceLife looks every 5 s
-  cp $AHL_LOG/broker.log $O/broker1.log
+  cp $AHL_OUTSIDE/log/broker.log $O/broker1.log
   local t=$(date +%s); cli stop > $O/stop.txt 2>&1; echo "stop rc $? after $(( $(date +%s) - t )) s" >> $O/stop.txt
-  cp $AHL_LOG/broker.log $O/broker1-end.log; cp $AHL_LOG/device.log $O/device1.log 2>/dev/null
+  cp $AHL_OUTSIDE/log/broker.log $O/broker1-end.log; cp $AHL_LOG/device.log $O/device1.log 2>/dev/null
   # (the first world sends it too to an app started before its BOOT_COMPLETED, as a device; $A is the log of the world that runs, the first one's is $A.1)
   cli boot > $O/boot.txt 2>&1   # as the session's autostart
   has "manifest $P android.intent.action.BOOT_COMPLETED" 30 $A
@@ -48,7 +48,7 @@ life() {
   cli shell dumpsys alarm > $O/alarm.txt 2>&1   # the text dump reads the kernel's timers (getNextAlarm)
   sleep 2; cli shell cmd activity kill $P > $O/kill2.txt 2>&1
   cli shell config put $S background 30 > /dev/null 2>&1; echo "ended after $(ended 70) s" >> $O/out.txt
-  cp $AHL_LOG/broker.log $O/broker2.log; cli_end
+  cp $AHL_OUTSIDE/log/broker.log $O/broker2.log; cli_end
   chk "an app's persisted job: no autostart entry" "grep -q '^stop rc' $O/stop.txt && ! grep -q 'entry for a job' $O/out.txt"
   chk "stop: AOSP's shutdown (ShutdownThread, sys.powerctl as init's), nothing killed" "grep -q 'stop rc 0' $O/stop.txt && grep -q 'sys.powerctl=shutdown' $O/device1.log && ! grep -q 'killed' $O/stop.txt"
   chk "the next start is a boot: BOOT_COMPLETED for the package started before" "[ \$(grep -c 'manifest $P android.intent.action.BOOT_COMPLETED' $A) = 1 ]"
@@ -71,10 +71,10 @@ ready() {
   echo "agree shorter $(set_ background 30)" >> $O/out.txt
   echo "agree boot $(set_ boot 1)" >> $O/out.txt; for i in $(seq 100); do [ -f $E ] && break; sleep 0.1; done
   echo "on: entry $(grep -c 'ahl.* boot' $E 2>/dev/null)" >> $O/out.txt; for i in $(seq 40); do alive; sleep 1; done; echo "on: runs $(runs && echo yes || echo no)" >> $O/out.txt
-  local g=$(gen); echo another > $W/run/version; cli list > /dev/null 2> $O/list1.err
+  local g=$(gen); echo another > $W.outside/version; cli list > /dev/null 2> $O/list1.err
   [ "$g" != "$(gen)" ] && runs && echo "replaced idle: entry $(ls $E 2>/dev/null | wc -l)" >> $O/out.txt
   cli $P > $O/start.txt 2>&1; has "MOD $P pid" 20 $A
-  g=$(gen); echo another > $W/run/version; cli list > /dev/null 2> $O/list2.err
+  g=$(gen); echo another > $W.outside/version; cli list > /dev/null 2> $O/list2.err
   [ "$g" = "$(gen)" ] && grep -q 'was updated' $O/list2.err && echo "busy: the previous version goes on" >> $O/out.txt
   cli shell cmd activity force-stop $P > /dev/null 2>&1
   for i in $(seq 300); do [ "$g" != "$(gen)" ] && [ -S $W/run/sock/shell.sock ] && break; [ $(( i % 10 )) = 0 ] && alive; sleep 0.1; done

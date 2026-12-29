@@ -197,7 +197,7 @@ static void* fwmark_client(void* arg) {
         else error = cmd.cmd == FWMARK_PROTECT_FROM_VPN ? -EPERM : 0;
     }
     if (fd >= 0) close(fd);
-    (void)!write(c, &error, sizeof(error));
+    (void)!send(c, &error, sizeof(error), MSG_NOSIGNAL);   // (the client may be gone)
     close(c);
     return NULL;
 }

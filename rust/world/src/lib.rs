@@ -15,6 +15,7 @@ mod props;
 mod start;
 
 use base::dir::Dir;
+use base::layout::Layout;
 use base::{env, About, Failed, Result};
 use rustix::process::{getrlimit, setrlimit, Resource, Rlimit};
 use sandbox::World;
@@ -68,7 +69,7 @@ impl Paths {
     /// The views are of this start alone. The last one's go, with what an app has of code copies of versions that are removed.
     fn anew(&self) -> Result<()> {
         let home = &self.w.at.home;
-        std::fs::create_dir_all(&self.w.at.log).about(self.w.at.log.display())?;
+        new_logs(&self.w.at.dir(&self.w.at.log)?)?;
         let old = home.join(format!("old-{}-{}", std::process::id(), std::time::UNIX_EPOCH.elapsed().unwrap_or_default().as_nanos()));
         std::fs::create_dir_all(&old).about(old.display())?;
         for e in std::fs::read_dir(home).about(home.display())?.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("run-")) {
@@ -77,12 +78,12 @@ impl Paths {
         if self.v.exists() {
             std::fs::rename(&self.v, old.join("device")).about(self.v.display())?;
         }
-        code_copies(&self.w.at.apps);
+        code_copies(&self.w);
         // (a thread of its own, which nothing waits for: thousands of files)
-        let home = home.clone();
+        let at = self.w.at.clone();
         std::thread::spawn(move || {
-            for (dir, name) in [(home.clone(), "old-"), (home.join("venus-cache"), "mesa_shader_cache")] {
-                remove_like(&dir, name);
+            for (dir, name) in [(at.home.clone(), "old-"), (at.home.join("venus-cache"), "mesa_shader_cache")] {
+                remove_like(&at, &dir, name);
             }
         });
         for d in ["socket", "home", "propviews"]
@@ -117,13 +118,13 @@ impl Paths {
 
 /// The apps' code copies of earlier versions, which keep removed versions' files (below a shared user id's directory only its packages', whose
 /// names have a dot: root/ there is the /data its apps change).
-fn code_copies(apps: &Path) {
+fn code_copies(w: &World) {
     let dirs = |d: &Path| std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
-    for a in dirs(apps) {
+    for a in dirs(&w.at.apps) {
         let shared = a.file_name().is_some_and(|n| n.to_string_lossy().starts_with("uid-"));
         let packages = dirs(&a).into_iter().filter(|p| shared && p.file_name().is_some_and(|n| n.to_string_lossy().contains('.')));
         for d in packages.chain([a.clone()]).map(|d| d.join("root")).filter(|d| d.join("app").symlink_metadata().is_ok()) {
-            if let Err(e) = Dir::at(&d).and_then(|d| d.remove("app")) {
+            if let Err(e) = w.at.dir(&d).and_then(|d| d.remove("app")) {
                 log(&e.text);
             }
         }
@@ -131,13 +132,24 @@ fn code_copies(apps: &Path) {
 }
 
 /// Removes what is in DIR and begins with NAME.
-fn remove_like(dir: &Path, name: &str) {
-    let found = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.file_name()).filter(|n| n.to_string_lossy().starts_with(name));
-    for n in found {
-        if let Err(e) = Dir::at(dir).and_then(|d| d.remove(&n.to_string_lossy())) {
-            log(&e.text);
+fn remove_like(at: &Layout, dir: &Path, name: &str) {
+    let found = |d: &Dir| d.names().map(|all| all.into_iter().map(|n| n.0).filter(|n| n.as_encoded_bytes().starts_with(name.as_bytes())).collect::<Vec<_>>());
+    let removed = at.dir(dir).and_then(|d| found(&d)?.iter().map(|n| d.remove(n)).fold(Ok(()), Result::and));
+    if let Err(e) = removed {
+        log(&e.text);
+    }
+}
+
+/// The apps' logs (PKG.log: a name with a dot) begin anew; the run before stays as NAME.log.1.
+fn new_logs(logs: &Dir) -> Result<()> {
+    let is = |n: &str| n.strip_suffix(".log").is_some_and(|n| n.contains('.'));
+    for name in logs.names()?.iter().filter_map(|(n, _)| n.to_str()).filter(|n| is(n)) {
+        if logs.stat(name.as_ref()).is_some_and(|s| s.st_size > 0) {
+            logs.rename(name, logs, &format!("{name}.1"))?;
+            logs.remove(format!("{name}.2"))?;
         }
     }
+    Ok(())
 }
 
 /// AT as a symbolic link to TARGET, as `ln -sfn` makes it, with the directories above it; what is there and no directory goes.

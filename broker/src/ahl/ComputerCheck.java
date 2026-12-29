@@ -12,7 +12,7 @@ final class ComputerCheck {
     /** A head, then a line per point, without personal data; none: no answer. Blocks for seconds. */
     static String[] lines() {
         String n = String.valueOf(android.os.SystemClock.elapsedRealtimeNanos());
-        File f = new File(System.getenv("AHL_RUN"), "check." + n);
+        File f = new File(System.getenv("AHL_OUTSIDE"), "check." + n);
         if (!AppConfig.tell("check.fifo", n)) return new String[0];
         for (int i = 0; i < 300 && !f.exists(); i++) android.os.SystemClock.sleep(100);   // (a driver or a portal that hangs: the check's own limits)
         try {
@@ -21,6 +21,6 @@ final class ComputerCheck {
         } catch (IOException e) {
             D.warn("check: " + e);
             return new String[0];
-        } finally { f.delete(); }
+        }
     }
 }

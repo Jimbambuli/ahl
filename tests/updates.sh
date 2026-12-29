@@ -6,7 +6,7 @@ R=$(cd "$(dirname "$0")/.." && pwd -P); TOOL=$1 RT=$2 ZM=$3 FAILED=0
 D=$(mktemp -d /tmp/ahl-up.XXXX); export HOME=$D/home XDG_RUNTIME_DIR=$D/xr; mkdir -m 700 $HOME $XDG_RUNTIME_DIR; WEB= LOOP=
 finish() { kill $LOOP $WEB 2> /dev/null; wait 2> /dev/null; for k in a b c d; do gpgconf --homedir $D/$k --kill all; done; umount $D/full 2> /dev/null; rm -rf --one-file-system $D; }
 trap finish EXIT; ip link set lo up
-ok() { echo "ok   $1"; }; bad() { echo "FAIL $1"; FAILED=1; sed 's/^/     /' $W/updates; tail -5 $D/log | cut -c1-300; }
+ok() { echo "ok   $1"; }; bad() { echo "FAIL $1"; FAILED=1; sed 's/^/     /' $W.outside/updates; tail -5 $D/log | cut -c1-300; }
 is() { local n=$1; shift; if "$@"; then ok "$n"; else bad "$n"; fi; }
 for k in a:rsa4096 b:rsa4096 c:ed25519 d:ed25519; do mkdir -m 700 $D/${k%:*}; gpg --homedir $D/${k%:*} --batch -q --passphrase '' --quick-generate-key ${k%:*} ${k#*:} sign never 2> /dev/null; done
 fpr() { gpg --homedir $D/$1 --batch --with-colons --list-keys 2> /dev/null | awk -F: '$1 == "fpr" {print $10; exit}'; }
@@ -23,9 +23,9 @@ mkdir $D/s $D/made; for x in "0a i0 a" "1a i1 a" "2a i2 a" "2b i2 b" "2none i2" 
 offer() { cp $D/made/$1 $D/s/ahl.AppImage; [ -z "$2" ] || (cd $D/s; eval "$2"); (cd $D/s; $ZM -u ${FILES:-$HTTP}/ahl.AppImage -o ahl.AppImage.zsync ahl.AppImage 2> /dev/null); }
 web() { [ -z "$WEB" ] || { kill $WEB; wait $WEB; } 2> /dev/null; WEB=; : > $D/web; [ "$1" = off ] || { python3 -I $R/tests/smoke/updates-server.py $D/s $D/web "$@" & WEB=$!; for i in $(seq 50); do : 2> /dev/null < /dev/tcp/127.0.0.1/8099 && break; sleep 0.1; done; }; }
 # as ahl has them
-W=$D/w AHL_RUN=$D/w/run AHL_SYS=$D/w/broker T=$D/t STARTER=set.tings CLI=$D/w.AppImage; mkdir -p $AHL_RUN $AHL_SYS/system $T/data $D/app
+W=$D/w AHL_RUN=$D/w/run AHL_SYS=$D/w/broker T=$D/t STARTER=set.tings CLI=$D/w.AppImage; mkdir -p $W.outside $AHL_RUN $AHL_SYS/system $T/data $D/app
 mkdir $T/update; ln -s $TOOL $T/update/; echo key > $T/update/key; ln -s $D/app/ahl.AppImage $CLI
-UPDATES=$W/updates UPDATE_FIFO=$AHL_RUN/update.fifo UPDATE_STILL=300 PROGRAM=${AHL_UPDATES:-${CARGO_TARGET_DIR:-$R/rust/target}/debug/examples/updates}
+UPDATES=$W.outside/updates UPDATE_FIFO=$W.outside/update.fifo UPDATE_STILL=300 PROGRAM=${AHL_UPDATES:-${CARGO_TARGET_DIR:-$R/rust/target}/debug/examples/updates}
 [ -x $PROGRAM ] || { echo "$PROGRAM is not built"; exit 1; }
 update_older() { $PROGRAM older $1 $2; }
 serve() { [ -z "$LOOP" ] || { kill $LOOP; wait $LOOP; } 2> /dev/null; AHL_HOME=$W AHL_TREE=$T AHL_LINK=$CLI $PROGRAM $UPDATE_STILL >> $D/log 2>&1 & LOOP=$!; for i in $(seq 30); do [ -p $UPDATE_FIFO ] && break; sleep 0.1; done; }

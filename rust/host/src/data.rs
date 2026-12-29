@@ -6,7 +6,6 @@ use base::layout::Layout;
 use base::{env, About, Result};
 use rustix::fs::{flock, FlockOperation};
 use std::fs::File;
-use std::io::Write;
 use std::os::fd::OwnedFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
@@ -14,7 +13,7 @@ use std::path::{Component, Path, PathBuf};
 /// The layout of the data directory (its file `layout`).
 pub const LAYOUT: &str = "AHL 0.9.9 device world";
 
-/// The file FILE locked for this process and those that inherit it. wait: until it is free, else none while another has it.
+/// The file FILE of outside/ locked for this process and those that inherit it. wait: until it is free, else none while another has it.
 pub fn lock(file: &Path, how: FlockOperation) -> Result<Option<File>> {
     let f = File::options().append(true).create(true).open(file).about(file.display())?;
     Ok(locked(&f, how).about(file.display())?.then_some(f))
@@ -41,8 +40,7 @@ pub fn is_locked(file: &Path) -> bool {
 /// before the file `layout` get the file. While no broker runs.
 pub fn settle(at: &Layout) -> Result<Option<PathBuf>> {
     let home = &at.home;
-    let file = home.join("layout");
-    let layout = std::fs::read(&file).unwrap_or_default();
+    let layout = Dir::top(home)?.read("layout", 4096).unwrap_or_default();
     if layout.strip_suffix(b"\n").unwrap_or(&layout) == LAYOUT.as_bytes() {
         return Ok(None);
     }
@@ -56,45 +54,56 @@ pub fn settle(at: &Layout) -> Result<Option<PathBuf>> {
             PathBuf::from(name)
         };
         let to = (1..).map(name).find(|p| p.symlink_metadata().is_err()).unwrap_or_default();
-        Dir::at(home)?.chmod(0o700)?;
+        Dir::top(home)?.chmod(0o700)?;
         std::fs::rename(home, &to).about(home.display())?;
         aside = Some(to);
-        Dir::at(home)?.chmod(0o700)?;
+        Dir::top(home)?.chmod(0o700)?;
     }
-    std::fs::create_dir_all(home).about(home.display())?;
-    write_whole(&file, format!("{LAYOUT}\n").as_bytes())?;
+    let new = Dir::top(home)?;
+    new.put("layout", format!("{LAYOUT}\n").as_bytes())?;
+    new.sync()?;
     Ok(aside)
 }
 
-/// FILE with CONTENT, or as it was.
-pub fn write_whole(file: &Path, content: &[u8]) -> Result<()> {
-    let mut new = file.as_os_str().to_owned();
-    new.push(".new");
-    let mut f = File::create(&new).about(file.display())?;
-    f.write_all(content).and_then(|_| f.sync_all()).and_then(|_| std::fs::rename(&new, file)).about(file.display())
-}
-
-/// The broker's and the apps' logs begin anew; the run before stays as NAME.log.1.
-pub fn new_logs(at: &Layout) -> Result<()> {
-    let is = |n: &str| n == "broker.log" || (n.ends_with(".log") && n.trim_end_matches(".log").contains('.'));
-    for e in std::fs::read_dir(&at.log).about(at.log.display())?.flatten().filter(|e| e.file_name().to_str().is_some_and(is)) {
-        let last = |n: u32| at.log.join(format!("{}.{n}", e.file_name().to_string_lossy()));
-        if e.metadata().is_ok_and(|m| m.len() > 0) {
-            std::fs::rename(e.path(), last(1)).about(e.path().display())?;
-            let _ = std::fs::remove_file(last(2));
+/// What an AHL before outside/ (1.0 Beta 1) had in the data directory and is there now goes, so that nobody reads an old log or state. Not taken over: the world could
+/// change it.
+pub fn earlier_files(at: &Layout) -> Result<()> {
+    const FILES: [(&str, &[&str]); 3] = [
+        ("", &["start.lock", "updates", "backup"]),
+        ("run", &["version", "update", "cmd.lock", "next.lock", "update.fifo", "check.fifo", "bus", "work"]),
+        ("log", &["broker.log", "broker.log.1", "message.log", "splash.log", "update.log", "buses.log", "restore.log"]),
+    ];
+    let home = Dir::top(&at.home)?;
+    for (dir, names) in FILES {
+        // (a link in the place of one of the two is made a directory later)
+        let below = if dir.is_empty() { None } else { home.below(dir).ok().flatten() };
+        for name in names.iter().filter(|_| dir.is_empty() || below.is_some()) {
+            below.as_ref().unwrap_or(&home).remove(name)?;
         }
     }
-    File::create(at.log.join("broker.log")).about("broker.log").map(|_| ())
+    Ok(())
 }
 
-/// The apps' cache directories. An app's ce and de may be links into its root/: past those no link is followed, the app's own may lead anywhere.
+/// The world's log begins anew; the run before stays as broker.log.1.
+pub fn new_log(at: &Layout) -> Result<()> {
+    let log = at.said.join("broker.log");
+    if log.metadata().is_ok_and(|m| m.len() > 0) {
+        std::fs::rename(&log, at.said.join("broker.log.1")).about(log.display())?;
+    }
+    File::create(&log).about(log.display()).map(|_| ())
+}
+
+/// The apps' cache directories, by their paths in the data directory. An app's own may be a link to its group's directory, and its ce and de links into its
+/// root/: past those no link is followed (Dir::below), the app's own may lead anywhere.
 pub fn app_caches(at: &Layout) -> Vec<PathBuf> {
     let mut all = vec![];
-    for app in std::fs::read_dir(&at.apps).into_iter().flatten().flatten().filter_map(|e| e.path().canonicalize().ok()).filter(|a| a.is_dir()) {
+    let (Ok(home), Ok(real)) = (Dir::top(&at.home), at.home.canonicalize()) else { return all };
+    let below = |p: PathBuf| p.canonicalize().ok()?.strip_prefix(&real).ok().map(Path::to_path_buf);
+    for app in std::fs::read_dir(real.join("apps")).into_iter().flatten().flatten().filter_map(|e| below(e.path())) {
         for part in ["ce", "de"] {
-            let to = std::fs::read_link(app.join(part)).unwrap_or(part.into());
+            let to = std::fs::read_link(real.join(&app).join(part)).unwrap_or(part.into());
             for cache in ["cache", "code_cache"] {
-                // (by its words: a link on the way shows as another real path)
+                // (by its words, which do not lead out of the data directory: a link on the way is none of them)
                 let mut path = app.clone();
                 for c in to.join(cache).components() {
                     match c {
@@ -103,36 +112,36 @@ pub fn app_caches(at: &Layout) -> Vec<PathBuf> {
                         _ => {}
                     }
                 }
-                if path.is_dir() && path.canonicalize().is_ok_and(|real| real == path) {
+                if path.starts_with("apps") && path.to_str().is_some_and(|p| matches!(home.below(p), Ok(Some(_)))) {
                     all.push(path);
                 }
             }
         }
     }
     all.sort();
+    all.dedup();
     all
 }
 
 /// The world's caches (AHL Settings' «Clear the cache»): compiled code, the package manager's parsed packages, the apps' caches; the apps' data stay.
-pub fn clear_caches(at: &Layout) {
-    let mut all = vec![at.home.join("dalvik-cache"), at.sys.join("system/package_cache")];
+pub fn clear_caches(at: &Layout) -> Result<()> {
+    let home = Dir::top(&at.home)?;
+    let mut all: Vec<PathBuf> = vec!["dalvik-cache".into(), "broker/system/package_cache".into()];
     all.extend(app_caches(at));
-    for dir in all.iter().filter(|d| d.is_dir()) {
-        empty(dir);
+    for dir in all.iter().filter_map(|d| home.below(d.to_str()?).ok()?) {
+        for (name, _) in dir.names()? {
+            let _ = dir.remove(name); // (what cannot go stays)
+        }
     }
-    for package in std::fs::read_dir(&at.reg).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())) {
-        let _ = Dir::at(&package.path()).and_then(|d| d.remove("oat"));
+    if let Ok(Some(packages)) = home.below("reg") {
+        for (name, _) in packages.names()? {
+            if let Some(Ok(Some(package))) = name.to_str().map(|n| packages.below(n)) {
+                let _ = package.remove("oat");
+            }
+        }
     }
-    if let Ok(mut log) = File::options().append(true).create(true).open(at.log.join("broker.log")) {
-        let _ = writeln!(log, "ahl: the world's caches cleared");
-    }
-}
-
-fn empty(dir: &Path) {
-    let Ok(d) = Dir::at(dir) else { return };
-    for name in std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.file_name()) {
-        let _ = name.to_str().map(|n| d.remove(n)); // (what cannot go stays)
-    }
+    eprintln!("ahl: the world's caches cleared");
+    Ok(())
 }
 
 /// A folder of the desktop's user: XDG_KEY_DIR of the environment, else of user-dirs.dirs, as xdg-user-dir names it. None: it is not there, or the home itself.
@@ -151,9 +160,8 @@ pub fn folder(key: &str) -> Option<PathBuf> {
     (is && !real.to_string_lossy().contains([':', '\n'])).then_some(real)
 }
 
-/// The processes that have FILE open as descriptor NUMBER.
-pub fn holders(number: u32, file: &Path) -> Vec<rustix::process::Pid> {
-    let Ok(is) = file.metadata() else { return vec![] };
+/// The processes that have the file IS open as descriptor NUMBER.
+pub fn holders(number: i32, is: &std::fs::Metadata) -> Vec<rustix::process::Pid> {
     let holds = |p: &i32| std::fs::metadata(format!("/proc/{p}/fd/{number}")).is_ok_and(|m| (m.dev(), m.ino()) == (is.dev(), is.ino()));
     let all = std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse::<i32>().ok());
     all.filter(holds).filter_map(rustix::process::Pid::from_raw).collect()
@@ -174,19 +182,95 @@ pub fn at_number(fd: impl Into<OwnedFd>, n: i32) -> Result<OwnedFd> {
     Ok(at)
 }
 
-impl Install {
-    pub fn broker_lock(&self) -> PathBuf {
-        self.at.home.join("broker.lock")
+/// broker.lock, held: no world runs, and none starts meanwhile.
+pub struct Lock {
+    /// outside/broker.lock: this process' alone, for whoever has a lock's descriptor can open it
+    pub own: OwnedFd,
+    /// broker.lock in the data directory, which every process of the world's sandbox holds too: whoever is left of a broker that was killed keeps the next one away.
+    /// An AHL before outside/ (1.0 Beta 1: another package of it, or the one an update replaced) has this one alone
+    pub world: OwnedFd,
+}
+/// The number `ahl broker` and all in the world's sandbox have the latter by.
+pub const WORLD: i32 = 7;
+
+impl Lock {
+    /// This process is the broker's: outside/broker.lock says so to broker_processes().
+    pub fn mine(&self) -> Result<()> {
+        use std::io::Write;
+        let mut f = File::from(self.own.try_clone().about("broker.lock")?);
+        f.set_len(0).and_then(|()| writeln!(f, "{}", std::process::id())).about("broker.lock")
     }
+}
+
+/// What the world is asked and asks for in one word is not longer.
+const LONGEST_WORD: u64 = 256;
+
+impl Install {
+    pub fn data(&self) -> Result<Dir> {
+        Dir::top(&self.at.home)
+    }
+
+    fn broker_lock(&self) -> PathBuf {
+        self.at.outside.join("broker.lock")
+    }
+
+    pub fn lock_broker(&self, how: FlockOperation) -> Result<Option<Lock>> {
+        let Some(own) = lock(&self.broker_lock(), how)? else { return Ok(None) };
+        let world = self.data()?.lockable("broker.lock")?;
+        let is = locked(&world, how).about("broker.lock")?;
+        Ok(is.then(|| Lock { own: own.into(), world: world.into() }))
+    }
+
     /// Is there a broker, starting, serving or ending?
     pub fn running(&self) -> bool {
-        is_locked(&self.broker_lock())
+        is_locked(&self.broker_lock()) || self.earlier_runs()
     }
+
+    /// Is there one of an AHL before outside/, or what is left of one that was killed?
+    pub fn earlier_runs(&self) -> bool {
+        let other = || self.data()?.lockable("broker.lock").map(|f| matches!(locked(&f, FlockOperation::NonBlockingLockExclusive), Ok(false)));
+        !is_locked(&self.broker_lock()) && other().unwrap_or(false)
+    }
+
+    /// `ahl broker` and all in its sandbox.
+    pub fn broker_processes(&self) -> Vec<rustix::process::Pid> {
+        let world = self.data().and_then(|d| d.lockable("broker.lock")).ok();
+        let mut all = world.and_then(|f| f.metadata().ok()).map_or(vec![], |m| holders(WORLD, &m));
+        // (one that has ended may have left its number to another process: that one has not the file)
+        let own = std::fs::read_to_string(self.broker_lock()).ok().and_then(|t| t.trim().parse().ok()).and_then(rustix::process::Pid::from_raw);
+        let has = |p: &rustix::process::Pid| {
+            let fds = std::fs::read_dir(format!("/proc/{}/fd", p.as_raw_nonzero())).into_iter().flatten().flatten();
+            fds.map(|f| f.path()).any(|f| sandbox::same(&f, &self.broker_lock()))
+        };
+        all.extend(own.filter(has));
+        all
+    }
+
+    /// The file the broker's process holds locked while it lives, which the world makes.
+    pub fn alive(&self) -> Option<File> {
+        let run = self.data().ok()?.below("run").ok()??;
+        run.kind("alive.lock").ok()??;
+        run.lockable("alive.lock").ok()
+    }
+
     /// Its socket is there and its process lives (it holds run/alive.lock); a crashed one leaves the socket, and its sandbox holding broker.lock ends only a while
     /// later.
     pub fn serving(&self) -> bool {
-        let alive = self.at.run.join("alive.lock");
-        sandbox::is_socket(&self.at.run.join("sock/shell.sock")) && (!alive.exists() || is_locked(&alive))
+        let lives = |f: File| matches!(locked(&f, FlockOperation::NonBlockingLockExclusive), Ok(false));
+        self.socket("shell.sock").is_some() && self.alive().is_none_or(lives)
+    }
+
+    /// The broker's socket NAME, held (base::dir::held): what the world has put there by that name is a socket of its own, or none.
+    pub fn socket(&self, name: &str) -> Option<OwnedFd> {
+        self.data().ok()?.socket(&format!("run/sock/{name}"))
+    }
+
+    /// What the world asks for by its file run/NAME, once: the file goes. It is a word (or a few) out of those the caller knows, never a path or a command.
+    pub fn asked(&self, name: &str) -> Option<String> {
+        let run = self.data().ok()?.below("run").ok()??;
+        let text = run.read(name, LONGEST_WORD);
+        let _ = run.remove(name);
+        String::from_utf8(text?).ok()
     }
 }
 
@@ -228,10 +312,34 @@ mod tests {
         std::os::unix::fs::symlink(at.home.join("other/cache"), at.apps.join("c.d/ce/cache")).unwrap();
         std::fs::write(at.home.join("other/cache/f"), "").unwrap();
         std::fs::write(at.apps.join("a.b/root/data/cache/f"), "").unwrap();
-        std::fs::create_dir_all(&at.log).unwrap();
-        assert_eq!(app_caches(&at), [at.apps.join("a.b/de/code_cache"), at.apps.join("a.b/root/data/cache")]);
-        clear_caches(&at);
+        // out of the data directory: by words, by a link in the place of an app, of a cache
+        std::fs::create_dir_all(d.join("mine/ce/cache")).unwrap();
+        std::fs::write(d.join("mine/ce/cache/f"), "").unwrap();
+        std::fs::create_dir(at.apps.join("e.f")).unwrap();
+        std::os::unix::fs::symlink("../../../mine/ce", at.apps.join("e.f/ce")).unwrap();
+        std::os::unix::fs::symlink("../other", at.apps.join("e.f/de")).unwrap();
+        std::os::unix::fs::symlink(d.join("mine"), at.apps.join("g.h")).unwrap();
+        std::os::unix::fs::symlink(d.join("mine"), at.home.join("dalvik-cache")).unwrap();
+        std::os::unix::fs::symlink(&d, at.home.join("reg")).unwrap();
+        std::fs::create_dir_all(d.join("mine/oat")).unwrap();
+        assert_eq!(app_caches(&at), [PathBuf::from("apps/a.b/de/code_cache"), "apps/a.b/root/data/cache".into()]);
+        clear_caches(&at).unwrap();
         assert!(!at.apps.join("a.b/root/data/cache/f").exists() && at.home.join("other/cache/f").exists());
+        assert!(d.join("mine/ce/cache/f").exists() && d.join("mine/oat").exists());
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn what_an_earlier_one_left() {
+        let d = dir("earlier");
+        let at = Layout::at(d.join("data"), None);
+        std::fs::create_dir_all(at.home.join("run/bus")).unwrap();
+        std::fs::write(d.join("broker.log"), "mine").unwrap();
+        std::fs::write(at.home.join("run/bus/session"), "").unwrap();
+        std::os::unix::fs::symlink(&d, at.home.join("log")).unwrap();
+        std::os::unix::fs::symlink(d.join("broker.log"), at.home.join("updates")).unwrap();
+        earlier_files(&at).unwrap();
+        assert!(d.join("broker.log").exists() && at.home.join("updates").symlink_metadata().is_err() && !at.home.join("run/bus").exists());
         std::fs::remove_dir_all(d).unwrap();
     }
 

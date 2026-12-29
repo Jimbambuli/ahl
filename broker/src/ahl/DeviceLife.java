@@ -54,7 +54,7 @@ final class DeviceLife {
         if (ending) return;
         String reason, keep = AppConfig.background();
         boolean boot = false;
-        boolean always = keep.equals("always") || DesktopDisplay.HEADLESS != null, update = new java.io.File(System.getenv("AHL_RUN") + "/update").exists();
+        boolean always = keep.equals("always") || DesktopDisplay.HEADLESS != null, update = new java.io.File(System.getenv("AHL_OUTSIDE") + "/update").exists();
         java.util.List<Reason> found = null;
         try {
             Survey s = survey(false);
@@ -259,7 +259,7 @@ final class DeviceLife {
 
     /** Nothing left to do: a command holding cmd.lock (ahl sandbox am) keeps the broker; checked again at the next poll ("" ended, else why not). update: a new version takes over, the autostart entry stays for it. */
     private static String end(boolean update) {
-        int l = nLock(System.getenv("AHL_RUN") + "/cmd.lock");
+        int l = nLock(System.getenv("AHL_OUTSIDE") + "/cmd.lock");
         if (l < 0) return update ? "a command runs, the new version waits" : "";
         D.log("broker: " + (update ? "a new version takes over, ends" : "nothing to do for " + AppConfig.background() + " s, ends"));
         if (!update) Autostart.set(false, false, true);
@@ -273,8 +273,9 @@ final class DeviceLife {
             ending = true;
         }
         D.log("broker: the user ends AHL (" + from + ")");
-        new java.io.File(System.getenv("AHL_RUN") + "/update").delete();
-        nLock(System.getenv("AHL_RUN") + "/cmd.lock");
+        try { java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("AHL_RUN"), "quit"), ""); }   // (ahl reads it when this world has ended)
+        catch (java.io.IOException e) { D.warn("broker: quit: " + e); }
+        nLock(System.getenv("AHL_OUTSIDE") + "/cmd.lock");
         shutdown("userrequested");
     }
     private static void shutdown(String why) {

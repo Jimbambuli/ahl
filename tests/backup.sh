@@ -5,8 +5,8 @@ R=$(cd "$(dirname "$0")/.." && pwd -P); P=${AHL_BACKUP:-${CARGO_TARGET_DIR:-$R/r
 D=$(mktemp -d); export HOME=$D/home XDG_RUNTIME_DIR=$D/xr; mkdir $HOME $XDG_RUNTIME_DIR; FAILED=0; cd $D
 trap 'chmod -R u+rwx $D; rm -rf --one-file-system $D' EXIT
 chk() { if eval "$2" > $D/out 2>&1; then echo "ok   $1"; else echo "FAIL $1"; FAILED=1; sed 's/^/     /' $D/out | head -20; fi; }
-run() { local h=$1; shift; mkdir -p $D/$h/log $D/$h/run; AHL_HOME=$D/$h $P "$@"; }
-val() { sed -n "s/^$2 //p" $D/$1/backup; }   # HOME KEY
+run() { local h=$1; shift; mkdir -p $D/$h/run; AHL_HOME=$D/$h $P "$@"; }
+val() { sed -n "s/^$2 //p" $D/$1.outside/backup; }   # HOME KEY
 python3 -I - $D/one <<'PY'
 import os, socket, sys
 h = sys.argv[1]
@@ -67,7 +67,7 @@ head -c 1500000000 /dev/zero > one/storage/0/big; cp $F kept.tar; cp $F again.ta
 part() { local i; for i in $(seq 1000); do [ ! -e $1 ] || return 0; sleep 0.01; done; return 1; }
 chk "a cancelled backup leaves the file that was there and no other" 'AHL_HOME=$D/one python3 -I -c "import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execv(sys.argv[1], sys.argv[1:])" $P make $D/again.tar yes & p=$!; part again.tar.part && sleep 0.1; kill -INT $p; wait $p; [ $? = 130 ] && [ "$(val one state)" = cancelled ] && cmp again.tar kept.tar && [ ! -e again.tar.part ]'
 printf '#!/bin/sh\n[ $1 != shows ] || { cp "$2" %s/work; exec sleep 9; }\n[ "$2" = backup ] && sleep 0.1; exit 10\n' $D > window; chmod 755 window
-chk "... by the notification's button" 'WINDOW=$D/window run one make $D/again.tar yes; [ $? = 130 ] && head -1 work | grep -qx backup && [ ! -e one/run/work ] && cmp again.tar kept.tar'
+chk "... by the notification's button" 'WINDOW=$D/window run one make $D/again.tar yes; [ $? = 130 ] && head -1 work | grep -qx backup && [ ! -e one.outside/work ] && cmp again.tar kept.tar'
 run one make $D/large.tar yes > /dev/null
 chk "a cancelled restore changes nothing" 'AHL_HOME=$D/two python3 -I -c "import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execv(sys.argv[1], sys.argv[1:])" $P restore $D/large.tar & p=$!; part two/restore/storage/0/big; kill -INT $p; wait $p; [ $? = 130 ] && [ ! -e two/restore ] && list two && diff one.list two.list'
 chk "no process of it is left" '! pgrep -f "backup-box.*$D"'
@@ -75,5 +75,12 @@ chk "no process of it is left" '! pgrep -f "backup-box.*$D"'
 # an interrupted change of places goes on
 chk "interrupted while the parts changed places: goes on" 'mkdir -p two/restore/reg two/restore/broker/system two/earlier-9 && mv two/reg two/earlier-9/ && echo $D/two/earlier-9 > two/restore/ready && : > two/restore/reg/mark && run two settle && [ -e two/reg/mark ] && [ -d two/broker/system ] && [ -d two/earlier-9/broker/misc ] && [ ! -e two/restore ]'
 chk "interrupted before: nothing is changed" 'mkdir -p two/restore/reg && run two settle && [ -e two/reg/mark ] && [ ! -e two/restore ]'
-chk "a request of AHL Settings" 'printf "backup\nno\n%s\n" "$D/a sked.tar" > one/run/backup && run one asked && [ -s "a sked.tar" ] && [ ! -e one/run/backup ] && printf "restore\n\n%s\n" "$D/a sked.tar" > five/run/backup && run five asked && [ "$(val five data) $(val five earlier)" = "no earlier-2" ]'
+# AHL Settings names a document of the portal, never a file (in its place links in $DOCUMENTS; to write: w...)
+export DOCUMENTS=$D/documents; mkdir $DOCUMENTS; ln -s "$D/a sked.tar" $DOCUMENTS/w1; ln -s "$D/a sked.tar" $DOCUMENTS/r1; ln -s $D/mine.txt $DOCUMENTS/w2; echo mine > mine.txt
+asked() { run $1 asked "$(printf "$2")"; }
+chk "a request of AHL Settings" 'asked one "backup\nno\nw1\n" && [ -s "a sked.tar" ] && asked five "restore\n\nr1\n" && [ "$(val five data) $(val five earlier)" = "no earlier-2" ]'
+for x in "a path:backup\nyes\n$D/mine.txt\n" "a path beside the documents:backup\nyes\n../mine.txt\n" "a document that is only to be read:backup\nyes\nr1\n" "none:backup\nyes\n\n" "more than one:backup\nyes\nw2\nw2\n" "another word:erase\nyes\nw2\n"; do
+  cp "a sked.tar" before.tar; chk "a request that names ${x%%:*}: nothing is written" 'asked one "${x#*:}"; [ "$(cat mine.txt)" = mine ] && cmp before.tar "a sked.tar" && [ -z "$(ls -d *.part* 2> /dev/null)" ]'; done
+chk "... the user is told" '! asked one "backup\nyes\nr1\n" && [ "$(val one state) $(val one why)" = "failed write" ]'
+chk "a file that is no backup is not replaced, nor what is beside it" 'echo part > new.tar.part; ! run one make $D/mine.txt no && [ "$(cat mine.txt)" = mine ] && run one make $D/new.tar no && [ "$(cat new.tar.part)" = part ] && tar -tf new.tar > /dev/null'
 exit $FAILED

@@ -456,10 +456,10 @@ final class AppConfig {
                     if (what != null && !what.matches("check|load|cancel")) throw new IllegalArgumentException("updates " + what);
                     if (what != null && !update(what)) throw new IllegalStateException("updates: not possible");
                     Bundle r = new Bundle();
-                    r.putBoolean("possible", Files.exists(Paths.get(System.getenv("AHL_RUN"), "update.fifo")));
+                    r.putBoolean("possible", Files.exists(Paths.get(System.getenv("AHL_OUTSIDE"), "update.fifo")));
                     r.putString("often", get(STARTER, "updates"));
                     try {
-                        for (String l : Files.readAllLines(Paths.get(System.getenv("AHL_HOME"), "updates"))) {
+                        for (String l : Files.readAllLines(Paths.get(System.getenv("AHL_OUTSIDE"), "updates"))) {
                             int i = l.indexOf(' ');
                             if (i > 0) r.putString(l.substring(0, i), l.substring(i + 1));
                         }
@@ -507,11 +507,11 @@ final class AppConfig {
     }
     /** A request to rust/update; false: nobody takes it, as this AHL has no updates. */
     private static boolean update(String request) { return tell("update.fifo", request); }
-    /** A line for a helper beside the broker's sandbox (rust/update, rust/checks), which reads run/fifo; false: none reads it. */
+    /** A line for a helper beside the broker's sandbox (rust/update, rust/checks), which reads outside/fifo; false: none reads it. */
     static boolean tell(String fifo, String request) {
         java.io.FileDescriptor f = null;
         try {
-            f = android.system.Os.open(System.getenv("AHL_RUN") + "/" + fifo, android.system.OsConstants.O_WRONLY | android.system.OsConstants.O_NONBLOCK, 0);
+            f = android.system.Os.open(System.getenv("AHL_OUTSIDE") + "/" + fifo, android.system.OsConstants.O_WRONLY | android.system.OsConstants.O_NONBLOCK, 0);
             byte[] b = (request + "\n").getBytes();
             return android.system.Os.write(f, b, 0, b.length) == b.length;
         } catch (android.system.ErrnoException | java.io.InterruptedIOException e) {

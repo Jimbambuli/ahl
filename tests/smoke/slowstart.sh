@@ -10,7 +10,7 @@ cp $T/data/version $X/tree/data/; cp $T/broker/dbus-names $X/tree/broker/; ln -s
 # in the place of bwrap: of the buses' filter only the sockets, of the world its stand-in
 cat > $X/tree/bin/bwrap <<E
 #!/bin/bash
-case " \$* " in *" /proxy "*) for a; do case \$a in */run/bus/*) python3 -I -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' \$a;; esac; done; exec sleep 600;; esac
+case " \$* " in *" /proxy "*) for a; do case \$a in *.outside/bus/*) python3 -I -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' \$a;; esac; done; exec sleep 600;; esac
 exec python3 -I $SELF/slowstart.py $X/w
 E
 printf '#!/bin/bash\nexit 1\n' > $X/tree/own/bin/ahl_desktop
@@ -22,7 +22,7 @@ A=$X/tree/own/bin/ahl
 until_() { local e=$((SECONDS + $1)); shift; until eval "$*"; do [ $SECONDS -lt $e ] || return 1; sleep 0.02; done; }
 worlds() { cat $X/w/worlds 2> /dev/null | wc -l; }
 end_world() { kill -KILL $(cat $X/w/worlds 2> /dev/null) 2> /dev/null; until_ 10 "flock -n $X/d/broker.lock true"; rm -f $X/w/*; }
-trap 'kill -KILL $(cat $X/w/worlds $X/splashes 2> /dev/null) 2> /dev/null; cp $X/d/log/broker.log $O/ 2> /dev/null; rm -r --one-file-system $X' EXIT
+trap 'kill -KILL $(cat $X/w/worlds $X/splashes 2> /dev/null) 2> /dev/null; cp $X/d.outside/log/broker.log $O/ 2> /dev/null; rm -r --one-file-system $X' EXIT
 : > $X/splashes
 
 # two commands at once, the world serves after 32 s
@@ -68,7 +68,7 @@ end_world
 $A start a.first > $O/restart.txt 2>&1 & C1=$!
 until_ 20 '[ $(worlds) = 1 ]'; touch $X/w/go; wait $C1; B=$EPOCHSECONDS
 R=; later() { [ $1 -le 2 ] && [ $2 -ge 5 ] && [ $3 -ge 10 ] && [ $4 -ge 20 ]; }
-for i in 2 3 4 5; do touch $X/w/zygote.restart; until_ 40 "[ \$(worlds) = $i ]"; R+=" $((EPOCHSECONDS - B))"; until_ 20 "grep -q serving $X/d/log/broker.log"; B=$EPOCHSECONDS; done
+for i in 2 3 4 5; do touch $X/w/zygote.restart; until_ 40 "[ \$(worlds) = $i ]"; R+=" $((EPOCHSECONDS - B))"; until_ 20 "grep -q serving $X/d.outside/log/broker.log"; B=$EPOCHSECONDS; done
 chk "a world whose SurfaceFlinger ends is followed by the next, ever later ($(worlds) worlds, pauses$R s)" "[ \$(worlds) = 5 ] && later $R"
 $A start a.second > $O/restarted.txt 2>&1; r2=$?
 chk "... which answers commands ($r2)" "[ $r2 = 0 ] && [ \$(worlds) = 5 ] && grep -q '^start a.second' $O/restarted.txt"

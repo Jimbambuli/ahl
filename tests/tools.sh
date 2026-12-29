@@ -27,9 +27,9 @@ ahl() { env -i PATH=$W/bin:$PATH HOME=$W/home DBUS_SESSION_BUS_ADDRESS=unix:path
 mkdir -p $W/bin $W/tmp $W/home "$W/a b"; ln -s $R "$W/a b/tree"
 chk "a data directory with a space" '! ahl XDG_DATA_HOME="$W/a b/data" $P list 2> $W/e && grep -q "path with a space" $W/e && [ ! -e "$W/a b/data" ] && [ ! -e $W/a ]'
 chk "a tree with a space (an AppImage of such a name)" '! ahl AHL_TREE="$W/a b/tree" AHL_CLI="/x/My AHL.AppImage" $P list 2> $W/e && grep -q "without one: My AHL.AppImage" $W/e'
-# --setup-auth: root gets a file it may read
-printf '#!/bin/bash\n[ "$1 $2 $3" = "install -m 644" ] || exit 9\n[[ $4 != %s/* ]] || exit 8\n[ $5 = /etc/polkit-1/actions/io.github.Jimbambuli.AHL.policy ] || exit 7\ncp "$4" %s/installed\n' "$R" $W > $W/bin/pkexec; chmod 755 $W/bin/pkexec
-chk "--setup-auth: root is given a copy, not the file in the AppImage, which goes" 'ahl TMPDIR=$W/tmp $P --setup-auth < /dev/null && cmp $W/installed $R/data/io.github.Jimbambuli.AHL.policy && [ -z "$(ls $W/tmp)" ]'
+# --setup-auth: root gets the text itself, no file that somebody could change while the password is asked for (a file of the user among its arguments: 8)
+printf '#!/bin/bash\n[ "$1 $2 $4" = "sh -c sh" ] || exit 9\nfor a in "${@:3}"; do [ ! -O "$a" ] || exit 8; done\n[ "$6" = /etc/polkit-1/actions/io.github.Jimbambuli.AHL.policy ] || exit 7\nexec sh -c "$3" sh "$5" %s/installed\n' $W > $W/bin/pkexec; chmod 755 $W/bin/pkexec
+chk "--setup-auth: root writes what it is given, no file of the user is among it" 'ahl TMPDIR=$W/tmp $P --setup-auth < /dev/null && cmp $W/installed $R/data/io.github.Jimbambuli.AHL.policy && [ -z "$(ls $W/tmp)" ]'
 
 # AHL's own menu entry, and what --uninstall removes: a tree as in the AppImage, no broker
 ID=io.github.Jimbambuli.AHL M=$W/home/.local/share; mkdir -p $W/app/ahl; ln -s $R/data $W/app/ahl/; mkdir -p $W/app/ahl/own $W/app/ahl/broker/icons/hicolor/symbolic/apps; ln -s $R/broker/* $W/app/ahl/broker/; cp $R/data/desktop/$ID-symbolic.svg $W/app/ahl/broker/icons/hicolor/symbolic/apps/; printf '#!/bin/bash\nexit 1\n' > $W/bin/pkexec; chmod 755 $W/bin/pkexec; cp $R/data/desktop/$ID.desktop $R/data/desktop/$ID.svg $W/app/; : > $W/AHL.AppImage
@@ -42,11 +42,11 @@ mine() { image $W/new.AppImage --version > /dev/null; mkdir -p $M/icons/hicolor/
   printf '[Desktop Entry]\nExec=/usr/bin/other start c.d\n' > $M/applications/$ID.c.d.desktop; printf '[Desktop Entry]\nExec=%s boot\n' $M/ahl.AppImage > $W/home/.config/autostart/$ID.desktop; mkdir -p $M/ahl/broker/system; printf 'a.b offered 1\na.b menu off\n' > $M/ahl/broker/system/app-config; mkdir -p $M/ahl/apps/a.b/root/cache; : > $M/ahl/apps/a.b/root/cache/f; chmod 0555 $M/ahl/apps/a.b/root/cache; }
 gone() { [ ! -e $E ] && [ ! -e $M/applications/$ID.a.b.desktop ] && [ ! -e $M/icons/hicolor/256x256/apps/$ID.a.b.png ] && [ ! -e $W/home/.config/autostart/$ID.desktop ] && [ ! -L $M/ahl.AppImage ] && [ -z "$(find $M/icons -type f)" ] && [ -e $M/applications/$ID.c.d.desktop ] && [ -e $W/new.AppImage ]; }
 mine; chk "--uninstall: AHL's entries, icons, autostart and link go, another program's entry, the file and the data stay" 'image $W/new.AppImage --uninstall && grep -q "still in $M/ahl.*delete the file $W/new.AppImage" $W/out && gone && [ -e $M/ahl/apps/a.b/root/cache/f ] && grep -qx "a.b menu off" $M/ahl/broker/system/app-config && ! grep -q offered $M/ahl/broker/system/app-config'
-old() { mine; : > $W/new-old.AppImage; printf 'state idle\nold %s\n' "$1" > $M/ahl/updates; }
+old() { mine; : > $W/new-old.AppImage; printf 'state idle\nold %s\n' "$1" > $M/ahl.outside/updates; }
 old $W/entry; chk "... the AppImage an update replaced: not another file" 'image $W/new.AppImage --uninstall && gone && [ -e $W/entry ] && [ -e $W/new-old.AppImage ]'
 old $W/new-old.AppImage; chk "... nor the one that runs" 'image $W/new-old.AppImage --uninstall && [ -e $W/new-old.AppImage ] && [ -e $W/new.AppImage ]'
 old $W/new-old.AppImage; chk "--uninstall --purge: the AppImage an update replaced goes" 'image $W/new.AppImage --uninstall --purge && gone && [ ! -e $W/new-old.AppImage ]'
-mine; echo other > $M/ahl/layout.x; chk "--uninstall --purge: the data too, also what an app may not change" 'image $W/new.AppImage --uninstall --purge && gone && [ ! -e $M/ahl ]'
+mine; echo other > $M/ahl/layout.x; chk "--uninstall --purge: the data too, also what an app may not change" 'image $W/new.AppImage --uninstall --purge && gone && [ ! -e $M/ahl ] && [ ! -e $M/ahl.outside ]'
 # a system that lacks something: what it is, in words for the terminal, and the status (each a case of rust/host/src/need.rs)
 lacks() {   # BWRAP OPTIONS...: `ahl list` in a system like this one but for them
   bwrap --ro-bind / / --bind $W $W --dev /dev --proc /proc "$@" --clearenv --setenv HOME $W/lacks --setenv PATH /usr/bin:/bin --setenv AHL_TREE $R $P list < /dev/null; }

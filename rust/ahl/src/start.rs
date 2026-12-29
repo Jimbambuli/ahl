@@ -1,10 +1,11 @@
 //! From a command to the world that runs: found, or started and waited for, with AHL's splash screen; and its end.
 
 use crate::ask::{self, With, ENDED, NO_BROKER};
+use base::dir::{held, Dir};
 use base::{wait, About, Failed, Result};
 use host::message::{Answer, Message};
 use host::need::{self, Lack};
-use host::{data, root, window, Install, Kind};
+use host::{data, root, view, window, Install, Kind};
 use rustix::fs::{inotify, FlockOperation};
 use rustix::process::{kill_process, pidfd_open, pidfd_send_signal, Pid, PidfdFlags, Signal};
 use std::ffi::OsString;
@@ -84,6 +85,8 @@ struct Starting {
     process: OwnedFd,
     until: Instant,
     watch: OwnedFd,
+    /// run/sock
+    sockets: Dir,
     /// one start at a time
     _lock: File,
 }
@@ -91,8 +94,8 @@ struct Starting {
 struct Splash {
     child: Child,
     process: OwnedFd,
-    /// each start has its own file run/splash
-    file: u64,
+    /// each start has its own file run/splash: this one, whatever the world has by that name meanwhile
+    file: File,
 }
 
 #[derive(PartialEq, Eq, Clone, Copy)]
@@ -109,7 +112,7 @@ pub fn await_serving(ahl: &Install) -> World {
         if ahl.serving() {
             return World::Serves;
         }
-        if Instant::now() >= until && !ahl.at.run.join("backup").exists() {
+        if Instant::now() >= until && !ahl.at.outside.join(crate::broker::BACKUP).exists() {
             return World::Slow;
         }
         std::thread::sleep(LOOK);
@@ -118,7 +121,7 @@ pub fn await_serving(ahl: &Install) -> World {
 }
 
 fn slow(ahl: &Install) -> String {
-    format!("the Android services did not answer within {} s, see {}/broker.log (ahl stop ends them)", limit().as_secs(), ahl.at.log.display())
+    format!("the Android services did not answer within {} s, see {}/broker.log (ahl stop ends them)", limit().as_secs(), ahl.at.said.display())
 }
 
 impl<'a> Command<'a> {
@@ -153,37 +156,37 @@ impl<'a> Command<'a> {
                 },
             }
         }
-        let at = &self.ahl.at;
-        let sockets = at.run.join("sock");
-        std::fs::create_dir_all(&sockets).about(sockets.display())?;
-        for left in [sockets.join("shell.sock"), sockets.join("ahl.sock"), at.shell.join("broker.sock")] {
-            let _ = std::fs::remove_file(left); // of a broker that was killed
-        }
+        let data = self.ahl.data()?;
+        let sockets = data.own("run", 0o777)?.own("sock", 0o777)?;
+        // (of a broker that was killed)
+        sockets.remove("shell.sock")?;
+        sockets.remove("ahl.sock")?;
+        data.own("shell", 0o777)?.remove("broker.sock")?;
         self.open_splash()?;
         if self.first {
             self.tell("first");
         }
-        data::new_logs(at)?;
+        data::new_log(&self.ahl.at)?;
         self.twice();
         let watch = inotify::init(inotify::CreateFlags::CLOEXEC | inotify::CreateFlags::NONBLOCK).about("inotify")?;
-        inotify::add_watch(&watch, &sockets, inotify::WatchFlags::CREATE | inotify::WatchFlags::MOVED_TO).about(sockets.display())?;
-        self.starting = Some(Starting { process: self.launch("broker")?, until: Instant::now() + limit(), watch, _lock: lock });
+        inotify::add_watch(&watch, sockets.held(), inotify::WatchFlags::CREATE | inotify::WatchFlags::MOVED_TO).about(sockets.path.display())?;
+        self.starting = Some(Starting { process: self.launch("broker")?, until: Instant::now() + limit(), watch, sockets, _lock: lock });
         Ok(())
     }
 
     fn start_lock(&self) -> Result<File> {
-        data::lock(&self.ahl.at.home.join("start.lock"), FlockOperation::LockExclusive)?.ok_or_else(|| Failed::new("start.lock"))
+        data::lock(&self.ahl.at.outside.join("start.lock"), FlockOperation::LockExclusive)?.ok_or_else(|| Failed::new("start.lock"))
     }
 
     /// One that is ending ends first.
     fn hold(&mut self) -> Result<()> {
-        self.holds = data::lock(&self.ahl.at.run.join("cmd.lock"), FlockOperation::LockShared)?;
+        self.holds = data::lock(&self.ahl.at.outside.join("cmd.lock"), FlockOperation::LockShared)?;
         Ok(())
     }
 
     /// The broker is never part of the command that starts it: a session of its own (broker.rs).
     fn launch(&self, part: &str) -> Result<OwnedFd> {
-        let log = File::options().append(true).create(true).open(self.ahl.at.log.join("broker.log")).about("broker.log")?;
+        let log = File::options().append(true).create(true).open(self.ahl.at.said.join("broker.log")).about("broker.log")?;
         let mut c = self.ahl.itself_as(part);
         c.env_remove("XDG_ACTIVATION_TOKEN").envs(self.broker.iter().cloned());
         let child = c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(log).spawn().about("ahl broker")?;
@@ -192,10 +195,10 @@ impl<'a> Command<'a> {
 
     /// Until the world this command has started serves, or CHILD ended.
     pub fn await_start(&mut self, child: Option<BorrowedFd>) -> Done<()> {
-        let socket = self.ahl.at.run.join("sock/ahl.sock"); // (the last thing before it says that it serves)
         loop {
             let Some(s) = &self.starting else { return Ok(()) };
-            if socket.exists() {
+            let serves = || s.sockets.socket("ahl.sock").is_some(); // (the last thing before it says that it serves)
+            if serves() {
                 self.starting = None;
                 self.tell("app");
                 return Ok(());
@@ -204,7 +207,7 @@ impl<'a> Command<'a> {
             let ready = wait::any(&fds, Some(s.until)).about("waiting for the broker")?;
             let mut events = [0u8; 4096];
             while rustix::io::read(&s.watch, &mut events[..]).is_ok_and(|n| n > 0) {}
-            if ready[1].input && !socket.exists() {
+            if ready[1].input && !serves() {
                 return self.no_world();
             }
             if ready.get(2).is_some_and(|c| c.input) {
@@ -219,8 +222,7 @@ impl<'a> Command<'a> {
 
     fn no_world(&self) -> Done<()> {
         self.last_lines();
-        let file = self.ahl.at.log.join("broker.log");
-        let said = String::from_utf8_lossy(&std::fs::read(&file).unwrap_or_default()).into_owned();
+        let (file, said) = (self.ahl.at.said.join("broker.log"), self.said());
         let why = said.lines().rev().find_map(|l| l.strip_prefix("device-world: ").filter(|l| l.starts_with("no window can show: ")));
         if let Some(closed) = why.filter(|w| w.contains("(none found)")).and_then(|_| crate::parts::closed(self.ahl)) {
             return Err(End::Failed(closed));
@@ -228,9 +230,14 @@ impl<'a> Command<'a> {
         failed(1, why.map_or_else(|| format!("the Android services did not start, see {}", file.display()), str::to_string))
     }
 
+    /// The end of broker.log, which has what the world writes to its standard error.
+    fn said(&self) -> String {
+        let end = Dir::top(&self.ahl.at.said).ok().and_then(|d| d.end_of("broker.log", 1 << 16));
+        base::plain(&end.unwrap_or_default())
+    }
+
     fn last_lines(&self) {
-        let said = std::fs::read(self.ahl.at.log.join("broker.log")).unwrap_or_default();
-        let said = String::from_utf8_lossy(&said).into_owned();
+        let said = self.said();
         let lines: Vec<&str> = said.lines().collect();
         lines[lines.len().saturating_sub(5)..].iter().for_each(|l| eprintln!("{l}"));
     }
@@ -238,14 +245,17 @@ impl<'a> Command<'a> {
     /// The running world is of this version: none. An older one ends now if no app has work (run/update), else with the last one, then this version takes over
     /// (broker-next: a boot); a lock: it is gone, start this one.
     fn current(&mut self, lock: File) -> Done<Option<File>> {
-        let (ahl, run) = (self.ahl, &self.ahl.at.run);
+        let (ahl, at) = (self.ahl, &self.ahl.at);
         let build = ahl.build();
         if ahl.running_build() == build {
             return Ok(None);
         }
-        if !data::is_locked(&run.join("next.lock")) {
+        if !data::is_locked(&at.outside.join("next.lock")) {
             // no broker of this version waits yet
-            std::fs::write(run.join("update"), &build).about("run/update")?;
+            std::fs::write(at.outside.join("update"), &build).about("update")?;
+            if ahl.earlier_runs() {
+                ahl.data()?.own("run", 0o777)?.put("update", &build)?; // (where that one looks)
+            }
             self.holds = None;
             self.until_ended(Duration::from_secs(15));
             self.hold()?;
@@ -281,11 +291,11 @@ impl<'a> Command<'a> {
         }
         let lock = self.start_lock()?;
         if self.ahl.running_build() != build {
-            let _ = std::fs::remove_file(self.ahl.at.run.join("update"));
+            no_update(self.ahl);
             end_world(self.ahl)?;
             // (broker-next had waited, and ends)
             let until = Instant::now() + Duration::from_secs(10);
-            while Instant::now() < until && (data::is_locked(&self.ahl.at.run.join("next.lock")) || self.ahl.running()) {
+            while Instant::now() < until && (data::is_locked(&self.ahl.at.outside.join("next.lock")) || self.ahl.running()) {
                 std::thread::sleep(LOOK);
             }
         }
@@ -338,12 +348,12 @@ impl<'a> Command<'a> {
         if !self.for_desktop || self.splash.is_some() || !window::possible() || self.ahl.set("splash off") {
             return Ok(());
         }
-        let status = self.ahl.at.run.join("splash");
-        let _ = std::fs::remove_file(&status);
-        std::fs::write(&status, "start\n").about(status.display())?;
-        let file = status.metadata().about(status.display())?.ino();
-        let log = File::create(self.ahl.at.log.join("splash.log")).about("splash.log")?;
-        if let Ok(child) = window::open(self.ahl, &status, log.into()) {
+        // (the world writes its steps there too: in its directory, and here by the descriptor alone)
+        let mut file = self.ahl.data()?.own("run", 0o777)?.create("splash")?;
+        file.write_all(b"start\n").about("run/splash")?;
+        let read = File::open(held(&file)).about("run/splash")?;
+        let log = File::create(self.ahl.at.said.join("splash.log")).about("splash.log")?;
+        if let Ok(child) = window::open(self.ahl, &self.ahl.at.run.join("splash"), read, log.into()) {
             let process = pidfd_open(Pid::from_child(&child), PidfdFlags::empty()).about("the splash screen")?;
             self.splash = Some(Splash { child, process, file });
         }
@@ -351,10 +361,8 @@ impl<'a> Command<'a> {
     }
 
     fn tell(&self, line: &str) {
-        if self.splash.is_some() {
-            if let Ok(mut f) = File::options().append(true).open(self.ahl.at.run.join("splash")) {
-                let _ = writeln!(f, "{line}");
-            }
+        if let Some(s) = &self.splash {
+            let _ = writeln!(&s.file, "{line}");
         }
     }
 
@@ -362,9 +370,11 @@ impl<'a> Command<'a> {
     fn end_splash(&mut self, limit: Duration) {
         let Some(mut s) = self.splash.take() else { return };
         let _ = wait::any(&[s.process.as_fd()], Some(Instant::now() + limit));
-        let status = self.ahl.at.run.join("splash");
-        if status.metadata().is_ok_and(|m| m.ino() == s.file) {
-            let _ = std::fs::rename(&status, self.ahl.at.run.join("splash.last"));
+        let own = s.file.metadata().map(|m| m.ino()).ok();
+        if let Ok(Some(run)) = self.ahl.data().and_then(|d| d.below("run")) {
+            if own.is_some() && run.stat("splash".as_ref()).map(|f| f.st_ino) == own {
+                let _ = run.remove("splash.last").and_then(|()| run.rename("splash", &run, "splash.last"));
+            }
         }
         let _ = pidfd_send_signal(&s.process, Signal::TERM);
         let _ = s.child.wait();
@@ -407,7 +417,7 @@ impl<'a> Command<'a> {
     /// COMMAND... in the world: its exit status. Its log, shell-NAME.log, has the last run.
     pub fn run(&mut self, command: &[OsString], input: &mut Input, out: Option<&mut Vec<u8>>) -> Done<u8> {
         let name = command.first().map(|n| n.to_string_lossy().replace('/', "_")).unwrap_or_default();
-        let log = self.ahl.at.log.join(format!("shell-{name}.log"));
+        let log = self.ahl.at.said.join(format!("shell-{name}.log"));
         let mut kept = vec![];
         let captured = out.is_some();
         for again in [true, true, false] {
@@ -427,7 +437,7 @@ impl<'a> Command<'a> {
                 }
                 NO_BROKER | ENDED => {
                     self.await_start(None)?;
-                    return failed(1, format!("the Android services ended unexpectedly, see {}/broker.log", self.ahl.at.log.display()));
+                    return failed(1, format!("the Android services ended unexpectedly, see {}/broker.log", self.ahl.at.said.display()));
                 }
                 status => {
                     out.into_iter().for_each(|o| *o = std::mem::take(&mut kept));
@@ -442,15 +452,15 @@ impl<'a> Command<'a> {
     /// version.
     fn direct(&self, command: &[OsString], input: &Input) -> bool {
         let simple = command.first().is_some_and(|c| c == "start" || c == "shortcut" || c == "screenshot");
-        simple && !matches!(input, Input::File(_)) && (self.starting.is_some() || self.ahl.at.run.join("sock/ahl.sock").exists())
+        simple && !matches!(input, Input::File(_)) && (self.starting.is_some() || self.ahl.socket("ahl.sock").is_some())
     }
 
     fn ask(&mut self, command: &[OsString], out: Option<&mut Vec<u8>>, mut errors: File) -> Done<u8> {
         self.await_start(None)?;
-        let socket = self.ahl.at.run.join("sock/ahl.sock");
+        let Some(socket) = self.ahl.socket("ahl.sock") else { return Ok(NO_BROKER) };
         let answer = match out {
-            Some(out) => ask::ask(&socket, &self.with, command, out),
-            None => ask::ask(&socket, &self.with, command, &mut std::io::stdout()),
+            Some(out) => ask::ask(&held(&socket), &self.with, command, out),
+            None => ask::ask(&held(&socket), &self.with, command, &mut std::io::stdout()),
         };
         Ok(answer.unwrap_or_else(|e| {
             let _ = writeln!(errors, "ahl: {}", e.text);
@@ -460,8 +470,8 @@ impl<'a> Command<'a> {
 
     /// The shell's client, whose sandbox and VM are made ready while the services still start.
     fn shell(&mut self, command: &[OsString], input: &mut Input, out: Option<&mut Vec<u8>>, errors: File) -> Done<u8> {
-        let mut c = self.ahl.itself_as("sandbox");
-        c.args(["am", "cmd"]).args(command).env_remove("WAYLAND_DISPLAY").envs(self.with.variables()).stderr(errors);
+        let mut c = view::shell(self.ahl)?;
+        c.args(command).envs(self.with.variables()).stderr(errors);
         if self.starting.is_some() {
             c.env("AHL_WAIT", (limit().as_secs() + 10).to_string());
         }
@@ -495,8 +505,8 @@ impl<'a> Command<'a> {
 
 /// Ends the world and its apps; an error: it still runs. Nothing starts meanwhile.
 pub fn stop(ahl: &Install) -> Result<()> {
-    let _lock = data::lock(&ahl.at.home.join("start.lock"), FlockOperation::LockExclusive)?;
-    let _ = std::fs::remove_file(ahl.at.run.join("update")); // no new version takes over
+    let _lock = data::lock(&ahl.at.outside.join("start.lock"), FlockOperation::LockExclusive)?;
+    no_update(ahl);
     if ahl.running() {
         end_world(ahl)?;
     }
@@ -506,18 +516,26 @@ pub fn stop(ahl: &Install) -> Result<()> {
     Ok(())
 }
 
+/// No new version takes over: as the world asks for it by run/quit (ahl.DeviceLife).
+fn no_update(ahl: &Install) {
+    let _ = std::fs::remove_file(ahl.at.outside.join("update"));
+    if let Ok(Some(run)) = ahl.data().and_then(|d| d.below("run")) {
+        let _ = run.remove("update"); // (an earlier AHL's)
+    }
+}
+
 /// As a device shuts down (AOSP's ShutdownThread: its broadcast takes up to 10 s); its apps end with it.
 fn end_world(ahl: &Install) -> Result<()> {
-    let alive = ahl.at.run.join("alive.lock");
     let mut shutdown = None;
     if ahl.running_build() == ahl.build() {
-        let log = File::create(ahl.at.log.join("shell-shutdown.log")).about("shell-shutdown.log")?;
-        let mut c = ahl.itself_as("sandbox");
-        c.args(["am", "cmd", "shutdown"]).env_remove("WAYLAND_DISPLAY").stdin(Stdio::null()).stdout(Stdio::null()).stderr(log);
+        let log = File::create(ahl.at.said.join("shell-shutdown.log")).about("shell-shutdown.log")?;
+        let mut c = view::shell(ahl)?;
+        c.arg("shutdown").stdin(Stdio::null()).stdout(Stdio::null()).stderr(log);
         shutdown = c.spawn().ok();
     } else {
         // one of another version does not understand this one's shell: as at the session's end (ahl.SessionEnd)
-        for p in data::holders(6, &alive) {
+        let alive = ahl.alive().and_then(|f| f.metadata().ok());
+        for p in alive.map_or(vec![], |m| data::holders(6, &m)) {
             let _ = kill_process(p, Signal::TERM);
         }
     }
@@ -526,8 +544,8 @@ fn end_world(ahl: &Install) -> Result<()> {
     while ahl.running() && begun.elapsed() < Duration::from_secs(25) {
         if !killed && begun.elapsed() > Duration::from_secs(20) {
             killed = true;
-            // one that hangs: `ahl broker` and all in its sandbox
-            let left = data::holders(7, &ahl.broker_lock());
+            // one that hangs
+            let left = ahl.broker_processes();
             if !left.is_empty() {
                 eprintln!("ahl: the broker does not answer, killed");
                 for p in left {

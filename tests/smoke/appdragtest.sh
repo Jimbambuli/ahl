@@ -4,7 +4,7 @@ ok=0
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
 rm -f $O/summary.txt $O/testdnd.log
 B=$T/broker S=io.github.jimbambuli.ahl.settings P=io.github.jimbambuli.ahl.hello WI=io.github.jimbambuli.ahl.win
-BL=$AHL_HOME/log/broker.log F=$T/own/bin/fakein D=$O/testdnd.log E=io.github.Jimbambuli.AHL.$P.desktop
+BL=$AHL_HOME.outside/log/broker.log F=$T/own/bin/fakein D=$O/testdnd.log E=io.github.Jimbambuli.AHL.$P.desktop
 await() { local t=$((SECONDS + $1)); shift; until "$@"; do [ $SECONDS -lt $t ] || return 1; sleep 0.1; done; }
 n() { grep -cE "$2" $1 2> /dev/null; }                   # FILE REGEX: the lines that match
 more() { [ $(n "$1" "$2") -gt $3 ]; }                    # FILE REGEX N
