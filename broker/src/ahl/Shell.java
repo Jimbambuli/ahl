@@ -263,7 +263,7 @@ final class Shell {
             case "shortcut": {
                 if (a.length != 3) { log("usage: shortcut PACKAGE ID"); return 2; }
                 try { pm.getPackageInfo(a[1], 0); } catch (PackageManager.NameNotFoundException e) { log("Error: not installed: " + a[1]); return 2; }
-                if (!unlocked()) return 1;
+                if (!startable()) return 1;
                 log("Starting: shortcut " + a[2] + " of " + a[1]);
                 try {
                     if (!android.content.pm.ILauncherApps.Stub.asInterface(D.brokerSm.checkService("launcherapps"))
@@ -346,10 +346,25 @@ final class Shell {
         return false;
     }
 
+    /** The user is unlocked and the shared storage mounted, as when a device's home shows the apps: one started with the world would ask MediaProvider before its volume is there. At most 5 s: without it the app starts all the same */
+    static boolean startable() throws Exception {
+        if (!unlocked()) return false;
+        android.os.storage.IStorageManager sm = android.os.storage.IStorageManager.Stub.asInterface(D.brokerSm.checkService("mount"));
+        long from = System.nanoTime(), ms = 0;
+        while (sm != null && !mounted(sm) && (ms = (System.nanoTime() - from) / 1000000) < 5000) Thread.sleep(5);
+        if (ms > 0) D.log("start: the shared storage waited for: " + ms + " ms");
+        return true;
+    }
+    private static boolean mounted(android.os.storage.IStorageManager sm) throws android.os.RemoteException {
+        for (android.os.storage.VolumeInfo v : sm.getVolumes(0))
+            if (v.getType() == android.os.storage.VolumeInfo.TYPE_EMULATED && v.getMountUserId() == 0 && v.isMountedWritable()) return true;
+        return false;
+    }
+
     /** The app's launcher activity, or the one that takes the link; args: an intent as am start takes it. */
     static int start(PackageManager pm, String pkg, String uri, String[] args) throws Exception {
         try { pm.getPackageInfo(pkg, 0); } catch (PackageManager.NameNotFoundException e) { log("Error: not installed: " + pkg); return 2; }
-        if (!unlocked()) return 1;
+        if (!startable()) return 1;
         Intent i;
         if (uri != null && uri.startsWith("file:")) return startFile(pm, pkg, android.net.Uri.parse(uri).getPath());
         if (uri != null && uri.startsWith("/")) return startFile(pm, pkg, uri);

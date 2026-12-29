@@ -154,6 +154,9 @@ HWC3::Error WaylandFrameComposer::onActiveConfigChange(Display* display) {
     mState->displayWidth = w, mState->displayHeight = h;
     mState->turnedAt = nowNs();
     ALOGI("hwc3-wayland: the display is %dx%d now", w, h);
+    mState->askedPixels = {};
+    if (mState->outputPixels.first > 0 && mState->outputPixels != std::pair(w, h)) mState->askDisplay();   // the output turned meanwhile
+    for (auto& [id, t] : mState->tasks) mState->resize(t.get());   // the sizes that waited for it
     return HWC3::Error::None;
 }
 

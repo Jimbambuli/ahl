@@ -4,6 +4,7 @@
 #   drive PACKAGE ACTION...  appdrive.py on that app's windows (returns 1 on a FAIL)
 #   waitlog FILE REGEX [S]  wait until REGEX is in FILE (default 60 s)
 #   desktop_exec PACKAGE  run the Exec line of the app's desktop entry
+#   mine REGEX  the pids of this test's processes whose command line matches (other tests run the same apps)
 # The broker gets no input devices, sound or camera unless the caller names them (AHL_INPUT, PULSE_SERVER, AHL_PIPEWIRE). env passed on: AHL_STARTER_APK, LANG.
 # usage: pkg.sh TREE OUTDIR SCRIPT    exit status of SCRIPT; at the end the broker is stopped
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); S=$(readlink -f $3)
@@ -27,6 +28,9 @@ NP=\$!
 T=$T CLI=${AHL_TEST_CLI:-$T/own/bin/ahl} O=$O APPS=$RUN/ahl/apps APPSLOG=$RUN/ahl/log DATA=$XDG_DATA_HOME
 drive() { local p=\$1; shift; python3 -I $T/broker/appdrive.py $O $RUN/ahl/log/\$p.log $O/hooks $(readlink -f $T/own)/bin/fakein \$p "\$@" > $O/drive-\$p.txt 2>&1; local r=\$?; cat $O/drive-\$p.txt; [ \$r = 0 ] && ! grep -q '^FAIL' $O/drive-\$p.txt; }
 waitlog() { for i in \$(seq \$(( \${3:-60} * 10 ))); do grep -qaE "\$2" "\$1" 2>/dev/null && return 0; sleep 0.1; done; echo "timeout: \$2 in \$1"; return 1; }
+# this test's processes of a program (its sandboxes show this directory's files, in mountinfo by their path in the file system)
+read -r FSR FST < <(findmnt -nro FSROOT,TARGET -T \$O); FSR=\${FSR%/}/\${O#\${FST%/}/}
+mine() { local p; for p in \$(pgrep -u \$(id -u) -f "\$1"); do grep -qF -e "\$FSR/run/ahl/" -e "\$O/run/ahl/" /proc/\$p/mountinfo /proc/\$p/environ 2> /dev/null && echo \$p; done; }
 desktop_exec() { local e=$XDG_DATA_HOME/applications/io.github.Jimbambuli.AHL.\$1.desktop; [ -f \$e ] || { echo "no desktop entry \$e"; return 1; }
   eval "\$(sed -n 's/^Exec=//p' \$e)"; }
 . $S; RC=\$?

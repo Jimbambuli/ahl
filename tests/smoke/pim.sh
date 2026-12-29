@@ -17,8 +17,10 @@ start pick $PIM/.Main --es url cadd,pick; waitfor 'PIM done cadd' 30; sleep 4
 views com.android.contacts/ > $O/views-pick.txt 2>&1
 tap ContactListItemView#1 com.android.contacts/; waitfor 'PIM picked' 15
 # picker: PICK_CONTACTS (Android 17's contacts picker, Compose: no views to look up) for pim2, the one contact and "Done" tapped in its 412x732 window
+sh activity force-stop ${PIM}2   # as pim above
 start picker ${PIM}2/$PIM.Main --es url picker; waitfor 'Displayed com.android.contactspicker/' 15; sleep 3
-sh input tap 207 529; sleep 2; screenshot $O/shot-picker.png; sh input tap 330 700; waitfor 'PIM done picker' 15
+read -r X Y < <(winpos com.android.contactspicker)   # beside the window of pim
+sh input tap $((X + 207)) $((Y + 529)); sleep 2; screenshot $O/shot-picker.png; sh input tap $((X + 330)) $((Y + 700)); waitfor 'PIM done picker' 15
 world_stop
 applog ${PIM}2 > $O/picker.log
 applog $PIM > $O/app.log

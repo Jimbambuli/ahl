@@ -34,8 +34,8 @@ see() { [ -e "$R$1" ] && echo yes || echo no; }
   echo "writable: $(awk '$6 ~ /^rw/ {print $5}' /proc/$BP/mountinfo | tr '\n' ' ')"
   echo "environment: $(tr '\0' '\n' < /proc/$BP/environ | cut -d= -f1 | sort | tr '\n' ' ')"
   echo "names: $(in_world gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.ListNames 2>&1 | grep -oE "'[a-zA-Z][^']*'" | tr '\n' ' ')"
-  echo "score: broker $(cat /proc/$BP/oom_score_adj), app $(for p in $(pgrep -f "^$P"); do cat /proc/$p/oom_score_adj; done | tr '\n' ' ')"
-  echo "cgroup: broker $(sed 's/.*:://' /proc/$BP/cgroup), app $(for p in $(pgrep -f "^$P" | head -1); do sed 's/.*:://' /proc/$p/cgroup; done)"
+  echo "score: broker $(cat /proc/$BP/oom_score_adj), app $(for p in $(mine "^$P"); do cat /proc/$p/oom_score_adj; done | tr '\n' ' ')"
+  echo "cgroup: broker $(sed 's/.*:://' /proc/$BP/cgroup), app $(for p in $(mine "^$P" | head -1); do sed 's/.*:://' /proc/$p/cgroup; done)"
 } > $O/view.txt 2>&1
 in_world gdbus call --session --timeout 5 --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.FileChooser version > $O/portal.txt 2>&1
 in_world gdbus call --session --timeout 5 --dest org.freedesktop.portal.Flatpak --object-path /org/freedesktop/portal/Flatpak --method org.freedesktop.DBus.Peer.Ping > $O/flatpak.txt 2>&1
@@ -94,10 +94,10 @@ if [ "$HOSTBOX_LOOK" != 1 ]; then
   chk "a file picked in the desktop's dialog is a document, not its path ($D)" "[[ '$D' == */doc/* ]] && [ \"\$(cat $R$D)\" = $M ]"
   $CLI list > /dev/null 2>&1; chk "the next command finds the same world" "[ \"\$(pgrep -f 'ahl.D broker $AHL_RUN/sock' | head -1)\" = $BP ]"
   if [ -n "$AHL_TEST_CLI" ]; then   # an AppImage under a new name: the menu entries follow
-    ln "$AHL_TEST_CLI" $O/moved.AppImage && $O/moved.AppImage list > /dev/null 2>&1; pkill -f "^$P\$"; sleep 2; desktop_exec $P > $O/entry.txt 2>&1
-    chk "an AppImage under a new name: the entry starts the app with it" "[ \"\$(readlink $AHL_HOME.AppImage)\" = $O/moved.AppImage ] && pgrep -f '^$P\$' > /dev/null && [ \"\$(pgrep -f 'ahl.D broker $AHL_RUN/sock' | head -1)\" = $BP ]"
+    ln "$AHL_TEST_CLI" $O/moved.AppImage && $O/moved.AppImage list > /dev/null 2>&1; kill $(mine "^$P\$"); sleep 2; desktop_exec $P > $O/entry.txt 2>&1
+    chk "an AppImage under a new name: the entry starts the app with it" "[ \"\$(readlink $AHL_HOME.AppImage)\" = $O/moved.AppImage ] && [ -n \"\$(mine '^$P\$')\" ] && [ \"\$(pgrep -f 'ahl.D broker $AHL_RUN/sock' | head -1)\" = $BP ]"
   fi
-  chk "a kernel out of memory takes an app before the broker" "[ $(cat /proc/$(pgrep -f "^$P" | head -1)/oom_score_adj) -gt $(cat /proc/$BP/oom_score_adj) ]"
+  chk "a kernel out of memory takes an app before the broker" "[ $(cat /proc/$(mine "^$P" | head -1)/oom_score_adj) -gt $(cat /proc/$BP/oom_score_adj) ]"
 fi
 $CLI stop > /dev/null 2>&1
 chk "nothing of the world is left (its instance's directory, the buses' filter)" "[ -z \"\$(ls -A $XDG_RUNTIME_DIR/.flatpak 2>/dev/null)\" ] && ! pgrep -f 'xdg-dbus-proxy.*$AHL_RUN' > /dev/null"

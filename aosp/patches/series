@@ -132,6 +132,7 @@ packages/apps/DeskClock packages-apps-DeskClock-0002-missed-alarm-of-another-app
 packages/apps/DeskClock packages-apps-DeskClock-0003-channels-in-use.diff faults
 packages/apps/Gallery2 packages-apps-Gallery2-0001-only-a-picker.diff desktop-services
 packages/apps/HTMLViewer packages-apps-HTMLViewer-0001-behind-the-desktops-programs.diff desktop-services
+packages/apps/Settings packages-apps-Settings-0001-password-field-after-a-lockout.diff faults
 packages/modules/Bluetooth packages-modules-Bluetooth-0001-stack-of-the-product.diff desktop-services
 packages/modules/Connectivity packages-modules-Connectivity-0001-without-the-bpf-filesystem.diff desktop-kernel
 packages/modules/Connectivity packages-modules-Connectivity-0002-tethering-in-the-system-process.diff desktop-services

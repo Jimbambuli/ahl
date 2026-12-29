@@ -193,7 +193,8 @@ void State::loop() {
                 tell("scale %ld", std::lround(scale * 120));   // the desktop's scale, in 1/120 (as wp_fractional_scale_v1)
                 {
                     std::scoped_lock l(mu);
-                    if (outputPixels.first > 0) tell("display %d %d", outputPixels.first, outputPixels.second);
+                    askedPixels = {};
+                    if (outputPixels.first > 0) askDisplay();
                     toldDesktop.clear();
                     tellDesktop();
                 }

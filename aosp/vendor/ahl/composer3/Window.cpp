@@ -91,6 +91,12 @@ void surfaceConfigure(void* data, xdg_surface* xs, uint32_t serial) {
             }
             return;
         }
+        // the window's next frame has the size of the configure before already: it answers that one, not this (KWin takes the size
+        // of a maximized window from its answer)
+        if (t->configureSerial != 0 && (t->w != t->sinceW || t->h != t->sinceH)) {
+            xdg_surface_ack_configure(xs, t->configureSerial);
+            t->configureSerial = 0;
+        }
         if (t->configureSerial == 0) t->sinceW = t->w, t->sinceH = t->h;
         t->configureSerial = serial;
         return;
@@ -333,9 +339,13 @@ int32_t State::Task::inset() const { return framed && !maximized && !fullscreen 
 // a size told before is not answered yet (mu held). A window resizes as a Wayland client does: with the latest configure,
 // one size at a time: the next once the broker applied the size ("applied": the app draws it meanwhile, and the next size
 // follows a frame of the desktop later, not after the app's frame two frames later), kept it, or the window
-// shows another size; the broker applies only the latest of sizes that come faster
+// shows another size; the broker applies only the latest of sizes that come faster. A size for a turn the display is not asked
+// for yet waits for it (askDisplay): the display before would cut it
 void State::resize(Task* t) {
-    if (t->resizing || t->askedW <= 0 || t->askedH <= 0 || (t->askedW == logical(t->w) && t->askedH == logical(t->h))) return;
+    if (t->resizing || t->askedW <= 0 || t->askedH <= 0) return;
+    // the window has it, unless another size told is still to come
+    if (t->askedW == logical(t->w) && t->askedH == logical(t->h) && (t->toldW == 0 || (t->toldW == t->w && t->toldH == t->h))) return;
+    if (askedPixels.first > 0 && askedPixels != outputPixels) return;
     const long w = std::lround(t->askedW * scale), h = std::lround(t->askedH * scale);
     if (w == t->toldW && h == t->toldH) return;
     t->resizing = true;
