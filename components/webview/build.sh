@@ -1,5 +1,5 @@
 #!/bin/bash
-# components/webview/build.sh: the WebView AHL delivers, built from Chromium's sources as they are. By hand, about once a month (docs/webview.md); AHL's
+# components/webview/build.sh: the WebView AHL delivers, built from Chromium's sources and the patches beside this script. By hand, about once a month (docs/webview.md); AHL's
 # own build takes the finished APK (components/webview.sh) and needs none of this.
 #   build.sh check           what the build needs of the machine: commands, space, memory
 #   build.sh fetch VERSION   the sources at the tag VERSION, without history, and what its DEPS name for Android. In a tree that is there only what changed is written
@@ -19,6 +19,13 @@ O=$S/out/$A
 KEEP=${AHL_WEBVIEW_KEEP_GB:-16} MEM=${AHL_WEBVIEW_MEM_GB:-24} T0=$(date +%s)
 say() { echo "webview: $* ($(( $(date +%s) - T0 )) s, $(df --output=avail -BG $W | tail -1 | tr -dc 0-9) GB free)"; }
 die() { echo "webview: $*" >&2; exit 1; }
+# Chromium's tree with (TREE of patched) or without (HEAD) the patches in patches/: only the files that differ are written, a change by hand ends it
+patched() (
+  export GIT_INDEX_FILE=$W/tmp/index; rm -f $GIT_INDEX_FILE; cd $S && git read-tree HEAD
+  for p in $H/patches/*.diff; do git apply --cached $p || die "$p does not apply"; done
+  git write-tree
+)
+tree() { git -C $S update-index -q --refresh || true; git -C $S read-tree -u -m "$(git -C $S write-tree)" "$1" || die "$S has changes"; }
 avail() { awk '/^MemAvailable:/ {print int($2 / 1048576)}' /proc/meminfo; }
 mkdir -p $W/home $W/tmp
 # what depot_tools, cipd and vpython keep is here and not in the user's home; no reports to Google, no update on their own
@@ -55,6 +62,7 @@ EOF
   have=$(git -C $S describe --tags --exact-match HEAD 2> /dev/null || true)
   if [ "$have" != "$v" ]; then
     git -C $S fetch -q --depth 1 origin "refs/tags/$v:refs/tags/$v"
+    [ -z "$have" ] || tree HEAD
     git -C $S checkout -q "$v"   # writes the files that differ and no other
   fi
   say "src is $v"
@@ -68,6 +76,7 @@ EOF
 }
 
 gen() {
+  local t; t=$(patched); tree $t
   mkdir -p $O; { cat $H/args.gn; printf "target_cpu = $CPU\n"; } > $W/tmp/args-$A.gn
   cmp -s $W/tmp/args-$A.gn $O/args.gn || cp $W/tmp/args-$A.gn $O/args.gn
   (cd $S && buildtools/linux64/gn gen out/$A)
@@ -107,14 +116,15 @@ compile() {
 }
 
 pack() {
-  local v a g f to url c lic path tree n u=$O/lib.unstripped/libwebviewchromium.so; v=$(git -C $S describe --tags --exact-match HEAD); a=ahl-webview-$v-$A.apk g=ahl-webview-$v-$A-args.gn
-  [ "$(git -C $S status --porcelain --untracked-files=no | wc -l)" = 0 ] || die "$S has changes"
+  source $R/components/webview.sh
+  local v a g f to url c lic path tree n u=$O/lib.unstripped/libwebviewchromium.so; v=$(git -C $S describe --tags --exact-match HEAD); [ $v = $WV_VERSION ] || die "the tree is $v, data/webview-sources.txt names $WV_VERSION"; a=ahl-webview-$WV_NAME-$A.apk g=ahl-webview-$WV_NAME-$A-args.gn
+  [ "$(patched)" = "$(git -C $S write-tree)" ] && git -C $S diff --quiet || die "$S has other changes than components/webview/patches: gen, compile"
   [ $A != arm64 ] || u=$O/android_clang_arm64_webview/lib.unstripped/libwebviewchromium.so   # there Chromium has a toolchain for the WebView's own profile
   mkdir -p $W/release; cp $O/apks/SystemWebView64.apk $W/release/$a; cp $O/args.gn $W/release/$g
   n=$($S/third_party/llvm-build/Release+Asserts/bin/llvm-readelf -n $u | sed -n 's/.*Build ID: //p')
   [ -n "$n" ] && mkdir -p $W/symbols && { [ -f $W/symbols/$n.so.xz ] || { xz -T4 -c $u > $W/symbols/$n.so.xz.part && mv $W/symbols/$n.so.xz.part $W/symbols/$n.so.xz; }; } || die "no symbols kept"
   echo "$n  $a" >> $W/symbols/index.txt; sort -u -o $W/symbols/index.txt $W/symbols/index.txt
-  (cd $W/release && sha256sum $a $g > ahl-webview-$v-$A-SHA256SUMS)
+  (cd $W/release && sha256sum $a $g > ahl-webview-$WV_NAME-$A-SHA256SUMS)
   echo "components/webview.sh:"
   echo "WV_SHA256_$A=$(sha256sum < $W/release/$a | cut -d' ' -f1)"
   echo; echo "data/webview-sources.txt:"; echo "version $v DAY   # the day Chrome for Android got it"

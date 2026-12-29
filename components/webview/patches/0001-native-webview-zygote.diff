@@ -1,0 +1,50 @@
+Renderers without Java, if the platform says so
+
+WebViewDelegate.isNativeWebViewZygoteEnabled of Android 17 is no public API: the
+class that asks it is only in Google's builds, and all others answer no. Ask it here.
+
+diff --git a/android_webview/glue/BUILD.gn b/android_webview/glue/BUILD.gn
+--- a/android_webview/glue/BUILD.gn
++++ b/android_webview/glue/BUILD.gn
+@@ -66,6 +66,7 @@ android_library("glue_java") {
+     "java/src/com/android/webview/chromium/GraphicsUtils.java",
+     "java/src/com/android/webview/chromium/NoVarySearchData.java",
+     "java/src/com/android/webview/chromium/PacProcessorImpl.java",
++    "java/src/com/android/webview/chromium/PlatformFlaggedApiDelegate.java",
+     "java/src/com/android/webview/chromium/PrefetchOperationCallback.java",
+     "java/src/com/android/webview/chromium/PrefetchOperationResult.java",
+     "java/src/com/android/webview/chromium/PrefetchOperationStatusCode.java",
+diff --git a/android_webview/glue/java/src/com/android/webview/chromium/PlatformFlaggedApiDelegate.java b/android_webview/glue/java/src/com/android/webview/chromium/PlatformFlaggedApiDelegate.java
+new file mode 100644
+index 0000000000..3c06b3876d
+--- /dev/null
++++ b/android_webview/glue/java/src/com/android/webview/chromium/PlatformFlaggedApiDelegate.java
+@@ -0,0 +1,28 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++package com.android.webview.chromium;
++
++import android.webkit.WebViewDelegate;
++
++import org.chromium.base.AconfigFlaggedApiDelegate;
++import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.ServiceImpl;
++
++/** Asks the platform for flagged APIs that the public SDK does not have. */
++@NullMarked
++@ServiceImpl(AconfigFlaggedApiDelegate.class)
++public class PlatformFlaggedApiDelegate implements AconfigFlaggedApiDelegate {
++    @Override
++    public boolean isNativeWebViewZygoteEnabled(WebViewDelegate delegate) {
++        try {
++            return (boolean)
++                    WebViewDelegate.class
++                            .getMethod("isNativeWebViewZygoteEnabled")
++                            .invoke(delegate);
++        } catch (ReflectiveOperationException e) {
++            return false; // Android 16 and older
++        }
++    }
++}

@@ -260,10 +260,12 @@ static void none_left(void) {
     if (NEXT(log_print) != NULL) next.log_print(6 /* ANDROID_LOG_ERROR */, "ahl-appzygote", "pid %d kept capabilities: ends", getpid());
     _exit(1);
 }
+static int32_t is_domain(const char* seinfo, const char* domain) {
+    const size_t l = strlen(domain);
+    return seinfo != NULL && strncmp(seinfo, domain, l) == 0 && (seinfo[l] == '\0' || seinfo[l] == ':');
+}
 int selinux_android_setcontext(uid_t uid, bool system_server, const char* seinfo, const char* name) {
-    const char* domain = native_zygote ? "native_app_zygote" : "app_zygote";
-    const size_t dl = strlen(domain);
-    const int32_t app_zygote = zygote_process && !child_zygote && seinfo != NULL && strncmp(seinfo, domain, dl) == 0 && (seinfo[dl] == '\0' || seinfo[dl] == ':');
+    const int32_t app_zygote = zygote_process && !child_zygote && (native_zygote ? is_domain(seinfo, "native_app_zygote") || is_domain(seinfo, "native_webview_zygote") : is_domain(seinfo, "app_zygote"));
     if (app_zygote) {   // AOSP leaves it CAP_SETPCAP of its zygote's; the app's code runs in it and its forks have nothing to drop
         struct __user_cap_header_struct h = {_LINUX_CAPABILITY_VERSION_3, 0};
         struct __user_cap_data_struct none[2] = {{0}};

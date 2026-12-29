@@ -217,6 +217,7 @@ final class SystemZygote {
         AppZygote z;
         String real;
         int pid;   // of an app's: as seen here
+        byte[] message;   // of the native WebView zygote: the request for it, with which each sandbox forks its own
 
         void named() {
             if (name == null || !name.matches(CHILD_DIR + "[0-9a-f-]{36}")) throw new IllegalArgumentException("child zygote socket " + name + ": not " + CHILD_DIR + "UUID");
@@ -322,10 +323,15 @@ final class SystemZygote {
 
     /** --start-child-zygote: the child's socket is served here at the path ZygoteProcess names (a filesystem socket, since AOSP's abstract one would be open to every process in the host's network namespace); any other name is refused. The pid of its placeholder process, or -1 */
     private static int startChild(List<String> args) {
+        Child child = new Child();
+        for (String a : args) if (a.startsWith("--zygote-socket=")) child.name = a.substring(16);
+        return startChild(child);
+    }
+
+    static int startChild(Child child) {
         try {
-            Child child = new Child();
-            for (String a : args) if (a.startsWith("--zygote-socket=")) child.name = a.substring(16);
             child.named();
+            if (child.nativeOnly) child.app = SystemServices.ctx.getPackageManager().getApplicationInfo(webViewProvider(), 0);   // (no --preload-app)
             Server srv = serveChild(child);
             Process holder = new ProcessBuilder("/system/bin/sleep", "2147483647").redirectErrorStream(true)
                     .redirectOutput(new java.io.File("/dev/null")).start();
@@ -338,7 +344,7 @@ final class SystemZygote {
             D.log("system zygote: child zygote " + child.name + " served here, placeholder pid " + pid);
             return pid;
         } catch (Throwable e) {
-            D.warn("system zygote: child zygote " + args + ": " + android.util.Log.getStackTraceString(e));
+            D.warn("system zygote: child zygote " + child.name + ": " + android.util.Log.getStackTraceString(e));
             return -1;
         }
     }
@@ -797,6 +803,29 @@ final class SystemZygote {
                 byte[] r = new byte[NativeZygote.MAX];
                 return java.util.Arrays.copyOf(r, android.system.Os.read(c.getFileDescriptor(), r, 0, r.length));
             } catch (android.system.ErrnoException e) { throw new java.io.IOException(e); }
+        }
+
+        private Child webView;
+        private final Object webViewLock = new Object();
+        /** This sandbox' own native WebView zygote, forked with ActivityManager's request for the one of the device (of) and confined as an app's (jni/appzygote_device.c). It has the WebView's library for the renderers of this app and ends with the sandbox. */
+        Child webView(Child of) throws java.io.IOException {
+            synchronized (webViewLock) {
+                if (webView != null && webView.name.equals(of.name) && StorageProgram.runs(webView.pid)) return webView;
+                if (webView != null) try { android.system.Os.kill(webView.pid, android.system.OsConstants.SIGKILL); } catch (android.system.ErrnoException e) { }   // another WebView's
+                webView = null;
+                Child c = new Child();
+                c.name = of.name;
+                c.nativeOnly = true;
+                c.app = of.app;
+                c.z = this;
+                c.real = sockets + CHILD_DIR.substring("/dev/socket/".length()) + of.name.substring(CHILD_DIR.length());
+                new java.io.File(c.real).delete();
+                int inner = NativeZygote.pid(askNative(of.message, null));
+                c.pid = inner > 0 ? outerPid(pid, inner) : -1;
+                if (c.pid <= 0) throw new java.io.IOException("the native zygote answered " + inner + " for the WebView zygote");
+                D.log("system zygote: WebView zygote of the sandbox of " + (uids == null ? "uid " + sandbox : "the system's packages") + ", pid " + inner + ", here " + c.pid);
+                return webView = c;
+            }
         }
 
         /** a connection to the zygote peer (0: whoever listens) at path, by packets or as a stream, each step of it at most ms; one binding just now (an app's child zygote after its fork) is waited for, up to 10 s */

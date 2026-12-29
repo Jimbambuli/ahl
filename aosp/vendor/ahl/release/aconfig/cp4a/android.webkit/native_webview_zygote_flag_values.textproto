@@ -1,0 +1,7 @@
+# WebView's renderers are native services (libwebviewchromium.so alone), forked by a zygote without a Java runtime
+flag_value {
+  package: "android.webkit"
+  name: "native_webview_zygote"
+  state: ENABLED
+  permission: READ_ONLY
+}

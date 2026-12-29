@@ -30,7 +30,8 @@ final class NativeZygote {
             int type = parcel.octet(0);
             Table m = parcel.table(1), common = m.table(0);
             int uid = common.number(0);
-            SystemZygote.Fork ask = z -> pid(z.askNative(message, child));
+            // a WebView renderer comes from the WebView zygote of its app's sandbox
+            SystemZygote.Fork ask = z -> pid(z.askNative(message, child != null && child.z == null ? z.webView(child) : child));
             if (type == SPAWN && m.octet(1) == ANDROID_NATIVE) {
                 // the zygote confines an isolated process alone (jni/appzygote_device.c); AMS asks it for no other
                 if (!android.os.Process.isIsolated(uid)) throw new IllegalArgumentException("uid " + uid + " is not isolated");
@@ -41,7 +42,8 @@ final class NativeZygote {
                 SystemZygote.Child c = new SystemZygote.Child();
                 c.name = m.string(1);
                 c.nativeOnly = true;
-                return SystemZygote.startAppChild(ask, c, uid);   // (an app's alone: WebView's is off in this release, android.webkit.native_webview_zygote)
+                if (uid == android.os.Process.WEBVIEW_ZYGOTE_UID) { c.message = message; return SystemZygote.startChild(c); }
+                return SystemZygote.startAppChild(ask, c, uid);
             }
             throw new IllegalArgumentException("message " + type + (child != null ? " to a child zygote" : ""));
         } catch (Throwable e) {
@@ -51,7 +53,7 @@ final class NativeZygote {
     }
 
     /** the pid in the zygote's answer: in the app's pid namespace */
-    private static int pid(byte[] answer) throws java.io.IOException {
+    static int pid(byte[] answer) throws java.io.IOException {
         try {
             Table parcel = Table.root(answer);
             if (parcel.octet(0) == SPAWN_RESPONSE) return parcel.table(1).number(0);
