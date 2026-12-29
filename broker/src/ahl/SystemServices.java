@@ -181,8 +181,9 @@ final class SystemServices {
             ams.setUsageStatsManager(LocalServices.getService(android.app.usage.UsageStatsManagerInternal.class));
         });
         steps.put("webview", () -> {
-            if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WEBVIEW))
-                webView = ssm.startService(com.android.server.webkit.WebViewUpdateService.class);
+            if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WEBVIEW)) return;
+            android.webkit.WebViewFactory.prepareWebViewInZygote();   // the system server has it from its zygote: the library's address, which it tells the native WebView zygote
+            webView = ssm.startService(com.android.server.webkit.WebViewUpdateService.class);
         });
         steps.put("rollback", () -> ssm.startService(com.android.server.rollback.RollbackManagerService.class));
         steps.put("tombstones", () -> {
