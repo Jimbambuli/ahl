@@ -535,6 +535,19 @@ static int32_t by_path(int fd) {
     }
     return paths > 0;
 }
+int getsockopt(int fd, int level, int name, void* value, socklen_t* len);
+// AOSP's native zygote serves whoever connects (a device's SELinux lets the system server alone); here the app's processes have the kernel uid of its sockets, so it gets the broker's connections alone
+int accept(int s, struct sockaddr* a, socklen_t* l) {
+    for (;;) {
+        const int32_t fd = accept4(s, a, l, 0);
+        if (fd < 0 || !native_zygote || isolated >= 0) return fd;
+        struct ucred c = {.uid = (uid_t)-1};
+        socklen_t n = sizeof(c);
+        if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &c, &n) == 0 && c.uid == 1000) return fd;   // AID_SYSTEM
+        tell(19, "a process of the app's sandbox at the native zygote's socket: refused");
+        close(fd);
+    }
+}
 int getsockopt(int fd, int level, int name, void* value, socklen_t* len) {
     int32_t rc = NEXT(getsockopt)(fd, level, name, value, len);
     if (rc != 0 || level != SOL_SOCKET || name != SO_PEERCRED || len == NULL || *len < sizeof(struct ucred)) return rc;
@@ -737,6 +750,12 @@ static void native_zygote_service(void) {
         return;
     }
     if (fork() != 0) _exit(0);
+    // all that comes from here is isolated: no_new_privs, with which the filters need no capability of the app's zygote
+    for (int32_t i = 0, b; (b = NEXT(prctl)(PR_CAPBSET_READ, i, 0, 0, 0)) >= 0; i++) if (b > 0) NEXT(prctl)(PR_CAPBSET_DROP, i, 0, 0, 0);
+    struct __user_cap_header_struct h = {_LINUX_CAPABILITY_VERSION_3, 0};
+    struct __user_cap_data_struct none[2] = {{0}};
+    if (NEXT(prctl)(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 || syscall(SYS_capset, &h, none) != 0) { fprintf(stderr, "ahl-appzygote: zygote_next: %s\n", strerror(errno)); _exit(1); }
+    none_left();
     setenv("AHL_NATIVE_ZYGOTE", "1", 1);
     NEXT(prctl)(PR_SET_NAME, "zygote_next-init", 0, 0, 0);
     for (;; sleep(5)) {

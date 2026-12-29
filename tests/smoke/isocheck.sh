@@ -42,15 +42,17 @@ iso_check() {   # MODE ABI
   local x y u; for x in tryn trynz; do
     u=99[0-9]{3}; [ $x = tryn ] || u=9[0-8][0-9]{3}   # an app zygote's isolated uids are a range of their own (Process.FIRST_APP_ZYGOTE_ISOLATED_UID)
     chk "$m: $x: a service of native code alone starts in an isolated process of its own" "grep -qE '^ISO $x uid=$u pid ' $f && [ \$(sed -nE 's/^ISO $x uid=($u) .*/\1/p' $f) != \$(sed -nE 's/^ISO try uid=([0-9]+) .*/\1/p' $f) ]"
-    grep -E "^ISO $x [a-z0-9-]+=" $f | grep -vE "^ISO $x (uid|preload|setuid-app|setuid-other|native-zygote-socket|dumpable-libc|dumpable-call)=" | sed "s/^ISO $x //" | sort -t= -k1,1 > $O/$m-$x.txt
+    grep -E "^ISO $x [a-z0-9-]+=" $f | grep -vE "^ISO $x (uid|preload|setuid-app|setuid-other|native-zygote-socket|native-zygote-serves|dumpable-libc|dumpable-call)=" | sed "s/^ISO $x //" | sort -t= -k1,1 > $O/$m-$x.txt
     grep -v '^own-' $O/$m-$x.txt | join -t= -a1 -e none -o 0,1.2,2.2 - <(sort -t= -k1,1 $O/$m-try-b.txt) | awk -F= '$2 != $3 {print $1 "=" $2 "/" $3}' > $O/$m-$x-differ.txt
     chk "$m: $x: it reaches what a Java one reaches, no more$(sed 's/^/ /' $O/$m-$x-differ.txt | head -6 | tr -d '\n' | sed 's/^/; native\/Java:/')" "[ \$(wc -l < $O/$m-$x.txt) -ge 90 ] && [ ! -s $O/$m-$x-differ.txt ]"
     y=$(diff <(sed -n 's/^own-zygote-/zygote-/p' $O/$m-$x.txt) <(grep '^zygote-' $O/$m-$x.txt | grep -v '^zygote-socket=') | grep '^[<>]' | head -4 | tr '\n' ' ')
     chk "$m: $x: its own zygote is as closed to it as the app's${y:+; not so: $y}" "[ -z '$y' ] && [ \$(grep -c '^own-zygote-' $O/$m-$x.txt) = 15 ] && [ \"\$(sed -n 's/^ISO $x native-zygote-socket=//p' $f)\" = \"\$(sed -n 's/^ISO $x zygote-socket=//p' $f)\" ]"
+    chk "$m: $x: the native zygote does not serve it: $(sed -n "s/^ISO $x native-zygote-serves=//p" $f)" "grep -qxE 'ISO $x native-zygote-serves=e[0-9]+' $f"
     chk "$m: $x: it cannot make itself dumpable, whatever libc says" "grep -qx 'ISO $x dumpable now 0' $f"
     chk "$m: $x: no capability, no_new_privs, a seccomp filter, no other uid" "[ \$(grep -cE '^ISO $x status Cap(Inh|Prm|Eff|Bnd|Amb):.0+\$' $f) = 5 ] && grep -qE '^ISO $x status NoNewPrivs:.1\$' $f && grep -qE '^ISO $x status Seccomp:.2\$' $f && [ \$(grep -cE '^ISO $x setuid-(app|other)=e' $f) = 2 ]"
     chk "$m: $x: it holds no descriptor of the app's data or of a zygote's" "[ \$(grep -c '^ISO $x fd ' $f) -ge 3 ] && ! grep '^ISO $x fd ' $f | grep -qE 'secret|/data/data/|/data/user/|/data/system|signalfd'"
   done
+  chk "$m: nor the app, whose zygote it is" "[ \$(grep -cx 'ISO app native-zygote-serves=e104' $f) = 2 ]"
   local nw="data=-13 write=-13 tcp=-13 broker=-13 bind-data=-13"; [[ "$abi" = [15] ]] && nw="data=-13 write=-13 tcp=-13 bind-data=-13"; [ "$abi" = 0 ] && nw="write=-13 tcp=-13"
   pz=$(sed -n 's/^ISO trynz preload=//p' $f) miss=; for w in $nw; do [[ " $pz " = *" $w "* ]] || miss="$miss $w"; done
   chk "$m: the native app zygote's preload ran with the app's uid in the process its service is forked from, and reaches no more than the Java one's${miss:+; not so:$miss}" \
