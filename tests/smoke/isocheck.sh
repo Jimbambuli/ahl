@@ -78,6 +78,9 @@ iso_check() {   # MODE ABI
   iso_dumpable $m $([[ $m = open || $m = abi1 ]] && echo 1 || echo 0) e13
   [[ $m = open || $m = abi1 ]] && chk "$m: of the dumpable app's descriptors it sees the numbers, neither what they are nor a way to open one" "[ \$(grep -cE '^ISO tryz? app-(fd5|fd6|root|cwd|maps)=e13\$' $f) = 10 ]"
   [ "$abi" != 0 ] && [ "$abi" != 1 ] && chk "$m: the Landlock layer of the sandbox' view of /sys is set (the app does not list /)" "grep -q '^ISO root refused' $f"
+  sed -n 's/^ISO try missing //p' $f > $O/$m-missing.txt
+  n=$(missing_wrong $O/$m-missing.txt creat execve unlink rmdir mkdir rename link symlink chmod truncate utimensat)
+  chk "$m: a missing path is ENOENT to an isolated process, or the call refused, also after a malloc(): $n" "[ '$n' = none ]"
   [ $m != arm64 ] && chk "$m: the library's code is the machine's ($(uname -m))" "grep -q '^ISO try arch=$(uname -m | sed s/aarch64/arm64/)' $f"
   case $m in
     arm64) chk "arm64: the library's code is arm64, its calls made through the native bridge" "grep -q '^ISO try arch=arm64' $f && ! grep -q '=e9998' $f"

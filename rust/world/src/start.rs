@@ -145,10 +145,11 @@ pub fn world(p: &Paths, numbers: broker::Numbers) -> Result<()> {
     let folders = data::folders(p)?;
     mounts.append(&folders.list("/storage/emulated/0/", true));
     product(p, starter.as_deref())?;
-    let f = p.v.join("app-seccomp.bpf");
-    std::fs::write(&f, filter::apps(filter::keeps_names())).about(f.display())?;
-    let f = p.v.join("alone-seccomp.bpf");
-    std::fs::write(&f, filter::alone()).about(f.display())?;
+    let names = filter::keeps_names();
+    for (name, program) in [("app", filter::apps(names)), ("other", filter::others(names)), ("alone", filter::alone())] {
+        let f = p.v.join(format!("{name}-seccomp.bpf"));
+        std::fs::write(&f, program).about(f.display())?;
+    }
     session.extend(shared(p, &folders)?);
     // a read-only descriptor handed to an app of another uid group stays read only by it; ends with this sandbox
     let reader = reader(p, &session)?;

@@ -30,6 +30,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "../../missing.h"
+
 static char early[1 << 17];   // what was seen before the app gave a file
 static size_t early_n;
 static FILE* out;
@@ -442,6 +444,9 @@ JNIEXPORT void JNICALL Java_io_github_jimbambuli_ahl_envtest_Main_report(JNIEnv*
     out = f;
     threads("later");
     fflush(f);
+    char answers[2048], *rest = answers;
+    missing(answers, sizeof(answers));
+    for (char* l; (l = strsep(&rest, "\n")) != NULL && *l != 0;) say("C missing|%s\n", l);
     everything();
     out = NULL;
     fclose(f);
