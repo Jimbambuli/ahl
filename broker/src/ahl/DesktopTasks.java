@@ -172,6 +172,7 @@ final class DesktopTasks {
                     raised.remove(id);
                     homeFirst.remove(id);
                     free.remove(id);
+                    sized.remove(id);
                     turnedByDesktop.remove(id);
                     synchronized (DesktopTasks.class) { aspects.remove(id); aspectBars.remove(id); }
                     pkgOf.remove(id);
@@ -510,6 +511,9 @@ final class DesktopTasks {
         for (java.util.Map.Entry<Integer, String> e : pkgOf.entrySet()) if (e.getValue().equals(pkg)) lastSize.remove(e.getKey());
     }
 
+    // tasks whose window told its size (kept)
+    private static final java.util.Set<Integer> sized = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     private static void remember(int id) {
         String pkg = pkgOf.get(id), size = lastSize.remove(id);
         if (pkg == null || size == null || !remembers(pkg)) return;
@@ -530,6 +534,8 @@ final class DesktopTasks {
         }
         int[] a = own.get(id), hs = a == null || !grown.contains(id) && width == a[0] && height == a[1] ? new int[2] : WindowBar.heights(id);
         String size = dp(width, height - hs[0] - hs[1], me.configuration.densityDpi / (float) android.util.DisplayMetrics.DENSITY_DEFAULT);
+        // a window opened before AHL Settings' size was chosen tells it the size it opened with: that is no later choice
+        if (sized.add(id) && AppConfig.get(pkg, "chosen") != null && AppConfig.get(pkg, "size") != null && !size.equals(AppConfig.get(pkg, "size"))) return;
         lastSize.put(id, size);
         TASKS.schedule(() -> { if (size.equals(lastSize.get(id))) remember(id); }, 500, java.util.concurrent.TimeUnit.MILLISECONDS);
     }
