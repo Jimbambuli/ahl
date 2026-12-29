@@ -117,4 +117,5 @@ known. About AHL opens Android's page with the texts of everything in the world,
 
 ## Icon
 
-The launcher icon is AHL's (`app/src/main/res/mipmap-anydpi/ic_launcher.xml`): a penguin with antennas.
+The launcher icon is AHL's (`app/src/main/res/mipmap-anydpi/ic_launcher.xml`): a penguin with antennas. On About AHL it moves
+(`Logo.java`), from the same file as the window at AHL's start: `app/src/main/res/raw/logo.txt` is a copy of the runtime's `data/logo.txt`.

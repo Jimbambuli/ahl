@@ -35,6 +35,7 @@
     <item name="shown_about" type="id" />
     <item name="shown_first_steps" type="id" />
     <!-- First steps -->
+    <item name="about_logo" type="id" />
     <item name="about_first_steps" type="id" />
     <item name="first_aurora" type="id" />
     <item name="first_aurora_state" type="id" />

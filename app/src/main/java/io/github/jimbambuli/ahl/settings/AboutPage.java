@@ -6,7 +6,6 @@ import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -37,13 +36,10 @@ final class AboutPage extends Page {
         LinearLayout head = new LinearLayout(a);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(Ui.dp(a, 8), Ui.dp(a, 4), Ui.dp(a, 8), Ui.dp(a, 16));
-        ImageView icon = new ImageView(a);
-        icon.setImageResource(R.mipmap.ic_launcher);
-        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        head.addView(icon, new LinearLayout.LayoutParams(Ui.dp(a, 64), Ui.dp(a, 64)));
+        head.addView(new Logo(a), new LinearLayout.LayoutParams(Ui.dp(a, 112), Ui.dp(a, 112)));
         LinearLayout names = new LinearLayout(a);
         names.setOrientation(LinearLayout.VERTICAL);
-        names.setPadding(Ui.dp(a, 16), 0, 0, 0);
+        names.setPadding(Ui.dp(a, 12), 0, 0, 0);
         names.addView(Ui.text(a, "AHL", com.google.android.material.R.attr.textAppearanceHeadlineSmall));
         names.addView(Ui.secondary(a, a.getString(R.string.about_what)));
         head.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
