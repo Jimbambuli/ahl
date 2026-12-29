@@ -18,7 +18,12 @@ use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 /// How long a start may take while the broker's process lives: a slow machine's first start takes minutes. A command gives up then, the broker goes on.
-const START: Duration = Duration::from_secs(180);
+const START_S: u64 = 180;
+
+/// AHL_START_S: a test's.
+fn limit() -> Duration {
+    Duration::from_secs(base::env("AHL_START_S").and_then(|s| s.to_str()?.parse().ok()).unwrap_or(START_S))
+}
 /// Between two looks at what the kernel tells nobody: whether another's lock is free.
 const LOOK: Duration = Duration::from_millis(10);
 
@@ -97,9 +102,9 @@ pub enum World {
     Slow,
 }
 
-/// The world that runs serves, or it ended; neither within START: it is slow. A backup between two worlds takes as long as it takes.
+/// The world that runs serves, or it ended; neither within the limit: it is slow. A backup between two worlds takes as long as it takes.
 pub fn await_serving(ahl: &Install) -> World {
-    let until = Instant::now() + START;
+    let until = Instant::now() + limit();
     while ahl.running() {
         if ahl.serving() {
             return World::Serves;
@@ -113,7 +118,7 @@ pub fn await_serving(ahl: &Install) -> World {
 }
 
 fn slow(ahl: &Install) -> String {
-    format!("the Android services did not answer within {} s, see {}/broker.log (ahl stop ends them)", START.as_secs(), ahl.at.log.display())
+    format!("the Android services did not answer within {} s, see {}/broker.log (ahl stop ends them)", limit().as_secs(), ahl.at.log.display())
 }
 
 impl<'a> Command<'a> {
@@ -162,7 +167,7 @@ impl<'a> Command<'a> {
         self.twice();
         let watch = inotify::init(inotify::CreateFlags::CLOEXEC | inotify::CreateFlags::NONBLOCK).about("inotify")?;
         inotify::add_watch(&watch, &sockets, inotify::WatchFlags::CREATE | inotify::WatchFlags::MOVED_TO).about(sockets.display())?;
-        self.starting = Some(Starting { process: self.launch("broker")?, until: Instant::now() + START, watch, _lock: lock });
+        self.starting = Some(Starting { process: self.launch("broker")?, until: Instant::now() + limit(), watch, _lock: lock });
         Ok(())
     }
 
@@ -468,7 +473,7 @@ impl<'a> Command<'a> {
         let mut c = self.ahl.itself_as("sandbox");
         c.args(["am", "cmd"]).args(command).env_remove("WAYLAND_DISPLAY").envs(self.with.variables()).stderr(errors);
         if self.starting.is_some() {
-            c.env("AHL_WAIT", (START.as_secs() + 10).to_string());
+            c.env("AHL_WAIT", (limit().as_secs() + 10).to_string());
         }
         c.stdin(match input {
             Input::Own => Stdio::inherit(),
