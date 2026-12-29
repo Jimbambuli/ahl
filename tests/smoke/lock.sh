@@ -21,9 +21,18 @@ DF=io.github.jimbambuli.ahl.desktopfiles
 focus() { await ${2:-30} eval "dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*$1'"; }
 # the process with the keyguard and the dialogs ends (killed, as when memory runs out) and comes back; then WindowManager's keyguard, the service's,
 # an activity's start, a dialog of the package installer: OUTDIR/crash-NAME.txt
+# kg_kill: the process with the keyguard's service and the dialogs ends; kg_back: the service is there again. Android starts it after a delay that grows with
+# each end and differs from run to run (seconds to minutes); it says how long: that long and 20 s more, 200 s at most
+restarts() { grep -a 'Scheduling restart of crashed service .*DesktopKeyguard in ' $L; }
+kg_kill() { KR=$(restarts | wc -l); app_kill $DF; }
+kg_back() {
+  await 10 eval "[ \$(restarts | wc -l) -gt $KR ]"
+  local s=$(( $(restarts | tail -1 | sed 's/.* in \([0-9]*\)ms.*/\1/' | grep . || echo 0) / 1000 + 20 ))
+  await $((s > 200 ? 200 : s)) eval "kg | grep -q showing"
+}
 ended() {   # NAME
-  local n=$(grep -ac "Process $DF .*has died" $L); app_kill $DF; await 30 eval "[ \$(grep -ac 'Process $DF .*has died' $L) -gt $n ]" && echo "died" > $O/crash-$1.txt
-  await 30 eval "kg | grep -q showing"; sleep 2; { kg; dumpsys activity activities | grep -a 'mKeyguardShowing='; } >> $O/crash-$1.txt
+  local n=$(grep -ac "Process $DF .*has died" $L); kg_kill; await 30 eval "[ \$(grep -ac 'Process $DF .*has died' $L) -gt $n ]" && echo "died" > $O/crash-$1.txt
+  kg_back; sleep 2; { kg; dumpsys activity activities | grep -a 'mKeyguardShowing='; } >> $O/crash-$1.txt
   mark; run finish; since_wait 'cmd finish' && echo "activity started" >> $O/crash-$1.txt
   sh activity start-activity -a android.intent.action.DELETE -d package:$P >> $O/drive.txt 2>&1; await 15 eval "dumpsys activity activities 2>/dev/null | grep -q 'topResumedActivity=.*UninstallLaunch'" && echo "dialog shown" >> $O/crash-$1.txt; shot crash-$1; key BACK; sleep 1
 }
@@ -50,7 +59,7 @@ dumpsys lock_settings > $O/a-locksettings.txt 2>&1
 WKEEP=1 world_stop
 cp $O/logcat.txt $O/a-logcat.txt; cp $O/broker.log $O/a-broker.log; mv $O/log $O/a-log
 
-WH=$H WORLD_MAX_S=500 world_start
+WH=$H WORLD_MAX_S=900 world_start
 for i in $(seq 100); do kg | grep -q 'showing true' && break; sleep 0.1; done
 ustate > $O/b-ustate.txt; kg > $O/b-kg.txt
 mark; sh activity start-activity -W -n $P/io.github.jimbambuli.ahl.dev.Main > $O/b-start-locked.txt 2>&1
@@ -89,11 +98,10 @@ ended pin
 # the dialog's process ends while it shows: the app hears that it is cancelled
 bprompt credential; app_kill $DF; step b-dialog-died 'DEV bio error 10 '; sleep 3
 # locked again by the display's sleep, the process ends: still locked, until the PIN
-key SLEEP; await 20 eval "kg | grep -q 'showing true.*relocked true'"; app_kill $DF; sleep 1; await 30 eval "kg > $O/b-kg-relocked.txt; grep -q showing $O/b-kg-relocked.txt"
+key SLEEP; await 20 eval "kg | grep -q 'showing true.*relocked true'"; kg_kill; kg_back; kg > $O/b-kg-relocked.txt
 key WAKEUP; reprompt && echo "b-relocked-prompt ok" >> $O/steps.txt; sleep 1; text 1234; key ENTER; await 20 eval "kg | grep -q 'showing false'"; kg > $O/b-kg-confirmed.txt
-# the process ends while the confirmed prompt's window still stays (3 s): Android starts the activity again, which asks nothing; the service comes back after up to
-# 103 s (ActivityManager's delay grows fourfold with each end)
-app_kill $DF; await 130 eval "kg | grep -q showing"; sleep 3; dumpsys activity activities > $O/b-after-confirmed.txt 2>&1; kg >> $O/b-kg-confirmed.txt
+# the process ends while the confirmed prompt's window still stays (3 s): Android starts the activity again, which asks nothing
+kg_kill; kg_back; sleep 3; dumpsys activity activities > $O/b-after-confirmed.txt 2>&1; kg >> $O/b-kg-confirmed.txt
 WKEEP=1 world_stop
 cp $O/logcat.txt $O/b-logcat.txt; cp $O/broker.log $O/b-broker.log; mv $O/log $O/b-log
 
@@ -106,9 +114,9 @@ ustate > $O/c-ustate-cancelled.txt; kg > $O/c-kg-cancelled.txt
 sh lock_settings verify --old 1234 > $O/c-verify.txt 2>&1
 for i in $(seq 100); do [ "$(ustate)" = RUNNING_UNLOCKED ] && break; sleep 0.1; done; ustate > $O/c-ustate.txt
 # the keyguard's process ends, the display sleeps and wakes before Android starts it again (4 s): locked all the same, its prompt there by itself
-sleep 2; app_kill $DF; key SLEEP; await 3 eval "dumpsys power | grep -q 'mWakefulness=Asleep'" && echo "c-gap-asleep ok" >> $O/steps.txt; key WAKEUP
+sleep 2; kg_kill; key SLEEP; await 3 eval "dumpsys power | grep -q 'mWakefulness=Asleep'" && echo "c-gap-asleep ok" >> $O/steps.txt; key WAKEUP
 await 3 eval "dumpsys power | grep -q 'mWakefulness=Awake'" && ! kg | grep -q showing && echo "c-gap ok" >> $O/steps.txt
-await 60 eval "kg | grep -q showing"; reprompt && echo "c-gap-prompt ok" >> $O/steps.txt; kg > $O/c-kg-gap.txt; sleep 1; text 1234; key ENTER; await 20 eval "kg | grep -q 'showing false'"; kg >> $O/c-kg-gap.txt
+kg_back; reprompt && echo "c-gap-prompt ok" >> $O/steps.txt; kg > $O/c-kg-gap.txt; sleep 1; text 1234; key ENTER; await 20 eval "kg | grep -q 'showing false'"; kg >> $O/c-kg-gap.txt
 sh lock_settings clear --old 1234 > $O/c-clear.txt 2>&1
 mark; run keystate,keyuse; step c-keys 'DEV done keyuse' 30; since > $O/c-keys.txt
 WKEEP=1 world_stop
