@@ -118,8 +118,6 @@ struct WirePointer {
     int32_t width, height, hotX, hotY;
 };
 constexpr int32_t kHidden = 0, kDefault = 1, kOwnBitmap = -1;
-// kHidden with this width: AOSP faded the pointer (a touch, typing); without it the app's own TYPE_NULL or Pointer Capture
-constexpr int32_t kFaded = 1;
 // ... or Pointer Capture's state (shape kCapture, width the reader's PointerCaptureMode: 0 none, else captured)
 constexpr int32_t kCapture = -2;
 
@@ -1061,7 +1059,7 @@ private:
         if (gSource == nullptr || (mViewport.displayId.isValid() && mViewport.displayId != ui::LogicalDisplayId::DEFAULT)) return;
         base::unique_fd pixels;
         if (mVisible && mShape.shape == kOwnBitmap) pixels.reset(dup(mPixels.get()));
-        gSource->pointer(mVisible ? mShape : WirePointer{.shape = kHidden, .width = kFaded}, std::move(pixels));
+        gSource->pointer(mVisible ? mShape : WirePointer{.shape = kHidden}, std::move(pixels));
     }
 
     mutable std::mutex mLock;

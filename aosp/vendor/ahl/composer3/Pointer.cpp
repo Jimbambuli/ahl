@@ -320,8 +320,7 @@ void State::pointerFromAndroid() {
         return;
     }
     if (n != static_cast<ssize_t>(sizeof(w)) || pointerTask == nullptr || band != 0) return;
-    // AOSP fades a mouse's pointer at a touch; here the pointer is the finger. After a short click it says so when the finger is up
-    if (finger() && w.shape == kPointerHidden && w.width == kPointerFaded) return;
+    if (fingerOn && w.shape == kPointerHidden) return;   // (AOSP hides a mouse's pointer at a touch; here the pointer is the finger)
     if (w.shape == kPointerOwnBitmap) {
         showOwnBitmap(pixels.get(), w);
     } else {
