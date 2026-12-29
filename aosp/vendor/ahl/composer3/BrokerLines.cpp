@@ -11,7 +11,7 @@ namespace aidl::android::hardware::graphics::composer3::impl {
 // desktop: it gets none, its layers make none; "removed ID", the task is gone (its window goes without
 // waiting for a frame without its layers); "activate ID TOKEN", an activity was started into the task from the desktop's
 // launcher or a notification with this token; "launched ID BY", an activity was started into the task by the app of task BY, the task the
-// desktop had active (xdg-activation-v1, activateWith); "attention ID", one without the user (attention); "kept ID", the broker left the task's size as it was after the desktop's
+// desktop had active (xdg-activation-v1, activateWith); "attention ID", one without the user (attention); "parent ID BY", before "app": the task is a dialog of the system for the app in task BY (attachDialog); "kept ID", the broker left the task's size as it was after the desktop's
 // "resize" (the open configure is acknowledged now); "pointer ID touch|mouse", the left button over the task's window is a finger
 // (the app's setting "mouse as touch") or the mouse; "gestures ID on|off", the app's setting "mouse shortcuts as touch
 // gestures" (Ctrl + wheel: two fingers; off: the wheel); "decoration ID client|server", before "app" and when the user changes
@@ -58,6 +58,7 @@ void State::taskLine(const std::string& line) {
         std::unique_lock l(mu);
         told.erase(id);
         asked.erase(id);
+        dialogOf.erase(id);
         fingers.erase(id);
         wishes.erase(id);
         taskIcons.erase(id);
@@ -88,6 +89,23 @@ void State::taskLine(const std::string& line) {
     if (sscanf(line.c_str(), "attention %d", &id) == 1) {
         std::unique_lock l(mu);
         attention(id);
+        return;
+    }
+    int32_t of = 0;
+    if (sscanf(line.c_str(), "parent %d %d", &id, &of) == 2) {
+        std::unique_lock l(mu);
+        for (auto up = std::optional(of); up; ) {   // a circle of parents would be a protocol error, the end of the connection
+            if (*up == id) return;
+            auto next = dialogOf.find(*up);
+            up = next != dialogOf.end() ? std::optional(next->second) : std::nullopt;
+        }
+        if (auto known = dialogOf.find(id); known != dialogOf.end() && known->second == of) return;   // told with each new title
+        dialogOf[id] = of;
+        if (auto it = tasks.find(id); it != tasks.end()) {
+            detachDialog(it->second.get());   // (it was another app's)
+            attachDialog(it->second.get());
+            wl_display_flush(dpy);
+        }
         return;
     }
     if (sscanf(line.c_str(), "token %d", &id) == 1) {   // the app of the task opens a program of the desktop

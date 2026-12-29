@@ -2,7 +2,8 @@
 """The test KWin's windows, over its scripting (windowplace.sh).
 usage: windowplace.py OUTDIR get APPID            the app's newest window: "X Y W H CW CH": its frame, its client area's size (logical pixels)
        windowplace.py OUTDIR set APPID X Y W H    its frame there; W H 0 0: moved only
-       windowplace.py OUTDIR do APPID JS          JS with the window as w"""
+       windowplace.py OUTDIR do APPID JS          JS with the window as w
+       windowplace.py OUTDIR family APPID         the app's newest window in relation: "parent=APPID modal=B minimized=B active=B output=NAME", or none"""
 import os, re, subprocess, sys, time
 
 O, WHAT, APP = sys.argv[1:4]
@@ -24,7 +25,7 @@ def run(js):
     os.unlink(p)
 
 
-if WHAT == "get":
+def ask(expr):   # the value of the JS expression, a string, told over the bus
     log = "%s/place-%d.log" % (O, os.getpid())
     with open(log, "w") as f:
         mon = subprocess.Popen(["dbus-monitor", "--session", "interface='%s'" % DEST], stdout=f, stderr=subprocess.DEVNULL)
@@ -32,8 +33,7 @@ if WHAT == "get":
         if os.path.getsize(log):
             break
         time.sleep(0.02)
-    run('const f = w ? w.frameGeometry : null, c = w ? w.clientGeometry : null;\n'
-        'callDBus("%s", "/", "%s", "geo", w ? "GEO " + [f.x, f.y, f.width, f.height, c.width, c.height].join(" ") : "GEO none");' % (DEST, DEST))
+    run('callDBus("%s", "/", "%s", "geo", "GEO " + (%s));' % (DEST, DEST, expr))
     found = None
     for _ in range(100):
         found = re.search(r'"GEO ([^"]*)"', open(log).read())
@@ -43,7 +43,15 @@ if WHAT == "get":
     mon.kill()
     mon.wait()
     os.unlink(log)
-    print(" ".join("%g" % round(float(v), 2) for v in found.group(1).split()) if found and found.group(1) != "none" else "none")
+    return found.group(1) if found else "none"
+
+
+if WHAT == "get":
+    geo = ask('w ? [w.frameGeometry.x, w.frameGeometry.y, w.frameGeometry.width, w.frameGeometry.height, w.clientGeometry.width, w.clientGeometry.height].join(" ") : "none"')
+    print(" ".join("%g" % round(float(v), 2) for v in geo.split()) if geo != "none" else "none")
+elif WHAT == "family":
+    print(ask('w ? "parent=" + (w.transientFor ? w.transientFor.resourceClass : "none") + " modal=" + w.modal + " minimized=" + w.minimized'
+              ' + " active=" + (workspace.activeWindow == w) + " output=" + w.output.name : "none"'))
 elif WHAT == "set":
     x, y, w, h = sys.argv[4:8]
     size = "f.width, height: f.height" if w == "0" else "%s, height: %s" % (w, h)

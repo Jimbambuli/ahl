@@ -338,6 +338,7 @@ final class AppConfig {
                         for (String[] f : new String[][] {{"downloads", "Download"}, {"documents", "Documents"}, {"pictures", "Pictures"}, {"music", "Music"}, {"videos", "Movies"}}) {
                             r.putString("shown_" + f[0], shown.get(f[1]));
                             r.putString("desktop_" + f[0], desktop.get(f[1]));
+                            if (DesktopFolders.refused().contains(f[0])) r.putBoolean("refused_" + f[0], true);
                         }
                     }
                     r.putBoolean("preparing", false);
