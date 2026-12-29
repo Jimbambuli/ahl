@@ -6,7 +6,6 @@ build/soong build-soong-0001-boot-image-uncompressed.diff app-zygotes
 build/soong build-soong-0002-dexpreopt-apps-of-an-apex.diff app-zygotes
 build/soong build-soong-0003-gogc-reaches-the-analysis.diff build
 device/generic/goldfish device-generic-goldfish-0001-hwc3-wayland-composer.diff graphics
-external/chromium-webview external-chromium-webview-0001-apk-of-ahl.diff desktop-services
 external/libxkbcommon external-libxkbcommon-0001-visible-to-ahl-s-input.diff input
 external/mesa3d external-mesa3d-0001-venus-vtest-dmabuf-and-fences.diff graphics
 external/mesa3d external-mesa3d-0002-venus-descriptor-pools-for-ycbcr.diff graphics
@@ -27,7 +26,6 @@ frameworks/base frameworks-base-0006-child-zygote-socket.diff desktop-network
 frameworks/base frameworks-base-0007-zygote-drops-a-refused-peer.diff app-zygotes
 frameworks/base frameworks-base-0008-webview-address-of-the-world.diff app-zygotes
 frameworks/base frameworks-base-0009-marshall-an-rpc-parcel.diff rpc-binder
-frameworks/base frameworks-base-0010-bitmap-within-its-region.diff faults
 frameworks/base frameworks-base-0011-libraries-of-a-translated-abi.diff foreign-apps
 frameworks/base frameworks-base-0012-signature-spoofing.diff foreign-apps
 frameworks/base frameworks-base-0013-display-focus-of-the-host.diff windows
@@ -38,18 +36,15 @@ frameworks/base frameworks-base-0017-size-compat-fills-a-freeform-window.diff wi
 frameworks/base frameworks-base-0018-size-compat-below-the-caption.diff windows
 frameworks/base frameworks-base-0019-picture-in-picture-without-a-shell.diff windows
 frameworks/base frameworks-base-0020-dumps-of-the-systems-windows.diff faults
-frameworks/base frameworks-base-0021-clipboard-in-the-background.diff desktop-services
 frameworks/base frameworks-base-0022-usb-devices-of-a-portal.diff desktop-services
 frameworks/base frameworks-base-0023-keyboard-with-the-desktops-keymap.diff input
 frameworks/base frameworks-base-0024-fingerprints-enrolled-by-the-host.diff desktop-services
 frameworks/base frameworks-base-0025-audio-buses-are-no-devices.diff sound
 frameworks/base frameworks-base-0026-print-spooler-on-demand.diff desktop-services
 frameworks/base frameworks-base-0027-pending-writes-at-shutdown.diff shutdown
-frameworks/base frameworks-base-0028-thermal-listener-outlives-its-manager.diff faults
 frameworks/base frameworks-base-0029-window-transaction-within-an-action.diff windows
 frameworks/base frameworks-base-0030-caller-of-an-rpc-transaction.diff rpc-binder
 frameworks/base frameworks-base-0031-fs-verity-of-the-apps-file-system.diff desktop-kernel
-frameworks/base frameworks-base-0032-rank-of-a-task-that-hides.diff windows
 frameworks/base frameworks-base-0033-background-starts-of-a-hidden-window.diff windows
 frameworks/base frameworks-base-0034-rotation-without-a-remote.diff windows
 frameworks/base frameworks-base-0035-window-transactions-of-the-system.diff windows
@@ -92,7 +87,7 @@ frameworks/libs/binary_translation frameworks-libs-binary_translation-0035-guest
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0036-add-support-for-execveat-syscall.diff translator
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0037-kernel-api-run-a-guest-s-execveat-of-a-path-through-the.diff translator
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0038-android-bp-ask-for-the-shared-variants-of-the-guest-s.diff translator
-frameworks/libs/native_bridge_support frameworks-libs-native_bridge_support-0001-ndk-functions-of-egl-and-mediandk.diff foreign-apps
+frameworks/libs/native_bridge_support frameworks-libs-native_bridge_support-0001-client-buffer-of-egl.diff foreign-apps
 frameworks/native frameworks-native-0001-rpc-append-fd-index.diff rpc-binder
 frameworks/native frameworks-native-0002-rpc-client-gone-while-connecting.diff rpc-binder
 frameworks/native frameworks-native-0003-rpc-oneway-numbering-of-a-new-node.diff rpc-binder
@@ -104,7 +99,6 @@ frameworks/native frameworks-native-0008-rpc-oneway-number-behind-the-checks.dif
 frameworks/native frameworks-native-0009-rpc-root-object-without-the-lock.diff rpc-binder
 frameworks/native frameworks-native-0010-rpc-hooks.diff rpc-binder
 frameworks/native frameworks-native-0021-unique-ids-across-pid-namespaces.diff pid-namespaces
-frameworks/native frameworks-native-0022-key-layout-without-kernel-configs.diff desktop-kernel
 frameworks/native frameworks-native-0023-joystick-reset.diff input
 frameworks/native frameworks-native-0024-absolute-mouse.diff input
 frameworks/native frameworks-native-0025-event-hub-library.diff input
@@ -114,7 +108,6 @@ frameworks/opt/telephony frameworks-opt-telephony-0001-phone-lock-in-a-file.diff
 hardware/interfaces hardware-interfaces-0001-bufferpool-connection-ids.diff pid-namespaces
 hardware/interfaces hardware-interfaces-0002-external-camera-facing.diff camera
 hardware/interfaces hardware-interfaces-0003-external-camera-late-buffers.diff camera
-hardware/interfaces hardware-interfaces-0004-audio-apex-with-ahl-hal.diff sound
 hardware/interfaces hardware-interfaces-0005-bass-boost-on-a-bus.diff sound
 hardware/interfaces hardware-interfaces-0006-equalizer-band-headroom.diff sound
 packages/apps/DeskClock packages-apps-DeskClock-0001-launcher-icon-alias.diff desktop-services
@@ -127,12 +120,10 @@ packages/modules/Bluetooth packages-modules-Bluetooth-0001-stack-of-the-product.
 packages/modules/Connectivity packages-modules-Connectivity-0001-without-the-bpf-filesystem.diff desktop-kernel
 packages/modules/Connectivity packages-modules-Connectivity-0002-tethering-in-the-system-process.diff desktop-services
 packages/modules/Connectivity packages-modules-Connectivity-0003-tethering-apn-without-telephony-data.diff desktop-services
-packages/modules/Permission packages-modules-Permission-0001-live-data-initialized-first.diff faults
 packages/modules/Permission packages-modules-Permission-0002-sms-role-without-fallback.diff foreign-apps
 packages/modules/Wifi packages-modules-Wifi-0001-wifi-run-by-another-system.diff desktop-services
 packages/providers/DownloadProvider packages-providers-DownloadProvider-0001-boot-leaves-running-jobs.diff faults
 packages/providers/MediaProvider packages-providers-MediaProvider-0001-fuse-over-a-socket.diff desktop-services
-system/core system-core-0001-host-ashmem-on-memfd.diff desktop-kernel
 system/core system-core-0002-property-info-of-the-own-uid.diff one-uid
 system/core system-core-0003-no-process-group-without-cgroups.diff desktop-kernel
 system/core system-core-0004-tombstoned-with-pid-namespaces.diff pid-namespaces

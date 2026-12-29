@@ -45,8 +45,8 @@ apps give it, is started again by the helper; the codecs then open end with an e
 
 ## A HAL of AHL's own on AOSP's library: the audio HAL
 
-AOSP's reference audio HAL (`libaudioserviceexampleimpl`, unchanged) with a primary module of AHL's (`hal/audio`), a program of
-the vendor APEX `com.android.hardware.audio` in the reference HAL's place (patch `hardware/interfaces audio-apex-with-ahl-hal`).
+AOSP's reference audio HAL (`libaudioserviceexampleimpl`, unchanged) with a primary module of AHL's (`hal/audio`), the
+vendor program `ahl_audio_hal`. The vendor APEX `com.android.hardware.audio` is AOSP's and has the effects HAL.
 
 | On a device | In AHL |
 |---|---|

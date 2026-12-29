@@ -1,0 +1,11 @@
+// Wi-Fi that the desktop's network manager runs, as the Wi-Fi service reports it: compiled into the Wi-Fi module's service, which calls it
+// (packages/modules/Wifi wifi-run-by-another-system). The licence is that of the service.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+filegroup {
+    name: "ahl_externally_managed_wifi_srcs",
+    srcs: ["src/**/*.java"],
+    visibility: ["//packages/modules/Wifi/service"],
+}

@@ -402,7 +402,7 @@ sources() {
   mkdir -p $C/src/chromium
   python3 -I $R/tools/sources.py --aosp $X --world $T/device/licenses/sources.tsv "${series[@]}" \
     --virgl $VR --virgl-commit $VR_COMMIT --virgl-patches $R/components/venus --repo runtime=$R --repo settings=$SET \
-    --webview $R/data/webview-sources.txt --webview-apk $T/device/system/product/app/webview/webview.apk --cache $C/src/chromium \
+    --webview $R/data/webview-sources.txt --webview-apk $T/device/system/product/app/AhlWebView/AhlWebView.apk --cache $C/src/chromium \
     --version "$(cat $T/data/version)" --out $O/sources
   [ ! -f $O/ahl-$ARCH.AppImage ] || sources_appimage
   sources_linux

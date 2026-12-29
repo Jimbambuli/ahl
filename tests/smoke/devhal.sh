@@ -31,7 +31,7 @@ for n in $NAMES; do
 done
 cat $O/dumpsys.out >> $O/lookup.txt
 ours() { local p=$1; while [ "${p:-0}" -gt 1 ]; do [ $p = $BW ] && return 0; p=$(sed -n 's/^PPid:[[:space:]]*//p' /proc/$p/status 2>/dev/null); done; return 1; }   # below the broker's bwrap (HALs: sessions of their own)
-hp=$(for p in $(pgrep -f '^/apex/com.android.hardware.audio/bin/hw/ahl_audio_hal'); do ours $p && echo $p; done | head -1) ap=$(pgrep -s $BW -x ahl_audio_pipew | head -1)
+hp=$(for p in $(pgrep -f '^/vendor/bin/hw/ahl_audio_hal'); do ours $p && echo $p; done | head -1) ap=$(pgrep -s $BW -x ahl_audio_pipew | head -1)
 [ -z "$ap" ] || { tr '\0' '\n' < /proc/$ap/environ > $O/audio-helper.env; cp /proc/$ap/maps $O/audio-helper.maps; readlink /proc/$ap/ns/{user,net,mnt,ipc} > $O/audio-helper.ns; { readlink /proc/$ap/ns/pid; sed -n "s/^Seccomp_filters:\t//p" /proc/$ap/status; grep -c " /proc" /proc/$ap/mountinfo; } > $O/audio-helper.confined; awk '{print $5}' /proc/$ap/mountinfo | grep -vE "^/((usr|proc|dev|etc)(/.*)?)?\$" | sort > $O/audio-helper.mounts; }
 if [ -n "$hp" ]; then tr '\0' '\n' < /proc/$hp/environ > $O/audio-hal.env; cp /proc/$hp/maps $O/audio-hal.maps; readlink /proc/$hp/ns/{pid,net,mnt} > $O/audio-hal.ns; readlink /proc/$BW/ns/{pid,net,mnt} > $O/world.ns; ls /proc/$hp/root/run /proc/$hp/root$O > $O/audio-hal.root 2>&1; tr '\0' ' ' < /proc/$hp/cmdline > $O/audio-hal.cmdline; fi
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
@@ -60,8 +60,8 @@ chk "audio HAL: IModule/default, IModule/r_submix, IConfig/default added as audi
   "added android.hardware.audio.core.IModule/default 1041 && added android.hardware.audio.core.IModule/r_submix 1041 && added android.hardware.audio.core.IConfig/default 1041"
 chk "the shell finds every instance" "[ \$(grep -c '^found ' $O/lookup.txt) = 6 ]"
 chk "each HAL process started once (and each lazy service asked for)" "[ \$(grep -c 'hals: started' $O/broker.log) = \$(( \$(cat $O/hal-services.txt $O/native-services.txt | wc -l) + \$(sed -n 's/.*hals: started \\([^ ]*\\) .*/\\1/p' $O/broker.log | sort -u | comm -12 - $O/lazy-services.txt | wc -l) )) ]"
-chk "audio HAL: a program of the vendor APEX com.android.hardware.audio (bionic), in hal_audio_default" \
-  "grep -q '^/apex/com.android.hardware.audio/bin/hw/ahl_audio_hal' $O/audio-hal.cmdline && grep -q '/bionic/libc.so' $O/audio-hal.maps && ! grep -q '/libc.so.6' $O/audio-hal.maps && grep -q 'hals: started vendor.audio-hal-aidl .* in u:r:hal_audio_default:s0' $O/broker.log"
+chk "audio HAL: a vendor program (bionic), in hal_audio_default" \
+  "grep -q '^/vendor/bin/hw/ahl_audio_hal' $O/audio-hal.cmdline && grep -q '/bionic/libc.so' $O/audio-hal.maps && ! grep -q '/libc.so.6' $O/audio-hal.maps && grep -q 'hals: started vendor.audio-hal-aidl .* in u:r:hal_audio_default:s0' $O/broker.log"
 chk "... in a sandbox of its own: no process, network or file of the world's outside, no PipeWire, no bus" \
   "[ -s $O/audio-hal.ns ] && ! grep -qxFf $O/world.ns $O/audio-hal.ns && ! grep -qE '^(PIPEWIRE|DBUS|XDG|WAYLAND)' $O/audio-hal.env && ! grep -q 'libpipewire' $O/audio-hal.maps && ! grep -q pipewire-0 $O/audio-hal.root"
 chk "... its audio helper beside it, on the launcher's PipeWire alone" \

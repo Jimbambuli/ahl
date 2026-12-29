@@ -191,7 +191,7 @@ package tools/strictdeps                                       build/soong/licen
 
 # licence modules without a text
 text external_cronet_license                          external/cronet/stable/LICENSE
-text external_chromium-webview_license                -     # licenses/webview-credits.html.gz
+text ahl_webview_license                              -     # licenses/webview-credits.html.gz
 text external_protobuf_libcore_private_stubs_license  libcore/LICENSE
 text external_rust_crabbyavif_license                 external/rust/crabbyavif/LICENSE
 text device_generic_goldfish_license                  build/soong/licenses/LICENSE

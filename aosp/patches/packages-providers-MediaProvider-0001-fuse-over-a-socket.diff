@@ -1,8 +1,10 @@
 FuseDaemon: a FUSE session over a socket
 
-AHL has no /dev/fuse in its sandbox. The descriptor that vold gives the daemon
-is one end of a socket pair, and the process at the other end takes the
-kernel's part.
+MediaProvider serves one /dev/fuse and tells its callers by their uid. In AHL
+each app's sandbox has a FUSE mount of its own, and all have the same uid in
+the kernel. One program (AHL's storage) has the other end of every mount and
+takes the kernel's part to MediaProvider: the descriptor that vold gives the
+daemon is one end of a socket pair.
 
 Over a socket libfuse uses plain reads and writes (fuse_session_custom_io),
 and the descriptor for passthrough goes with the reply as SCM_RIGHTS. There
