@@ -1,0 +1,207 @@
+//! The Android world's GPU: its processes have no /dev/dri; their Vulkan (Mesa's Venus, ro.hardware.vulkan=virtio) goes over vtest to a
+//! render server of their own (virglrenderer, components/venus.sh), a process of the desktop's side and the only one with the GPU, at
+//! /dev/socket/venus (debug.mesa.vtest.socket.name). Each has a shader cache of its own: what one writes, no other reads.
+//! Venus only (--no-virgl): GLES is ANGLE on Vulkan, so virglrenderer's GL renderer is never needed.
+
+use crate::bwrap::{exec, real, Args};
+use crate::gpu::devices;
+use crate::{mkdir, World};
+use base::wait::{self, until_there, Came};
+use base::{env, About, Failed, Result};
+use rustix::process::{pidfd_open, pidfd_send_signal, Pid, PidfdFlags, Signal};
+use std::ffi::OsString;
+use std::fs::File;
+use std::os::fd::{AsFd, OwnedFd};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+/// What a render server sees and has as its environment.
+fn server_sandbox(w: &World, cache: &Path) -> Result<(Args, PathBuf)> {
+    let venus = real(&w.tree.join("venus"))?;
+    let mut a = Args::new();
+    // no network, nothing of the user or the world
+    a.options("--die-with-parent --new-session --unshare-all --cap-drop ALL");
+    // the system's libraries, its Vulkan driver among them, and the GPU
+    a.ro("/usr", "/usr");
+    a.try_ro("/etc", "/etc");
+    a.system_dirs();
+    a.options("--proc /proc --dev /dev");
+    devices().iter().for_each(|d| a.add(&[&"--dev-bind-try", d, d]));
+    a.ro("/sys", "/sys");
+    a.ro(&venus, &venus);
+    a.options("--clearenv");
+    a.set("LD_LIBRARY_PATH", venus.join("lib"));
+    a.set("RENDER_SERVER_EXEC_PATH", venus.join("libexec/virgl_render_server"));
+    a.set("XDG_CACHE_HOME", cache);
+    for v in ["vk_require_etc2", "vk_require_astc"] {
+        a.set(v, env(v).unwrap_or("true".into()));
+    }
+    // the driver the session names (host/src/world.rs)
+    if let Some(driver) = env("VK_DRIVER_FILES") {
+        a.set("VK_DRIVER_FILES", driver);
+    }
+    Ok((a, venus))
+}
+
+/// The server with its socket DIR/vtest and its cache in CACHE; both made here, DIR anew.
+fn server(w: &World, dir: &Path, cache: &Path) -> Result<Args> {
+    match std::fs::remove_dir_all(dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e).about(dir.display()),
+        _ => {}
+    }
+    mkdir(dir)?;
+    mkdir(cache)?;
+    let (mut a, venus) = server_sandbox(w, cache)?;
+    a.rw(dir, dir);
+    a.rw(cache, cache);
+    a.add(&[&"--chdir", &dir, &venus.join("bin/virgl_test_server")]);
+    a.options("--venus --no-virgl --socket-path=vtest");
+    Ok(a)
+}
+
+fn log(dir: &Path) -> Result<File> {
+    File::create(dir.join("server.log")).about(dir.join("server.log").display())
+}
+
+/// A render server beside this process, which ends with it (bwrap's --die-with-parent).
+pub struct Server {
+    dir: PathBuf,
+    process: OwnedFd,
+}
+
+impl Server {
+    pub fn start(w: &World, dir: PathBuf, cache: &Path) -> Result<Server> {
+        Server::begin(dir.clone(), server(w, &dir, cache)?)
+    }
+
+    /// ... whose sandbox gets its cache later: what bwrap says of it (--info-fd) in INFO, which the sandbox does not have.
+    pub fn start_neutral(w: &World, dir: PathBuf, cache: &Path, info: &Path) -> Result<Server> {
+        let mut a = server(w, &dir, cache)?;
+        let fd = a.inherit(File::create(info).about(info.display())?)?;
+        a.first(&[&"--info-fd", &fd]);
+        Server::begin(dir, a)
+    }
+
+    fn begin(dir: PathBuf, args: Args) -> Result<Server> {
+        let (args, _held) = args.into_list();
+        let log = log(&dir)?;
+        let mut c = Command::new("bwrap");
+        c.args(args).stderr(log.try_clone().about("server.log")?).stdout(log);
+        let child = c.spawn().about("bwrap")?;
+        let process = pidfd_open(Pid::from_child(&child), PidfdFlags::empty()).about("the render server")?;
+        Ok(Server { dir, process })
+    }
+
+    /// Until it has its socket, which a sandbox binds by its path.
+    pub fn ready(&self) -> Result<()> {
+        match until_there(&[&self.socket()], Some(&self.process), Duration::from_secs(60)).about(self.dir.display())? {
+            Came::There(_) => Ok(()),
+            Came::Ended | Came::TooLate => Err(self.failed()),
+        }
+    }
+
+    pub fn socket(&self) -> PathBuf {
+        self.dir.join("vtest")
+    }
+
+    pub fn ended(&self) -> bool {
+        wait::any(&[self.process.as_fd()], Some(Instant::now())).is_ok_and(|r| r[0].input)
+    }
+
+    pub fn terminate(&self) {
+        let _ = pidfd_send_signal(&self.process, Signal::TERM);
+    }
+
+    /// Why it has no socket.
+    pub fn failed(&self) -> Failed {
+        let said = std::fs::read_to_string(self.dir.join("server.log")).unwrap_or_default();
+        let lines: Vec<&str> = said.lines().collect();
+        let last = lines[lines.len().saturating_sub(3)..].join("\n");
+        Failed::new(format!("render server {}: no socket: {last}", self.dir.display()))
+    }
+}
+
+/// What check.sh asks of the graphics driver.
+pub fn driver(w: &World) -> Result<()> {
+    let (mut a, _) = server_sandbox(w, Path::new(""))?;
+    let native = real(&w.native)?;
+    a.ro(&native, &native);
+    a.add(&[&native.join("bin/ahl_check"), &"vulkan"]);
+    exec(None, a, false)
+}
+
+/// The VA-API helper's codec process (rust/vaapi_codec), which reads the videos of apps and web pages: the GPU, the system's libraries and
+/// the socket that is its standard input, no file of the user's or the world's, no network, and of the system calls what an app has.
+pub fn codec(w: &World) -> Result<()> {
+    let native = real(&w.native)?;
+    let mut a = Args::new();
+    a.options("--die-with-parent --unshare-all --cap-drop ALL");
+    let filter = a.inherit(app_filter(w)?)?;
+    a.add(&[&"--seccomp", &filter]);
+    a.ro("/usr", "/usr");
+    a.try_ro("/etc", "/etc");
+    a.system_dirs();
+    a.options("--proc /proc --dev /dev");
+    devices().iter().for_each(|d| a.add(&[&"--dev-bind-try", d, d]));
+    a.ro("/sys", "/sys");
+    a.ro(&native, &native);
+    a.options("--chdir / --clearenv");
+    // the variables by which a user picks or sets his driver
+    let mut vars: Vec<(OsString, OsString)> = std::env::vars_os().filter(|(n, _)| n.to_str().is_some_and(driver_variable)).collect();
+    vars.sort();
+    vars.iter().for_each(|(n, v)| a.set(n, v));
+    a.add(&[&native.join("bin/ahl_vaapi_codec")]);
+    exec(None, a, false)
+}
+
+fn driver_variable(name: &str) -> bool {
+    ["LIBVA_", "MESA_", "__NV", "__GL", "NVD_"].iter().any(|p| name.starts_with(p)) || name == "DRI_PRIME" || name == "LANG"
+}
+
+/// The system calls of an app's sandbox (ahl world).
+pub fn app_filter(w: &World) -> Result<File> {
+    filter(w, "app")
+}
+
+/// All calls, but malloc() leaves errno alone on every kernel (ahl world): the sandboxes of the device's other programs.
+pub fn other_filter(w: &World) -> Result<File> {
+    filter(w, "other")
+}
+
+fn filter(w: &World, name: &str) -> Result<File> {
+    let f = w.made.join(format!("{name}-seccomp.bpf"));
+    File::open(&f).about(f.display())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_is_waited_for_while_it_lives() {
+        let dir = std::env::temp_dir().join(format!("ahl-render-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let server = |seconds: &str| {
+            let child = Command::new("sleep").arg(seconds).spawn().unwrap();
+            let process = pidfd_open(Pid::from_child(&child), PidfdFlags::empty()).unwrap();
+            (child, Server { dir: dir.clone(), process })
+        };
+        let (mut child, s) = server("30");
+        let later = s.socket();
+        let maker = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            std::fs::write(later, "").unwrap();
+        });
+        s.ready().unwrap();
+        maker.join().unwrap();
+        child.kill().unwrap();
+        child.wait().unwrap();
+        // one that ended is said at once, with its last words
+        std::fs::remove_file(s.socket()).unwrap();
+        std::fs::write(dir.join("server.log"), "one\ntwo\nthree\ngone\n").unwrap();
+        let begun = Instant::now();
+        assert!(s.ready().unwrap_err().text.ends_with("no socket: two\nthree\ngone") && begun.elapsed() < Duration::from_secs(5));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

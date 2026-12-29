@@ -5,7 +5,7 @@
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.dev KG=io.github.jimbambuli.ahl.desktopfiles/.DesktopKeyguard
 rm -f $O/steps.txt $O/[abcd]-*.txt
-shell() { timeout ${ST:-120} bash $B/box.sh am cmd "$@"; }   # the shell's own commands (start)
+shell() { timeout ${ST:-120} $T/own/bin/ahl sandbox am cmd "$@"; }   # the shell's own commands (start)
 mark() { N0=$(applog $P | wc -l); }
 since() { applog $P | tail -n +$((N0 + 1)) | grep -a 'DEV '; }
 step() {   # NAME REGEX [S]: a line of the app since mark within S seconds (default 20); OUTDIR/steps.txt
@@ -21,15 +21,30 @@ DF=io.github.jimbambuli.ahl.desktopfiles
 focus() { await ${2:-30} eval "dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*$1'"; }
 # the process with the keyguard and the dialogs ends (killed, as when memory runs out) and comes back; then WindowManager's keyguard, the service's,
 # an activity's start, a dialog of the package installer: OUTDIR/crash-NAME.txt
+# kg_kill: the process with the keyguard's service and the dialogs ends; kg_back: the service is there again. Android starts it after a delay that grows with
+# each end and differs from run to run (seconds to minutes); it says how long: that long and 20 s more, 200 s at most
+restarts() { grep -a 'Scheduling restart of crashed service .*DesktopKeyguard in ' $L; }
+kg_kill() { KR=$(restarts | wc -l); app_kill $DF; }
+kg_back() {
+  await 10 eval "[ \$(restarts | wc -l) -gt $KR ]"
+  local s=$(( $(restarts | tail -1 | sed 's/.* in \([0-9]*\)ms.*/\1/' | grep . || echo 0) / 1000 + 20 ))
+  await $((s > 200 ? 200 : s)) eval "kg | grep -q showing"
+}
 ended() {   # NAME
-  local n=$(grep -ac "Process $DF .*has died" $L); app_kill $DF; await 30 eval "[ \$(grep -ac 'Process $DF .*has died' $L) -gt $n ]" && echo "died" > $O/crash-$1.txt
-  await 30 eval "kg | grep -q showing"; sleep 2; { kg; dumpsys activity activities | grep -a 'mKeyguardShowing='; } >> $O/crash-$1.txt
+  local n=$(grep -ac "Process $DF .*has died" $L); kg_kill; await 30 eval "[ \$(grep -ac 'Process $DF .*has died' $L) -gt $n ]" && echo "died" > $O/crash-$1.txt
+  kg_back; sleep 2; { kg; dumpsys activity activities | grep -a 'mKeyguardShowing='; } >> $O/crash-$1.txt
   mark; run finish; since_wait 'cmd finish' && echo "activity started" >> $O/crash-$1.txt
   sh activity start-activity -a android.intent.action.DELETE -d package:$P >> $O/drive.txt 2>&1; await 15 eval "dumpsys activity activities 2>/dev/null | grep -q 'topResumedActivity=.*UninstallLaunch'" && echo "dialog shown" >> $O/crash-$1.txt; shot crash-$1; key BACK; sleep 1
 }
 since_wait() { local i; for i in $(seq 150); do since | grep -q "$1" && return 0; sleep 0.1; done; return 1; }
 # the keyguard's prompt once the user is unlocked: Settings' ConfirmDeviceCredentialActivity asks with BiometricPrompt
 reprompt() { focus BiometricPrompt 60; }
+# raise CAPTION: the desktop activates the window with that title, as a click in its task bar does (KWin's scripting)
+raise() {
+  printf 'for (const w of workspace.windowList()) if (w.caption.startsWith("%s")) workspace.activeWindow = w;\n' "$1" > $O/raise.js
+  local i=$(gdbus call --session -d org.kde.KWin -o /Scripting -m org.kde.kwin.Scripting.loadScript $O/raise.js raise$RANDOM | grep -oE '[0-9]+')
+  gdbus call --session -d org.kde.KWin -o /Scripting/Script$i -m org.kde.kwin.Script.run >> $O/drive.txt 2>&1
+}
 prompt() { await 60 eval "dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*ConfirmLockPassword'"; }
 
 WORLD_MAX_S=260 world_start
@@ -50,7 +65,7 @@ dumpsys lock_settings > $O/a-locksettings.txt 2>&1
 WKEEP=1 world_stop
 cp $O/logcat.txt $O/a-logcat.txt; cp $O/broker.log $O/a-broker.log; mv $O/log $O/a-log
 
-WH=$H WORLD_MAX_S=500 world_start
+WH=$H WORLD_MAX_S=900 world_start
 for i in $(seq 100); do kg | grep -q 'showing true' && break; sleep 0.1; done
 ustate > $O/b-ustate.txt; kg > $O/b-kg.txt
 mark; sh activity start-activity -W -n $P/io.github.jimbambuli.ahl.dev.Main > $O/b-start-locked.txt 2>&1
@@ -85,15 +100,18 @@ text 0005; key ENTER; prompt && echo "b-five-prompt ok" >> $O/steps.txt; kg > $O
 await 10 eval "dlg | grep -q 'Too many incorrect attempts'" && echo "b-wrong-0005 ok" >> $O/steps.txt; dlg > $O/b-timeout.txt; await 90 eval "! dlg | grep -q 'Too many'"
 sleep 1; text 1234; key ENTER; await 20 eval "kg | grep -q 'showing false'"; kg >> $O/b-kg-five.txt; sleep 4   # (its window stays 3 s)
 reprompt && { text 1234; key ENTER; }; step b-after-timeout 'DEV bio succeeded 1'; sleep 1
+# locked by the display's sleep: the prompt's dialog has the window that asked for it below it; whichever of the two the desktop maps last or activates, the dialog has the focus
+key SLEEP; await 20 eval "kg | grep -q 'showing true.*relocked true'"; key WAKEUP; reprompt && echo "b-wake-prompt ok" >> $O/steps.txt; sleep 1
+raise 'Screen lock'; sleep 1; dumpsys activity activities 2>/dev/null | grep -a 'mCurrentFocus=' > $O/b-raised.txt; raise 'Verify it'; sleep 1
+text 1234; key ENTER; await 20 eval "kg | grep -q 'showing false'"; sleep 4   # (its window stays 3 s)
 ended pin
 # the dialog's process ends while it shows: the app hears that it is cancelled
 bprompt credential; app_kill $DF; step b-dialog-died 'DEV bio error 10 '; sleep 3
 # locked again by the display's sleep, the process ends: still locked, until the PIN
-key SLEEP; await 20 eval "kg | grep -q 'showing true.*relocked true'"; app_kill $DF; sleep 1; await 30 eval "kg > $O/b-kg-relocked.txt; grep -q showing $O/b-kg-relocked.txt"
+key SLEEP; await 20 eval "kg | grep -q 'showing true.*relocked true'"; kg_kill; kg_back; kg > $O/b-kg-relocked.txt
 key WAKEUP; reprompt && echo "b-relocked-prompt ok" >> $O/steps.txt; sleep 1; text 1234; key ENTER; await 20 eval "kg | grep -q 'showing false'"; kg > $O/b-kg-confirmed.txt
-# the process ends while the confirmed prompt's window still stays (3 s): Android starts the activity again, which asks nothing; the service comes back after up to
-# 64 s (ActivityManager's delay grows fourfold with each end)
-app_kill $DF; await 90 eval "kg | grep -q showing"; sleep 3; dumpsys activity activities > $O/b-after-confirmed.txt 2>&1; kg >> $O/b-kg-confirmed.txt
+# the process ends while the confirmed prompt's window still stays (3 s): Android starts the activity again, which asks nothing
+kg_kill; kg_back; sleep 3; dumpsys activity activities > $O/b-after-confirmed.txt 2>&1; kg >> $O/b-kg-confirmed.txt
 WKEEP=1 world_stop
 cp $O/logcat.txt $O/b-logcat.txt; cp $O/broker.log $O/b-broker.log; mv $O/log $O/b-log
 
@@ -105,6 +123,10 @@ wait $SS; echo "rc=$?" >> $O/c-shellstart.txt
 ustate > $O/c-ustate-cancelled.txt; kg > $O/c-kg-cancelled.txt
 sh lock_settings verify --old 1234 > $O/c-verify.txt 2>&1
 for i in $(seq 100); do [ "$(ustate)" = RUNNING_UNLOCKED ] && break; sleep 0.1; done; ustate > $O/c-ustate.txt
+# the keyguard's process ends, the display sleeps and wakes before Android starts it again (4 s): locked all the same, its prompt there by itself
+sleep 2; kg_kill; key SLEEP; await 3 eval "dumpsys power | grep -q 'mWakefulness=Asleep'" && echo "c-gap-asleep ok" >> $O/steps.txt; key WAKEUP
+await 3 eval "dumpsys power | grep -q 'mWakefulness=Awake'" && ! kg | grep -q showing && echo "c-gap ok" >> $O/steps.txt
+kg_back; reprompt && echo "c-gap-prompt ok" >> $O/steps.txt; kg > $O/c-kg-gap.txt; sleep 1; text 1234; key ENTER; await 20 eval "kg | grep -q 'showing false'"; kg >> $O/c-kg-gap.txt
 sh lock_settings clear --old 1234 > $O/c-clear.txt 2>&1
 mark; run keystate,keyuse; step c-keys 'DEV done keyuse' 30; since > $O/c-keys.txt
 WKEEP=1 world_stop
@@ -128,7 +150,7 @@ await 30 grep -q '^bus ' $O/fpfake.log
 c() { echo "$*" >&7; sleep 0.3; }
 KENV=(--setenv DBUS_SESSION_BUS_ADDRESS "$(sed -n 's/^session //p' $O/deskfake.log)" --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus)
 bl() { grep -a 'desktop key' $O/broker.log; }
-dk() { timeout 60 bash $B/box.sh am config desktopkey - 2>&1 | grep -E '^(state|code)='; }   # the broker's state of the lock, the code
+dk() { timeout 60 $T/own/bin/ahl sandbox am config desktopkey - 2>&1 | grep -E '^(state|code)='; }   # the broker's state of the lock, the code
 pl() { grep -a '^polkit' $O/fpfake.log; }
 kstate() { mark; run keystate,keyuse; step $1 'DEV done keyuse' 30; since > $O/$2; }   # NAME FILE: the device's state, the keys
 
@@ -240,7 +262,7 @@ if [ -f "${AHL_SETTINGS_APK:-}" ]; then
   WH=$HK WORLD_MAX_S=200 world_start "${KENV[@]}" --ro-bind $(readlink -f $AHL_SETTINGS_APK) /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk
   await 60 eval "grep -aq 'desktop key: the world.s start: Android unlocked with the desktop.s key' $O/broker.log"
   ustate > $O/k-ustate.txt; dk > $O/k-key.txt
-  timeout 60 bash $B/box.sh am config put $SP size 1100x1000 >> $O/drive.txt 2>&1   # wide: the list beside the page
+  timeout 60 $T/own/bin/ahl sandbox am config put $SP size 1100x1000 >> $O/drive.txt 2>&1   # wide: the list beside the page
   sh activity start-activity -W -n $SP/.MainActivity >> $O/drive.txt 2>&1
   tap id/page_privacy $SP/ && await 30 eval "views $SP/ | grep -q ' id/recovery_code '" && echo "k-code ok" >> $O/steps.txt
   sleep 1; shot code; views $SP/ > $O/k-views.txt
@@ -282,11 +304,15 @@ chk "world 2: a wrong PIN in the dialog: told, counted, the process lives (shot-
 chk "world 2: ... five of them: a timeout counted down (shot-timeout.png), then the right PIN" "stepped b-wrong-0004 && stepped b-five-prompt && stepped b-wrong-0005 && stepped b-after-timeout"
 chk "world 2: ... Android locked by them, as a device (lockNow), and the keyguard's prompt there at once" "grep -q 'showing true.*prompting true relocked true' $O/b-kg-five.txt && tail -1 $O/b-kg-five.txt | grep -q 'showing false'"
 chk "world 2: the dialog's process ended while it showed: the app gets a cancel" "stepped b-dialog-died"
+chk "world 2: locked by the display's sleep: Android's prompt has the focus" "stepped b-wake-prompt"
+chk "world 2: ... it keeps it when the desktop activates the window below it" "grep -q BiometricPrompt $O/b-raised.txt"
 chk "world 2: locked by the display's sleep, the process ended: still locked, Android's prompt, the PIN unlocks" \
   "grep -q 'showing true.*relocked true' $O/b-kg-relocked.txt && stepped b-relocked-prompt && grep -q 'showing false' $O/b-kg-confirmed.txt"
 chk "world 2: ... the process ended right after the PIN: no second prompt, unlocked" "grep -q ResumedActivity $O/b-after-confirmed.txt && ! grep -q 'DesktopKeyguardPrompt\|ConfirmLockPassword\|ConfirmDeviceCredential\|DesktopBiometricPrompt' $O/b-after-confirmed.txt && [ \$(grep -c 'showing false' $O/b-kg-confirmed.txt) = 2 ]"
 chk "world 2: the prompts' windows have their own titles on the desktop (Screen lock, the app's title), not the package's label" \
   "grep -q 'desktop tasks: told app [0-9]* [^ ]*desktopfiles Screen lock ' $O/b-broker.log && grep -q 'desktop tasks: told app [0-9]* [^ ]*desktopfiles Key ' $O/b-broker.log"
+chk "world 3: the keyguard's process ended, the display slept and woke before it was back: locked, Android's prompt, the PIN unlocks" \
+  "stepped c-gap-asleep && stepped c-gap && stepped c-gap-prompt && head -1 $O/c-kg-gap.txt | grep -q 'showing true.*relocked true' && tail -1 $O/c-kg-gap.txt | grep -q 'showing false'"
 chk "world 3: the prompt cancelled: the start ends locked, the user stays locked" \
   "stepped c-prompt && grep -q 'Error: the device is locked: the credential was not confirmed' $O/c-shellstart.txt && grep -q '^rc=1' $O/c-shellstart.txt && grep -qx RUNNING_LOCKED $O/c-ustate-cancelled.txt && grep -q 'keyguard showing true' $O/c-kg-cancelled.txt"
 chk "world 3: the credential verified otherwise unlocks the user" "grep -qi 'verified successfully' $O/c-verify.txt && grep -qx RUNNING_UNLOCKED $O/c-ustate.txt"

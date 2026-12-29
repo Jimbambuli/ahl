@@ -1,0 +1,47 @@
+# What a CTS test world's adbd has beyond the shell client's sandbox, and its program: bwrap's arguments, one a line (ahl sandbox adbd; the names: rust/sandbox/src/shell.rs).
+# Part of the tree's test part (device/test), which the package leaves out: without this file there is no adbd.
+# AOSP's adbd, unchanged, in the shell's own sandbox (uid 2000, no capability, no network). It listens at the shell's /data/adbd.sock
+# alone (build.prop here), its key check is AOSP's (/data/misc/adb/adb_keys). Beyond the shell: logd's reader and command sockets, as a device's
+# shell has them (group log), the resolver's (native DNS tests), the debuggable apps' JDWP (jdwp_relay), /dev/uinput (the world's own, broker/jni/uinput_device.c; CTS's uinput
+# command), run-as (run_as.c), and the world's processes: it is started in the world (world.sh) and stays in its pid namespace, with the pids ActivityManager knows. As on a device it
+# cannot touch those: /proc is read only, and adbd_rights' Landlock domain refuses signals, ptrace and all of /proc that asks for it.
+--ro-bind
+$DEVICE/test
+/test
+--ro-bind
+$DEVICE/test/lib64
+/system_ext/lib64
+# /product and /system_ext/etc, which a device's shell can list
+--ro-bind
+$DEVICE/system/system_ext/etc
+/system_ext/etc
+--symlink
+/system/product
+/product
+--bind
+$SOCKET/logdr
+/dev/socket/logdr
+--bind
+$SOCKET/logd
+/dev/socket/logd
+--bind
+$SOCKET/dnsproxyd
+/dev/socket/dnsproxyd
+--bind
+$SOCKET/uinput
+/dev/socket/uinput
+--bind
+$RUN/sock/runas.sock
+/dev/socket/ahl_runas
+--setenv
+PATH
+$PATH:/test/bin
+# thread priorities: shell_prio.c in the place of libahl_d_prio, where every linker namespace finds it
+--ro-bind
+$DEVICE/test/lib64/libahl_t_prio.so
+/system/lib64/libahl_d_prio.so
+--setenv
+LD_PRELOAD
+/system/lib64/libahl_d_prio.so
+/system/bin/sh
+/test/adbd/init.sh

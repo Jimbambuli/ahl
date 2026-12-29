@@ -1,0 +1,189 @@
+//! ahl broker: beside the world as long as it runs, in a session of its own. It holds broker.lock and brings the next world where one ends for a restart
+//! (sys.powerctl "reboot,ahl-REASON"). broker-next: of an update, once the world of the version before has ended.
+
+use crate::ask::{self, With};
+use crate::parts;
+use crate::start::{await_serving, World};
+use base::dir::held;
+use base::{wait, About, Failed, Result};
+use host::data::Lock;
+use host::message::Message;
+use host::world::Outside;
+use host::{data, root, Install, Kind, STARTER};
+use rustix::fs::FlockOperation;
+use rustix::process::Signal;
+use std::fs::File;
+use std::os::fd::AsFd;
+use std::process::{Child, Stdio};
+use std::time::{Duration, Instant};
+
+/// In outside/ while a backup or a restore works between two worlds, which takes as long as it takes.
+pub const BACKUP: &str = "backup-works";
+
+pub fn run(next: bool) -> Result<()> {
+    host::kernel::keep_inherited();
+    let _ = rustix::process::setsid(); // (it is one already where it was not started by a command)
+    let ahl = crate::find()?;
+    crate::commands::prepare(&ahl)?;
+    let outside = &ahl.at.outside;
+    let earlier = ahl.earlier_runs();
+    let mut lock = match next {
+        false => first_lock(&ahl)?,
+        true => match next_lock(&ahl)? {
+            Some(l) => l,
+            None => return Ok(()),
+        },
+    };
+    lock.mine()?;
+    // (ahl stop looks for the processes that have it at this number)
+    lock.world = data::at_number(lock.world, data::WORLD)?;
+    let _ = std::fs::remove_file(outside.join(BACKUP));
+    let term = base::signals::arrive(&[Signal::TERM])?;
+    if next {
+        // stopped meanwhile, or another version is newer; an earlier AHL's world, which the user ended, has removed its own run/update
+        let ended = ahl.asked("quit").is_some() || earlier && ahl.data()?.kind("run/update")?.is_none();
+        if ended || std::fs::read(outside.join("update")).ok() != Some(ahl.build()) {
+            return Ok(());
+        }
+        new_logs(&ahl)?;
+    } else {
+        drop(ahl.asked("uninstall"));
+        drop(ahl.asked("quit"));
+    }
+    drop(ahl.asked("restart"));
+
+    let outside = Outside::new(&ahl, lock, term);
+    let beside = [("update", "update.log"), ("check", "")].map(|(part, log)| beside(&ahl, part, log));
+    worlds(&outside);
+    for mut child in beside.into_iter().flatten() {
+        let _ = rustix::process::kill_process(rustix::process::Pid::from_child(&child), Signal::TERM);
+        let _ = child.wait();
+    }
+    removal(&ahl, outside.lock)
+}
+
+fn first_lock(ahl: &Install) -> Result<Lock> {
+    // (a command that looks whether one runs has the lock for a moment)
+    let until = Instant::now() + Duration::from_millis(300);
+    loop {
+        match ahl.lock_broker(FlockOperation::NonBlockingLockExclusive)? {
+            Some(l) => return Ok(l),
+            None if Instant::now() < until => std::thread::sleep(Duration::from_millis(5)),
+            None => return Err(Failed::new("")),
+        }
+    }
+}
+
+/// One waits for the end of the world before; the others go.
+fn next_lock(ahl: &Install) -> Result<Option<Lock>> {
+    let Some(_only) = data::lock(&ahl.at.outside.join("next.lock"), FlockOperation::NonBlockingLockExclusive)? else { return Ok(None) };
+    ahl.lock_broker(FlockOperation::LockExclusive)
+}
+
+/// The parts beside the world, whose sandbox does not see the machine or AHL's file.
+fn beside(ahl: &Install, part: &str, log: &str) -> Option<Child> {
+    let mut c = ahl.itself_as(part);
+    c.arg("serve").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    if let Some(log) = Some(log).filter(|l| !l.is_empty()).and_then(|l| File::create(ahl.at.said.join(l)).ok()) {
+        if let Ok(both) = log.try_clone() {
+            c.stdout(both).stderr(log);
+        }
+    }
+    c.spawn().ok()
+}
+
+/// This process' own output goes on in the new log.
+fn new_logs(ahl: &Install) -> Result<()> {
+    data::new_log(&ahl.at)?;
+    let log = File::options().append(true).open(ahl.at.said.join("broker.log")).about("broker.log")?;
+    rustix::stdio::dup2_stderr(&log).about("broker.log")
+}
+
+fn worlds(o: &Outside) {
+    let ahl = o.ahl;
+    let mut begun = Instant::now();
+    let mut pause = Duration::ZERO;
+    world(o);
+    while !o.ended() {
+        let Some(reason) = ahl.asked("restart") else { return };
+        let reason = reason.trim_end();
+        if reason == "zygote" {
+            // SurfaceFlinger ended (ahl.Hals): without a window, as a device comes back; again and again: ever later, as Hals
+            if begun.elapsed() >= Duration::from_secs(240) {
+                pause = Duration::ZERO;
+            }
+            let _ = wait::any(&[o.term.as_fd()], Some(Instant::now() + pause));
+            pause = (pause * 2).clamp(Duration::from_secs(5), Duration::from_secs(60));
+            if o.ended() {
+                return;
+            }
+        }
+        if let Err(e) = new_logs(ahl) {
+            eprintln!("ahl: {}", e.text);
+        }
+        begun = Instant::now();
+        if reason == "clear-cache" {
+            if let Err(e) = data::clear_caches(&ahl.at) {
+                eprintln!("ahl: {}", e.text);
+            }
+        }
+        if reason == "backup" {
+            backup(o);
+        }
+        if reason != "zygote" {
+            // from AHL Settings: with the starter app shown
+            let ahl = ahl.clone();
+            std::thread::spawn(move || show_starter(&ahl));
+        }
+        world(o);
+    }
+}
+
+fn world(o: &Outside) {
+    let ahl = o.ahl;
+    if ahl.kind == Kind::Package {
+        base::settled::settled(&ahl.tree, Some(&o.term));
+    }
+    let outside = &ahl.at.outside;
+    let written = std::fs::write(outside.join("version"), ahl.build()).about("version");
+    let _ = std::fs::remove_file(outside.join("update"));
+    if let Err(e) = written.and_then(|_| o.run()) {
+        eprintln!("ahl: {}", e.text);
+    }
+}
+
+/// What AHL Settings asked for between two worlds.
+fn backup(o: &Outside) {
+    let busy = o.ahl.at.outside.join(BACKUP);
+    if let Err(e) = std::fs::write(&busy, "").about(busy.display()).and_then(|()| parts::asked(o.ahl, o.term.as_fd())) {
+        eprintln!("ahl: {}", e.text);
+    }
+    let _ = std::fs::remove_file(busy);
+}
+
+fn show_starter(ahl: &Install) {
+    // (the lock is this process' own: until the world before has gone its sockets are not there)
+    if await_serving(ahl) != World::Serves {
+        return;
+    }
+    let watched = wait::until_there(&[&ahl.at.run.join("sock/ahl.sock")], None, Duration::from_secs(180));
+    if let Some(socket) = watched.ok().and_then(|_| ahl.socket("ahl.sock")) {
+        let _ = ask::ask(&held(&socket), &With::default(), &["start".into(), STARTER.into()], &mut std::io::sink());
+    }
+}
+
+/// AHL Settings' «Remove AHL» (ahl.AppConfig: quit), once the world has ended.
+fn removal(ahl: &Install, lock: Lock) -> Result<()> {
+    let Some(how) = ahl.asked("uninstall") else { return Ok(()) };
+    let purge = match how.trim_end() {
+        "keep" => false,
+        "purge" => true,
+        _ => return Ok(()),
+    };
+    let file = root::uninstall(ahl, purge, parts::replaced(ahl))?;
+    drop(lock);
+    if let Some(file) = file {
+        Message::removed(&file).show(ahl);
+    }
+    Ok(())
+}

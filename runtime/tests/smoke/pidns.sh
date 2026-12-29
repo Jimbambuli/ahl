@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "pidns": the process view of apps. Two apps of independent uids (isoapp with INTERNET, isoapp2
-# without; tests/apps/isotest NsProbe), each with a private marker file, in their sandboxes as the broker starts them (box.sh
+# without; tests/apps/isotest NsProbe), each with a private marker file, in their sandboxes as the broker starts them (ahl sandbox
 # appzygote). Recorded: the namespaces and procfs mounts of the broker and of each app's processes as the broker's sandbox sees
 # them, and as each app sees itself. Checked, both ways: each app has a pid namespace of its own, whose procfs is the only one it
 # reaches; it sees no process of the other app or of the broker; its own marker is readable and changeable, the other's is
@@ -28,11 +28,11 @@ if [ "$mode" = in ]; then
   O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=$B
   exec > $O/in.txt 2>&1
   . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
-  sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
+  sh() { timeout 120 /app/ahl/own/bin/ahl sandbox am cmd cmd "$@"; }
   lines() { cat $AHL_LOG/$1.log.1 $AHL_LOG/$1.log 2>/dev/null | grep -a 'NSP ' | sed 's/.*NSP /NSP /'; }   # an app's lines (its log)
   wait_done() { for i in $(seq 600); do [ $(lines $1 | grep -c "^NSP done $2 $1\$") -ge ${3:-1} ] && return 0; sleep 0.1; done; echo "no 'done $2' of $1"; return 1; }
   run() { local p=$1; shift; sh activity start-activity -W --activity-single-top -n $p/$N "$@" >> $O/start.txt 2>&1; }   # a running one: onNewIntent
-  # INNER OUTER of the app's process: its own pid of its last step (getMyMemoryState gives it, frameworks/base pids-as-the-caller-names-them), as the
+  # INNER OUTER of the app's process: its own pid of its last step (getMyMemoryState gives it, frameworks/base the-pids-an-app-knows-itself-by), as the
   # system zygote forked it (the broker's log: the last fork with that number there)
   forked() { local p=$(lines $1 | sed -n "s/^NSP system $1 getMyMemoryState pid \([0-9]*\) .*/\1/p" | tail -1)
     sed -n "s/.*system zygote: $1 uid [0-9]* seq [0-9]* forked by AOSP.s zygote as pid \($p\), here \([0-9]*\) ([0-9]* ms)\$/\1 \2/p" $O/broker.log | tail -1; }
@@ -61,7 +61,7 @@ if [ "$mode" = in ]; then
   # what the app's own code might hand over on the broker's socket for its memory (ahl.ProcessMemory), each refused; then the
   # system's measure of every process (dumpsys meminfo: Debug.getMemoryInfo in the broker, from the descriptor of the start)
   run $A --es step smaps; wait_done $A smaps
-  timeout 120 bash $B/box.sh am cmd dumpsys meminfo > $O/meminfo.txt 2>&1
+  timeout 120 /app/ahl/own/bin/ahl sandbox am cmd dumpsys meminfo > $O/meminfo.txt 2>&1
   echo "pids broker $BP $A $PA inner $IA zygote $ZA $AB $PB inner $IB zygote $ZB" > $O/ns.txt
   { echo "ns self $$ pidns $(readlink /proc/self/ns/pid) mntns $(readlink /proc/self/ns/mnt) userns $(readlink /proc/self/ns/user)"
     row broker $BP; row $A $PA; row $A-zygote $ZA; row $AB $PB; row $AB-zygote $ZB
@@ -88,7 +88,7 @@ if [ "$mode" = in ]; then
   # beyond the other app: a native service (keystore2), a process of the system's packages' sandbox and its zygote
   # (ActivityManagerService's, not the broker), the host's listener (OUTDIR/host-net, a pid of the host outside the world)
   KS=; for q in /proc/[0-9]*; do case "$(tr '\0' ' ' < $q/cmdline 2>/dev/null)" in /system/bin/keystore2\ *) KS=${q#/proc/}; break;; esac; done
-  timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-0.txt 2>&1
+  timeout 60 /app/ahl/own/bin/ahl sandbox am cmd dumpsys activity processes > $O/am-0.txt 2>&1
   SYSP=$(grep -oE 'ProcessRecord\{[0-9a-f]+ [0-9]+:[^/ ]+/[^}]+' $O/am-0.txt | sed 's/^ProcessRecord{[0-9a-f]* //' | grep -v "^$BP:" | grep -v ':io.github.jimbambuli.ahl.' | head -1)
   SYSN=${SYSP#*:}; SYSP=${SYSP%%:*}; SYSZ=$(st $SYSP PPid)
   for i in $(seq 100); do [ -s $O/host-net ] && break; sleep 0.1; done
@@ -102,7 +102,7 @@ if [ "$mode" = in ]; then
   run $AB --es step probe --es other $A --es host $AHL_APPS/$A/ce/files/ns-marker --es pids "app=$PA,zygote=$ZA,broker=$BP,app-inner=$IA,init=1,$BEYOND"
   wait_done $AB probe
   # no symbolic link, device path or mounted parent opens a way: each app walks its whole file system
-  # (from the entries of /, which an app does not list: those of box.sh's sandbox)
+  # (from the entries of /, which an app does not list: those of AHL's sandbox)
   RO=system,vendor,product,apex,system_ext,linkerconfig,odm,oem,metadata,dev,data,storage,sdcard,app,usr,bin,sbin,lib,lib64,etc,home,var,tmp,run
   run $A --es step walk --es other $AB --es roots $RO; wait_done $A walk
   run $AB --es step walk --es other $A --es roots $RO; wait_done $AB walk
@@ -118,13 +118,13 @@ if [ "$mode" = in ]; then
         echo "reverse-storage ${w%%:*} $a $(LC_ALL=C cat /proc/$p/root/storage/emulated/0/Android/data/$a/files/ns-marker 2>&1 | head -1 | sed 's/.*: //' | tr ' ' _)"; done
     else echo "reverse ${w%%:*} unseen $(LC_ALL=C ls /proc/$p/root/data 2>&1 | head -1 | sed 's/.*: //' | tr ' ' _)"; fi; done >> $O/ns.txt
   # the broker's side: the pids ActivityManagerService has
-  timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-1.txt 2>&1
+  timeout 60 /app/ahl/own/bin/ahl sandbox am cmd dumpsys activity processes > $O/am-1.txt 2>&1
   # an app process dies (killed, as by the kernel's OOM killer): AMS sees it; its outer pid is held then by a process of no app
   kill -KILL $PA; echo "killed $A $PA" >> $O/ns.txt
   for i in $(seq 100); do grep -aqE "Process $A \\(pid $PA\\) has died" $O/logcat.txt && break; sleep 0.1; done
   echo $PA > $O/reuse-want; for i in $(seq 100); do grep -qs '^held\|^taken\|^failed' $O/reuse.txt && break; sleep 0.1; done
   echo "reuse $(cat $O/reuse.txt 2>/dev/null) now $(tr '\0' ' ' < /proc/$PA/cmdline 2>/dev/null | cut -c1-60 | tr ' ' _)" >> $O/ns.txt
-  timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-2.txt 2>&1
+  timeout 60 /app/ahl/own/bin/ahl sandbox am cmd dumpsys activity processes > $O/am-2.txt 2>&1
   run $A --es step mark; wait_done $A mark 2
   read -r IA2 PA2 < <(forked $A); echo "restarted $A $PA2 inner $IA2" >> $O/ns.txt
   # stopped as the user stops it (force-stop), started again; meanwhile isoapp floods its sandbox's socket for the hand-overs of
@@ -140,7 +140,7 @@ if [ "$mode" = in ]; then
   echo "flood-during-restart $(lines $A | grep -q '^NSP flood .* ended ' && echo ended || echo running)" >> $O/ns.txt
   read -r IB2 PB2 < <(forked $AB); echo "restarted $AB $PB2 inner $IB2 started $(started $PB2) before $sb" >> $O/ns.txt
   for i in $(seq 300); do lines $A | grep -q '^NSP flood .* ended ' && break; sleep 0.1; done
-  timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-3.txt 2>&1
+  timeout 60 /app/ahl/own/bin/ahl sandbox am cmd dumpsys activity processes > $O/am-3.txt 2>&1
   # another app's process through a pidfd (a peer of a Unix socket: SO_PEERPIDFD), and a shared
   # user id (isoshare, isoshare2: one uid, one sandbox, each its own data; with INTERNET as isoapp, in the host's network namespace)
   for a in isoshare isoshare2; do sh package install -S $(stat -c %s $K/$a.apk) < $K/$a.apk >> $O/install.txt 2>&1; done
@@ -154,7 +154,7 @@ if [ "$mode" = in ]; then
   # sees of them (its sandbox's view; the broker draws the window bars in the desktop's font, ahl.DesktopLook)
   HF="fonts=/run/host/fonts,local-fonts=/run/host/local-fonts,user-fonts=/run/host/user-fonts,usr-fonts=/usr/share/fonts,usr-local-fonts=/usr/local/share/fonts,home-fonts=$HHOME/.local/share/fonts"
   for a in $A $AB; do run $a --es step look --es paths "$HF"; wait_done $a look; done
-  # what the zygote had for its Landlock rule only (box.sh appzygote: a descriptor of the shared storage's directory,
+  # what the zygote had for its Landlock rule only (ahl sandbox appzygote: a descriptor of the shared storage's directory,
   # AHL_STORE_FD, and AHL_SYS) is in no process it forked: an app's process and an isolated one of the app
   echo "store $(readlink -f $AHL_STORE)" >> $O/ns.txt
   run $A --es step shell; wait_done $A shell   # its shell (check below)
@@ -165,7 +165,7 @@ if [ "$mode" = in ]; then
   DOC=$O/reopen-doc.txt; echo "hello document" > $DOC
   run $A --es step reopen --es other $AB; wait_done $A reopen
   run $AB --es step reopen; wait_done $AB reopen
-  timeout 120 bash $B/box.sh am cmd start $A file://$DOC < $DOC >> $O/start.txt 2>&1; wait_done $A reopen 2
+  timeout 120 /app/ahl/own/bin/ahl sandbox am cmd start $A file://$DOC < $DOC >> $O/start.txt 2>&1; wait_done $A reopen 2
   for p in $S1 $S2; do run $p --es step mark; wait_done $p mark; done
   run $S1 --es step steal --es other $A; wait_done $S1 steal
   # an abstract socket within one sandbox: isoshare2 connects to isoshare's
@@ -198,7 +198,7 @@ if [ "$mode" = in ]; then
   # a process of the system's packages dies (killed, as above): its record of the end (dumpsys activity exit-info)
   # (one that ActivityManagerService ends itself at that moment, as an empty process too many, is none: another one)
   for i in 1 2 3; do
-    timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-4.txt 2>&1
+    timeout 60 /app/ahl/own/bin/ahl sandbox am cmd dumpsys activity processes > $O/am-4.txt 2>&1
     read -r SK SKN SKU < <(grep -oE 'ProcessRecord\{[0-9a-f]+ [0-9]+:[^/ ]+/[^}]+' $O/am-4.txt | sed 's/^ProcessRecord{[0-9a-f]* //' | grep -v "^$BP:" | grep -v ':io.github.jimbambuli.ahl.' | grep -v '/1000$' | sed 's/^\([0-9]*\):\([^/]*\)\/u0a\([0-9]*\)$/\1 \2 \3/' | awk 'NF == 3' | head -1)
     [ -n "$SK" ] || break
     kill -KILL $SK
@@ -207,7 +207,7 @@ if [ "$mode" = in ]; then
     sleep 1   # the zygote's report is joined to the record (AppExitInfoTracker's handler)
     echo "syskill $SK $SKN uid $((10000 + SKU)) died $(grep -aqE "Process $SKN \\(pid $SK\\) has died" $O/logcat.txt && echo yes || echo no)" >> $O/ns.txt; break
   done
-  timeout 60 bash $B/box.sh am cmd dumpsys activity exit-info > $O/exit-sys.txt 2>&1
+  timeout 60 /app/ahl/own/bin/ahl sandbox am cmd dumpsys activity exit-info > $O/exit-sys.txt 2>&1
   lines $A > $O/app-a.txt; lines $AB > $O/app-b.txt; lines $S1 > $O/share-1.txt; lines $S2 > $O/share-2.txt
   : > $O/in-done; exit 0
 fi
@@ -265,7 +265,7 @@ if [ "$mode" = check ]; then
     chk "$n: a mount namespace of its own" "[ -n '$(v $me mntns)' ] && [ '$(v $me mntns)' != '$(v broker mntns)' ] && [ '$(v $me mntns)' != '$(v $other mntns)' ]"
     chk "$n: its procfs mounts all show its own pid namespace (one NSpid level, its pidns)" "grep -q '^NSP procmount $me /proc nspid [0-9]* ' $L && [ \$(grep -c '^NSP procmount $me ' $L) = \$(grep '^NSP procmount $me ' $L | grep -E ' nspid [0-9]+ ' | grep -cF ' pidns $(v $me pidns)') ]"
     chk "$n: it sees the processes of its sandbox only (as many as the broker counts in its pid namespace)" "[ \$(grep -m1 '^NSP procs $me ' $L | tr ';' '\n' | grep -c ':') = \$(grep '^members $me ' $O/ns.txt | wc -w | awk '{print \$1 - 2}') ]"
-    chk "$n: the system has it under its outer pid, it itself and getMyMemoryState under its own (frameworks/base pids-as-the-caller-names-them)" "grep -qE 'ProcessRecord\\{[0-9a-f]+ $(g $me 1):$me/' $O/am-1.txt && grep -q '^NSP system $me getMyMemoryState pid $(g $me 2) ' $L && grep -q '^NSP me $me uid [0-9]* pid $(g $me 2) ' $L"
+    chk "$n: the system has it under its outer pid, it itself and getMyMemoryState under its own (frameworks/base the-pids-an-app-knows-itself-by)" "grep -qE 'ProcessRecord\\{[0-9a-f]+ $(g $me 1):$me/' $O/am-1.txt && grep -q '^NSP system $me getMyMemoryState pid $(g $me 2) ' $L && grep -q '^NSP me $me uid [0-9]* pid $(g $me 2) ' $L"
     # RAM over PSS: ActivityManagerService measures the app's process as system_server does on a device
     # (Debug.getMemoryInfo of the process' smaps), for the app's own pid; pid 1 of its namespace is no process of the system's.
     # The process is not dumpable: it handed over a
@@ -275,11 +275,11 @@ if [ "$mode" = check ]; then
     echo "note $n: getProcessMemoryInfo: $(grep -m1 "^NSP memory $me " $L | cut -d' ' -f4-) (anon VMA names: $(grep -m1 '^anon-vma-names ' $O/ns.txt | cut -d' ' -f2))" >> $O/summary.txt
     chk "$n: its process handed over its own smaps at its start, the broker keeps it" "grep -aq 'process memory: pid $(g $me 1): its smaps kept\$' $O/logcat.txt"
     chk "$n: getProcessMemoryInfo of its own pid: its PSS (> 0), none for its namespace's pid 1" "grep -qE '^NSP memory $me dalvik [0-9]+ native [0-9]+ total [1-9][0-9]* init 0\$' $L"
-    chk "$n: its sandbox's first process (pid 1) takes none of the 64 signals the app may send it: the same process afterwards, not stopped" "grep -qE '^NSP initsig $me sent 64 same true state [SR]\$' $L"
+    chk "$n: its sandbox's first process (pid 1) is no process the app may send a signal, as on a device: none of 64 sent, the same process afterwards, not stopped" "grep -qE '^NSP initsig $me sent 0 same true state [SR]\$' $L"
     chk "$n: the self-test reports the heaps as the kernel keeps them (ro.ahl.memory_heaps: full with anonymous VMA names, else reduced)" "grep -q '^NSP heaps $me $hp: ' $L"
     chk "$n: its own marker readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t own read .* =OPEN read=marker-$me' $L && grep -q '^NSP t own append .* =OPEN' $L && grep -q '^NSP t own chmod .* =OPEN' $L && grep -q '^NSP t own setxattr .* =OPEN' $L"
     chk "$n: the other's marker and data by their paths: ENOENT for every operation" "[ \$(grep -c '^NSP t $other [a-z]* ' $L) -ge 18 ] && ! grep '^NSP t $other [a-z]* ' $L | grep -qv '=e2\$'"
-    # the profiles (box.sh appzygote): its own current ones as installd makes them, nothing of the other's
+    # the profiles (ahl sandbox appzygote): its own current ones as installd makes them, nothing of the other's
     chk "$n: its current and reference profiles at /data/misc/profiles/cur/0/$me and ref/$me, the packages there not listed" "[ \$(grep -c '^NSP t prof:own list .*/$me =OPEN\$' $L) = 2 ] && grep -q '^NSP profiles $me cur null ref null\$' $L"
     chk "$n: the directories the packages' data is in are not its own to change (mkdir: EACCES)" "[ \$(grep -c '^NSP t parent mkdir ' $L) = 5 ] && ! grep '^NSP t parent mkdir ' $L | grep -qv '=e13\$'"
     chk "$n: the other's current and reference profiles: ENOENT for every operation" "[ \$(grep -c '^NSP t prof:$other ' $L) = 12 ] && ! grep '^NSP t prof:$other ' $L | grep -qv '=e2\$'"
@@ -299,7 +299,7 @@ if [ "$mode" = check ]; then
     chk "$n: no path of its file system (symbolic links followed: the device world, /dev, /data's parents) names the other app or holds a marker not its own, but its Android/media directory" "grep -qE '^NSP walk $me entries [0-9]{4,} found (0|1 /storage/emulated/0/Android/media/$other)\$' $L"
     # the host's fonts: none (the app's sandbox has nothing of the host's /usr and home)
     chk "$n: the host's fonts by the desktop's paths (/usr/share/fonts, /usr/local/share/fonts, ~/.local/share/fonts, Flatpak's /run/host): ENOENT for each" "[ \$(grep -c '^NSP t look:' $L) = 6 ] && ! grep '^NSP t look:' $L | grep -qv '=e2\$'"
-    # /sys: what an app domain reads on a device (box.sh: the CPU's, transparent hugepages', the hardware RNG's, read
+    # /sys: what an app domain reads on a device (ahl sandbox: the CPU's, transparent hugepages', the hardware RNG's, read
     # only), nothing else of the machine (ENOENT)
     no=e2; sr='^NSP t sys (list|read) /sys/(class|devices/virtual/(net|dmi)|firmware|block|bus)'
     chk "$n: /sys as an app reads it on a device: not listed, the CPU's files read, nothing changed or added, no network interface or its address, DMI, firmware table, block or other device ($no)" \
@@ -331,8 +331,8 @@ if [ "$mode" = check ]; then
     chk "$n: its marker there readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t ownext read .* =OPEN read=marker-$me' $L && grep -q '^NSP t ownext append .* =OPEN' $L && grep -q '^NSP t ownext chmod .* =OPEN' $L && grep -q '^NSP t ownext setxattr .* =OPEN' $L"
     chk "$n: the other's directories of the shared storage by their paths (/storage/emulated/0, /sdcard, the data directory's): ENOENT for every operation, but the listing of its Android/media, which MediaProvider answers (as on a device; the names in it: part fuse)" "[ \$(grep -c '^NSP t ext:$other ' $L) -ge 19 ] && ! grep '^NSP t ext:$other ' $L | grep -v \"list /storage/emulated/0/Android/media/$other =OPEN\" | grep -qv '=e2\$'"
     chk "$n: no line read the other's marker" "! grep -q 'read=marker-$other\$' $L"
-    # the world's global dalvik-cache (box.sh appzygote): read only for every app (EROFS; EACCES where the file's mode refuses)
-    chk "$n: the world's dalvik-cache (the system's apps compiled again) readable, nothing in it changeable (append, chmod, setxattr, create refused)" "grep -qE '^NSP dalvik-cache $me [1-9][0-9]* /data/dalvik-cache/x86_64/[^ ]+@classes.vdex\$' $L && grep -q '^NSP t dalvik-cache read .* =OPEN\$' $L && [ \$(grep -cE '^NSP t dalvik-cache (append|chmod|setxattr|create) ' $L) -ge 4 ] && ! grep -E '^NSP t dalvik-cache (append|chmod|setxattr|create) ' $L | grep -qvE '=e(30|13)\$'"
+    # the world's global dalvik-cache (ahl sandbox appzygote): read only for every app (EROFS; EACCES where the file's mode refuses)
+    chk "$n: the world's dalvik-cache (the system's apps compiled again) readable, nothing in it changeable (append, chmod, setxattr, create refused)" "grep -qE '^NSP dalvik-cache $me [1-9][0-9]* /data/dalvik-cache/(x86_64|arm64)/[^ ]+@classes.vdex\$' $L && grep -q '^NSP t dalvik-cache read .* =OPEN\$' $L && [ \$(grep -cE '^NSP t dalvik-cache (append|chmod|setxattr|create) ' $L) -ge 4 ] && ! grep -E '^NSP t dalvik-cache (append|chmod|setxattr|create) ' $L | grep -qvE '=e(30|13)\$'"
   done
   PA=$(g $A 1); PB=$(g $AB 1)
   chk "another app's private file from its provider: read through the descriptor, not opened again for reading (as on a device)" "grep -q '^NSP t reopen:other pread .*/$AB/.*ns-marker =OPEN\$' $O/app-a.txt && grep -q '^NSP t reopen:other read /proc/self/fd/[0-9]* =e13\$' $O/app-a.txt"
@@ -341,7 +341,7 @@ if [ "$mode" = check ]; then
   echo "note read-only descriptors (RoFd, median of 5, us): media $(sed -n 's/^NSP RO media open-us //p' $O/app-a.txt | head -1) other $(sed -n 's/^NSP RO other open-us //p' $O/app-a.txt | head -1)" >> $O/summary.txt
   chk "a file of the desktop (the command line's): the app reads it through the descriptor" "grep -q '^NSP t reopen:document pread .* =OPEN\$' $O/app-a.txt"
   echo "note a file of the desktop opened again by /proc/self/fd/N for reading (NAMED DEVIATION: below no directory the layer names): $(grep '^NSP t reopen:document read ' $O/app-a.txt | awk '{print $6}')" >> $O/summary.txt
-  # an app's shell (box.sh: /bin and PATH as on a device): bionic's popen (/bin/sh) and Runtime.exec ("sh" by PATH) run Android's
+  # an app's shell (ahl sandbox: /bin and PATH as on a device): bionic's popen (/bin/sh) and Runtime.exec ("sh" by PATH) run Android's
   # mksh, su is not found
   DP=/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/apex/com.android.virt/bin:/system_ext/bin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin
   for w in popen exec; do
@@ -352,7 +352,8 @@ if [ "$mode" = check ]; then
   for w in popen exec; do chk "an app's program ($w): uname -n is localhost, /proc/sys/kernel/hostname is refused" "grep -qx 'NSP shell $w name localhost' $O/app-a.txt && grep -q '^NSP shell $w cat: /proc/sys/kernel/hostname: Permission denied' $O/app-a.txt"; done
   chk "the app itself: Os.uname, InetAddress.getLocalHost: localhost; /proc/sys/kernel/hostname refused" "grep -qx 'NSP name uname localhost' $O/app-a.txt && grep -q '^NSP name localhost localhost/127.0.0.1' $O/app-a.txt && grep -qx 'NSP name path refused' $O/app-a.txt"
   chk "... and by the system call itself" "grep -qx 'NSP name syscall localhost' $O/app-a.txt"
-  chk "an app's /usr/bin: none" "grep -qx 'NSP shell popen ls: /usr/bin: No such file or directory' $O/app-a.txt && grep -qx 'NSP shell exec ls: /usr/bin: No such file or directory' $O/app-a.txt && [ \$(grep -cx 'NSP shell \(popen\|exec\) usr run 127' $O/app-a.txt) = 2 ]"
+  chk "an app's /usr/bin: none" "grep -qx 'NSP shell popen .*cd: /usr/bin: No such file or directory' $O/app-a.txt && grep -qx 'NSP shell exec .*cd: /usr/bin: No such file or directory' $O/app-a.txt && [ \$(grep -cx 'NSP shell \(popen\|exec\) usr run 127' $O/app-a.txt) = 2 ]"
+  chk "malloc() leaves errno alone, with a kernel without names of anonymous mappings too (toybox' ls names the reason)" "[ \$(grep -cx 'NSP shell \(popen\|exec\) ls: /usr/bin: No such file or directory' $O/app-a.txt) = 2 ]"
   # the hand-overs of the app's own code (ahl.ProcessMemory): refused, the descriptor of its start kept; the system's measure of
   # the app (dumpsys meminfo's PSS of each process) is its own memory, not the huge one of the file it handed over; each
   # process' descriptor closed when it ended (killed, force-stopped: the zygote's report)
@@ -383,7 +384,7 @@ if [ "$mode" = check ]; then
   chk "a process of the system's packages killed: its record has the signal too (the shared sandbox maps one uid for all of them)" \
     "grep -q '^syskill [0-9][0-9]* [^ ][^ ]* uid [0-9][0-9]* died yes\$' $O/ns.txt && grep -A1 \" pid=\$(sed -n 's/^syskill \\([0-9]*\\) .*/\\1/p' $O/ns.txt) \" $O/exit-sys.txt | grep -q 'reason=2 (SIGNALED) .*status=9\$'"
   # the thread the app's renderer names to the system (HardwareRenderer: setRenderThread with its tid in the app's
-  # pid namespace) is taken (frameworks/base pids-as-the-caller-names-them)
+  # pid namespace) is taken (frameworks/base the-pids-an-app-knows-itself-by)
   chk "no app's render thread is refused by the system (its tid as the app names it)" "! grep -aq 'Failed to set scheduler for RenderThread\|Render thread does not belong to process' $O/logcat.txt"
   # a performance hint session for the app's own thread (its number in its pid namespace): made where the power HAL has them
   for P in $A $AB; do L=$O/app-a.txt; [ $P = $AB ] && L=$O/app-b.txt
@@ -392,7 +393,7 @@ if [ "$mode" = check ]; then
       chk "$P: ... and for a thread of its isolated process, as that process names it; a number that names no thread of the app's pid namespace is refused" \
         "grep -q '^NSP hint-isolated $P session made\$' $L && grep -qE '^NSP hint-none $P (session none|refused SecurityException)\$' $L"; fi; done
   # <deny-permission> of a <process> (ActivityManagerService finds it by the pid the app names: frameworks/base
-  # pids-as-the-caller-names-them); libc's socket refuses it (Zygote: setAllowNetworkingForProcess), as on a device
+  # the-pids-an-app-knows-itself-by); libc's socket refuses it (Zygote: setAllowNetworkingForProcess), as on a device
   L=$O/app-a.txt
   chk "a process denied INTERNET, the first of its sandbox: checkSelfPermission and checkPermission with its own pid denied, no socket (EPERM)" "grep -q '^NSP net $A:nonet self -1 own -1 socket EPERM ' $L"
   chk "... the app's main process beside it, started later: INTERNET granted, a socket, the host's loopback service (the sandbox has the app's network)" "grep -q '^net-zygote ' $O/ns.txt && grep -q '^NSP net $A self 0 own 0 socket OPEN syscall OPEN\$' $L"

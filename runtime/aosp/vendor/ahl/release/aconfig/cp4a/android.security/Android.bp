@@ -1,5 +1,0 @@
-aconfig_values {
-    name: "aconfig-values-vendor_ahl_release-cp4a-android.security-all",
-    package: "android.security",
-    srcs: ["*_flag_values.textproto"],
-}

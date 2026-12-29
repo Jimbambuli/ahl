@@ -12,6 +12,7 @@
 #include <binder/Parcel.h>
 #include <binder/RpcServer.h>
 #include <binder/RpcSession.h>
+#include <ahl/RpcBinder.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -82,16 +83,16 @@ jobject rpcConnect(JNIEnv* env, jclass, jstring path, jint peerUid, jboolean thr
     const char* p = env->GetStringUTFChars(path, nullptr);
     sp<RpcSession> session = RpcSession::make();
     // a process that takes no calls has no threads for them, as one that never starts ProcessState's thread pool
-    session->setMaxIncomingThreads(threadPool ? RpcSession::kConnections : 0);
-    session->setMaxOutgoingConnections(RpcSession::kConnections);
+    session->setMaxIncomingThreads(threadPool ? ahl::kConnections : 0);
+    session->setMaxOutgoingConnections(ahl::kConnections);
     session->setFileDescriptorTransportMode(RpcSession::FileDescriptorTransportMode::UNIX); // fds as SCM_RIGHTS
     status_t st = session->setupUnixDomainClient(p);
     env->ReleaseStringUTFChars(path, p);
     if (st != OK) { LOG(ERROR) << "setupUnixDomainClient: " << statusToString(st); return nullptr; }
-    session->setCallerIdentity(0, peerUid, "u:r:system_server:s0"); // the broker; its pid is outside our pid namespace
-    session->setTrustForwardedCaller(true);  // the broker forwards other apps' calls with their identity
+    ahl::setCallerIdentity(session, 0, peerUid, "u:r:system_server:s0"); // the broker; its pid is outside our pid namespace
+    ahl::setTrustForwardedCaller(session, true);  // the broker forwards other apps' calls with their identity
     // every remote binder of this process comes through this session, so Parcels without a target are crafted for it
-    Parcel::setDefaultRpcSession(session);
+    ahl::setDefaultRpcSession(session);
     sp<IBinder> root = session->getRootObject();
     setDefaultServiceManager(getServiceManagerShimFromAidlServiceManagerForTests(os::IServiceManager::asInterface(root)));
     if (auto set = reinterpret_cast<void (*)(int32_t (*)(pid_t, int32_t))>(dlsym(RTLD_DEFAULT, "ahl_set_raise"))) set(raiseByBroker);
@@ -243,11 +244,11 @@ void dropEndedSmaps() {
 }
 
 // a read-only procfs descriptor of /INNER/smaps (opened as /proc/self/smaps by that process), else why not
-const char* notOwnSmaps(int fd, pid_t inner) {
+const char* notOwnSmaps(int32_t fd, pid_t inner) {
     struct statfs fs;
     struct stat st;
     if (fstatfs(fd, &fs) != 0 || fs.f_type != PROC_SUPER_MAGIC) return "not a file of procfs";
-    const int flags = fcntl(fd, F_GETFL);
+    const int32_t flags = fcntl(fd, F_GETFL);
     if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || flags < 0 || (flags & O_ACCMODE) != O_RDONLY) return "not a file opened for reading";
     char link[64], path[PATH_MAX];
     snprintf(link, sizeof link, "/proc/self/fd/%d", fd);
@@ -276,18 +277,18 @@ const char* takeSmaps(pid_t pid, android::base::unique_fd f, uint32_t sandbox) {
     return nullptr;
 }
 
-// one datagram socket per app sandbox (box.sh appzygote): no sender waits and one sandbox's messages fill its own queue only;
+// one datagram socket per app sandbox (ahl sandbox appzygote): no sender waits and one sandbox's messages fill its own queue only;
 // one thread serves the ready sockets in turn, so a sandbox that sends without end delays no other
 std::mutex gSmapsSocketsMutex;
-std::map<std::string, std::pair<int, uint32_t>> gSmapsSockets;   // with gSmapsSocketsMutex: path -> its socket, its number
+std::map<std::string, std::pair<int32_t, uint32_t>> gSmapsSockets;   // with gSmapsSocketsMutex: path -> its socket, its number
 uint32_t gSmapsSandboxes;                                         // with gSmapsSocketsMutex: numbers given
-int gSmapsEpoll = -1;
+int32_t gSmapsEpoll = -1;
 std::map<pid_t, uint32_t> gSmapsRefusals;   // the receiving thread's: refusals logged per pid (the first ones only)
 
-void receiveSmaps(int sock, uint32_t sandbox) {
+void receiveSmaps(int32_t sock, uint32_t sandbox) {
     char byte;
     struct iovec v = {.iov_base = &byte, .iov_len = 1};
-    union { struct cmsghdr h; char c[CMSG_SPACE(sizeof(struct ucred)) + CMSG_SPACE(sizeof(int) * 4)]; } u;
+    union { struct cmsghdr h; char c[CMSG_SPACE(sizeof(struct ucred)) + CMSG_SPACE(sizeof(int32_t) * 4)]; } u;
     struct msghdr m = {};
     m.msg_iov = &v;
     m.msg_iovlen = 1;
@@ -300,9 +301,9 @@ void receiveSmaps(int sock, uint32_t sandbox) {
         if (c->cmsg_level != SOL_SOCKET) continue;
         if (c->cmsg_type == SCM_CREDENTIALS) { struct ucred cr; memcpy(&cr, CMSG_DATA(c), sizeof cr); pid = cr.pid; }
         if (c->cmsg_type == SCM_RIGHTS)
-            for (size_t i = 0; i < (c->cmsg_len - CMSG_LEN(0)) / sizeof(int); i++) {
-                int fd;
-                memcpy(&fd, CMSG_DATA(c) + i * sizeof(int), sizeof fd);
+            for (size_t i = 0; i < (c->cmsg_len - CMSG_LEN(0)) / sizeof(int32_t); i++) {
+                int32_t fd;
+                memcpy(&fd, CMSG_DATA(c) + i * sizeof fd, sizeof fd);
                 fds.emplace_back(fd);
             }
     }
@@ -318,8 +319,8 @@ void receiveSmaps(int sock, uint32_t sandbox) {
 void receiveSmapsLoop() {
     for (;;) {
         struct epoll_event e[16];
-        const int n = epoll_wait(gSmapsEpoll, e, 16, -1);
-        for (int i = 0; i < n; i++) {
+        const int32_t n = epoll_wait(gSmapsEpoll, e, 16, -1);
+        for (int32_t i = 0; i < n; i++) {
             std::lock_guard<std::mutex> l(gSmapsSocketsMutex);   // the socket is still served (stopSmaps)
             for (const auto& [path, s] : gSmapsSockets) {
                 if (s.first == e[i].data.fd) { receiveSmaps(s.first, s.second); break; }
@@ -344,8 +345,8 @@ jboolean rpcServeSmaps(JNIEnv* env, jclass, jstring path) {
     auto old = gSmapsSockets.find(p);   // a sandbox started again under its name
     if (old != gSmapsSockets.end()) { close(old->second.first); gSmapsSockets.erase(old); }
     unlink(a.sun_path);
-    const int on = 1;
-    const int s = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    const int32_t on = 1;
+    const int32_t s = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     struct epoll_event e = {.events = EPOLLIN};
     e.data.fd = s;
     if (s < 0 || setsockopt(s, SOL_SOCKET, SO_PASSCRED, &on, sizeof on) != 0 || bind(s, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 ||
@@ -515,7 +516,7 @@ void rpcForked(JNIEnv*, jclass, jint pid, jint uid) {
     gForked.notify_all();
 }
 
-// RpcSession::setForwardedPidMapper: the pid a forwarded call's receiver gets for its caller (the kernel's, never the caller's say).
+// ahl::setForwardedPidMapper: the pid a forwarded call's receiver gets for its caller (the kernel's, never the caller's say).
 //  - A receiver of no app sandbox gets the caller's pid as seen here, the one ActivityManagerService knows; in a pid namespace of
 //    its own only its own pid is valid (AOSP's services take a call with their own pid for their own), the rest gets 0.
 //  - A receiver in an app sandbox gets the pid of that sandbox' namespace if the caller is in it, else 0, as the kernel's binder.
@@ -535,9 +536,9 @@ pid_t forwardedPid(pid_t callerPid, pid_t receiverPid) {
     return inner > 0 && inner != callerPid ? inner : 0;
 }
 
-// RpcSession::setFileDescriptorFilter: a read-only regular file going to an app's process of another uid group stays read only
+// ahl::setFileDescriptorFilter: a read-only regular file going to an app's process of another uid group stays read only
 // there, as all processes of the world have one kernel uid and /proc/self/fd/N would reopen it writable. In this order:
-// unchanged (read-only mount or sealed memfd), the reader's descriptor (box.sh reader), a sealed private copy (memfd or file).
+// unchanged (read-only mount or sealed memfd), the reader's descriptor (ahl sandbox reader), a sealed private copy (memfd or file).
 constexpr off_t kCopyMax = 64 << 20;
 // broker/jni/storage.h: the ioctl of a file open at a shared storage mount: the lower file, zeros if MediaProvider changes what is read. No other file has it
 struct StorageFile { uint64_t dev, ino; };
@@ -772,7 +773,7 @@ int fdFilter(int fd, pid_t receiverPid, uid_t receiverUid, pid_t senderPid, uid_
     const ssize_t n = readlink(proc.c_str(), l, sizeof l - 1);
     l[n > 0 ? n : 0] = 0;
     int32_t r = -ENOENT;
-    // MediaProvider's openWithFuse: a file at the system's packages' mount, where the storage's program (broker/jni/storage.c) answers MediaProvider's process
+    // MediaProvider's openWithFuse: a file at the system's packages' mount, where the storage's program (rust/storage) answers MediaProvider's process
     // alone: the receiver opens it again only by its own right
     if (fs.f_type == FUSE_SUPER_MAGIC && !path && strncmp(l, "/mnt/user/", 10) == 0) return fd;
     StorageFile of = {};
@@ -790,7 +791,7 @@ int fdFilter(int fd, pid_t receiverPid, uid_t receiverUid, pid_t senderPid, uid_
     return c;
 }
 
-jint rpcConnectTo(JNIEnv* env, jclass, jstring path, jint peer, jint ms) {
+jint rpcConnectTo(JNIEnv* env, jclass, jstring path, jint peer, jboolean packets, jint ms) {
     const char* p = env->GetStringUTFChars(path, nullptr);
     if (p == nullptr) return -ENOMEM;
     sockaddr_un a = {};
@@ -798,7 +799,7 @@ jint rpcConnectTo(JNIEnv* env, jclass, jstring path, jint peer, jint ms) {
     const bool fits = strlcpy(a.sun_path, p, sizeof a.sun_path) < sizeof a.sun_path;
     env->ReleaseStringUTFChars(path, p);
     if (!fits) return -ENAMETOOLONG;
-    android::base::unique_fd s(socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0));
+    android::base::unique_fd s(socket(AF_UNIX, (packets ? SOCK_SEQPACKET : SOCK_STREAM) | SOCK_CLOEXEC, 0));
     const timeval t = {ms / 1000, ms % 1000 * 1000};
     ucred c = {};
     socklen_t n = sizeof c;
@@ -806,7 +807,7 @@ jint rpcConnectTo(JNIEnv* env, jclass, jstring path, jint peer, jint ms) {
         connect(s.get(), reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 || getsockopt(s.get(), SOL_SOCKET, SO_PEERCRED, &c, &n) != 0) {
         return -errno;
     }
-    return c.pid == peer ? s.release() : -EPERM;
+    return peer == 0 || c.pid == peer ? s.release() : -EPERM;
 }
 
 jint rpcInnerPid(JNIEnv*, jclass, jint pid) { return innermostPid(static_cast<pid_t>(pid)); }
@@ -1060,9 +1061,9 @@ void closeGate(const std::string& path) {
 }
 
 jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jint sandbox, jstring context) {
-    RpcSession::setForwardForeignBinders(true);   // binders of one app handed to another go through us (broker)
-    RpcSession::setForwardedPidMapper(forwardedPid);
-    RpcSession::setFileDescriptorFilter(fdFilter);   // read-only descriptors stay read only
+    ahl::setForwardForeignBinders(true);   // binders of one app handed to another go through us (broker)
+    ahl::setForwardedPidMapper(forwardedPid);
+    ahl::setFileDescriptorFilter(fdFilter);   // read-only descriptors stay read only
     const char* c = env->GetStringUTFChars(path, nullptr);
     const std::string p(c);
     env->ReleaseStringUTFChars(path, c);
@@ -1090,14 +1091,14 @@ jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jin
     }
     sp<IBinder> rootBinder = ibinderForJavaObject(env, root);
     sp<IBinder> denied = sp<DeniedServiceManager>::make();
-    server->setMaxThreads(RpcSession::kConnections);   // per session: what its client connects (rpcConnect, libbinder's UDS service manager)
+    server->setMaxThreads(ahl::kConnections);   // per session: what its client connects (rpcConnect, libbinder's UDS service manager)
     server->setSupportedFileDescriptorTransportModes({RpcSession::FileDescriptorTransportMode::UNIX});
     server->setPerSessionRootObject([rootBinder, denied, uid, sandbox, sid, app, p](wp<RpcSession> weak, const void*, size_t) {
         if (app) gateSession(p, weak);
         sp<RpcSession> session = weak.promote();
         pid_t pid = 0;
         uid_t peerUid = 0;
-        if (session == nullptr || !session->getCallerIdentity(&pid, &peerUid)) return denied;   // no peer: refused
+        if (session == nullptr || !ahl::getCallerIdentity(session, &pid, &peerUid)) return denied;   // no peer: refused
         bool checked;
         {
             std::lock_guard<std::mutex> l(gServersMutex);
@@ -1109,7 +1110,7 @@ jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jin
                        << (forked != 0 ? "forked for uid " + std::to_string(forked) : std::string("not forked by the system zygote"));
             return denied;
         }
-        session->setCallerIdentity(pid, uid, sid ? sid->c_str() : nullptr);
+        ahl::setCallerIdentity(session, pid, uid, sid ? sid->c_str() : nullptr);
         // a socket of no app sandbox is one process' (a native service's, the shell's): its uid is recorded at that start
         // (Process.getUidForPid); a peer in a pid namespace not seen here has no pid (0), nothing to record
         uint64_t start = 0;
@@ -1416,7 +1417,7 @@ void rpcEndSessions(JNIEnv* env, jclass, jstring path, jint pid) {
         for (const sp<RpcSession>& session : server->listSessions()) {
             pid_t peer = 0;
             uid_t uid = 0;
-            if (session->getCallerIdentity(&peer, &uid) && peer == static_cast<pid_t>(pid)) (void)session->shutdownAndWait(false);
+            if (ahl::getCallerIdentity(session, &peer, &uid) && peer == static_cast<pid_t>(pid)) (void)session->shutdownAndWait(false);
         }
     }
 }
@@ -1425,7 +1426,7 @@ const JNINativeMethod gRpc[] = {
         {"connect", "(Ljava/lang/String;IZ)Landroid/os/IBinder;", (void*)rpcConnect},
         {"serve", "(Ljava/lang/String;Landroid/os/IBinder;IILjava/lang/String;)Z", (void*)rpcServe},
         {"stop", "(Ljava/lang/String;)V", (void*)rpcStop},
-        {"connectTo", "(Ljava/lang/String;II)I", (void*)rpcConnectTo},
+        {"connectTo", "(Ljava/lang/String;IZI)I", (void*)rpcConnectTo},
         {"checked", "(I)V", (void*)rpcChecked},
         {"forking", "()J", (void*)rpcForking},
         {"forked", "(II)V", (void*)rpcForked},

@@ -3,7 +3,7 @@
 // NCI 2.0 as far as a reader needs it: reset and init, polling (type A, B and ISO 15693), one tag at a time with its activation, data
 // and deactivation. No listening, no NFCEE, no routing: the world has no card emulation.
 //
-// The tag itself is the NFC helper's (native/nfc.c: PC/SC), which starts this HAL with a socket at AHL_NFC_FD (ahl_nfc.h): it names the
+// The tag itself is the NFC helper's (rust/nfc: PC/SC), which starts this HAL with a socket at AHL_NFC_FD (ahl_nfc.h): it names the
 // tag on the reader and carries the frames. It is asked for a tag only while the stack polls and an app's window is to be seen
 // (ahl.nfc.poll of the broker, ahl.HostNfc): otherwise the reader is the desktop's alone.
 
@@ -499,7 +499,7 @@ void followGate(Controller& c) {
 int main() {
     ABinderProcess_setThreadPoolMaxThreadCount(1);
     ABinderProcess_startThreadPool();
-    // the helper's socket, if the helper started the HAL (box.sh hal)
+    // the helper's socket, if the helper started the HAL (ahl sandbox hal)
     int32_t type = 0;
     socklen_t len = sizeof type;
     const bool helper = getsockopt(AHL_NFC_FD, SOL_SOCKET, SO_TYPE, &type, &len) == 0 && type == SOCK_SEQPACKET;

@@ -26,7 +26,7 @@ final class DeviceLife {
     private static volatile long quietSince;
     private static String lastReason;
     private static volatile boolean ending;
-    // init waits 5 s for the broker (device-world.sh)
+    // init waits 5 s for the broker (ahl world)
     private static final long WRITE_MS = 3500, REST_MS = 1000;
     private static final java.util.concurrent.atomic.AtomicBoolean HALTS = new java.util.concurrent.atomic.AtomicBoolean();
 
@@ -54,14 +54,15 @@ final class DeviceLife {
         if (ending) return;
         String reason, keep = AppConfig.background();
         boolean boot = false;
-        boolean always = keep.equals("always"), update = new java.io.File(System.getenv("AHL_RUN") + "/update").exists();
+        boolean always = keep.equals("always") || DesktopDisplay.HEADLESS != null, update = new java.io.File(System.getenv("AHL_OUTSIDE") + "/update").exists();
         java.util.List<Reason> found = null;
         try {
             Survey s = survey(false);
             boot = s.boot;
             found = s.reasons;
+            DesktopBuffers.apps(found.stream().anyMatch(r -> r.kind.equals("open") || r.kind.equals("service")));
             String user = s.log(false);
-            reason = !user.isEmpty() || update ? user : always ? "always (AHL Settings)" : s.log(true);
+            reason = !user.isEmpty() || update ? user : always ? "always (" + (DesktopDisplay.HEADLESS != null ? "ahl headless" : "AHL Settings") + ")" : s.log(true);
             Autostart.set(boot, AppConfig.boot(), false);
         } catch (Throwable e) {
             reason = "no answer: " + e;   // stays: better a broker too many than an app's work lost
@@ -256,9 +257,9 @@ final class DeviceLife {
         } finally { android.system.Os.close(fd); }
     }
 
-    /** Nothing left to do: a command holding cmd.lock (box.sh am) keeps the broker; checked again at the next poll ("" ended, else why not). update: a new version takes over, the autostart entry stays for it. */
+    /** Nothing left to do: a command holding cmd.lock (ahl sandbox am) keeps the broker; checked again at the next poll ("" ended, else why not). update: a new version takes over, the autostart entry stays for it. */
     private static String end(boolean update) {
-        int l = nLock(System.getenv("AHL_RUN") + "/cmd.lock");
+        int l = nLock(System.getenv("AHL_OUTSIDE") + "/cmd.lock");
         if (l < 0) return update ? "a command runs, the new version waits" : "";
         D.log("broker: " + (update ? "a new version takes over, ends" : "nothing to do for " + AppConfig.background() + " s, ends"));
         if (!update) Autostart.set(false, false, true);
@@ -272,8 +273,9 @@ final class DeviceLife {
             ending = true;
         }
         D.log("broker: the user ends AHL (" + from + ")");
-        new java.io.File(System.getenv("AHL_RUN") + "/update").delete();
-        nLock(System.getenv("AHL_RUN") + "/cmd.lock");
+        try { java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("AHL_RUN"), "quit"), ""); }   // (ahl reads it when this world has ended)
+        catch (java.io.IOException e) { D.warn("broker: quit: " + e); }
+        nLock(System.getenv("AHL_OUTSIDE") + "/cmd.lock");
         shutdown("userrequested");
     }
     private static void shutdown(String why) {

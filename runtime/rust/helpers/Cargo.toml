@@ -1,0 +1,39 @@
+[package]
+name = "ahl_helpers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base = { workspace = true, features = ["bus"] }
+rustix.workspace = true
+modem = { path = "../modem", optional = true }
+sensors = { path = "../sensors", optional = true }
+location = { path = "../location", optional = true }
+fprint = { path = "../fprint", optional = true }
+desktop = { path = "../desktop", optional = true }
+bluetooth = { path = "../bluetooth", optional = true }
+nfc = { path = "../nfc", optional = true }
+audio_pipewire = { path = "../audio_pipewire", optional = true }
+audio_pulse = { path = "../audio_pulse", optional = true }
+camera = { path = "../camera", optional = true }
+midi = { path = "../midi", optional = true }
+realtime = { path = "../realtime", optional = true }
+
+# all; the AppImage has the desktop's questions as a static program too, which tells the user where the others cannot run (components/linux.sh: linux_static)
+[features]
+default = ["desktop", "all"]
+desktop = ["dep:desktop"]
+all = ["dep:modem", "dep:sensors", "dep:location", "dep:fprint", "dep:bluetooth", "dep:nfc", "dep:audio_pipewire", "dep:audio_pulse", "dep:camera", "dep:midi", "dep:realtime"]
+
+[[test]]
+name = "broker"
+required-features = ["desktop"]
+
+[[test]]
+name = "modemmanager"
+required-features = ["all"]

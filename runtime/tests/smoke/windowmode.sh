@@ -13,7 +13,7 @@ if [ -z "$AHL_WINDOW_SESSION" ]; then   # the test session's bus (no service act
 fi
 [ "$XDG_RUNTIME_DIR" = $O/xdg ] || exit 2   # never the desktop's own session
 ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png
-H=$(mktemp -d /tmp/ahl-wmode.XXXXXX)   # short: its sockets' paths have at most 108 bytes
+H=$(mktemp -d /tmp/ahl-wmode.XXXXXX); mkdir -p $H.outside/log; : >> $H.outside/cmd.lock   # short: its sockets' paths have at most 108 bytes
 mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings
 printf '[Windows]\nFocusStealingPreventionLevel=2\n' > $XDG_CONFIG_HOME/kwinrc
 UR=/run/user/$(id -u); MS=()
@@ -29,18 +29,18 @@ for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done
 export WAYLAND_DISPLAY=ahlwin
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
-  --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
+  --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --bind $H.outside $H.outside --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as window.sh
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
-setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
+setsid nice -n 19 "${SB[@]}" bash -c '/app/ahl/own/bin/ahl world & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
   for i in $(seq '$(( ${AHL_PART_LIMIT:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
 . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
-sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
-config() { timeout 120 bash $B/box.sh am cmd config "$@"; }   # the starter's settings of an app (AppConfig)
+sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
+config() { timeout 120 $T/own/bin/ahl sandbox am cmd config "$@"; }   # the starter's settings of an app (AppConfig)
 L=$O/logcat.txt
 DPI=$(sh window density 2>/dev/null | sed -n 's/^Override density: //p; s/^Physical density: //p' | tail -1); DPI=${DPI:-160}   # the display's density: dp are DPI/160 px
 waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(grep -cE "$1" $L) -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
@@ -62,7 +62,7 @@ click() { if [ $C = kwin ]; then $F abs $1 $2 sleep 80 btn 272 1 sleep 50 btn 27
   else seat "abs $1 $2" "sleep 80" "btn 272 1" "sleep 50" "btn 272 0" "sleep 300"; fi; }
 combo() { seat "key $1 1" "key $2 1" "sleep 40" "key $2 0" "key $1 0" "sleep 300"; }   # Mutter: MODIFIER KEY
 area() { grep -m1 '^area' $O/areas-$1.txt 2>/dev/null | awk '{print $2, $3, $4, $5}'; }   # the largest area of the colour: X Y W H
-dump() { timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/activities-$1.txt 2>&1; }
+dump() { timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys activity activities > $O/activities-$1.txt 2>&1; }
 bands() { for c in 2f65d4 2fd465; do python3 -I $B/windowshot.py $O/shot-$1.png $c edges > $O/areas-$1-$c.txt 2>&1; done; }   # the game's bands, top and bottom
 # the game's picture on the screen: LEFT TOP RIGHT BOTTOM
 pic() { local t b l r; read -r _ _ t _ < <(grep '^edges' $O/areas-$1-2f65d4.txt); read -r _ _ _ b _ < <(grep '^edges' $O/areas-$1-2fd465.txt)
@@ -150,7 +150,7 @@ nm=$(grep -cE "hwc3-wayland: -> broker: state $T2 maximized" $L)
 if [ $C = kwin ]; then drive "maximize:1" >> $O/drive.txt 2>&1; else combo 56 68 > /dev/null 2>&1; fi
 waitfor "hwc3-wayland: -> broker: state $T2 maximized" 10 $((nm + 1)); sleep 3
 dump max; shot max; bands max; read -r XM YM WM HM < <(at $T2)
-timeout 60 bash $B/box.sh am cmd dumpsys SurfaceFlinger --list > $O/layers-max.txt 2>&1   # (the test desktop itself is black: the bars' layers too)
+timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys SurfaceFlinger --list > $O/layers-max.txt 2>&1   # (the test desktop itself is black: the bars' layers too)
 # 5. a phone's size, then a tablet's (each a new window)
 gone() { sh ahl.desktop_tasks request $1 close > /dev/null 2>&1; waitfor "hwc3-wayland: -> broker: gone $1( |\$)" 10; sleep 2; }
 gone $T2; config put $FX session > /dev/null 2>&1   # (it closed maximized: KWin would restore it so)
@@ -377,7 +377,7 @@ chk "... the bar nav (${WN}x$HN, a navigation bar of ${NAVH:-?} px, caption ${CA
 chk "dragged upright (${WB}x$HB, the right edge $DX px to the left; $UP sizes asked upright, $(head -1 $O/aspect-port.txt | cut -d' ' -f4-6) first): the window stays across at the game's aspect ratio (${WU}x$HU), the game fills it below the caption, no band ($FU)" "[ -n '$HB' ] && [ \$(( WB - DX )) -lt '$HB' ] && [ -s $O/aspect-port.txt ] && [ -n '$HU' ] && [ '$WU' -gt '$HU' ] && [ '$RU' = 0 ] && near \$(( WU * 1000 / (HU - ${CAP:-0}) )) \$(( GVW * 1000 / GVH )) 0.015"
 chk "started again, maximized (${WM}x$HM, the desktop's size): the game scaled into it, below the caption, a band beside it ($FM)" "[ '$WM' = 1600 ] && [ '$HM' = 1000 ] && [ '$RM' = 0 ] && grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-max.txt && [ -n '$MR' ] && [ \$(( MR - ML + 1 )) -lt \$(( WM - 16 )) ]"
 BARS=$(python3 -I -c 'import sys; from PIL import Image; i = Image.open(sys.argv[1]).convert("RGB"); l, r = map(int, sys.argv[2:]); print(*("%02x%02x%02x" % i.getpixel((x, i.height // 2)) for x in (l // 2, (r + i.width) // 2)))' $O/shot-max.png ${ML:-0} ${MR:-0} 2>&1 | tail -1)
-chk "... the bands are WindowManager's black bars, not a hole in the window ($BARS)" "[ '$BARS' = '000000 000000' ] && grep -q 'Letterbox - left' $O/layers-max.txt && grep -q 'Letterbox - right' $O/layers-max.txt"
+chk "... the bands are black bars of the task's, not a hole in the window ($BARS)" "[ '$BARS' = '000000 000000' ] && grep -q 'Letterbox of Task=$T2#' $O/layers-max.txt"
 chk "started again after a fullscreen window: across at the screen's ratio (KWin's session restores its size: ${W4}x$H4, $(arat $W4 $H4) below the caption)" "rat '$(arat $W4 $H4)' 1.6 0.03 && [ '$W4' -gt '$H4' ]"
 chk "a remembered size is the game's own size from the start, not scaled: its view ${GVQ} is the window below the caption (${QW3}x$QH3), no size compatibility scale" "[ '$GVQ' = '${QW3}x$((QH3 - ${CAP:-0}))' ] && ! grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-square2.txt"
 read -r PX1 PY1 _ _ < <(geo 1); read -r PX2 PY2 _ _ < <(geo 2)
@@ -417,6 +417,6 @@ chk "a window with a remembered size (1100x800 dp, $(( 1100 * DPI / 160 )) px wi
 chk "a game its first activity starts anew in the task (CLEAR_TASK) stays a window of the desktop (${BW1}x$BH1 of 1600x1000)" "[ -n '$TB' ] && grep -qE '#$TB .*mode=freeform' $O/activities-boot.txt && [ -n '$BW1' ] && [ '$BW1' -lt 1600 ]"
 chk "... and takes the size the desktop gives it (${BW2}x$BH2)" "[ -n '$BW2' ] && [ '$BW2' != '$BW1' ]"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
-mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
+mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H $H.outside
 cat $O/summary.txt
 exit $ok

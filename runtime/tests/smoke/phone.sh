@@ -73,6 +73,7 @@ c die org.freedesktop.ModemManager1; sleep 5; c back org.freedesktop.ModemManage
 dumpsys telephony.registry > $O/a-registry.txt 2>&1
 dumpsys activity processes > $O/a-processes.txt 2>&1
 sh package list packages -U > $O/a-installed.txt 2>&1
+helper_box ahl_modem > $O/box.txt
 world_stop
 grep -c "@com.android.internal.telephony\$" /proc/net/unix > $O/held-end.txt; kill $HOLD
 cp $WL/$HL $O/a-hal.log 2>/dev/null; cp $O/logcat.txt $O/a-logcat.txt; cp $O/broker.log $O/a-broker.log; mv $O/log $O/a-log
@@ -92,14 +93,16 @@ cp $WL/$HL $O/b-hal.log 2>/dev/null; cp $O/logcat.txt $O/b-logcat.txt; mv $O/log
 kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null
 
 A=$O/a-state.txt
+chk "the modem helper's sandbox: no privilege, no network, of the desktop its bus alone, no file of the user's or the world's ($(cat $O/box.txt))" \
+  "grep -qE '^CapPrm=0+ CapBnd=0+ NoNewPrivs=1 Seccomp=2 net=lo, mounts $O/sysbus +strays usr *$' $O/box.txt"
 chk "world 1: features telephony and messaging, no calling or CDMA" "grep -q 'DEV tel features true false true false false' $A"
 chk "world 1: the device's abilities: SMS, no calls, no mobile data (P4)" "grep -q 'DEV tel capable = true false false' $A && grep -q 'DEV tel legacy = true false' $A"
 for s in watch in-service signal-first loaded state signal-weak out-of-service roaming state-noperm role3; do chk "step $s" "stepped $s"; done
 chk "world 1: SIM ready" "grep -q 'DEV tel sim = 5' $A"
 chk "world 1: the SIM's operator from IMSI and SIM files, its name" "grep -q 'DEV tel simop = 23410/Testnet SIM/gb' $A"
 chk "world 1: the network's operator and name" "grep -q 'DEV tel netop = 23410/Testnet, Anywhere/gb' $A"
-chk "world 1: in service on LTE (the voice network's type is the feature calling's: unsupported without it, P4)" \
-  "grep -q 'DEV tel service = 0 23410' $A && grep -q 'DEV tel cells = CellInfoLte true ' $A && grep -q 'DEV tel voicetype = UnsupportedOperationException .*telephony.calling' $A"
+chk "world 1: in service on LTE, also as the voice network's type (without the feature calling too: TelephonyUtils refuses from a vendor API level of Android 18 on)" \
+  "grep -q 'DEV tel service = 0 23410' $A && grep -q 'DEV tel cells = CellInfoLte true ' $A && grep -q 'DEV tel voicetype = 13$' $A"
 chk "world 1: the own number" "grep -q 'DEV tel line1 = +447700900001' $A"
 chk "world 1: the signal from ModemManager's LTE values" "grep -qE 'DEV tel signal = [1-4] \\[CellSignalStrengthLte: rssi=-7[01] rsrp=-95 rsrq=-10 rssnr=12 ' $A"
 chk "world 1: one active subscription in slot 0" "grep -qE 'DEV tel subs = [0-9]+ 0 ' $A"

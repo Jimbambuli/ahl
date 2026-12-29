@@ -29,33 +29,46 @@ is built in about a minute: `runtime/make-ahl linux`.
 | [aosp/vendor/ahl/hal/README.md](aosp/vendor/ahl/hal/README.md) | each HAL, and where AHL differs from a device |
 | [tests/cts/README.md](tests/cts/README.md) | Android's Compatibility Test Suite on AHL |
 
+## Without a desktop
+
+On a server, or for tests of apps, AHL runs without a desktop and without a GPU: a Vulkan driver on the CPU (Mesa's lavapipe, `mesa-vulkan-drivers` or `vulkan-swrast`)
+draws, and the buffers are plain shared memory.
+
+```
+ahl headless --size 1080x1920      # a display of that size no one sees; until: ahl stop
+ahl install app.apk && ahl start com.example.app
+ahl shell input tap 540 960
+ahl screenshot picture.png
+```
+
 ## What is where
 
 | Folder | What it has |
 | --- | --- |
 | `make-ahl`, `build`, `components/` | the command for people, the build system below it, and a recipe for each component |
 | `aosp/` | the pinned AOSP (`manifest.xml`, `local_manifests/`), the security fixes (`security/`), our patches (`patches/`), our modules (`vendor/ahl/`) |
-| `broker/` | the start of the world, the sandboxes (`*.sh`), the broker (`src/ahl/`), its native parts and small programs (`jni/`), classes for the compiler alone (`stubs/`) |
-| `native/` | the helpers on the Linux side, and the programs `test*.c` and `fakein.c` for the tests |
+| `broker/` | the broker, in Java (`src/ahl/`), the small C libraries loaded into Android's processes (`jni/`), classes for the compiler alone (`stubs/`) |
+| `rust/` | AHL's programs on the Linux side, all in Rust: the command `ahl` with the start and the sandboxes, the helpers of the HALs, the shared storage, the start window ([rust/README.md](rust/README.md)) |
 | `data/` | lists and settings: which Android services and modules are in the world and why, D-Bus names, licences, packages, CTS lists, desktop files |
 | `appimage/`, `packaging/` | how the AppImage and the packages of the distributions are made |
-| `cross/` | Meson's settings for building the Linux side for arm64 |
+| `cross/` | Meson's settings for building bubblewrap and the render server for arm64 |
 | `tools/` | programs of the build and of a release ([tools/README.md](tools/README.md)); `tools/pages/` is the project's web page |
 | `tests/` | the tests ([docs/tests.md](docs/tests.md)) |
 
 ## What AHL sees of the desktop
 
-The Android world runs in a sandbox (`broker/host.sh`), and in it every app in one of its own (`broker/box.sh`). Of the desktop the world has:
+The Android world runs in a sandbox (`rust/host`), and in it every app in one of its own (`rust/sandbox`). Of the desktop the world has:
 
 - AHL's data in `~/.local/share/ahl`, and the folders Download, Documents, Pictures, Music and Videos, each with a switch in AHL Settings: only the system's
   packages see them, apps through them with Android's permissions. No other file of the home
-- the directories of the menu entries and of the autostart
+- of the desktop's menu and the session's autostart nothing: `ahl` writes AHL's entries there when the world asks for one, with a command of its own (`rust/host/src/entries.rs`, `autostart.rs`)
 - the sockets of Wayland, PipeWire (or PulseAudio), `pcscd` (NFC readers) and SensorFW
 - the GPU for the render servers of the processes that draw, the game controllers in `/dev/input` (other input devices stay the desktop's), the network
-- on D-Bus, through a filter, the services in `data/dbus-names.txt`, which says what each is for, and the desktop portals: documents, files, links, e-mail,
+- on D-Bus, through a filter, the services in `data/dbus-names.txt`, which says what each is for (the helpers for Bluetooth, modem, fingerprint, sensors and location are in sandboxes of their own and reach their own service alone), and the desktop portals: documents, files, links, e-mail,
   the Secret for the screen lock's key, location, screen cast, printing and USB devices, each opened after the desktop's dialog
 
-No app reaches the desktop's buses or sockets itself; apps without INTERNET have no network.
+No app reaches the desktop's buses or sockets itself; apps without INTERNET have no network. Those with it share the desktop's network, 127.0.0.1 too.
+With a kernel before Linux 6.12, or without Landlock, they are separated from the desktop less well; `ahl check` says so.
 
 Connections AHL makes by itself, without an app of yours:
 

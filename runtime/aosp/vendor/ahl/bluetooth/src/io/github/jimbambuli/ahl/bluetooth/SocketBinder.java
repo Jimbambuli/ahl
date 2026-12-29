@@ -53,7 +53,7 @@ final class SocketBinder extends IBluetoothSocketManager.Stub {
     /** BluetoothSocket.SEC_FLAG_AUTH */
     private static final int SEC_FLAG_AUTH = 1 << 1;
     /** sock_connect_signal_t of the stack (bt_sock.h; BluetoothSocket.SOCK_CONNECTION_SIGNAL_SIZE) */
-    private static final int SIGNAL_SIZE = 44;
+    private static final int SIGNAL_SIZE = 28;
     /** BTA_JV_DEF_RFC_MTU, the packet size the stack names for RFCOMM */
     private static final int PACKET_SIZE = 990;
     private static final int CHANNEL = 1;
@@ -165,9 +165,8 @@ final class SocketBinder extends IBluetoothSocketManager.Stub {
     /** The stack's signal of a connection with the device */
     private static byte[] signal(String address) {
         ByteBuffer b = ByteBuffer.allocate(SIGNAL_SIZE).order(ByteOrder.nativeOrder());
-        UUID connection = UUID.randomUUID();
         b.putShort((short) SIGNAL_SIZE).put(Protocol.device(address), 0, 6).putInt(CHANNEL).putInt(0).putShort((short) PACKET_SIZE).putShort((short) PACKET_SIZE)
-                .putLong(connection.getLeastSignificantBits()).putLong(connection.getMostSignificantBits()).putLong(0);
+                .putLong(0);
         return b.array();
     }
 

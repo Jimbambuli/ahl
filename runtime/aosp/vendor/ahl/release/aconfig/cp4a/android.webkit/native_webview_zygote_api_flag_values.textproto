@@ -1,0 +1,7 @@
+# ... and what Chromium asks for it: hidden from the WebView without this
+flag_value {
+  package: "android.webkit"
+  name: "native_webview_zygote_api"
+  state: ENABLED
+  permission: READ_ONLY
+}

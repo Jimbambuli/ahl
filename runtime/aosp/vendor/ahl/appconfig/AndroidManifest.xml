@@ -2,6 +2,10 @@
 <!-- The starter's settings of an app: its provider runs in the system process (ConfigProvider). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.appconfig"
     android:sharedUserId="android.uid.system">
+    <!-- The broker's clipboard bridge (ahl.DesktopClipboard) reads each new clip without a window that has the focus, and that is no paste to
+         tell of. It calls as the package android, which has the permissions of all packages of its uid. -->
+    <uses-permission android:name="android.permission.READ_CLIPBOARD_IN_BACKGROUND" />
+    <uses-permission android:name="android.permission.SUPPRESS_CLIPBOARD_ACCESS_NOTIFICATION" />
     <application android:label="App settings" android:process="system" android:directBootAware="true">
         <provider android:name=".ConfigProvider" android:authorities="io.github.jimbambuli.ahl.appconfig"
             android:exported="true" android:singleUser="true" />

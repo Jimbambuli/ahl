@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "keyctx": keystore2 decides by its caller's SELinux context, which the broker gives with every call (ahl.Broker.context,
-# frameworks/native rpc-caller-identity). A process with a system uid is not the system server: apps with the uids of the phone,
+# frameworks/native rpc-hooks). A process with a system uid is not the system server: apps with the uids of the phone,
 # Bluetooth, NFC and the system's apps (isophone, isobluetooth, isonfc, isosystem), an ordinary app (isoapp) and the shell ask for
 # what AOSP's policy leaves to the system server (its calls, the keys of vold, Wi-Fi, the screen lock and resume on reboot): refused.
 # What they may do goes on: keys of their own, also after the world's next start; the system user's synthetic password.
@@ -12,8 +12,13 @@ rm -f $O/keys*.txt
 tree() { T=$1 B=$1/broker   # the next world's tree; a user build takes a package into a system uid only by the image's allowlist, which the test's copy fills
   sed 's|</config>|'"$(for u in phone bluetooth nfc system; do echo -n "<allow-package-shareduid package=\"$P.iso$u\" shareduid=\"android.uid.$u\"/>"; done)"'</config>|' \
     $T/device/system/etc/sysconfig/framework-sysconfig.xml > $O/sysconfig.xml
-  # the shell's sandbox (box.sh am) with the probe as its program
-  sed "s|^  cl=(.*|  cl=(/system/bin/app_process64 -Djava.class.path=/data/keyctx.apk /system/bin $P.isotest.Keys)|" $B/box.sh > $O/box-probe.sh; }
+  # the shell's sandbox (ahl sandbox am) with the probe as its program
+  mkdir -p $O/probe; cat > $O/probe/bwrap <<EOF
+#!/bin/bash
+a=(); while [ "\$1" != ahl.D ]; do case \$1 in -Djava.class.path=*) a+=(-Djava.class.path=/data/keyctx.apk);; *) a+=("\$1");; esac; shift; done
+PATH=\${PATH#*:} exec bwrap "\${a[@]}" $P.isotest.Keys
+EOF
+  chmod +x $O/probe/bwrap; }
 world() { world_start --ro-bind $O/sysconfig.xml /app/ahl/device/system/etc/sysconfig/framework-sysconfig.xml; }
 lines() { cat $WL/$P.$1.log.1 $WL/$P.$1.log 2> /dev/null | grep -a 'NSP ' | sed 's/.*NSP //'; }   # APP: its lines
 ask() {   # N: what every app and the shell get in the Nth world, OUTDIR/keysN.txt; the broker hides the packages of the phone's uid at the start of a world without a modem: not in the second
@@ -21,7 +26,7 @@ ask() {   # N: what every app and the shell get in the Nth world, OUTDIR/keysN.t
   for a in $APPS; do [ $1 = 1 ] || [ $a != isophone ] || continue; n=$(lines $a | wc -l); start $a$1 $P.$a/$N --activity-single-top --es step keys
     await 30 eval "lines $a | tail -n +$((n + 1)) | grep -q '^done keys'" || echo "no 'done keys' of $a" >> $O/keys$1.txt
     lines $a | tail -n +$((n + 1)) >> $O/keys$1.txt; done
-  cp $APK/isoapp.apk $AHL_SHELL/keyctx.apk; AHL_TREE=$T timeout 60 bash $O/box-probe.sh am cmd >> $O/keys$1.txt 2> $O/shell$1.err
+  cp $APK/isoapp.apk $AHL_SHELL/keyctx.apk; AHL_TREE=$T PATH=$O/probe:$PATH timeout 60 $T/own/bin/ahl sandbox am cmd >> $O/keys$1.txt 2> $O/shell$1.err
   echo "user-state $(sh activity get-started-user-state 0 2>&1 | tr -d '\r' | tail -1)" >> $O/keys$1.txt; }
 tree $(readlink -f ${3:-$T}); world
 install_apks $(for a in $APPS; do echo $APK/$a.apk; done)

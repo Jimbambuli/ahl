@@ -3,7 +3,7 @@
 # resolves them (File.getCanonicalPath, realpath(3), the kernel's name of a descriptor: readlink of /proc/self/fd/N) and as the
 # framework does in the app's process (StorageManager.getUuidForPath, getAllocatableBytes, allocateBytes of a descriptor, the
 # storage volume of a path, StorageStatsManager's sizes of that volume): what an app store asks before a download. The app's directories are mounts of its
-# sandbox (box.sh appzygote). /data/data is the directory of the credential protected data and /data/user/0 a
+# sandbox (ahl sandbox appzygote). /data/data is the directory of the credential protected data and /data/user/0 a
 # link to it, as in an app's mount namespace on a device: an app's data is its own by both paths, /data/data cannot be listed,
 # by the app or a program it runs. The directories of the shared storage of a shared user id's packages are the device's paths for the system
 # as well (its services: the external cache directory, which only StorageManagerService makes; its packages). Four kinds of sandbox: an app of its own uid (isoapp, isoapp2; tests/apps/isotest
@@ -20,7 +20,7 @@ if [ "$mode" = in ]; then
   O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=$B
   export LC_ALL=C; exec > $O/in.txt 2>&1
   . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
-  sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
+  sh() { timeout 120 /app/ahl/own/bin/ahl sandbox am cmd cmd "$@"; }
   lines() { cat $AHL_LOG/$1.log.1 $AHL_LOG/$1.log 2>/dev/null | grep -a "$2 " | sed "s/.*$2 /$2 /"; }   # an app's lines (its log)
   wait_done() { for i in $(seq 600); do [ $(lines $1 NSP | grep -c "^NSP done paths $1\$") -ge ${2:-1} ] && return 0; sleep 0.1; done; echo "no 'done paths' of $1"; return 1; }   # PKG [the Nth]
   run() { local p=$1; shift; sh activity start-activity -W -n $p/$N --es step paths "$@" >> $O/start.txt 2>&1; wait_done $p; }
@@ -81,7 +81,7 @@ if [ "$mode" = check ]; then
     chk "${p##*.}: the step ran" "grep -q '^NSP done paths $p\$' $L && ! grep -q '^NSP FAILED' $L"
     chk "... StorageStatsManager has the volume of its cache directory: free and total space, the package's own sizes" "grep -q '^NSP volume $p free=true total=true sizes=true ' $L"
     echo "note ${p##*.}: StorageStatsManager.queryStatsForUid of its own uid: $(sed -n 's/^NSP volume .* uid=//p' $L | tail -1)" >> $O/summary.txt
-    # (a shared user id's directories of the shared storage are links in the storage itself, box.sh appzygote: the external
+    # (a shared user id's directories of the shared storage are links in the storage itself, ahl sandbox appzygote: the external
     # cache directory is the one only the system makes, StorageManagerService.mkdirs by its canonical path)
     dirs $L $p $(own $p)
     chk "... /data/user/0 is a link to /data/data, its files are the same by /data/data/${p##*.}/files, read and written; /data/data cannot be listed (as on a device), by the app or by a program it runs, for which a descriptor of its files is /data/data/${p##*.}/files as well (readlink of /proc/self/fd/N)" \

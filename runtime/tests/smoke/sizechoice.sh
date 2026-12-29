@@ -8,7 +8,7 @@ G=io.github.jimbambuli.ahl.gesturetest F=$T/own/bin/fakein; rm -f $O/steps.txt $
 export WORLD_OUTPUT=1600x1000; WORLD_MAX_S=480 world_start
 note() { echo "$*" >> $O/steps.txt; }
 drive() { python3 -I $B/appdrive.py $O $L $O $F $G "$@" >> $O/drive.txt 2>&1; }
-config() { timeout 60 bash $B/box.sh am config "$@" 2>> $O/drive.txt; }
+config() { timeout 60 $T/own/bin/ahl sandbox am config "$@" 2>> $O/drive.txt; }
 size() { config get $G | sed -n 's/^ *size=//p'; }
 geo() { drive geo:; awk '/^GEO / {print $(NF-4) "x" $(NF-3)}' $O/drive.txt | tail -1; }
 shape() { dumpsys window displays | grep -m1 -oE 'cur=[0-9]+x[0-9]+' | cut -d= -f2; }

@@ -1,0 +1,11 @@
+// Decisions from AOSP's compiled policy in user space: compiled into libselinux, which calls them (external/selinux userspace-policy).
+// The licence is the one of AOSP's additions to libselinux, of which it becomes a part.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+filegroup {
+    name: "ahl_selinux_policy_srcs",
+    srcs: ["android_ahl_policy.c"],
+    visibility: ["//external/selinux/libselinux"],
+}

@@ -155,7 +155,7 @@ index 12541a72..6c3c5fb5 100644
  bool
  vkr_context_submit_cmd(struct vkr_context *ctx, const void *buffer, size_t size);
 diff --git a/src/venus/vkr_queue.c b/src/venus/vkr_queue.c
-index 61b94bef..5327ba57 100644
+index 61b94bef..49252398 100644
 --- a/src/venus/vkr_queue.c
 +++ b/src/venus/vkr_queue.c
 @@ -79,7 +79,8 @@ bool
@@ -168,7 +168,7 @@ index 61b94bef..5327ba57 100644
  {
     TRACE_FUNC();
     struct vkr_device *dev = queue->device;
-@@ -103,6 +104,33 @@ vkr_queue_sync_submit(struct vkr_queue *queue,
+@@ -103,6 +104,36 @@ vkr_queue_sync_submit(struct vkr_queue *queue,
        return false;
     }
  
@@ -198,6 +198,9 @@ index 61b94bef..5327ba57 100644
 +         *out_fence_fd = fd;
 +      }
 +   }
++   /* without a sync_file the caller takes the fence as signaled */
++   if (out_fence_fd && result == VK_SUCCESS && *out_fence_fd < 0)
++      vk->WaitForFences(dev->base.handle.device, 1, &sync->fence, VK_TRUE, UINT64_MAX);
 +
     mtx_lock(&queue->sync_thread.mutex);
     list_addtail(&sync->head, &queue->sync_thread.syncs);
@@ -312,10 +315,23 @@ index 1bd515c5..247ac184 100644
 +
  #endif /* VTEST_PROTOCOL */
 diff --git a/vtest/vtest_renderer.c b/vtest/vtest_renderer.c
-index ba4feb1a..3fe15fd6 100644
+index ba4feb1a..53a498f5 100644
 --- a/vtest/vtest_renderer.c
 +++ b/vtest/vtest_renderer.c
-@@ -2358,7 +2358,9 @@ static int vtest_submit_cmd2_batch(struct vtest_context *ctx,
+@@ -462,6 +462,12 @@ static int vtest_send_fd(int socket_fd, int fd)
+ 
+     *((int *) CMSG_DATA(cmsg)) = fd;
+ 
++    /* a fence that has signaled may have none */
++    if (fd < 0) {
++       msgh.msg_control = NULL;
++       msgh.msg_controllen = 0;
++    }
++
+     int size = sendmsg(socket_fd, &msgh, 0);
+     if (size < 0) {
+       return report_failure("Failed to send fd", -EINVAL);
+@@ -2358,7 +2364,9 @@ static int vtest_submit_cmd2_batch(struct vtest_context *ctx,
  
        submit->timeline = timeline;
        ret = virgl_renderer_context_create_fence(ctx->ctx_id,
@@ -326,7 +342,17 @@ index ba4feb1a..3fe15fd6 100644
                                                  batch->ring_idx,
                                                  fence_id);
        if (ret) {
-@@ -3053,6 +3055,56 @@ out:
+@@ -2390,7 +2398,8 @@ static int vtest_submit_cmd2_batch(struct vtest_context *ctx,
+                goto out;
+          }
+ #endif
+-         close(fence_fd);
++         if (fence_fd >= 0)
++            close(fence_fd);
+       }
+ 
+ #ifdef ENABLE_DRM
+@@ -3053,6 +3062,56 @@ out:
     return ret;
  }
  

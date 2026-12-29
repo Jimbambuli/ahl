@@ -3,7 +3,7 @@
 group=2
 order=282
 limit=300
-files="devaudio.sh serving.sh pwprivate.sh"
+files="devaudio.sh listening.py serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-devaudiopulse
   if guard $O env AHL_TEST_SOUND=pulse bash $TREE/broker/devaudio.sh $TREE $O > $O.txt 2>&1; then echo "devaudiopulse ok $(( $(date +%s)-T0 )) s ($O)"

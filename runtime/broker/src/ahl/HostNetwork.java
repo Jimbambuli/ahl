@@ -38,16 +38,6 @@ final class HostNetwork {
     boolean netlink;
     volatile List<State> nets;   // null: not read yet
 
-    static String gdbus(String... a) {
-        List<String> cmd = new ArrayList<>(List.of("gdbus", "call"));
-        cmd.addAll(List.of(a));
-        try {
-            Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
-            String out = new String(p.getInputStream().readAllBytes());
-            if (!p.waitFor(5, TimeUnit.SECONDS) || p.exitValue() != 0) return null;
-            return out;
-        } catch (Exception e) { return null; }
-    }
     static String prop(String all, String name) {
         if (all == null) return null;
         int i = all.indexOf("'" + name + "': <");

@@ -16,13 +16,13 @@ waitfor 'PT api done failures' 60
 TK=$(dumpsys activity activities | grep -oE "#[0-9]+ type=standard A=[0-9]+:$P" | head -1 | cut -d' ' -f1 | tr -d '#')
 [ -n "$TK" ] && sh activity task resize $TK 100 100 800 600 > $O/resize.txt 2>&1; waitfor 'PT Main destroy \(changing configurations\)' 10
 dumpsys package $P > $O/package.txt 2>&1
-cp $L $O/logcat-1.txt; WKEEP=1 world_stop; N1=$(applog $P | wc -l)
+cp $L $O/logcat-1.txt; WKEEP=1 world_stop
 # a restart: the same data
 WH=$H WORLD_MAX_S=420 world_start   # the steps below take up to a few minutes on a busy machine
-start again $P/.Main; for i in $(seq 300); do applog $P | tail -n +$((N1 + 1)) | grep -q 'PT check' && break; sleep 0.1; done
-applog $P | tail -n +$((N1 + 1)) > $O/app-again.log
+start again $P/.Main; await 30 grep -aq 'PT check' $L
+grep -a 'PT ' $L > $O/app-again.log   # (each world has its own logcat)
 PF=io.github.jimbambuli.ahl.stfiles; FILES='Files|Dateien'; AUDIO='Music and audio|Musik und Audio'; CAMERA='Camera|Kamera'
-groups() { timeout 60 bash $B/box.sh am cmd instrument -w --no-hidden-api-checks -e package $1 $P/.Groups 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p'; }
+groups() { timeout 60 $T/own/bin/ahl sandbox am cmd instrument -w --no-hidden-api-checks -e package $1 $P/.Groups 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p'; }
 sh package install -S $(stat -c %s $B/st_files.apk) < $B/st_files.apk >> $O/install-files.txt 2>&1
 sh package install -S $(stat -c %s $B/st_files28.apk) < $B/st_files28.apk >> $O/install-files.txt 2>&1
 groups $PF > $O/groups-36.txt; groups ${PF}28 > $O/groups-28.txt
@@ -50,7 +50,7 @@ chk "the decisions are kept over a restart of the world" "grep -q '^Status: ok' 
 chk "an app's permission groups as PermissionController shows them: camera and audio of an app for Android 16, nothing allowed ($(grep ^groups= $O/groups-36.txt))" 'grep -qE "^groups=\[.*($CAMERA).*\]" $O/groups-36.txt && grep -qE "^groups=\[.*($AUDIO).*\]" $O/groups-36.txt && grep -q "^granted=\[\]" $O/groups-36.txt'
 chk "... the group Files, which Android does not show for such an app, is not among them; the same app built for Android 9 has it ($(grep ^groups= $O/groups-28.txt))" '! grep -qE "$FILES" $O/groups-36.txt && grep -qE "^groups=\[.*($FILES).*\]" $O/groups-28.txt'
 chk "... a granted group is allowed (audio); WRITE_EXTERNAL_STORAGE granted by the PackageManager still shows no group Files ($(grep ^granted= $O/groups-36g.txt))" 'grep -qE "^granted=\[($AUDIO)\]" $O/groups-36g.txt && ! grep -qE "$FILES" $O/groups-36g.txt && grep -q "android.permission.WRITE_EXTERNAL_STORAGE: granted=true" $O/package-files.txt'
-NG=13   # the groups of its permissions (components/broker.sh: st_groups)
+NG=13   # the groups of its permissions (tests/apps/build.sh: st_groups)
 NA=$(awk -F', ' -v n=$NG '/^groups=\[.+\]$/ && NF == n' $O/perms.txt | wc -l)
 chk "an app's permission groups right after its installation, 100 times: $NA of $(grep -c '^groups=' $O/perms.txt) answers with all its $NG groups ($(awk -F', ' -v n=$NG '!/^groups=\[.+\]$/ || NF != n' $O/perms.txt | head -2 | tr '\n' ' '))" "[ $NA = 100 ]"
 world_end

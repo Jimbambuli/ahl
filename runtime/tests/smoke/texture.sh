@@ -1,7 +1,8 @@
 #!/bin/bash
 # Smoke test "texture": TextureView and SurfaceTexture on the device world, via world.sh in a test KWin session with a private PipeWire; app textest lists checks ("TEX ok|FAIL NAME") for every producer but the camera (Canvas, GL, MSAA, MediaPlayer, MediaCodec, own GL consumer, ImageReader, encoder surface), size changes, release, leaks; host ffmpeg media (four quadrants) in the app's storage.
 # Also checked: pattern in the session screenshot, and the clip GL drew into the encoder (ffprobe). Camera producers use a test camera (SMPTE bars).
-# usage: texture.sh TREE OUTDIR; TEX_PERF=1: instead 1080p60 H.264 on SurfaceView and TextureView ("TEX perf" in app.log)
+# usage: texture.sh TREE OUTDIR; TEX_PERF=1: instead 1080p60 H.264 on SurfaceView and TextureView ("TEX perf" in app.log);
+#   TEX_ENCODER=N: instead the encoder's check alone, N times in one process
 . $(dirname $0)/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.textest
 world_pipewire
@@ -20,16 +21,17 @@ if [ -n "$TEX_PERF" ]; then
   echo perf > $M/mode
   $F -f lavfi -i "testsrc2=s=1920x1080:r=60:d=10" -c:v libx264 -preset veryfast -profile:v high -pix_fmt yuv420p $M/perf-avc.mp4
 fi
+[ -z "$TEX_ENCODER" ] || echo "encoder $TEX_ENCODER" > $M/mode
 start main $P/.Main
-waitfor 'TEX shot|TEX FAIL canvas|TEX done' 90
-spectacle -b -n -f -o $O/shot.png > /dev/null 2>&1
+[ -n "$TEX_ENCODER" ] || { waitfor 'TEX shot|TEX FAIL canvas|TEX done' 90; spectacle -b -n -f -o $O/shot.png > /dev/null 2>&1; }
 waitfor 'TEX done' 240
 A=$O/app.log; applog $P > $A; cp $M/gl.mp4 $O/ 2>/dev/null
 world_stop
 kill $GP 2>/dev/null
 grep -a 'TEX ' $A >> $O/summary.txt
 chk "the app's checks end (TEX done)" "grep -q 'TEX done' $A"
-if [ -z "$TEX_PERF" ]; then
+[ -z "$TEX_ENCODER" ] || chk "the encoder, $TEX_ENCODER times" "[ \$(grep -c 'TEX ok encoder ' $A) = $TEX_ENCODER ]"
+if [ -z "$TEX_PERF$TEX_ENCODER" ]; then
   for c in canvas hwcanvas gl msaa resize player codec oes drop single reader encoder camera2 camera1 leak viewleak; do chk "TEX $c" "grep -q 'TEX ok $c ' $A"; done
   ffmpeg -v error -i $O/shot.png -f rawvideo -pix_fmt rgb24 $O/shot.rgb 2> /dev/null
   python3 -I -c "

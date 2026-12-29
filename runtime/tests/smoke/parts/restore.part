@@ -1,0 +1,10 @@
+# smoke part restore: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=3
+order=437
+limit=600
+files="restoretest.sh badbackup.py notifyd.py pkg.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-restore   # a backup file that somebody changed
+  if guard $O env bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/restoretest.sh > $O.txt 2>&1; then echo "restore  ok $(( $(date +%s)-T0 )) s ($O)"; else echo "restore  FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed restore; fi
+}

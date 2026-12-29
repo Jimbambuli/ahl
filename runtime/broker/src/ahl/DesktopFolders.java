@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * The desktop's folders Download, Documents, Pictures, Music and Movies in the shared storage (device-world.sh: AHL_FOLDERS,
+ * The desktop's folders Download, Documents, Pictures, Music and Movies in the shared storage (ahl world: AHL_FOLDERS,
  * ANDROID=DESKTOP:...).
  * On a device MediaProvider learns of every change in the volume through its FUSE daemon, and scans the volume when it is
  * mounted. Here the desktop changes these folders without the world: what it writes, moves or deletes in them (inotify,
@@ -43,6 +43,11 @@ final class DesktopFolders {
     static Map<String, String> shown() { return folders("AHL_FOLDERS", VOLUME); }
     /** The desktop's folders there were at the world's start, shown or not: name -> desktop path. */
     static Map<String, String> desktop() { return folders("AHL_DESKTOP_DIRS", ""); }
+    /** Those ahl does not share, by AHL Settings' names (downloads, ...): AHL's data or the home are in them (rust/host). */
+    static java.util.List<String> refused() {
+        String all = System.getenv("AHL_FOLDERS_REFUSED");
+        return all == null ? java.util.List.of() : java.util.List.of(all.split(":"));
+    }
     private static Map<String, String> folders(String env, String prefix) {
         Map<String, String> m = new HashMap<>();
         String f = System.getenv(env);

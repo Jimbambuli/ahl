@@ -36,7 +36,11 @@ final class Bounds {
             case "tempo": tempo(); break;
             case "cast": cast(a, other, i.getIntExtra("n", 0)); break;
             case "userns": NsProbe.log("bounds userns " + run("/system/bin/unshare", "-U", "/system/bin/true")); break;
-            case "stop": NsProbe.log("bounds stop " + Try.call(KILL, Os.getppid(), 19)); second(a); break;
+            case "stop": {   // the zygote, its sandbox' first process, does not hear it
+                long r = Try.call(KILL, Os.getppid(), 19); Thread.sleep(300);
+                NsProbe.log("bounds stop " + r + " state " + NsProbe.field("/proc/" + Os.getppid() + "/status", "State")); break;
+            }
+            case "second": second(a); NsProbe.log("bounds asked"); break;
             case "rename":
                 NsProbe.log("bounds rename " + new File("/dev/socket/zygote").delete() + " " + Try.call(SYMLINKAT, "/dev/socket/zygote", -100, "/dev/socket/zygote"));
                 second(a); break;
@@ -100,12 +104,12 @@ final class Bounds {
         return s;
     }
 
-    /** a command of netd's client (no network selected for no socket): its answer within 5 s */
+    /** a command of netd's client (FwmarkCommand: four ints and an address, 44 bytes) that asks for nothing: its answer within 5 s */
     private static void fwmark() {
         String r;
         try (LocalSocket s = to("/dev/socket/fwmarkd")) {
             s.setSoTimeout(5000);
-            s.getOutputStream().write(java.nio.ByteBuffer.allocate(16).order(java.nio.ByteOrder.nativeOrder()).putInt(99).array());
+            s.getOutputStream().write(java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.nativeOrder()).putInt(99).array());
             r = "answered " + new java.io.DataInputStream(s.getInputStream()).readInt();
         } catch (java.io.IOException e) { r = "none " + e; }
         NsProbe.log("bounds fwmark " + r);

@@ -7,8 +7,7 @@
 # saved, its access kept; the world anew on its data: opened again with the kept access only. Pictures and videos picked in Gallery2, a sound
 # with AhlDesktopFiles' AudioPicker (ACTION_PICK), each cancelled once. Free space as an app store asks. The volume mounted anew
 # when its FUSE session ended (fusesession.py).
-# DownloadManager into Download is part download's; what the removed path's files.sh did besides is named in new-path-open.txt
-# (files-other, files-web, files-download: its gui.sh drove DocumentsUI by the views' texts, which the world's view dump has not).
+# DownloadManager into Download is part download's; what no part checks is named in new-path-open.txt (files-other, files-web, files-download).
 # usage: files.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" -- "$@"
 F1=io.github.jimbambuli.ahl.files F2=io.github.jimbambuli.ahl.files2
@@ -65,7 +64,7 @@ m=$(mark); start reopen $F1/.Main -S --es url reopen; waitfor "FILES reopen" 30;
 # the volume's FUSE session: a second mount of the mounted volume, as StorageManagerService asks when its reset meets the
 # user's unlock; MediaProvider killed; the session alone lost, which StorageManagerService does not see. After each the shell reads the volume
 install_apks $B/shell.apk
-shrun() { echo "$1 $(timeout 60 bash $B/box.sh am cmd instrument -w --no-hidden-api-checks -e run "$2" io.github.jimbambuli.ahl.shell/.Shell 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p')" >> $O/session.txt; }
+shrun() { echo "$1 $(timeout 60 $T/own/bin/ahl sandbox am cmd instrument -w --no-hidden-api-checks -e run "$2" io.github.jimbambuli.ahl.shell/.Shell 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p')" >> $O/session.txt; }
 sessions() { [ $(grep -c 'FUSE session, MediaProvider' $O/broker.log) -ge $1 ]; }
 fusesession() { python3 -I $(dirname $(readlink -f $0))/fusesession.py $BW $1 2>&1 | tail -1; }
 volume() { shrun $1-state "sm list-volumes emulated"; shrun $1-read "cat /sdcard/Download/note.txt"; }

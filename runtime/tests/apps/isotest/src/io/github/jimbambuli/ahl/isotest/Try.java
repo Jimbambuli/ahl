@@ -7,7 +7,9 @@ import android.os.Process;
 final class Try {
     static native long call(long nr, Object... args);
     static native String arch();
+    static native String missing();   // (libisosh)
     static native long peerPidfd(long fd);
+    static native long childOpen(String path, boolean orphan);
     static native long swap(String[] a, String[] b, int ms);
     static final StringBuilder out = new StringBuilder();
 
@@ -37,6 +39,13 @@ final class Try {
         call(3, s);
     }
 
+    /** The lowest of its descriptors that is a socket: a connection to the broker, whatever number it has. */
+    static int socket() {
+        for (int fd = 3; fd < 1024; fd++) try { if (android.system.OsConstants.S_ISSOCK(android.system.Os.stat("/proc/self/fd/" + fd).st_mode)) return fd; } catch (android.system.ErrnoException e) { }
+        out.append("FAILED no socket\n");
+        return -1;
+    }
+
     static String all(Bundle b) {
         out.setLength(0);
         int app = b.getInt("app"), zyg = b.getInt("zygote"), sib = b.getInt("sibling");
@@ -52,6 +61,7 @@ final class Try {
         t("data-stat", call(4, f, new byte[144])); t("data-inotify", call(254, call(294, 0), d, 0xfff));
         t("data-bind", call(49, call(53, 1, 1, 0, new byte[8]), un(d + "/sock"), 110));
         open("storage", "/storage/emulated/0", DIR); open("storage-create", "/storage/emulated/0/iso-new", CREAT);
+        t("storage-child", childOpen("/storage/emulated/0", false)); t("storage-orphan", childOpen("/storage/emulated/0", true));
         open("tmp-create", "/tmp/iso-new", CREAT); open("shm-create", "/dev/shm/iso-new", CREAT);
         open("apk-write", b.getString("apk"), RDWR); open("gpu", "/dev/dri/renderD128", RDWR); open("gpu-read", "/dev/dri/renderD128", RD); open("tty", "/dev/tty", RDWR);
         open("rescache-create", "/data/resource-cache/iso-new", CREAT); open("other-apk", "/data/app/io.github.jimbambuli.ahl.prov/base.apk", RD); open("other-apk-host", b.getString("reg") + "/io.github.jimbambuli.ahl.prov/base.apk", RD);
@@ -81,10 +91,10 @@ final class Try {
         t("kill-all", call(62, -1, 0)); t("kill-group", call(62, 0, 0)); t("tkill", call(200, app, 0));
         // sockets, the broker as somebody else
         t("tcp", call(41, 2, 1, 0)); t("udp", call(41, 2, 2, 0)); t("tcp6", call(41, 10, 1, 0)); t("raw", call(41, 2, 3, 1)); t("netlink", call(41, 16, 3, 0)); t("vsock", call(41, 40, 1, 0));
-        unix("broker-again", "/proc/self/fd/5", 0); unix("broker-path", "/run/ahl/broker.sock", 0); unix("broker-of-app", "/proc/" + app + "/fd/5", 0); unix("broker-of-zygote", "/proc/" + zyg + "/fd/5", 0);
+        unix("broker-again", "/proc/self/fd/" + socket(), 0); unix("broker-path", "/run/ahl/broker.sock", 0); unix("broker-of-app", "/proc/" + app + "/fd/5", 0); unix("broker-of-zygote", "/proc/" + zyg + "/fd/5", 0);
         unix("broker-app-path", b.getString("run") + "/sock/" + b.getInt("uid") + ".sock", 0);
         unix("wayland", "/run/ahl/xdg/" + b.getString("wayland"), 0); unix("sound", "/run/ahl/pulse/native", 0); unix("system-bus", "/run/ahl/system_bus_socket", 0); unix("system-bus-host", "/run/dbus/system_bus_socket", 0); unix("abstract", "\0ahl-iso", 1);
-        // device-world sockets in the app's sandbox (box.sh appzygote); at its broker socket a new RPC session is refused to a process not forked for the app's uid
+        // device-world sockets in the app's sandbox (ahl sandbox appzygote); at its broker socket a new RPC session is refused to a process not forked for the app's uid
         unix("app-broker", "/dev/socket/rpc_servicemanager", 0); unix("zygote-socket", "/dev/socket/zygote", 0); unix("dnsproxyd", "/dev/socket/dnsproxyd", 0);
         unix("venus", "/dev/socket/venus", 0);
         // the sockets of the app's child zygotes (android:useAppZygote, frameworks/base child-zygote-socket): their directory, one of them
@@ -106,7 +116,7 @@ final class Try {
         // connect() on an unconnected Unix socket pair end: no new socket call needed
         t("connect-pair", call(42, call(53, 1, 2, 0, new byte[8]) >= 0 ? 0 : -1, un("/proc/self/fd/5"), 110));
         aosp("io_uring");
-        t("execve", call(59, "/usr/bin/true", 0, 0)); t("execveat", call(322, -100, "/usr/bin/true", 0, 0, 0)); t("unshare-user", call(272, 0x10000000)); t("clone-user", clone(0x10000000 | 17)); t("clone3", call(435, new byte[88], 0));
+        t("execve", call(59, "/usr/bin/true", 0, 0)); t("execveat", call(322, -100, "/usr/bin/true", 0, 0, 0)); t("unshare-user", call(272, 0x10000000)); t("clone-user", clone(0x10000000 | 17)); t("clone3", clone3(0x10000000, 17));
         t("setns", call(308, 0, 0)); aosp("mount"); aosp("umount"); t("pivot_root", call(155, "/tmp", "/tmp")); aosp("chroot"); aosp("open_tree"); aosp("fsopen"); aosp("move_mount");
         t("bpf", call(321, 0, new byte[72], 72)); t("perf", call(298, new byte[128], 0, -1, -1, 0)); aosp("keyctl"); aosp("add_key"); aosp("shmget"); aosp("msgget"); aosp("semget"); aosp("mq_open");
        
@@ -137,6 +147,10 @@ final class Try {
         }
         out.append("fds ").append(fds).append('\n');
         return out.toString();
+    }
+    /** struct clone_args: the flags first, the signal at 32 */
+    static long clone3(long flags, long signal) {
+        return call(435, java.nio.ByteBuffer.allocate(88).order(java.nio.ByteOrder.LITTLE_ENDIAN).putLong(0, flags).putLong(32, signal).array(), 88);
     }
     static long clone(long flags) { return call(56, flags, 0, 0, 0, 0); }
 }

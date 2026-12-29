@@ -4,7 +4,7 @@
 // xdg_toplevel, and the desktop composes: each layer of a task is a wl_subsurface of the task's window showing the layer's
 // buffer without a copy (Composition DEVICE), so a window shows the layers of its task only, wherever the tasks lie on the
 // display. Which layer is which task's: SurfaceFlinger's layers carry the task id WMS sets on a task's surface
-// (frameworks/native layer-metadata-to-composer, Layer::getTaskId). Layers a subsurface cannot show, and those SurfaceFlinger composes itself
+// (frameworks/native the-windows-a-host-shows-tasks-in, Layer::getTaskId). Layers a subsurface cannot show, and those SurfaceFlinger composes itself
 // (shadows, blur), are in the client target, which is the top surface of their task's window (its part of it, through
 // wp_viewporter); layers of no task belong to the display and are in no window. What the desktop does with a window (close, activate) goes to
 // the broker (ahl.DesktopTasks), a line protocol on a Unix socket; the seat's input to InputFlinger's reader (EventHub
@@ -55,7 +55,8 @@ class WaylandFrameComposer : public FrameComposer {
 
 // The display of the Wayland bridge: one, the logical size and the refresh rate of the desktop's (first) output as init()
 // found it, with the density of the no-op display (density per output: not yet); without a desktop the no-op display's
-// size and rate. A second config has the sides swapped, for the output turned. Its vsyncs follow the output a window is shown on (wp_presentation, Display::setVsyncTimeline).
+// size and rate. A second config has the sides swapped, for the output turned. Its vsyncs and its rate follow the output the
+// active window is shown on (wp_presentation, Display::setVsyncTimeline, setConfigs).
 HWC3::Error findWaylandDisplays(std::vector<DisplayMultiConfigs>* outDisplays);
 
 }  // namespace aidl::android::hardware::graphics::composer3::impl

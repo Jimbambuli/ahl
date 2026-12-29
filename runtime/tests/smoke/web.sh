@@ -8,7 +8,7 @@ world_start
 install_apks $B/web.apk
 start main $P/.Main
 waitfor 'WEB TARGET link' 60; sleep 1
-spectacle -b -n -f -o $O/shot.png > /dev/null 2>&1; python3 -I $B/windowshot.py $O/shot.png e0f2f1 > $O/areas.txt 2>&1
+screenshot $O/shot.png; python3 -I $B/windowshot.py $O/shot.png e0f2f1 > $O/areas.txt 2>&1
 dumpsys window windows > $O/windows.txt 2>&1
 read -r WX WY < <(winpos $P)   # the window's place on the display (its views are not in WindowManager's dump: a WebView's
 # properties are read on the UI thread only, ViewDebug.dumpEncoded runs on a binder thread)
@@ -32,6 +32,6 @@ chk "a swipe scrolls the page" "grep -q 'WEB scroll y=[1-9]' $O/app.log"
 chk "a tap on the link follows it" "grep -q 'CLICK link' $O/app.log"
 chk "the page's media queries: a fine pointer (the mouse) and a coarse one (a touch screen of two points) ($(grep -m1 -oE 'MEDIA .*touchpoints:[0-9]+' $O/app.log))" \
   "grep -q 'MEDIA .*any-pointer:fine any-pointer:coarse.* touchpoints:2' $O/app.log"
-chk "the renderer is an isolated process of the app" "grep -q 'system zygote: com.android.webview:sandboxed_process[0-9]*:[^ ]* isolated uid 99[0-9]* of $P ' $O/broker.log"
+chk "the renderer is an isolated process of the app" "grep -q 'system zygote: $P:com.android.webview:sandboxed_process[0-9]*:[^ ]* isolated uid 99[0-9]* of $P ' $O/broker.log"
 chk "the provider has no job (its field trials' list is not fetched: aosp/vendor/ahl/webview)" "[ -s $O/jobs.txt ] && ! grep -q 'JOB .* com.android.webview/' $O/jobs.txt"
 world_end

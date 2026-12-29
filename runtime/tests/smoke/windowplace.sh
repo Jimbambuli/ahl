@@ -10,7 +10,7 @@ WARGS=(--setenv XDG_CURRENT_DESKTOP KDE --ro-bind $(readlink -f $3) /tmp/ahl-set
 [ -z "$PLACE_PORTAL" ] || WARGS+=(--setenv AHL_DESKTOP_DATA portal)
 world_start "${WARGS[@]}"
 : > $O/place.txt
-config() { timeout 60 bash $B/box.sh am config "$@" >> $O/drive.txt 2>&1; }
+config() { timeout 60 $T/own/bin/ahl sandbox am config "$@" >> $O/drive.txt 2>&1; }
 appid() { [ -n "$PLACE_PORTAL" ] || { echo $1; return; }; [ $1 = $ST ] && echo io.github.Jimbambuli.AHL || echo io.github.Jimbambuli.AHL.$1; }
 main() { case $1 in $ST) echo $1/.MainActivity;; $FX) echo $1/.Game;; *) echo $1/.Main;; esac; }
 win() { python3 -I $(dirname $(readlink -f $0))/windowplace.py $O $2 $(appid $1) "${@:3}"; }

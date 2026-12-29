@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "portalhang": the desktop's portal has its name on the bus and never answers (portalfake.py stopped): the world starts about as fast as with one that answers, with the desktop's last look;
-# what the portal says when it goes on, and one that starts anew, is taken while the world runs (ahl.DesktopLook, device-world.sh answers)
+# what the portal says when it goes on, and one that starts anew, is taken while the world runs (ahl.DesktopLook, ahl world answers)
 # usage: portalhang.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 rm -f $O/w[1-2]-*

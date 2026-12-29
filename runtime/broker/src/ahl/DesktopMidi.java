@@ -22,14 +22,14 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/** The desktop's MIDI devices for AOSP's MidiService, as UsbAlsaMidiDevice has a device's: the helper ahl_midi (native/midi.c) finds them at the desktop's PipeWire. It runs while a process of an app that looked up the MIDI service lives. */
+/** The desktop's MIDI devices for AOSP's MidiService, as UsbAlsaMidiDevice has a device's: the helper ahl_midi (rust/midi) finds them at the desktop's PipeWire, in a sandbox of its own. It runs while a process of an app that looked up the MIDI service lives. */
 final class DesktopMidi extends android.app.IProcessObserver.Stub {
     private static final DesktopMidi I = new DesktopMidi();
     /** an app's lookup waits at most this long for the devices there now: apps ask for them once, at their start */
     private static final long LISTED_MS = 1500;
     /** MidiService's limit is 16 device servers of a uid */
     private static final int MAX_DEVICES = 15;
-    /** of a system exclusive message in one piece (native/midi.c CYCLE_BYTES) */
+    /** of a system exclusive message in one piece (rust/midi: CYCLE_BYTES) */
     private static final int PIECE = 1024;
 
     private final Set<Integer> pids = new HashSet<>();
@@ -70,12 +70,12 @@ final class DesktopMidi extends android.app.IProcessObserver.Stub {
 
     private synchronized void start() {
         java.io.File bin = new java.io.File(System.getenv("AHL_N"), "bin/ahl_midi");
+        String ahl = System.getenv("AHL_N") + "/bin/ahl";
         String pipewire = System.getenv("AHL_PIPEWIRE");
         if (pids.isEmpty() || helper != null || pipewire == null || pipewire.isEmpty() || !bin.canExecute()) return;
-        ProcessBuilder pb = new ProcessBuilder(bin.getPath()).redirectError(ProcessBuilder.Redirect.appendTo(D.logFile("midi")));
+        ProcessBuilder pb = new ProcessBuilder(ahl, "sandbox", "helper", "midi", "serve").redirectError(ProcessBuilder.Redirect.appendTo(D.logFile("midi")));
         pb.environment().remove("LD_PRELOAD");
         pb.environment().remove("LD_LIBRARY_PATH");
-        pb.environment().put("PIPEWIRE_REMOTE", pipewire);
         try { helper = new Helper(pb.start()); }
         catch (IOException e) { D.warn("midi: no helper: " + e); }
     }

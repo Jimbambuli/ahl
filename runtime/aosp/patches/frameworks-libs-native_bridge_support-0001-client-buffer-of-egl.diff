@@ -1,0 +1,37 @@
+native_bridge_support: eglCreateNativeClientBufferANDROID() for guest code
+
+The NDK has this function in libEGL since API 26, the bridge's libEGL does not:
+an arm64 library that is linked to it does not load. Add its trampoline.
+
+A gap of AOSP's own, independent of AHL.
+
+diff --git a/android_api/libEGL/proxy/trampolines_arm64_to_x86_64-inl.h b/android_api/libEGL/proxy/trampolines_arm64_to_x86_64-inl.h
+--- a/android_api/libEGL/proxy/trampolines_arm64_to_x86_64-inl.h
++++ b/android_api/libEGL/proxy/trampolines_arm64_to_x86_64-inl.h
+@@ -47,6 +47,7 @@ const KnownTrampoline kKnownTrampolines[] = {
+ {"eglCreateContext", GetTrampolineFunc<auto(void*, void*, void*, void*) -> void*>(), reinterpret_cast<void*>(NULL)},
+ {"eglCreateImage", GetTrampolineFunc<auto(void*, void*, uint32_t, void*, void*) -> void*>(), reinterpret_cast<void*>(NULL)},
+ {"eglCreateImageKHR", GetTrampolineFunc<auto(void*, void*, uint32_t, void*, void*) -> void*>(), reinterpret_cast<void*>(NULL)},
++{"eglCreateNativeClientBufferANDROID", GetTrampolineFunc<auto(void*) -> void*>(), reinterpret_cast<void*>(NULL)},
+ {"eglCreatePbufferFromClientBuffer", GetTrampolineFunc<auto(void*, uint32_t, void*, void*, void*) -> void*>(), reinterpret_cast<void*>(NULL)},
+ {"eglCreatePbufferSurface", GetTrampolineFunc<auto(void*, void*, void*) -> void*>(), reinterpret_cast<void*>(NULL)},
+ {"eglCreatePixmapSurface", GetTrampolineFunc<auto(void*, void*, void*, void*) -> void*>(), reinterpret_cast<void*>(NULL)},
+diff --git a/android_api/libEGL/stubs_arm64.cc b/android_api/libEGL/stubs_arm64.cc
+--- a/android_api/libEGL/stubs_arm64.cc
++++ b/android_api/libEGL/stubs_arm64.cc
+@@ -64,6 +64,7 @@ DEFINE_INTERCEPTABLE_STUB_FUNCTION(eglCopyBuffers);
+ DEFINE_INTERCEPTABLE_STUB_FUNCTION(eglCreateContext);
+ DEFINE_INTERCEPTABLE_STUB_FUNCTION(eglCreateImage);
+ DEFINE_INTERCEPTABLE_STUB_FUNCTION(eglCreateImageKHR);
++DEFINE_INTERCEPTABLE_STUB_FUNCTION(eglCreateNativeClientBufferANDROID);
+ DEFINE_INTERCEPTABLE_STUB_FUNCTION(eglCreatePbufferFromClientBuffer);
+ DEFINE_INTERCEPTABLE_STUB_FUNCTION(eglCreatePbufferSurface);
+ DEFINE_INTERCEPTABLE_STUB_FUNCTION(eglCreatePixmapSurface);
+@@ -183,6 +184,7 @@ static void __attribute__((constructor(0))) init_stub_library() {
+   INIT_INTERCEPTABLE_STUB_FUNCTION("libEGL.so", eglCreateContext);
+   INIT_INTERCEPTABLE_STUB_FUNCTION("libEGL.so", eglCreateImage);
+   INIT_INTERCEPTABLE_STUB_FUNCTION("libEGL.so", eglCreateImageKHR);
++  INIT_INTERCEPTABLE_STUB_FUNCTION("libEGL.so", eglCreateNativeClientBufferANDROID);
+   INIT_INTERCEPTABLE_STUB_FUNCTION("libEGL.so", eglCreatePbufferFromClientBuffer);
+   INIT_INTERCEPTABLE_STUB_FUNCTION("libEGL.so", eglCreatePbufferSurface);
+   INIT_INTERCEPTABLE_STUB_FUNCTION("libEGL.so", eglCreatePixmapSurface);

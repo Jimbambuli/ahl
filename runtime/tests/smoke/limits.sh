@@ -13,7 +13,7 @@ step() { sh activity broadcast -a $P.LIMITS -p $P --es step $1 >> $O/broadcast.t
 clip() { sh activity broadcast -a $P.CLIP -p $P --es "$@" >> $O/broadcast.txt 2>&1; }
 bwait() { await $2 grep -qE "$1" $O/broker.log; }
 paste() { timeout 5 wl-paste "$@" 2>&1; }
-alive() { kill -0 $BW 2>/dev/null && timeout 20 bash $B/box.sh am cmd cmd activity get-current-user 2>/dev/null | grep -qx 0; }
+alive() { kill -0 $BW 2>/dev/null && timeout 20 $T/own/bin/ahl sandbox am cmd cmd activity get-current-user 2>/dev/null | grep -qx 0; }
 sh activity broadcast -a $P.LIMITS -p $P --es step names > $O/names.txt 2>&1; waitfor 'HELLO limits names done' 60
 clip file break$T1.png; waitfor "HELLO clip set file break" 10; sleep 3
 clip file hang.txt; waitfor 'HELLO clip set file hang.txt' 10; sleep 1; T0=$(date +%s)
@@ -35,10 +35,10 @@ if [ -n "$Q" ]; then
 fi
 alive; A=$?
 step title; sleep 2
-step orphan; pgrep -f '^/system/bin/sleep 9871$' > $O/orphan.txt; sh activity force-stop $P
-await 25 bash -c "! pgrep -f '^/system/bin/sleep 9871$' > /dev/null"; pgrep -f '^/system/bin/sleep 9871$' > $O/orphan-left.txt
+step orphan; world_pids '^/system/bin/sleep 9871$' > $O/orphan.txt; sh activity force-stop $P
+await 25 world_none '^/system/bin/sleep 9871$'; world_pids '^/system/bin/sleep 9871$' > $O/orphan-left.txt
 bwait "system zygote: AOSP's zygote of uid $(uidof $P) ended: no process of its app left" 5
-world_stop; pkill -f '^/system/bin/sleep 9871$'
+world_stop; kill $(world_pids '^/system/bin/sleep 9871$') 2> /dev/null
 chk "a title of 60000 bytes: the desktop's connection stands" "grep -q 'HELLO limits title' $L $WL/*.log && ! grep -q \"compositor's connection broke\|Data too big\" $L"
 chk "service names no service can have are not noted, others at most 4096 times ($(grep -c 'may not find limits.name' $O/broker.log))" \
   "grep -q 'HELLO limits names done' $L $WL/*.log && ! grep -q 'may not find long' $O/broker.log && [ \$(grep -c 'may not find limits.name' $O/broker.log) -lt 4097 ] && grep -q 'may not find limits.name1\$' $O/broker.log"

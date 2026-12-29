@@ -14,7 +14,7 @@ if [ -z "$AHL_WINDOW_SESSION" ]; then   # the test session's bus (no service act
 fi
 [ "$XDG_RUNTIME_DIR" = $O/xdg ] || exit 2   # never the desktop's own session
 ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png $O/notify.log
-H=$(mktemp -d /tmp/ahl-wstart.XXXXXX)   # short: its sockets' paths have at most 108 bytes
+H=$(mktemp -d /tmp/ahl-wstart.XXXXXX); mkdir -p $H.outside/log; : >> $H.outside/cmd.lock   # short: its sockets' paths have at most 108 bytes
 mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings
 printf '[Windows]\nFocusStealingPreventionLevel=2\n' > $XDG_CONFIG_HOME/kwinrc
 policy() { printf "[org/gnome/desktop/wm/preferences]\nfocus-new-windows='%s'\n" $1 > $XDG_CONFIG_HOME/glib-2.0/settings/keyfile; [ $C = kwin ] || sleep 1.5; }   # Mutter: smart gives a new window the focus, strict only one with a token
@@ -34,17 +34,17 @@ python3 -I $B/portalfake.py $O/pf > $O/portal.log 2>&1 & PF=$!
 BUS=${DBUS_SESSION_BUS_ADDRESS#unix:path=}; BUS=${BUS%%,*}
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
-  --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
+  --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --bind $H.outside $H.outside --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --bind $BUS $BUS --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as window.sh, with the session's bus
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
-setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
+setsid nice -n 19 "${SB[@]}" bash -c '/app/ahl/own/bin/ahl world & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
   for i in $(seq '$(( ${AHL_PART_LIMIT:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
 . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
-sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
+sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
 L=$O/logcat.txt F=$T/own/bin/fakein
 waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(grep -cE "$1" $L) -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
 if [ $C = mutter ]; then
@@ -80,7 +80,7 @@ opened() {
 : > $O/opened.txt
 for a in fix hello gamepad st; do sh package install -S $(stat -c %s $B/$a.apk) < $B/$a.apk >> $O/install.txt 2>&1; done
 sh package grant $FX android.permission.POST_NOTIFICATIONS >> $O/install.txt 2>&1
-for a in $FX:500x400 $P:1000x800 $E:500x400; do timeout 120 bash $B/box.sh am cmd config put ${a%:*} size ${a#*:} >> $O/config.txt 2>&1; done
+for a in $FX:500x400 $P:1000x800 $E:500x400; do timeout 120 $T/own/bin/ahl sandbox am cmd config put ${a%:*} size ${a#*:} >> $O/config.txt 2>&1; done
 if [ -z "$AHL_START_ONLY" ]; then   # (AHL_START_ONLY: only what an app goes on to in its own window, the cases of AHL_START_AGAIN)
 # a link, in the desktop's browser: the portal gets a token that the compositor takes
 both link; TL=$A; clickon link bf3f8f; for i in $(seq 300); do grep -q '^OpenURI ' $O/portal.log && break; sleep 0.1; done
@@ -110,7 +110,7 @@ shape() {
   [ $3 = cold ] && sh activity force-stop $FX > /dev/null 2>&1; closeall; config $FX session; [ $3 = warm ] && open $FX/.Opener > /dev/null; n=$(wc -l < $L); t=$(open "$FX/.Shape\$$1 ${4:-}"); sleep ${5:-1}
   echo "$1 $2 $3 $(tail -n +$((n + 1)) $L | grep -c "FIX *: shape create") $(tail -n +$((n + 1)) $L | grep -cE "wm_relaunch[a-z_]*_activity: \[0,[0-9]+,${t:-0},") $(tail -n +$((n + 1)) $L | grep -oE "shape create [A-Za-z]+ [0-9]+x[0-9]+" | awk '{print $4}' | paste -sd,) $(grep -oE "hwc3-wayland: task $t at [0-9,]+ [0-9]+x[0-9]+" $L | tail -1 | awk '{print $6}')" >> $O/shapes.txt
 }
-config() { timeout 120 bash $B/box.sh am cmd config put $1 $2 ${3:-} >> $O/config.txt 2>&1; }
+config() { timeout 120 $T/own/bin/ahl sandbox am cmd config put $1 $2 ${3:-} >> $O/config.txt 2>&1; }
 : > $O/shapes.txt
 for x in ${AHL_START_SHAPES-Plain:- Portrait:- Landscape:- Sensor:- PortraitFixed:- LandscapeFixed:- PortraitMax:- Least:- Portrait:900x560 Portrait:-:Landscape}; do IFS=: read -r a z next <<< "$x"; for st in cold warm; do shape $a $z $st "${next:+--es next $next}" ${next:+3}; done; done
 config $FX size 500x400
@@ -121,7 +121,7 @@ for x in ${AHL_START_AGAIN-fullscreen:alone:finish-next freeform:alone:finish-ne
 # window back (KWin: as the task bar does; Mutter, which has none: the app's icon again): "TASK SHOWN FOCUS"
 early() {
   # the activity's state and its process' (2: TOP) as Android has them
-  state() { timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/early-act.txt 2>&1
+  state() { timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys activity activities > $O/early-act.txt 2>&1
     echo "$(grep -A60 "Hist .*/.Slow " $O/early-act.txt | grep -oE "state=[A-Z]+" | head -1 | cut -d= -f2) $(sh activity get-uid-state $(sh package list packages -U $FX 2>/dev/null | sed -n "s/^package:$FX uid://p" | tr -d '\r') 2>/dev/null | grep -oE '^[0-9]+' | head -1)" >> $O/early-state.txt; }
   : > $O/early-state.txt
   local n t nm; policy smart; closeall; sh activity force-stop $FX > /dev/null 2>&1; config $FX session; t=$(open $P/.Main); waitfor "keyboard focus on task $t\$" 10; t=; n=$(wc -l < $L)
@@ -132,7 +132,7 @@ early() {
   if [ $C = kwin ]; then python3 -I $B/appdrive.py $O $L $O $F $FX minimize:0 > $O/early-drive.txt 2>&1
   else   # a launcher's window gets the focus, its token goes with the start
     $T/own/bin/testlaunch $FX > $O/early-launch.txt 2> $O/early-launch.log & LP=$!; for i in $(seq 100); do grep -q '^token ' $O/early-launch.txt && break; sleep 0.1; done
-    timeout 120 bash $B/box.sh am cmd content call --uri content://io.github.jimbambuli.ahl.appconfig --method activation --arg $FX --extra token:s:$(sed -n 's/^token //p' $O/early-launch.txt) > $O/early-drive.txt 2>&1
+    timeout 120 $T/own/bin/ahl sandbox am cmd content call --uri content://io.github.jimbambuli.ahl.appconfig --method activation --arg $FX --extra token:s:$(sed -n 's/^token //p' $O/early-launch.txt) > $O/early-drive.txt 2>&1
     sh activity start-activity -n $FX/.Slow >> $O/starts.txt 2>&1; sleep 1; kill $LP; wait $LP 2>/dev/null; fi
   waitfor "hwc3-wayland: -> broker: focus ${t:-none}\$" 10; sleep 2; shot early-back; nm=$(python3 -I $B/windowshot.py $O/shot-early-back.png 7f6f2f | awk '/^areas/ {print $2}'); echo "${t:-?} ${nm:-?} $(focus)" >> $O/early.txt; state
   config $P session   # (KWin gives an app's window the minimized state of its last one)
@@ -142,7 +142,7 @@ early() {
 window() { [ $C = kwin ] || { echo "- $(grep -c "Marking W[0-9]* ($2) as needing attention" $O/kwin.log)"; return; }; rm -f $O/kwin-dbus.log; python3 -I $B/appdrive.py $O $L $O $F $1 state: 2>&1 | sed -n 's/^STATE //p' | tail -1; }
 minimized() { sh ahl.desktop_tasks request $1 minimize > /dev/null 2>&1; sleep ${2:-1}; }
 token() { $T/own/bin/testlaunch $1 > $O/token.txt 2> $O/token.log & LP=$!; for i in $(seq 100); do grep -q '^token ' $O/token.txt && break; sleep 0.1; done
-  timeout 120 bash $B/box.sh am cmd content call --uri content://io.github.jimbambuli.ahl.appconfig --method activation --arg $1 --extra token:s:$(sed -n 's/^token //p' $O/token.txt) > /dev/null 2>&1; }
+  timeout 120 $T/own/bin/ahl sandbox am cmd content call --uri content://io.github.jimbambuli.ahl.appconfig --method activation --arg $1 --extra token:s:$(sed -n 's/^token //p' $O/token.txt) > /dev/null 2>&1; }
 # an app out of the user's sight starts activities by itself (fixtest's Later). LEAVE[-alone] (alone: no window of hello beside it) self (it moves its task to the back), first (the same in onCreate, then the home key), bar (the button of the
 # world's window bar), desktop (KWin's own button; Mutter: its key Super+H), soon (bar, right after its first frame), home (the home key), stays (it stays, the user works in hello); PLAN its starts (MS:KIND,... since it was made).
 # One line a start: "LEAVE KIND AT BAL WINDOW FOCUS": why Android allowed it (BLOCKED: it did not), the windows made since and whether one of them had the focus
@@ -176,13 +176,13 @@ hidden() {
   policy smart; closeall; sh appops set $FX SYSTEM_ALERT_WINDOW allow; o=$(open $P/.Main); n=$(wc -l < $L); t=$(open "$FX/.Later --es plan 15000:dialog"); minimized $t; clickon hidden-hello 2a7f62 corner
   for i in $(seq 200); do tail -n +$((n + 1)) $L | grep -q "later starts dialog" && break; sleep 0.1; done; sleep 4; shot hidden-dialog; echo "dialog $t $o $(window $FX "Fix Game") $(focus)" >> $O/hidden.txt; sh appops set $FX SYSTEM_ALERT_WINDOW default
 }
-# ahl start PACKAGE, the way the command line asks the broker (AHL_START_ACTIVATION: the launcher's token)
-ahlstart() { timeout 60 $T/own/bin/ask $(find $H -name ahl.sock | head -1) start $1 >> $O/ahlstart.txt 2>&1 || echo "rc $?" >> $O/ahlstart.txt; }
+# ahl start PACKAGE, the way the command line asks the broker (XDG_ACTIVATION_TOKEN: the launcher's token)
+ahlstart() { timeout 60 $T/own/bin/ahl ask $(find $H -name ahl.sock | head -1) start $1 >> $O/ahlstart.txt 2>&1 || echo "rc $?" >> $O/ahlstart.txt; }
 # the user closes a minimized window (also: the world ends with it minimized), then opens the app again: ahl start in a terminal (shell, no token), from the launcher; back: from the launcher while it is minimized
 again_minimized() {
   local t h n; for h in shell launcher back; do policy smart; closeall; t=$(open $P/.Main); waitfor "keyboard focus on task $t\$" 10; minimized $t; [ $h = back ] || closeall; n=$(wc -l < $L)
     if [ $h = shell ]; then ahlstart $P; else $T/own/bin/testlaunch $P > $O/token.txt 2> $O/token.log & LP=$!; for i in $(seq 100); do grep -q '^token ' $O/token.txt && break; sleep 0.1; done
-      AHL_START_ACTIVATION=$(sed -n 's/^token //p' $O/token.txt) ahlstart $P; sleep 1; kill $LP; wait $LP 2>/dev/null; fi
+      XDG_ACTIVATION_TOKEN=$(sed -n 's/^token //p' $O/token.txt) ahlstart $P; sleep 1; kill $LP; wait $LP 2>/dev/null; fi
     [ $h = back ] || t=$(newtask $n $P); sleep 3; shot closed-$h
     echo "$h $t $(window $P Hello) $(focus) $(python3 -I $B/windowshot.py $O/shot-closed-$h.png 2a7f62 | awk '/^areas/ {print $2}')" >> $O/closed.txt; done
 }
@@ -204,7 +204,7 @@ TG=$(newtask $n $E); waitfor "hwc3-wayland: -> broker: shown ${TG:-none}( |\$)" 
 policy smart; closeall; sh activity force-stop $E > /dev/null 2>&1; TM=$(open "$P/.Main --windowingMode 1"); waitfor "keyboard focus on task $TM\$" 10; policy strict
 clickon fullscreen 2a7f62 corner; sleep 1; : > $O/covered.txt
 for k in 1 2 3; do n=$(wc -l < $L); TC=$(open $E/.Main); echo "$k ${TC:-?} $(grep -cE "hwc3-wayland: -> broker: shown ${TC:-none}( |\$)" $L) $(focus)" >> $O/covered.txt; done
-timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/activities.txt 2>&1
+timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys activity activities > $O/activities.txt 2>&1
 # the desktop closes the only window, then the shell starts one: nothing is active that the focus could stay with
 policy smart
 closeall; TX=$(open $P/.Main); waitfor "keyboard focus on task $TX\$" 10; sh ahl.desktop_tasks request $TX close > /dev/null 2>&1; waitfor "hwc3-wayland: -> broker: gone $TX\$" 10; sleep 1
@@ -222,7 +222,7 @@ turned() {
   local n t; policy smart; closeall; sh settings put system user_rotation 1 > /dev/null 2>&1; sleep 2; n=$(wc -l < $L)
   sh activity start-activity -n $FX/.Slow >> $O/starts.txt 2>&1; for i in $(seq 100); do tail -n +$((n + 1)) $L | grep -q "slow create task" && break; sleep 0.1; done
   sh settings put system user_rotation 0 > /dev/null 2>&1; sleep 8; t=$(open $E/.Main)
-  echo "${t:-?} $(grep -cE "hwc3-wayland: -> broker: shown ${t:-none}( |\$)" $L) $(timeout 60 bash $B/box.sh am cmd dumpsys window displays 2> /dev/null | grep -oE 'cur=[0-9x]+' | head -1)" >> $O/turned.txt
+  echo "${t:-?} $(grep -cE "hwc3-wayland: -> broker: shown ${t:-none}( |\$)" $L) $(timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys window displays 2> /dev/null | grep -oE 'cur=[0-9x]+' | head -1)" >> $O/turned.txt
 }
 : > $O/monitors.txt; : > $O/turned.txt   # (last: they change the desktop, and without a display no window comes)
 if [ -z "$AHL_START_ONLY" ] || [ $AHL_START_ONLY = monitors ]; then monitors; fi
@@ -300,6 +300,6 @@ fi
 [ -n "$AHL_START_ONLY" ] || chk "the cases of the monitors and of the turned display ran" "[ $(cat $O/monitors.txt $O/turned.txt | wc -l) = 3 ]"
 [ $(cat $O/again.txt $O/shapes.txt | wc -l) -gt 20 ] || [ -n "${AHL_START_CASES:-}$AHL_START_ONLY" ] || chk "the cases of the starts in a window ran" false
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
-mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
+mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H $H.outside
 cat $O/summary.txt
 exit $ok

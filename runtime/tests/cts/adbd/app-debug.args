@@ -1,0 +1,4 @@
+# ... and a debuggable app's: run-as' part in its sandbox (run_as.c)
+--ro-bind
+$DEVICE/test/bin/run-as
+/test/run-as

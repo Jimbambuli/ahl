@@ -15,7 +15,7 @@ export WORLD_MAX_S=600
 P=io.github.jimbambuli.ahl.hello A=io.github.jimbambuli.ahl.isoapp A2=io.github.jimbambuli.ahl.isoapp2 N=io.github.jimbambuli.ahl.isotest.NsProbe
 rm -f $O/press-stop $O/press.txt $O/levels.txt
 world_start
-exec 9> $H/run/cmd.lock; flock -s 9
+exec 9> $H.outside/cmd.lock; flock -s 9
 kills() { dumpsys activity lmk | sed -n 's/^ *Total number of kills: //p'; }
 level() { dumpsys activity processes | grep -o 'mLastMemoryLevel=[0-9]*' | head -1 | cut -d= -f2; }
 ampid() { dumpsys activity processes | grep -oE "ProcessRecord\{[0-9a-f]+ [0-9]+:$1/" | sed -E 's/.* ([0-9]+):.*/\1/' | head -1; }

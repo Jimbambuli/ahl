@@ -66,7 +66,9 @@ final class SystemServices {
             if (w[0].equals("step")) want.add(w[1]);
         }
         int natives = (int) lines.stream().filter(w -> w[0].equals("native")).count(), all = natives + want.size(), done = 0;
+        DesktopBuffers.start();
         DesktopDensity.start();
+        DesktopDisplay.headless();
         for (String[] w : lines) {
             if (w[0].equals("standin")) { Broker.own(w[1], StandIns.of(w[1], w[2], StandIns.zero(w[3]))); if (w[1].contains("/")) Hals.standIn(w[1]); }
             else if (w[0].equals("native")) { Splash.tell("services " + ++done + " " + all + " native service " + w[1]); Hals.startNative(w[1]); }
@@ -179,8 +181,9 @@ final class SystemServices {
             ams.setUsageStatsManager(LocalServices.getService(android.app.usage.UsageStatsManagerInternal.class));
         });
         steps.put("webview", () -> {
-            if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WEBVIEW))
-                webView = ssm.startService(com.android.server.webkit.WebViewUpdateService.class);
+            if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WEBVIEW)) return;
+            android.webkit.WebViewFactory.prepareWebViewInZygote();   // the system server has it from its zygote: the library's address, which it tells the native WebView zygote
+            webView = ssm.startService(com.android.server.webkit.WebViewUpdateService.class);
         });
         steps.put("rollback", () -> ssm.startService(com.android.server.rollback.RollbackManagerService.class));
         steps.put("tombstones", () -> {
@@ -258,7 +261,11 @@ final class SystemServices {
         steps.put("locksettings", () -> ssm.startService("com.android.server.locksettings.LockSettingsService$Lifecycle"));
         steps.put("devicepolicy", () -> ssm.startService("com.android.server.devicepolicy.DevicePolicyManagerService$Lifecycle"));
         steps.put("voiceinteraction", () -> ssm.startService("com.android.server.voiceinteraction.VoiceInteractionManagerService"));
-        steps.put("attention", () -> ssm.startService(com.android.server.attention.AttentionManagerService.class));
+        steps.put("attention", () -> {
+            if (com.android.server.attention.AttentionManagerService.isServiceConfigured(ctx)
+                    || com.android.server.attention.AttentionManagerService.isInteractionProviderServiceEnabled(ctx))
+                ssm.startService(com.android.server.attention.AttentionManagerService.class);
+        });
         steps.put("statusbar", () -> {
             com.android.server.statusbar.StatusBarManagerService statusBar = new com.android.server.statusbar.StatusBarManagerService(ctx);
             statusBar.publishGlobalActionsProvider();
@@ -294,7 +301,7 @@ final class SystemServices {
         steps.put("bluetooth", () -> {
             // SystemServer: with FEATURE_BLUETOOTH, declared on every desktop (a named deviation as Wi-Fi's)
             if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH)) return;
-            // what the desktop had at the world's start (device-world.sh): a BlueZ adapter, and whether it is on
+            // what the desktop had at the world's start (ahl world): a BlueZ adapter, and whether it is on
             java.util.List<String> desktop = java.nio.file.Files.readAllLines(java.nio.file.Paths.get(System.getenv("AHL_RUN"), "device", "bluetooth"));
             boolean adapter = desktop.contains("adapter");
             // Without an adapter Bluetooth is off and cannot be switched on: AOSP's user restriction DISALLOW_BLUETOOTH of the system user, read by BluetoothManagerService before any start; set at every start without an adapter, cleared with one.
@@ -359,7 +366,7 @@ final class SystemServices {
         });
         steps.put("adb", () -> ssm.startService("com.android.server.adb.AdbService$Lifecycle"));
         steps.put("usb", () -> {
-            // SystemServer: with FEATURE_USB_HOST (device-world.sh declares it when the portal had a USB device at the start); devices come from the portal (frameworks/base usb-devices-of-a-portal)
+            // SystemServer: with FEATURE_USB_HOST (ahl world declares it when the portal had a USB device at the start); devices come from the portal (frameworks/base usb-devices-of-a-portal)
             if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST)) {
                 D.log("broker: no USB service (the desktop's USB portal had no device at the world's start)");
                 return;
@@ -382,7 +389,7 @@ final class SystemServices {
         steps.put("certblocklister", () -> new com.android.server.CertBlocklister(ctx));
         steps.put("blobstore", () -> ssm.startService("com.android.server.blob.BlobStoreManagerService"));
         steps.put("dream", () -> ssm.startService("com.android.server.dreams.DreamManagerService"));
-        // SystemServer: with FEATURE_PRINTING, which device-world.sh declares when the desktop has the Print portal
+        // SystemServer: with FEATURE_PRINTING, which ahl world declares when the desktop has the Print portal
         steps.put("print", () -> {
             if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PRINTING))
                 ssm.startService(com.android.server.print.PrintManagerService.class);
@@ -434,11 +441,14 @@ final class SystemServices {
         });
         steps.put("stats", () -> ssm.startServiceFromJar("com.android.server.stats.StatsCompanion$Lifecycle",
                 "/apex/com.android.os.statsd/javalib/service-statsd.jar"));
+        steps.put("profiling", () -> ssm.startServiceFromJar("android.os.profiling.ProfilingService$Lifecycle",
+                "/apex/com.android.profiling/javalib/service-profiling.jar"));
         steps.put("sdksandbox", () -> ssm.startService("com.android.server.sdksandbox.SdkSandboxManagerService$Lifecycle"));
         steps.put("companion", () -> {
             if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_COMPANION_DEVICE_SETUP))
                 ssm.startService("com.android.server.companion.CompanionDeviceManagerService");
         });
+        steps.put("taskcontinuity", () -> ssm.startService("com.android.server.companion.datatransfer.continuity.TaskContinuityManagerService"));
         steps.put("virtualdevice", () -> {
             if (ctx.getResources().getBoolean(com.android.internal.R.bool.config_enableVirtualDeviceManager))
                 ssm.startService("com.android.server.companion.virtual.VirtualDeviceManagerService");
@@ -480,6 +490,7 @@ final class SystemServices {
             pms.systemReady();
             display.systemReady(false);
             ssm.startService("com.android.server.app.GameManagerService$Lifecycle");
+            GameModes.started(ctx);
             // its flags are on (fixed read only), and the product declares FEATURE_BLUETOOTH_LE
             if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH_LE))
                 ssm.startServiceFromJar("com.android.server.ranging.RangingService", "/apex/com.android.uwb/javalib/service-ranging.jar");

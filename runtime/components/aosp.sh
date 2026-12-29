@@ -1,5 +1,6 @@
 # AOSP outputs for our own Java: the classes it is compiled against (framework and services with hidden API, public android.jar) and r8.
-# Tree: $X (repo checkout, android-17.0.0_r2) with the security fixes of aosp/security, then the patches of aosp/patches/series, and our modules in vendor/ahl; components/device.sh builds the device world in the same tree.
+# Tree: $X (repo checkout, android-17.0.0_r2) with the security fixes of aosp/security, then the patches of aosp/patches/series, and our modules in
+# vendor/ahl; components/device.sh builds the device world in the same tree.
 # Product: ahl_x86_64 or ahl_arm64 (components/arch.sh; aosp/vendor/ahl/product), aosp_x86_64 and aosp_arm64 without the device's 32-bit architecture.
 DEPS=""
 LUNCH=$A_PRODUCT-cp4a-${AHL_BUILD_VARIANT:-user}   # the one place of the build type (user, as devices ship; a developer: AHL_BUILD_VARIANT=userdebug); device.sh and build take it from here
@@ -11,12 +12,22 @@ CONN_CLASSES=$A_OUT/soong/.intermediates/packages/modules/Connectivity/framework
 CONNT_CLASSES=$A_OUT/soong/.intermediates/packages/modules/Connectivity/framework-t/framework-connectivity-t.impl/android_common_apex31/jarjar/framework-connectivity-t.jar
 WIFI_CLASSES=$A_OUT/soong/.intermediates/packages/modules/Wifi/framework/framework-wifi.impl/android_common_apex31/jarjar/framework-wifi.jar
 TARGETS="$FRAMEWORK_CLASSES $SERVICES_CLASSES $CONN_CLASSES $CONNT_CLASSES $WIFI_CLASSES"
-# jobs of an m: one per CPU but no more than the free memory bears (about 3 GB a job, 8 GB for ninja itself, and AHL_KEEP_GB for the rest of the
-# machine, default 0), so the kernel's OOM killer does not end the m
+# jobs of an m: one per CPU but no more than the free memory bears (about 3 GB a job, 10 GB for ninja itself), so the kernel's OOM killer does not end
+# the m. Free is what the machine has without AHL_KEEP_GB (for the rest of it, default 0), or less where a cgroup of this process has a limit
 aosp_jobs() {   # AHL_AOSP_JOBS: this many
   [ -z "${AHL_AOSP_JOBS:-}" ] || { echo $AHL_AOSP_JOBS; return; }
-  local a; a=$(awk -v k=${AHL_KEEP_GB:-0} '/^MemAvailable:/ {print int(($2 / 1048576 - 8 - k) / 3)}' /proc/meminfo)
-  [ "${a:-0}" -lt 2 ] && a=2; [ "$a" -gt "$(nproc)" ] && a=$(nproc); echo $a
+  local free c max used a
+  free=$(awk -v k=${AHL_KEEP_GB:-0} '/^MemAvailable:/ {print int($2 / 1024 - k * 1024)}' /proc/meminfo)   # MB
+  c=/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup)
+  while [ "$c" != /sys/fs/cgroup ] && [ "$c" != / ] && [ -n "$c" ]; do
+    max=$(cat $c/memory.max 2> /dev/null || echo max)
+    if [ "$max" != max ]; then   # the page cache of files makes room
+      used=$(awk '$1 == "file" {f = $2} $1 == "shmem" {f -= $2} FILENAME ~ /current$/ {u = $1} END {print int(u - f)}' $c/memory.stat $c/memory.current)
+      a=$(((max - used) / 1048576)); [ $a -ge $free ] || free=$a
+    fi
+    c=${c%/*}
+  done
+  a=$(((free / 1024 - 10) / 3)); [ $a -ge 2 ] || a=2; [ $a -le "$(nproc)" ] || a=$(nproc); echo $a
 }
 # the environment of every m in the tree (FORCE_BUILD_LLVM_COMPONENTS: see build; CC_WRAPPER: ccache, if present)
 aosp_env() {
@@ -40,8 +51,10 @@ keytext() {
 local_projects() {
   cat $R/aosp/local_manifests/*.xml | tr '\n' ' ' | grep -oP '<project [^>]*>' | sed -E 's/.* path="([^"]+)".* revision="([0-9a-f]{40})".*/\1 \2/'
 }
-# The tree's non-AOSP projects: aosp/local_manifests is the tree's .repo/local_manifests; a project not at its pinned revision is synced (the build's only network step)
-# A project the last series patched back to its HEAD, else repo refuses another revision; of the files a patch added those nobody changed since (apply_series refuses the others)
+# The tree's non-AOSP projects: aosp/local_manifests is the tree's .repo/local_manifests; a project not at its pinned revision is synced (the build's
+# only network step)
+# A project the last series patched back to its HEAD, else repo refuses another revision; of the files a patch added those nobody changed since
+# (apply_series refuses the others)
 unpatch() {
   local p blob path
   grep -q -x -F "$1" $X-patched-projects 2> /dev/null && [ -e $X/$1/.git ] || return 0
@@ -70,8 +83,10 @@ all_series() {
   local s
   for s in $R/aosp/security/*/series $R/aosp/patches/series; do [ ! -f $s ] || awk -v d=${s%/series} 'NF {print $1, d "/" $2}' $s; done
 }
-# Bring the tree to "HEAD + our series" per project, rewriting only differing files (keeps mtimes). Projects another branch's series patched ($X-patched-projects) go back to HEAD.
-# Files a patch added are untracked: $X-series-added ("PROJECT<tab>BLOB<tab>PATH") lists those the last series wrote; one that left the series and is not in HEAD is removed if unchanged, a hand-changed one is a conflict (nothing written, apply_series fails). Other untracked files stay.
+# Bring the tree to "HEAD + our series" per project, rewriting only differing files (keeps mtimes). Projects another branch's series patched
+# ($X-patched-projects) go back to HEAD.
+# Files a patch added are untracked: $X-series-added ("PROJECT<tab>BLOB<tab>PATH") lists those the last series wrote; one that left the series and is
+# not in HEAD is removed if unchanged, a hand-changed one is a conflict (nothing written, apply_series fails). Other untracked files stay.
 apply_series() {
   local p f blob path g idx diff added=$X-series-added new=$X-series-added.$$ conflict= gone=
   local -A IDX=()
@@ -119,7 +134,8 @@ apply_series() {
     rm -f $idx
   done
 }
-# Build check: no genrule of ours edits AOSP sources at build time (sed/awk/perl); changes to AOSP sources are patches (aosp/patches), hooks live in aosp/vendor/ahl
+# Build check: no genrule of ours edits AOSP sources at build time (sed/awk/perl); changes to AOSP sources are patches (aosp/patches), hooks live in
+# aosp/vendor/ahl
 check_no_aosp_sed() {
   local bad p out re='(^|[^[:alnum:]_.-])(sed|awk|perl)([^[:alnum:]_-]|$)'
   bad=$(grep -rnE "$re" --include=Android.bp $R/aosp/vendor/ahl || true)$'\n'
@@ -127,7 +143,8 @@ check_no_aosp_sed() {
     out=$(git -C $X/$p diff -U0 HEAD -- '*.bp' | grep -E "^\+[^+].*$re" | sed "s|^|$p: |" || true)
     bad+="$out"$'\n'
   done
-  [ -z "${bad//$'\n'/}" ] || { echo "check_no_aosp_sed: a genrule edits AOSP sources at build time; make it a patch or a hook in aosp/vendor/ahl:"; echo "$bad" | head -20; return 1; }
+  [ -z "${bad//$'\n'/}" ] \
+    || { echo "check_no_aosp_sed: a genrule edits AOSP sources at build time; make it a patch or a hook in aosp/vendor/ahl:"; echo "$bad" | head -20; return 1; }
 }
 # $X/vendor/ahl is exactly our aosp/vendor/ahl: a module directory removed here leaves the tree too
 sync_vendor() {
@@ -142,7 +159,9 @@ build() {
   apply_series
   check_no_aosp_sed || return 1
   sync_vendor
-  # FORCE_BUILD_LLVM_COMPONENTS builds the host's LLVM and clang from source since the prebuilts need libncurses.so.5 (llvm-rs-cc of CtsRenderscriptTestCases runs on them). CC_WRAPPER (ccache, own cache dir and size) is part of Soong's analysis: every m in this tree must set the same values (build --cts too, aosp_env).
+  # FORCE_BUILD_LLVM_COMPONENTS builds the host's LLVM and clang from source since the prebuilts need libncurses.so.5 (llvm-rs-cc of
+  # CtsRenderscriptTestCases runs on them). CC_WRAPPER (ccache, own cache dir and size) is part of Soong's analysis: every m in this tree must set the
+  # same values (build --cts too, aosp_env).
   (cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
     && nice -n 19 ionice -c3 m -j$(aosp_jobs) $TARGETS) > $LOG.m 2>&1 || { tail -30 $LOG.m | grep -E 'FAILED|error' | head; return 1; }
   local cp="cp -a --reflink=auto"

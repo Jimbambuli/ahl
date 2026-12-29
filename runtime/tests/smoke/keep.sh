@@ -1,21 +1,21 @@
 #!/bin/bash
 # Smoke test "keep": an app's files and process-exit records are kept over a restart of the world, started as sysserv starts it.
-# systest writes a media file into filesDir and the shared getExternalFilesDir(DIRECTORY_MOVIES) and opens each; after a restart on the same data it finds both. isoapp ends its process by signal, and the next world reads the same exit record with the app's own pid, not the system's (frameworks/base pids-in-exit-records).
+# systest writes a media file into filesDir and the shared getExternalFilesDir(DIRECTORY_MOVIES) and opens each; after a restart on the same data it finds both. isoapp ends its process by signal, and the next world reads the same exit record with the app's own pid, not the system's (frameworks/base the-pids-an-app-knows-itself-by).
 # usage: keep.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
 rm -f $O/done
-H=$(mktemp -d /tmp/ahl-keep.XXXXXX)   # short: its sockets' paths have at most 108 bytes
+H=$(mktemp -d /tmp/ahl-keep.XXXXXX); mkdir -p $H.outside/log; : >> $H.outside/cmd.lock   # short: its sockets' paths have at most 108 bytes
 mkdir -p $O/xdg $O/home; chmod 700 $O/xdg
 export HOME=$O/home XDG_RUNTIME_DIR=$O/xdg
 export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/session_bus
 unset PULSE_SERVER WAYLAND_DISPLAY DISPLAY AHL_RUN
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
-  --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
+  --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --bind $H.outside $H.outside --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as part sysserv
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
 world() {   # world N: the world on the data of $H (N: its logs' suffix), returns when the broker serves
-  setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
+  setsid nice -n 19 "${SB[@]}" bash -c '/app/ahl/own/bin/ahl world & w=$!
     for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
     env -i /system/bin/logcat -b all > '$O'/logcat'$1'.txt 2>&1 &
     for i in $(seq '$(( ${AHL_PART_LIMIT:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
@@ -28,7 +28,7 @@ world_end() {   # the world ends (as ahl's): up to 10 s, under load a killed pro
 }
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
 P=io.github.jimbambuli.ahl.systest
-sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (Shell: cmd)
+sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (Shell: cmd)
 run() {   # run N: start the app's step keep, wait for its end, its lines to $O/appN.log
   sh activity start-activity -W -n $P/.Main --es io.github.jimbambuli.ahl.steps keep > $O/start$1.txt 2>&1
   for i in $(seq 600); do grep -qs 'SYS done' $H/log/$P.log && break; sleep 0.1; done
@@ -74,5 +74,5 @@ chk "an app's process ended by a signal: its record names it by the app's own pi
 chk "after a restart of the world the app reads the same record, with its own pid of that process, not the system's" \
   "grep -q ' $IA\$' $O/procexitstore.txt && grep -qE '^NSP exits $A (.*,)?$IA:2:9,' $O/exits2.txt && ! grep -qE '^NSP exits $A (.*,)?$PA:' $O/exits2.txt"
 chk "every process ended with the broker" "! pgrep -s $BW > /dev/null"
-mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
+mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H $H.outside
 cat $O/summary.txt; exit $ok

@@ -4,7 +4,7 @@
 # campid_steps OUT: in a world with a camera, both apps installed with CAMERA; needs B and sh. Files OUT/campid-*.
 # campid_checks OUT: the checks (chk) on those files and OUT/campid-app.txt (the apps' "CAM ..." lines).
 CP=io.github.jimbambuli.ahl.camtest; CP2=${CP}2
-cpd() { timeout 60 bash $B/box.sh am cmd dumpsys "$@" 2> /dev/null; }
+cpd() { timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys "$@" 2> /dev/null; }
 cp_pid() { cpd activity processes | sed -n "s/.*ProcessRecord{[0-9a-f]* \([0-9]*\):$1\/.*/\1/p" | head -1; }   # PACKAGE: its main process' pid
 cp_count() { cpd media.camera | grep -c "$1"; }   # cameraserver's events with TEXT
 cp_more() { local i; for i in $(seq $(( $3 * 2 ))); do [ "$(cp_count "$1")" -gt $2 ] && return 0; sleep 0.5; done; return 1; }   # TEXT N S: more than N of them within S s

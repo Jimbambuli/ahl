@@ -1,5 +1,5 @@
 // AHL's fingerprint HAL (fprintd): AOSP's fingerprint HAL interface, IFingerprint/default, whose sensor is
-// the desktop's reader: what fprintd has, from the fingerprint helper (native/fprint.c, glibc: the system bus), which starts
+// the desktop's reader: what fprintd has, from the fingerprint helper (rust/fprint, glibc: the system bus), which starts
 // it with its socket (ahl_fprint.h). A process in a sandbox of its own, no bus.
 
 cc_binary {

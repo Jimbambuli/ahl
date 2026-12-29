@@ -1,9 +1,12 @@
 # The WebView
 
 Apps show web pages with the WebView: Chromium, as the package `com.android.webview`. AOSP's prebuilt one is old and, as Chromium's documentation
-says, not meant for users. AHL therefore delivers a WebView of its own build: Chromium's sources at a stable release tag, unchanged, 64-bit alone.
+says, not meant for users. AHL therefore delivers a WebView of its own build: Chromium's sources at a stable release tag with the patches of
+`components/webview/patches`, 64-bit alone. There is one: Android 17 can start WebView's renderers without a Java runtime, and only Google's builds of the
+WebView ask it whether it does.
 
-It is built by hand, about once a month, and hangs as a file at a release `webview-VERSION` of this repository. AHL's build takes that file and
+It is built by hand, about once a month, and hangs as a file at a release `webview-NAME` of this repository. NAME is the version, and `-2` and so on
+for a later build of the same version (`WV_BUILD` in `components/webview.sh`: one more when a patch or `args.gn` changes, 1 with a new version). AHL's build takes that file and
 checks it against the checksum in `components/webview.sh`; it needs no Chromium sources. Who wants to build this part as well runs `make-ahl webview`
 ("Your own build" below). The AOSP build signs the APK like every other app
 (docs/signing.md), so Chromium's public test key, which it has when it comes out of Chromium's build, is not in AHL.
@@ -67,12 +70,12 @@ checked as a file and has not run yet: before a release for arm64 the tests belo
 1. `fetch`, `gen`, `compile`, `pack` as above. The build has a memory limit and ends by itself when the machine needs the memory, to go on later.
 2. Copy the APK from `release/` to `work/src/webview/` below `AHL_BASE`. Put the lines `pack` prints into `components/webview.sh` and
    `data/webview-sources.txt`.
-3. If Soong's check of the `uses-library` list ends the AOSP build, bring `optional_uses_libs` in the patch
-   `external-chromium-webview-0001-apk-of-ahl.diff` up to date.
+3. If Soong's check of the `uses-library` list ends the AOSP build, bring `optional_uses_libs` in
+   `aosp/vendor/ahl/webview/Android.bp` up to date.
 4. `./build --parts web,webmedia,webview,print`, then `CtsWebkitTestCases` (tests/cts), then `tests/probes/webview/net.sh TREE OUTDIR`: the WebView
    has to ask for nothing on its own.
 5. Look in the credits for new parts under the LGPL or MPL (`data/webview-sources.txt` says which are left out and why).
-6. With the release of AHL: publish the files of `release/` at a release `webview-VERSION`.
+6. With the release of AHL: publish the files of `release/` at a release `webview-NAME`.
 
 ## What it does not do
 

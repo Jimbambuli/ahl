@@ -8,7 +8,7 @@ shell_check() {
   chk "cmd SERVICE (native cmd over the shell's socket): cmd alarm get-config-version ($(r cmd))" "r cmd | grep -qE '^[0-9]+\$'"
   chk "AOSP's scripts over cmd with the shell's permissions: settings put global, then get ($(r settings))" "[ \"\$(r settings)\" = 1 ]"
   chk "executeShellCommandRwe: standard input to the command, its output back" "[ \"\$(r rwe_stdout)\" = 'from stdin' ]"
-  chk "executeShellCommandRwe: standard error apart from the output ($(r rwe_stderr))" "r rwe_stderr | grep -q 'nonexistent-ahl' && [ -z \"\$(r rwe_stdout2)\" ]"
+  chk "executeShellCommandRwe: standard error apart from the output ($(r rwe_stderr))" "[ \"\$(r rwe_stderr)\" = 'ls: /nonexistent-ahl: No such file or directory' ] && [ -z \"\$(r rwe_stdout2)\" ]"
   chk "the connection called by its owner, the instrumentation ($(r owner))" "r owner | grep -q '^output: uid=2000(shell) '"
   # the shell's rights stay with the instrumentation the system gave them to (UiAutomationConnection: the owner's uid)
   chk "the connection handed to another app: the shell refuses it ($(r other))" "[ \"\$(r other)\" = 'SecurityException: Calling from not trusted UID!' ]"

@@ -3,26 +3,24 @@
 ## The AppImage
 
 `make-ahl package` makes `ahl-x86_64.AppImage`, with its `.zsync` if `AHL_UPDATE_URL` is set. It needs a desktop with glibc 2.39 or
-newer (Ubuntu 24.04, Debian 13, Fedora 40 on), a GPU with a hardware Vulkan driver, PipeWire (or PulseAudio with its client library: sound, but no cameras and MIDI devices), D-Bus, `unzip`, `gdbus`, `setpriv` (util-linux) and FUSE 3 (`fusermount3`; without it `--appimage-extract`
+newer (Ubuntu 24.04, Debian 13, Fedora 40 on), a GPU with a hardware Vulkan driver, PipeWire (or PulseAudio with its client library: sound, but no cameras and MIDI devices), D-Bus and FUSE 3 (`fusermount3`; without it `--appimage-extract`
 unpacks it, `squashfs-root/AppRun` starts it).
 
 - Starting the file is the installation. Every start sets the link `~/.local/share/ahl.AppImage` to the file and writes AHL's menu entry (also for opening APK
   files); this and the apps' entries call the link. After moving or renaming the file, start it once by itself.
-- What the system lacks (programs, a Vulkan driver, user namespaces, glibc) is said in a window with what to do. Without FUSE 3 not even that: the file system is
+- What the system lacks (programs, a Vulkan driver, user namespaces, glibc) is said in a window with what to do. For this `ahl` itself needs no library of the system: it is linked statically. Without FUSE 3 not even that: the file system is
   mounted before anything of AHL runs, so there is only the message of the AppImage runtime at a terminal.
-- On Ubuntu two things keep a window from showing: the system lets only programs with an AppArmor profile make sandboxes, and it leaves `/dev/udmabuf`, where
-  Android's graphics buffers come from, open only to root (systemd opens it to the user at the screen since some version after 255; Ubuntu 24.04, 255, does not). At
-  the first start AHL offers, in one window with the desktop's password dialog, to set up both: an AppArmor profile for its file and the udev rule
-  `KERNEL=="udmabuf", TAG+="uaccess"` in `/etc/udev/rules.d/70-ahl.rules`. Both take effect at once, without a restart. After moving the file, run it once so the profile
-  matches the new path. At a terminal: `ahl-x86_64.AppImage --setup-sandbox`.
-- Removing: AHL Settings, Storage, "Remove AHL", or `ahl-x86_64.AppImage --uninstall`: the menu entries, the autostart, the link, the AppArmor profile, the udev rule
+- Ubuntu lets only programs with an AppArmor profile make sandboxes. At the first start AHL offers, in a window with the desktop's password dialog, to set one up for its
+  file; it takes effect at once, without a restart. The profile holds for all that AHL starts: like any bubblewrap the system allows, AHL's lets every program of yours make
+  user namespaces, which Ubuntu otherwise restricts. After moving the file, run it once so the profile matches the new path. At a terminal: `ahl-x86_64.AppImage --setup-sandbox`.
+- Removing: AHL Settings, Storage, "Remove AHL", or `ahl-x86_64.AppImage --uninstall`: the menu entries, the autostart, the link, the AppArmor profile
   and polkit's action go, and the old AppImage an update has left beside the file; the apps and their data only if you say so (`--purge`). The file itself is yours to delete.
 - Updates: [updates.md](updates.md).
 
 ## Packages of a distribution
 
 AHL has two halves. The Android half (the world with its WebView, the broker, AHL Settings) is the same on every distribution: `make-ahl android` makes one
-archive of it. The Linux half (the helpers in `native/` and `broker/jni/`, bubblewrap and Venus' render server with our patches) is built against the
+archive of it. The Linux half (AHL's own programs in `rust/`, bubblewrap and Venus' render server with our patches) is built against the
 distribution's own libraries, glibc or musl, in about a minute. No AOSP, no root rights:
 
 ```
@@ -32,12 +30,12 @@ DESTDIR=$pkg PREFIX=/usr runtime/make-ahl install ahl-android-VERSION-ARCH.tar.z
 ```
 
 - The archive and its `.sha256` lie side by side; a release's `.asc` is its signature (`gpg --verify`, the key in `data/release-keys.txt`).
-- Without the network: the two source archives named in `appimage/sources.sh` (`LINUX_SOURCES`) in a directory, `AHL_LINUX_SOURCES=DIR`. `AHL_BASE=DIR` is where it builds.
+- It takes Rust 1.85 or newer (`AHL_CARGO` names another cargo than the system's); Ubuntu 24.04 has it as `cargo-1.89`, which `make-ahl` finds by itself.
+- Without the network: the source archives named in `appimage/sources.sh` (`LINUX_SOURCES`: bubblewrap, virglrenderer and the crates of `rust/Cargo.lock`) in a directory, `AHL_LINUX_SOURCES=DIR`. `AHL_BASE=DIR` is where it builds.
 - `AHL_RELEASE=1` for a released version. Both halves have to be of the same version: `install` checks it, and AHL at each start. From an archive of the sources
   without git, `AHL_RUNTIME_COMMIT` names the commit of a version in development.
-- It installs `PREFIX/lib/ahl`, `PREFIX/bin/ahl`, the menu entry with its icons and metainfo. `APPARMOR=1` adds AppArmor's profile in `/etc/apparmor.d` (Ubuntu),
-  `UDEV=1` a udev rule that opens `/dev/udmabuf` to the session where systemd's own does not (Ubuntu 24.04) or there is no systemd (Alpine). `PREFIX=~/.local`
-  installs it for you alone (without either; `ahl --setup-sandbox` sets up what is missing).
+- It installs `PREFIX/lib/ahl`, `PREFIX/bin/ahl`, the menu entry with its icons and metainfo. `APPARMOR=1` adds AppArmor's profile in `/etc/apparmor.d` (Ubuntu).
+  `PREFIX=~/.local` installs it for you alone (without it; `ahl --setup-sandbox` sets up what is missing).
 - `android` or `linux` as the last word installs that half alone, for a package of its own: `lib/ahl/broker`, `data`, `device`, `starter` and `share/licenses` are the
   Android half, the rest the Linux half, which needs the Android half in exactly its version.
 - What the package depends on: the lines `run` of `data/packages.txt` and the libraries its programs link; the lines `wants` it recommends, a Vulkan driver first of all.
@@ -58,8 +56,8 @@ runtime/make-ahl packages ahl-android-VERSION-ARCH.tar.zst        # out/packages
 - Removing the package leaves the apps and their data. `ahl --uninstall` before it takes AHL's entries out of your home, with `--purge` the data too.
 - An AppImage and the package beside each other have the same apps and data; one runs at a time, the menu starts the AppImage. AHL says so and how to keep one.
 - Fedora, Debian and Ubuntu install what is recommended with it. On Alpine and Arch add a Vulkan driver (`mesa-vulkan-ati`, `vulkan-radeon`, ...) and PipeWire yourself.
-- Alpine: the package has the kernel's FUSE loaded at each start of the system. Alpine's own kernels for x86_64 are built without `CONFIG_UDMABUF` and `CONFIG_USERFAULTFD`: with
-  them no window shows, and ART runs without its compiled boot image. AHL needs a kernel that has both.
+- Alpine: the package has the kernel's FUSE loaded at each start of the system. Alpine's own kernels for x86_64 are built without `CONFIG_USERFAULTFD`: with
+  them the first start, and the first one after an update, compiles Android's own code once for the kernel (about 55 MB).
 - `abuild` needs a key (`abuild-keygen -a -i`), as for any package.
 - `tests/packages/run.sh` builds and tries them in a VM of each distribution: installed by the package manager alone, started, updated, removed.
 
@@ -108,3 +106,34 @@ same version of xz). Upload all of them with every release, and keep them as lon
 
 `data/licenses.txt` has what the metadata lack: the files the recipe adds, the texts AOSP does not name, and the licences AOSP
 marks as by exception only, each with the reason why AHL may hand it on. A new one ends the build until it is read and named there.
+
+## Does the computer suit AHL
+
+`ahl check` (`ahl-x86_64.AppImage check`) says it point by point, also before the first start and without a desktop session; the same is in AHL Settings, Troubleshooting. The text holds no
+personal data. The points and their limits: `rust/checks`.
+
+### A graphics driver whose devices AHL does not know
+
+The process that draws for an app sees, of `/dev`, only the files of the graphics drivers in `rust/sandbox/src/gpu.rs`. With another driver `ahl check` says "The driver finds your graphics card, but not
+in AHL's sandbox", names the file where it can, and AHL's start says the same. The way out until AHL knows the driver: `~/.config/ahl/gpu-devices` (below `$XDG_CONFIG_HOME` where that is set), a path a line.
+
+```
+# comments begin with #
+/dev/vendor0
+/dev/vendor-ctl/*
+```
+
+- As many lines as needed. A pattern stands for all it matches, and each match is looked at by itself.
+- Only character devices below `/dev`. Never input devices, cameras (`video*`), sound cards, `hidraw*`, `uinput`, `media*`, `sg*`, terminals, USB, KVM, `/dev/shm`, `/dev/fuse` or disks; a line without effect stops no other, `ahl check` names it.
+- It counts from AHL's next start (`ahl stop`). Android cannot read or change the file.
+- Every device there is one the drawing process of each app may open: name only what the driver needs, and please report it so that AHL gets to know the driver.
+
+### A kernel without pressure stall information
+
+Where `/proc/pressure/memory` is missing (Alpine's kernels, unless started with `psi=1`), Android's low memory killer runs but gets no signal: apps in the background are not ended early when memory gets short.
+
+## Backup of everything
+
+AHL Settings, Storage, or `ahl backup FILE` and `ahl restore FILE`: one file (a tar; `rust/backup` says what is in it), not encrypted, for the user alone (mode 0600). The apps end for it.
+A restore replaces what is there and keeps it in `earlier-N` of the data directory. Not in the file: the files in the desktop's own folders, caches, logs. The keys of AndroidKeyStore
+are in it; Android's screen lock has its key in the desktop's keyring, so another computer asks for the recovery code (AHL Settings, Privacy).

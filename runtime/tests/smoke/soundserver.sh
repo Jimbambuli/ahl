@@ -15,18 +15,19 @@ done
 chk "PipeWire's PulseAudio socket says it is PipeWire ($(tr '\n' ' ' < $O/who-pipewire.txt))" "grep -q PipeWire $O/who-pipewire.txt && grep -q '^rc 0' $O/who-pipewire.txt"
 chk "one that does not answer is not waited for ($(tr '\n' ' ' < $O/who-none.txt))" "awk '/^rc/ {exit !(\$2 == 1 && \$3 < 2000)}' $O/who-none.txt"
 export XDG_RUNTIME_DIR=$X/helper; mkdir -p $XDG_RUNTIME_DIR; pa_private $O; pw_null_sink out rate=48000 channels=2
-PULSE_SERVER=unix:$XDG_RUNTIME_DIR/pulse/native timeout 90 $N/ahl_audio_pulse 9 python3 -I $T/broker/soundhelper.py $XDG_RUNTIME_DIR/pulse/native $PW_D > $O/helper.txt 2>&1
+timeout 90 python3 -I $T/broker/soundhelper.py $XDG_RUNTIME_DIR/pulse/native $PW_D $N/ahl_audio_pulse > $O/helper.txt 2>&1
 kill $PW_PIDS 2> /dev/null
 chk "streams closed as soon as they are open: none is left at the server ($(grep '^left' $O/helper.txt))" "grep -qx 'left 0 0' $O/helper.txt"
 chk "HDMI sinks whose names differ only at their end: addresses of their own, for AudioPolicy (31 characters), each stream on its sink ($(grep '^hdmi' $O/helper.txt | tr '\n' ' '))" \
   "[ \$(grep '^hdmi 3' $O/helper.txt | cut -d' ' -f4 | sort -u | wc -l) = 2 ] && awk '/^hdmi/ {if (length(\$4) > 31 || \$3 != \$5 || NF != 5) exit 1}' $O/helper.txt"
 chk "a capture stream without a source is silent, and broken once the server ended ($(grep '^no' $O/helper.txt | tr '\n' ' '))" "grep -qx 'no source 1' $O/helper.txt && grep -qx 'no server 2' $O/helper.txt"
+chk "the helper ends with the HAL ($(grep '^helper' $O/helper.txt))" "grep -qx 'helper 0' $O/helper.txt"
 # the command line, beside a PipeWire without sound
 export XDG_RUNTIME_DIR=$X; pw_private $O nosession; P0=$PW_PIDS; pa_private $O; pw_null_sink out rate=48000 channels=2
 who $X/pulse/native $O/who-pulse.txt
 chk "PulseAudio says who it is ($(tr '\n' ' ' < $O/who-pulse.txt))" "grep -qx pulseaudio $O/who-pulse.txt"
 $CLI boot > $O/boot.txt 2>&1
-helpers() { for i in $(pgrep -f '/bin/ahl_audio_[a-z]* 9 '); do tr '\0' '\n' < /proc/$i/environ 2> /dev/null | grep -qF "$O/" && tr '\0' ' ' < /proc/$i/cmdline | grep -oE 'ahl_audio_[a-z]*' | head -1; done | sort -u; }
+helpers() { for i in $(pgrep -f '/bin/ahl_audio_[a-z]* serve'); do tr '\0' '\n' < /proc/$i/environ 2> /dev/null | grep -qF "$O/" && tr '\0' ' ' < /proc/$i/cmdline | grep -oE 'ahl_audio_[a-z]*' | head -1; done | sort -u; }
 for i in $(seq 300); do helpers > $O/helpers.txt; [ -s $O/helpers.txt ] && break; sleep 0.1; done
 chk "ahl beside a PipeWire without sound: the helper is PulseAudio's ($(tr '\n' ' ' < $O/helpers.txt))" "[ \"\$(cat $O/helpers.txt)\" = ahl_audio_pulse ]"
 pw_pactl load-module module-null-sink norewinds=1 sink_name=alsa_output.pci-0000_03_00.1.hdmi-stereo-extra1 > /dev/null

@@ -1,7 +1,7 @@
 # Building from source
 
-Three commands build the AppImage from this repository: the Android world from AOSP 17 with our patches (Soong), our host
-programs (Meson), AHL Settings (`settings/`, Gradle), and the package (`appimage/build.sh`). Run them from the top of a clone
+Three commands build the AppImage from this repository: the Android world from AOSP 17 with our patches (Soong), our
+programs of the Linux side (Rust), AHL Settings (`settings/`, Gradle), and the package (`appimage/build.sh`). Run them from the top of a clone
 of the whole repository (the folders `runtime/` and `settings/`):
 
 ```
@@ -12,7 +12,7 @@ runtime/make-ahl webview    # optional: build the WebView from Chromium's source
 runtime/make-ahl build      # build every component and AHL Settings
 runtime/make-ahl package    # out/ahl-x86_64.AppImage
 runtime/make-ahl sources    # optional: the source archives that go beside a release
-runtime/make-ahl pages      # optional: the update repository of a release, for GitHub Pages
+runtime/make-ahl pages      # optional: the update site of a release, for GitHub Pages
 runtime/make-ahl clean      # optional, later: remove the build results (see "Cleaning up")
 ~/ahl-build/out/ahl-x86_64.AppImage
 ```
@@ -35,14 +35,14 @@ already there and current is kept (a build after a change rebuilds only what the
 - Network: about 35 GB to download the first time (AOSP 30 GB with depth 1, org.freedesktop.Sdk, Gradle, the
   Android SDK, AHL Settings' libraries); later `setup` runs only check
 - Packages (`make-ahl check` names the missing ones with the command that installs them, from `data/packages.txt`):
-  - Fedora: `git curl python3 python3-mako rsync unzip zip xz gcc clang binutils meson ninja-build pkgconf-pkg-config
-    util-linux wayland-devel wayland-protocols-devel vulkan-loader-devel libdrm-devel libepoxy-devel mesa-libgbm-devel
-    glib2-devel flatpak squashfs-tools patch zstd`, recommended `ccache`; optional `libva-devel libavcodec-free-devel
-    libjpeg-turbo-devel pipewire-devel pulseaudio-libs-devel` (without them the native helpers that need them are only built for the package,
-    and PipeWire's and PulseAudio's headers come from org.freedesktop.Sdk)
-  - Debian/Ubuntu: `git curl python3 python3-mako rsync unzip zip xz-utils gcc clang binutils meson ninja-build pkgconf
-    util-linux libwayland-dev wayland-protocols libvulkan-dev libdrm-dev libepoxy-dev libgbm-dev libglib2.0-dev flatpak
-    squashfs-tools patch zstd ccache`, optional `libva-dev libavcodec-dev libavutil-dev libjpeg-dev libpipewire-0.3-dev libpulse-dev`
+  - Fedora: `git curl python3 python3-mako python3-pyyaml rsync unzip zip xz gcc cargo clang binutils meson ninja-build pkgconf-pkg-config
+    util-linux vulkan-loader-devel libcap-devel flatpak squashfs-tools patch zstd`, recommended `ccache`; optional `libva-devel libavcodec-free-devel`
+    (without them the video codecs' program is only built for the package)
+  - Debian/Ubuntu: `git curl python3 python3-mako python3-yaml rsync unzip zip xz-utils gcc cargo clang binutils meson ninja-build pkgconf
+    util-linux libvulkan-dev libcap-dev flatpak
+    squashfs-tools patch zstd ccache`, optional `libva-dev libavcodec-dev libavutil-dev`
+- Rust 1.85 or newer (`rust-version` in `rust/Cargo.toml`; Debian 13 has it). Where the system's `cargo` is older the build takes a newer one that is
+  installed beside it, as Ubuntu 24.04 has with `cargo-1.89`, or the one named by `AHL_CARGO`
 - No root rights: nothing is installed outside `AHL_BASE` and your user's Flatpak installation (`flatpak` fetches the SDK the desktop side is built in; AHL itself does not need it).
 
 ## What is fetched, and where it is pinned
@@ -52,6 +52,9 @@ already there and current is kept (a build after a change rebuilds only what the
 | AOSP 17 (1079 projects) | `aosp/manifest.xml` (a repo manifest) | tag android-17.0.0_r2 (branch android17-qpr2-release), BUILD_ID CP4A.261205.010, every project at its commit |
 | JDK 21 (javac, d8, Gradle, keytool) | AOSP's `prebuilts/jdk/jdk21` | through `aosp/manifest.xml` |
 | virglrenderer (the Venus render server) | `components/venus.sh` | tag 1.3.0, commit ca50e008, plus `components/venus/*.diff` |
+| the crates of our Rust programs | `rust/Cargo.lock` | their archives from crates.io, checked by the SHA-256 there; cargo itself loads nothing from the network |
+| bubblewrap | `appimage/sources.sh` | 0.13.1, checked by SHA-256, plus `appimage/bubblewrap-allow-new-privs.diff` |
+| Rust for the AppImage | `appimage/sources.sh` (`AI_RUST`) | 1.85.0 from rust-lang.org, checked by SHA-256: it has the target of musl, with which `ahl` itself is linked statically |
 | WebView (Chromium) | the version in `data/webview-sources.txt`, the checksum in `components/webview.sh` | 160.0.8195.60, the finished APK from this repository's release `webview-160.0.8195.60`, checked by SHA-256; with `make-ahl webview` Chromium's sources at the tag of that version, with Chromium's depot_tools (their current state) |
 | repo | `make-ahl` | v2.74.1, launcher checked by SHA-256 |
 | Gradle | `make-ahl` | 8.13, checked by SHA-256 |
@@ -64,10 +67,14 @@ and what the security patch level states). Our changes to AOSP are the patches o
 (by `make-ahl setup` and again by every build, so that the tree always is "pinned commit + both series"), and our modules in `aosp/vendor/ahl`. The arm64 translation is built from
 its pinned source with the rest of the Android world (no prebuilt part).
 
+What is ours and works inside an AOSP library stays outside of its patch where it can: `frameworks/native rpc-hooks` has the calls,
+`aosp/vendor/ahl/rpc/binder` the code, which libbinder compiles into itself (under the licence of libbinder, Apache 2.0).
+So do `bootimage` (ART), `selinux` (libselinux), `wifi` (the Wi-Fi service), `pidnamespaces` (the system's services) and `gralloc` (minigbm).
+
 Each patch has one purpose and says in its head what AOSP does, why that does not fit here and what stays as it was; the ones
 marked as a fault of AOSP's own do not depend on AHL. The third column of `series` is the patch's group: what several patches,
 in one project or in more, are there for together (no kernel binder, a pid namespace for each app, the desktop's windows, ...). Comments name a patch by its project and its name without the number
-(`frameworks/native rpc-parcels-as-kernel-parcels`), since the numbers change with the series. `tests/aosp-same.sh` shows
+(`frameworks/native rpc-hooks`), since the numbers change with the series. `tests/aosp-same.sh` shows
 whether two series give the same tree.
 
 ## One part alone
@@ -79,11 +86,12 @@ whether two series give the same tree.
 | `aosp` | the class files our Java code is compiled against | the AOSP tree |
 | `device` | the Android world: `/system`, `/vendor`, `/apex`, with our modules and the WebView | the AOSP tree, `aosp/vendor/ahl`, `data/` |
 | `venus` | the render server | virglrenderer, `components/venus/` |
-| `native` | the helpers on the Linux side | `native/`, `broker/jni/` |
-| `broker` | the broker, its scripts and the test apps | `broker/`, `tests/` |
+| `native` | our programs of the Linux side and bubblewrap | `rust/`, `appimage/` |
+| `broker` | the broker, the scripts and apps of the tests | `broker/`, `tests/` |
 
 Each has its recipe in `components/NAME.sh`. A component is built again when an input its recipe names has changed (sources, patches, tool versions), otherwise it
-comes from the store. So after a change in `broker/` or `native/` a plain `make-ahl build` does not touch AOSP; a change in `aosp/vendor/ahl` or `aosp/patches`
+comes from the store. The recipe's own text, comments too, and those of `components/linux.sh`, `components/webview.sh` and `appimage/sources.sh` are such inputs.
+So after a change in `broker/src/` or `rust/` a plain `make-ahl build` does not touch AOSP; a change in `aosp/vendor/ahl` or `aosp/patches`
 runs Soong, which builds what depends on it. `make-ahl linux` builds the Linux side alone, without AOSP ([packaging.md](packaging.md)).
 
 ## For arm64
@@ -96,6 +104,9 @@ runtime/make-ahl setup --arch aarch64      # also the SDK of aarch64, whose libr
 runtime/make-ahl build --arch aarch64
 runtime/make-ahl package --arch aarch64    # out/ahl-aarch64.AppImage; needs qemu-user in binfmt_misc (Fedora: qemu-user-static), installed once as root
 ```
+
+The programs in Rust need Rust's standard library for `aarch64-unknown-linux-gnu` (Fedora: `rust-std-static-aarch64-unknown-linux-gnu`, or `rustup target add`);
+`AHL_CARGO` names the cargo of a Rust that has it.
 
 `make-ahl build --only native,venus` works for either architecture. The names of the architectures
 are in `components/arch.sh`, the products in `aosp/vendor/ahl/product`: `ahl.mk` has what they share. arm64 has no translation of foreign code.
@@ -117,7 +128,7 @@ Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with e
 Environment: `AHL_BASE`; `AHL_BUILD_VARIANT` (Android's build type: `user`, as devices ship, or `userdebug` for work on
 Android itself; default user); `AHL_SYNC_JOBS` (parallel downloads of repo sync, default 4);
 `AHL_ACCEPT_ANDROID_SDK_LICENSES=1` (accept the Android SDK's licenses without a question, e.g. in a
-script); the key variables below. AOSP's build runs one job per CPU, but no more than the free memory bears (about 3 GB a job and 8 GB for ninja; `AHL_KEEP_GB` leaves more to the rest of the machine).
+script); the key variables below. AOSP's build runs one job per CPU, but no more than the free memory bears (about 3 GB a job and 10 GB for ninja; `AHL_KEEP_GB` leaves more to the rest of the machine).
 
 ## Cleaning up
 
@@ -127,7 +138,7 @@ removes only below `AHL_BASE` (plus AHL Settings' Gradle outputs `settings/app/b
 
 | Command | Removes | Next step |
 | --- | --- | --- |
-| `make-ahl clean` | AHL's results: `work/store`, `work/tree-x86_64`, Meson's build dirs `work/build`, the logs, the AppImage's build and `out/`, AHL Settings' Gradle outputs, our modules' outputs in AOSP's `out/` (`out/soong/.intermediates/vendor/ahl`) | `make-ahl build` builds every component again; AOSP's own parts incrementally |
+| `make-ahl clean` | AHL's results: `work/store`, `work/tree-x86_64`, cargo's and Meson's build dirs `work/build`, the logs, the AppImage's build and `out/`, AHL Settings' Gradle outputs, our modules' outputs in AOSP's `out/` (`out/soong/.intermediates/vendor/ahl`) | `make-ahl build` builds every component again; AOSP's own parts incrementally |
 | `make-ahl clean --all` | the same, plus AOSP's `out/` and the compiler caches (`work/ccache`, `work/ccache-aosp`) | `make-ahl build` is a first build again; the sources stay, nothing is downloaded |
 | `make-ahl clean --sources` | everything above, plus the fetched sources and tools (the AOSP tree, virglrenderer, repo, Gradle, the Android SDK, Gradle's cache, Chromium in `chromium/` and your own WebView) | `make-ahl setup` downloads everything again (about 35 GB) |
 

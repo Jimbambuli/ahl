@@ -2,7 +2,7 @@ Licences of AHL and of everything this AppImage contains
 
 LICENSE                       GNU General Public License, version 3: the licence of AHL itself (or any later version)
 NOTICE.txt                    AHL's own parts, the render server (virglrenderer), AHL Settings with its libraries, and what comes from other
-                              projects as it is: bubblewrap, xdg-dbus-proxy, FFmpeg, pcsc-lite, libjpeg-turbo, libepoxy
+                              projects as it is: bubblewrap, xdg-dbus-proxy, FFmpeg, pcsc-lite, libjpeg-turbo
 android/NOTICE.txt            the Android world: each text once, with the projects of AOSP it belongs to
 android/files.tsv             the Android world file by file: where it comes from and the names of its licences in AOSP
 android/sources.tsv           the projects with parts under a licence that asks for the source code (GPL, LGPL, MPL, EPL ...),
@@ -10,7 +10,7 @@ android/sources.tsv           the projects with parts under a licence that asks 
 android/webview-credits.html.gz   the parts of the Chromium WebView
 
 In AHL the same texts are in Android's Settings (About > Legal information > Third-party licenses) and in AHL Settings (About AHL).
-The desktop's libraries (GTK, PipeWire, libpulse, libva, Mesa's drivers of the desktop) are not in this AppImage: they are the system's.
+The desktop's libraries (PipeWire, libpulse, libva, Mesa's drivers of the desktop) are not in this AppImage: they are the system's.
 
 The source code
 The source code of every part whose licence asks for it (GPL, LGPL, MPL, EPL, CPL) is beside the release this AppImage is from,

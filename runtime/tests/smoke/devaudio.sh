@@ -1,11 +1,15 @@
 #!/bin/bash
-# Smoke test "devaudio": sound on the device-ART path, the broker started as ahl starts it (broker/device-world.sh), with a private PipeWire whose default sink is a null sink "out" (AHL_PIPEWIRE).
+# Smoke test "devaudio": sound on the device-ART path, the broker started as ahl starts it (ahl world), with a private PipeWire whose default sink is a null sink "out" (AHL_PIPEWIRE).
 # AHL_TEST_SOUND=pulse: a private PulseAudio in PipeWire's place (AHL_PULSE); the app's node is its sink input then.
 # apprun plays 440 Hz through AAudio onto its own app bus of the audio HAL; checks the PipeWire node, desktop mute, level at the default media volume, audioserver restart.
+# the sound server's socket stays when the server ends, as with systemd (listening.py)
+[ -n "${SOUND_LISTENS:-}" ] || { mkdir -p $2/xdg/pulse; chmod 700 $2/xdg $2/xdg/pulse; s=$(readlink -f $2)/xdg/pipewire-0; [ "${AHL_TEST_SOUND:-}" != pulse ] || s=$(readlink -f $2)/xdg/pulse/native
+  SOUND_LISTENS=1 exec python3 -I $(dirname $(readlink -f $0))/listening.py $s 20 bash "$0" "$@"; }
+PW_PREFIX=(bash -c 'LISTEN_PID=$$ LISTEN_FDS=1 exec "$@" 3<&20 20<&-' bash)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker; DV=$(readlink -f $T/device)
 PKG=io.github.jimbambuli.ahl.apprun
 rm -f $O/done
-H=$(mktemp -d /tmp/ahl-devaudio.XXXXXX)   # short: its sockets' paths have at most 108 bytes
+H=$(mktemp -d /tmp/ahl-devaudio.XXXXXX); mkdir -p $H.outside/log; : >> $H.outside/cmd.lock   # short: its sockets' paths have at most 108 bytes
 mkdir -p $O/xdg $O/home $O/cfg/wireplumber/wireplumber.conf.d; chmod 700 $O/xdg
 export HOME=$O/home XDG_RUNTIME_DIR=$O/xdg XDG_CONFIG_HOME=$O/cfg PIPEWIRE_RUNTIME_DIR=$O/xdg PULSE_RUNTIME_PATH=$O/xdg/pulse
 export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/session_bus
@@ -13,10 +17,10 @@ unset PULSE_SERVER WAYLAND_DISPLAY DISPLAY AHL_RUN PIPEWIRE_REMOTE
 . $B/pwprivate.sh; server() { sound_private $O; PW1=$PW_D PW2=$PW_W PW3=$PW_U; pw_null_sink out rate=48000 channels=2; }; server; PA=$PW_PA
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
-  --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
+  --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --bind $H.outside $H.outside --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   "${SOUND_ENV[@]}" --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as part sysserv, with the sound server
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
-setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
+setsid nice -n 19 "${SB[@]}" bash -c '/app/ahl/own/bin/ahl world & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
   for i in $(seq '$(( ${AHL_PART_LIMIT:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
@@ -28,7 +32,7 @@ stacks() {
   [ -e $O/stacks-taken ] && return; echo "$1" > $O/stacks-taken
   # eu-stack (gdb cannot read the device build's libraries); addresses resolved with eu-addr2line against the process' maps
   local p a f off
-  for p in $(pgrep -f '^/apex/com.android.hardware.audio/bin/hw/ahl_audio_hal') $(pgrep -f '/ahl_audio[a-z_]* 9 ') $(pgrep -x audioserver); do ours $p || continue
+  for p in $(pgrep -f '^/vendor/bin/hw/ahl_audio_hal') $(pgrep -f '/ahl_audio[a-z_]* serve') $(pgrep -x audioserver); do ours $p || continue
     cp /proc/$p/maps $O/maps-$p.txt
     { echo "== $(cat /proc/$p/comm) pid $p: $1"; for f in /proc/$p/task/*; do echo "${f##*/} $(cat $f/comm) $(cut -d' ' -f3 $f/stat) $(cat $f/wchan)"; done
       timeout 60 eu-stack -p $p 2>&1 | while read -r n a rest; do
@@ -42,7 +46,7 @@ stacks() {
 }
 ( for i in $(seq 1800); do [ -e $O/done ] && break; grep -aq 'TimeCheck timeout' $O/logcat.txt 2>/dev/null && { stacks "TimeCheck"; break; }; sleep 0.1; done ) & TC=$!
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
-sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (Shell: cmd)
+sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (Shell: cmd)
 sh package install -S $(stat -c %s $B/apprun.apk) < $B/apprun.apk > $O/install.txt 2>&1; added $PKG
 sh activity start-activity -W -n $PKG/.Run > $O/start.txt 2>&1
 U=$(sed -n "s/.*system zygote: $PKG uid \([0-9]*\) seq .*/\1/p" $O/broker.log | head -1)
@@ -65,7 +69,7 @@ wait $DUMP; sleep 1; kill $REC; wait $REC 2>/dev/null
 for p in $(pgrep -x audioserver); do ours $p && kill -KILL $p; done
 for i in $(seq 300); do [ $(grep -c "IModule/default added by uid 1041" $O/broker.log) = 2 ] && break; sleep 0.1; done
 # AudioService gave the new audioserver its policies again, the app's bus among them
-for i in $(seq 60); do timeout 20 bash $B/box.sh am cmd dumpsys media.audio_policy 2> /dev/null | grep -q "RULE_MATCH_UID $U" && { echo again > $O/bus-again.txt; break; }; sleep 0.5; done
+for i in $(seq 60); do timeout 20 $T/own/bin/ahl sandbox am cmd dumpsys media.audio_policy 2> /dev/null | grep -q "RULE_MATCH_UID $U" && { echo again > $O/bus-again.txt; break; }; sleep 0.5; done
 ( sleep 2; if [ -n "$PA" ]; then inputs > $O/inputs2.json; else pw-cli ls Node > $O/nodes2.txt; fi 2>&1 ) & DUMP=$!
 apprun apptone2 60 ahl_apptone 4 440
 wait $DUMP
@@ -158,5 +162,5 @@ touch $O/done; wait $TC; for i in $(seq 100); do kill -0 $BW 2>/dev/null || brea
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done   # up to 10 s: under load a killed process takes a while to end (A1-1)
 chk "every process ended with the broker" "! pgrep -as $BW > $O/leftover.txt"
 kill $PW3 $PW2 $PW1 2>/dev/null; wait $PW3 $PW2 $PW1 2>/dev/null
-mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
+mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H $H.outside
 cat $O/summary.txt $O/apptone.txt $O/apptone2.txt $O/freq.txt $O/freq-mute.txt; exit $ok

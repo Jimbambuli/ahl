@@ -1,0 +1,10 @@
+# smoke part inside: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=2
+order=312
+limit=400
+files="inside.sh inside.py sandboxof.py world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-inside   # what an app's processes have and may, from within, the same at every start
+  if guard $O env bash $TREE/broker/inside.sh $TREE $O $INSIDE_OTHER > $O.txt 2>&1; then echo "inside   ok $(( $(date +%s)-T0 )) s ($O)"; else echo "inside   FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed inside; fi
+}

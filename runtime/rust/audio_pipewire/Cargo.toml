@@ -1,0 +1,15 @@
+[package]
+name = "audio_pipewire"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+audio.workspace = true
+base.workspace = true
+pw.workspace = true
+rustix.workspace = true

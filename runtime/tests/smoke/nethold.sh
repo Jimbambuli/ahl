@@ -8,7 +8,7 @@ rm -rf $O/resolv $O/auto; mkdir -p $O/resolv; printf 'nameserver no.address\nnam
 cp $O/resolv/stub-resolv.conf $O/resolv/resolv.conf; : > $O/auto
 rc=$(readlink -f /etc/resolv.conf); case $rc in /run/*) RB=(--ro-bind $O/resolv $(dirname $rc));; *) RB=(--ro-bind $O/resolv/resolv.conf $rc);; esac
 WORLD_MAX_S=200 world_start "${RB[@]}" --setenv AHL_AUTOSTART $O/auto/dir --setenv AHL_CLI ahl
-timeout 60 bash $B/box.sh am config put $S background always > $O/config.txt 2>&1
+timeout 60 $T/own/bin/ahl sandbox am config put $S boot 1 > $O/config.txt 2>&1
 await 15 grep -q 'broker: autostart: ' $O/broker.log; rm -f $O/auto; ls $O/auto/dir > $O/entry1.txt 2>&1
 await 80 test -s $O/auto/dir/io.github.Jimbambuli.AHL.desktop; ls $O/auto/dir > $O/entry2.txt 2>&1
 dumpsys connectivity > $O/connectivity.txt 2>&1

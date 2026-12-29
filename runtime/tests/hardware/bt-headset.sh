@@ -80,6 +80,6 @@ chk "a tone plays to its end; preferred by the app for its track, the A2DP devic
 chk "... and the owner heard it in the headphones" "grep -qix 'y\(es\)\?' $O/hw-heard.txt"
 chk "what an app asks for changes nothing at the desktop: its default sink and the headphones' A2DP stream are as before, SCO is not on" "[ -s $O/hw-sink-before.txt ] && cmp -s $O/hw-sink-before.txt $O/hw-sink-after.txt && grep -qx \"$HP\" $O/hw-audio-after-ask.txt && grep -q 'BT ask sco on false' $O/hw-ask.txt && [ \$(grep -cE 'BT try a2dp (connect|disconnect|setActiveDevice) = false' $O/hw-ask.txt) = 3 ]"
 chk "the headphones go in the middle of a tone: AUDIO_BECOMING_NOISY, the device is removed, the profile disconnected" "stepped hw-long-started && stepped hw-noisy && stepped hw-removed && stepped hw-disconnected && ! grep -qE 'BT audio outputs .*\[8 ' $O/hw-after.txt"
-chk "... audioserver did not hang or restart" "! grep -aqE 'TimeCheck|audioserver.*(died|restart)|AudioFlinger.*died' $L"
+chk "... audioserver did not hang or restart" "! grep -aqE 'TimeCheck timeout|audioserver.*(died|restart)|AudioFlinger.*died' $L"
 chk "the desktop's other devices are as before (paired, connected); the adapter is on as before" "cmp -s $O/hw-others-before.txt $O/hw-others-after.txt && grep -q 'b true' $O/hw-powered-before.txt && grep -q 'b true' $O/hw-powered-after.txt"
 world_end

@@ -1,7 +1,0 @@
-# Statistics by eBPF, which no unprivileged world loads: the framework asks for no class of the module com.android.uprobestats
-flag_value {
-  package: "android.security"
-  name: "uprobestats_bridge_service"
-  state: DISABLED
-  permission: READ_ONLY
-}

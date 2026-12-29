@@ -1,5 +1,5 @@
 // The Android world's native processes (unchanged AOSP daemons and HALs of the x86_64 device build, bionic) each run in
-// a sandbox of their own (broker/box.sh hal). Of init they need the system property area, which this program makes.
+// a sandbox of their own (ahl sandbox hal). Of init they need the system property area, which this program makes.
 cc_binary {
     name: "ahl_property_area",
     srcs: ["PropertyArea.cpp"],
@@ -10,7 +10,7 @@ cc_binary {
     bootstrap: true,
 }
 
-// What the policy lets an app read of /proc, as the mounts of its sandbox (broker/box.sh appzygote).
+// What the policy lets an app read of /proc, as the mounts of its sandbox (ahl sandbox appzygote).
 cc_binary {
     name: "ahl_proc_view",
     srcs: ["ProcView.cpp"],

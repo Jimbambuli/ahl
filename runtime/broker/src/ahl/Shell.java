@@ -11,7 +11,7 @@ import java.io.OutputStream;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
-/** The shell's package commands (uid 2000, as `pm`/`am`) for the command line ahl (broker/ahl): through the same public APIs as any installer, checked by the broker as for every caller. */
+/** The shell's package commands (uid 2000, as `pm`/`am`) for the command line ahl (rust/ahl): through the same public APIs as any installer, checked by the broker as for every caller. */
 final class Shell {
     /** a command of ahl.Commands on this thread, in the broker; none: this is the shell client's process */
     static final class Call {
@@ -102,6 +102,22 @@ final class Shell {
             am.getClass().getMethod("removeContentProviderExternalAsUser", String.class, android.os.IBinder.class, int.class).invoke(am, auth, token, 0);
         }
     }
+
+    /** The display's picture (secure windows are black in it) as PNG in lines of Base64: the command's answers are text of limited length */
+    private static int screenshot() throws Exception {
+        android.window.ScreenCaptureInternal.SynchronousScreenCaptureListener l = android.window.ScreenCaptureInternal.createSyncCaptureListener();
+        android.view.IWindowManager.Stub.asInterface(D.brokerSm.checkService("window")).captureDisplay(android.view.Display.DEFAULT_DISPLAY, null, l);
+        android.window.ScreenCaptureInternal.ScreenshotHardwareBuffer b = l.getBuffer();
+        android.graphics.Bitmap hw = b == null ? null : b.asBitmap();
+        if (hw == null) { log("SurfaceFlinger captured nothing"); return 1; }
+        java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
+        hw.copy(android.graphics.Bitmap.Config.ARGB_8888, false).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, png);
+        b.getHardwareBuffer().close();
+        String s = android.util.Base64.encodeToString(png.toByteArray(), android.util.Base64.NO_WRAP);
+        for (int i = 0; i < s.length(); i += SCREENSHOT_LINE) log(s.substring(i, Math.min(s.length(), i + SCREENSHOT_LINE)));
+        return 0;
+    }
+    private static final int SCREENSHOT_LINE = 1 << 15;
 
     static int run(Context c, String[] a) throws Exception {
         ctx = c;
@@ -247,7 +263,7 @@ final class Shell {
             case "shortcut": {
                 if (a.length != 3) { log("usage: shortcut PACKAGE ID"); return 2; }
                 try { pm.getPackageInfo(a[1], 0); } catch (PackageManager.NameNotFoundException e) { log("Error: not installed: " + a[1]); return 2; }
-                if (!unlocked()) return 1;
+                if (!startable()) return 1;
                 log("Starting: shortcut " + a[2] + " of " + a[1]);
                 try {
                     if (!android.content.pm.ILauncherApps.Stub.asInterface(D.brokerSm.checkService("launcherapps"))
@@ -255,6 +271,7 @@ final class Shell {
                 } catch (android.content.ActivityNotFoundException | IllegalStateException | SecurityException e) { log("Error: " + e.getMessage()); return 1; }
                 return 0;
             }
+            case "screenshot": return screenshot();
             case "instrument": return aosp("am.jar", "com.android.commands.am.Am", a);
             case "shutdown":
                 try { android.os.IPowerManager.Stub.asInterface(D.brokerSm.checkService("power")).shutdown(false, a.length > 1 ? a[1] : "userrequested", false); }
@@ -329,10 +346,25 @@ final class Shell {
         return false;
     }
 
+    /** The user is unlocked and the shared storage mounted, as when a device's home shows the apps: one started with the world would ask MediaProvider before its volume is there. At most 5 s: without it the app starts all the same */
+    static boolean startable() throws Exception {
+        if (!unlocked()) return false;
+        android.os.storage.IStorageManager sm = android.os.storage.IStorageManager.Stub.asInterface(D.brokerSm.checkService("mount"));
+        long from = System.nanoTime(), ms = 0;
+        while (sm != null && !mounted(sm) && (ms = (System.nanoTime() - from) / 1000000) < 5000) Thread.sleep(5);
+        if (ms > 0) D.log("start: the shared storage waited for: " + ms + " ms");
+        return true;
+    }
+    private static boolean mounted(android.os.storage.IStorageManager sm) throws android.os.RemoteException {
+        for (android.os.storage.VolumeInfo v : sm.getVolumes(0))
+            if (v.getType() == android.os.storage.VolumeInfo.TYPE_EMULATED && v.getMountUserId() == 0 && v.isMountedWritable()) return true;
+        return false;
+    }
+
     /** The app's launcher activity, or the one that takes the link; args: an intent as am start takes it. */
     static int start(PackageManager pm, String pkg, String uri, String[] args) throws Exception {
         try { pm.getPackageInfo(pkg, 0); } catch (PackageManager.NameNotFoundException e) { log("Error: not installed: " + pkg); return 2; }
-        if (!unlocked()) return 1;
+        if (!startable()) return 1;
         Intent i;
         if (uri != null && uri.startsWith("file:")) return startFile(pm, pkg, android.net.Uri.parse(uri).getPath());
         if (uri != null && uri.startsWith("/")) return startFile(pm, pkg, uri);

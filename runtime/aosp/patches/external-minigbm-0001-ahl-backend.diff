@@ -1,0 +1,154 @@
+minigbm: a backend for buffers without a DRM device
+
+minigbm needs a DRM device with a backend of its own. On a desktop there may
+be none for the GPU, and a sandboxed process has no DRM device. Without one,
+cros_gralloc now takes the backend of vendor/ahl/gralloc: the process' Vulkan
+driver allocates a buffer and exports it as a dma-buf; without a GPU a buffer
+is a sealed memfd. A machine with a backend uses that as before.
+
+Any app hands buffers to other processes, which map them: the region of
+metadata (a memfd) is sealed against shrinking, and an import takes only one
+that cannot be cut. BLOB and Y8 are refused for the GPU, which has no images
+of them.
+
+diff --git a/Android.bp b/Android.bp
+--- a/Android.bp
++++ b/Android.bp
+@@ -59,6 +59,7 @@ filegroup {
+     name: "minigbm_gralloc_common_files",
+ 
+     srcs: [
++        ":ahl_minigbm_srcs",
+         "cros_gralloc/cros_gralloc_buffer.cc",
+         "cros_gralloc/cros_gralloc_driver.cc",
+         "cros_gralloc/cros_gralloc_helpers.cc",
+@@ -135,6 +136,7 @@ cc_defaults {
+         "libnativebase_headers",
+         "libsystem_headers",
+         "minigbm_headers",
++        "vulkan_headers",
+     ],
+ 
+     static_libs: ["libarect"],
+@@ -150,6 +152,7 @@ cc_defaults {
+         "liblog",
+         "libnativewindow",
+         "libsync",
++        "libvulkan",
+     ],
+ }
+ 
+diff --git a/cros_gralloc/cros_gralloc_driver.cc b/cros_gralloc/cros_gralloc_driver.cc
+--- a/cros_gralloc/cros_gralloc_driver.cc
++++ b/cros_gralloc/cros_gralloc_driver.cc
+@@ -12,7 +12,10 @@
+ #include <fcntl.h>
+ #include <hardware/gralloc.h>
+ #include <linux/dma-buf.h>
++#include <linux/magic.h>
+ #include <sys/mman.h>
++#include <sys/stat.h>
++#include <sys/vfs.h>
+ #include <syscall.h>
+ #include <xf86drm.h>
+ 
+@@ -70,7 +73,8 @@ int memfd_create_reserved_region(const std::string &buffer_name, uint64_t reserv
+ {
+ 	const std::string reserved_region_name = buffer_name + " reserved region";
+ 
+-	int reserved_region_fd = memfd_create_wrapper(reserved_region_name.c_str(), FD_CLOEXEC);
++	int reserved_region_fd =
++	    memfd_create_wrapper(reserved_region_name.c_str(), MFD_CLOEXEC | MFD_ALLOW_SEALING);
+ 	if (reserved_region_fd == -1)
+ 		return -errno;
+ 
+@@ -79,6 +83,14 @@ int memfd_create_reserved_region(const std::string &buffer_name, uint64_t reserv
+ 		return -errno;
+ 	}
+ 
++	// Every process with the buffer maps the region and has the descriptor.
++	if (fcntl(reserved_region_fd, F_ADD_SEALS, F_SEAL_SHRINK)) {
++		const int ret = -errno;
++		ALOGE("Failed to seal reserved region: %s.", strerror(errno));
++		close(reserved_region_fd);
++		return ret;
++	}
++
+ 	return reserved_region_fd;
+ }
+ 
+@@ -118,6 +130,9 @@ static struct driver *init_try_node(int idx, char const *str)
+ 	return drv;
+ }
+ 
++// Buffers of the Vulkan device or in shared memory, without a DRM device (vendor/ahl/gralloc)
++extern "C" struct driver *drv_create_ahl(void);
++
+ static struct driver *init_try_nodes()
+ {
+ 	/*
+@@ -150,7 +165,8 @@ static struct driver *init_try_nodes()
+ 			return drv;
+ 	}
+ 
+-	return nullptr;
++	// No backend for the DRM nodes, or none in this process: AHL's.
++	return drv_create_ahl();
+ }
+ 
+ static void drv_destroy_and_close(struct driver *drv)
+@@ -193,6 +209,13 @@ bool cros_gralloc_driver::get_resolved_format_and_use_flags(
+ 	uint64_t resolved_use_flags;
+ 	struct combination *combo;
+ 
++	// Bytes and raw luma are no images for the GPU (AHardwareBuffer_isValidDescription), but a
++	// Surface's consumer asks for that whatever format its producer sets.
++	if ((descriptor->droid_format == HAL_PIXEL_FORMAT_BLOB ||
++	     descriptor->droid_format == HAL_PIXEL_FORMAT_Y8) &&
++	    (descriptor->use_flags & (BO_USE_TEXTURE | BO_USE_RENDERING)))
++		return false;
++
+ 	uint64_t use_flags = descriptor->use_flags;
+ 	if (is_running_with_software_rendering_ && (use_flags & BO_USE_GPU_HW) != 0) {
+ 		use_flags |= (BO_USE_SW_READ_OFTEN | BO_USE_SW_WRITE_OFTEN);
+@@ -382,6 +405,27 @@ destroy_hnd:
+ 	return ret;
+ }
+ 
++// Whether the reserved region of a handle from another process keeps its size.
++static bool is_reserved_region_valid(cros_gralloc_handle_t hnd)
++{
++	if (hnd->reserved_region_size == 0)
++		return true;
++
++	const int fd = hnd->fds[hnd->num_planes];
++	struct stat st;
++	if (fstat(fd, &st) || st.st_size < 0 ||
++	    static_cast<uint64_t>(st.st_size) < hnd->reserved_region_size)
++		return false;
++
++	const int seals = fcntl(fd, F_GET_SEALS);
++	if (seals >= 0)
++		return seals & F_SEAL_SHRINK;
++
++	// A dma-buf of the system heap has no seals and one size.
++	struct statfs fs;
++	return fstatfs(fd, &fs) == 0 && static_cast<uint32_t>(fs.f_type) == DMA_BUF_MAGIC;
++}
++
+ int32_t cros_gralloc_driver::retain(buffer_handle_t handle)
+ {
+ 	std::lock_guard<std::mutex> lock(mutex_);
+@@ -398,6 +442,12 @@ int32_t cros_gralloc_driver::retain(buffer_handle_t handle)
+ 		return -EINVAL;
+ 	}
+ 
++	if (hnd->num_planes > DRV_MAX_PLANES || !is_reserved_region_valid(hnd)) {
++		ALOGE("Failed to import: %u planes, or a reserved region that can end before its size.",
++		      hnd->num_planes);
++		return -EINVAL;
++	}
++
+ 	auto buffer_it = buffers_.find(hnd);
+ 	if (buffer_it != buffers_.end()) {
+ 		ALOGE("Failed to import: already registered handle.");

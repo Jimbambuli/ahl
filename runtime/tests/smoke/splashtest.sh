@@ -1,5 +1,6 @@
-# Smoke test "splash" (sourced by pkg.sh): ahl's splash screen (native/splash.c) at an app's start, in pkg.sh's KWin session.
-# With no world running it shows at once with its steps (AHL_RUN/splash) and ends with the app's first window; with the world running, or switched off in AHL Settings, none; if the world cannot start it shows ahl's message until closed.
+# Smoke test "splash" (sourced by pkg.sh): ahl's splash screen (rust/splash) at an app's start, in pkg.sh's KWin session.
+# With no world running it shows at once with its steps (AHL_RUN/splash) and ends with the app's first window; with the world running, or switched off in AHL Settings, none; if the world cannot start it ends and a notification
+# says so; where the desktop has none a mark stays until it is closed.
 export AHL_SPLASH=1
 ok=0; : > $O/summary.txt
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
@@ -23,7 +24,7 @@ print(sum(1 for p in ImageChops.difference(a, b).getdata() if max(p) > 24))" $1 
 # 1. a start of an app while no world runs (the starter's stand-in has no desktop window)
 $CLI --install $T/broker/hello.apk > $O/install.txt 2>&1; $CLI stop > /dev/null 2>&1
 SHOT=1 watch first & WP=$!
-t0=$(ms); GTK_THEME=Adwaita $CLI io.github.jimbambuli.ahl.hello > $O/start1.txt 2>&1; echo "rc $?" >> $O/start1.txt; t1=$(ms)
+t0=$(ms); $CLI io.github.jimbambuli.ahl.hello > $O/start1.txt 2>&1; echo "rc $?" >> $O/start1.txt; t1=$(ms)
 sleep 1; touch $O/first.stop; wait $WP
 s0=$(head -1 $O/first.seen 2> /dev/null | cut -d' ' -f1); g0=$(head -1 $O/first.gone 2> /dev/null | cut -d' ' -f1)
 echo "command $t0 .. $t1, splash seen ${s0:-never} (+$(( ${s0:-0} - t0 )) ms), gone ${g0:-never} (+$(( ${g0:-0} - t0 )) ms)" > $O/times.txt
@@ -33,16 +34,9 @@ grep '^services ' $O/first.lines | awk '{i = $2; $1 = $2 = $3 = ""; sub(/^ +/, "
 chk "the command shows the splash screen at once (before the world: its first line start), one" "[ \$(grep -c . $O/first.seen) = 1 ] && [ \$(( s0 - t0 )) -lt 1500 ] && [ \"\$(head -1 $O/first.lines)\" = start ]"
 chk "... its steps: the world's $N services in order by name (native, system), each of N" "diff -q $O/steps-want.txt $O/steps-seen.txt > /dev/null && [ \$(grep '^services ' $O/first.lines | cut -d' ' -f3 | sort -u) = $N ]"
 chk "... then the app by its name and its steps (task, sandbox, process), its window last" "grep -qx 'app' $O/first.lines && grep -qx 'app Hello' $O/first.lines && [ \"\$(grep '^appstep ' $O/first.lines | sort | tr '\\n' ' ')\" = 'appstep 1 3 task appstep 2 3 app sandbox appstep 3 3 app process ' ] && [ \"\$(tail -1 $O/first.lines)\" = done ]"
-chk "... it ends with the app's first window (the bridge's shown), the command after it" "grep -q 'rc 0' $O/start1.txt && grep -q 'desktop tasks: shown [0-9]' $AHL_HOME/log/broker.log && [ -n \"$g0\" ] && [ $g0 -le $(( t1 + 500 )) ] && [ ! -e $F ]"
-chk "... with AHL's version (the tree's: build, VERSION)" "grep -qF ' $F '\$(cat $T/data/version)' ' $O/first.cmd"
+chk "... it ends with the app's first window (the bridge's shown), the command after it" "grep -q 'rc 0' $O/start1.txt && grep -q 'desktop tasks: shown [0-9]' $AHL_HOME.outside/log/broker.log && [ -n \"$g0\" ] && [ $g0 -le $(( t1 + 500 )) ] && [ ! -e $F ]"
+chk "... with the picture of AHL's name and version (the tree's: build)" "grep -qF ' $F $T/data/logo-text.pgm ' $O/first.cmd"
 chk "... on the screen (the screenshot differs from the empty desktop)" "[ \$(differs $O/shot-empty.png $O/shot-first.png) -gt 5000 ]"
-# the splash's window: differs from the empty desktop; no dark band (theme title bar) in its top rows
-python3 -I -c "import sys; from PIL import Image, ImageChops
-a, b = Image.open(sys.argv[1]).convert('RGB'), Image.open(sys.argv[2]).convert('RGB')
-x0, y0, x1, y1 = ImageChops.difference(a, b).point(lambda v: 255 if v > 24 else 0).getbbox()
-dark = [y for y in range(y0, min(y0 + 80, y1)) if sum(1 for x in range(x0 + 20, x1 - 20) if sum(b.getpixel((x, y))) < 90) > (x1 - x0 - 40) // 2]
-print('window', x0, y0, x1, y1, 'dark rows', len(dark))" $O/shot-empty.png $O/shot-first.png > $O/band.txt 2>&1
-chk "... under Adwaita no dark band at its top (an empty title bar took the theme's style)" "grep -q 'dark rows 0\$' $O/band.txt"
 # 2. the world runs: no splash screen
 watch running & WP=$!
 $CLI io.github.jimbambuli.ahl.hello > $O/start2.txt 2>&1; echo "rc $?" >> $O/start2.txt; sleep 1; touch $O/running.stop; wait $WP
@@ -53,34 +47,51 @@ watch off & WP=$!
 $CLI io.github.jimbambuli.ahl.hello > $O/start3.txt 2>&1; echo "rc $?" >> $O/start3.txt; sleep 1; touch $O/off.stop; wait $WP
 chk "switched off (the starter's splash off): none, the start as before" "grep -qx '$ST splash off' $AHL_HOME/broker/system/app-config && grep -q 'rc 0' $O/start3.txt && [ ! -s $O/off.seen ]"
 $CLI shell config put $ST splash >> $O/config.txt 2>&1; $CLI stop > /dev/null 2>&1
-# 4. the world does not start (the broker cannot write run/version): ahl's message on the splash screen until it is closed
-rm -f $AHL_HOME/run/version; mkdir $AHL_HOME/run/version
+# 4. the world does not start (the broker cannot write outside/version): a notification says it, the splash screen goes and the command ends
+rm -f $AHL_HOME.outside/version; mkdir $AHL_HOME.outside/version
+notes() { grep "^NOTIFY .*|the Android services did not start" $O/notify.log 2> /dev/null; }
 watch failed & WP=$!
-$CLI io.github.jimbambuli.ahl.hello > $O/start4.txt 2>&1 & CP=$!
-for i in $(seq 300); do grep -qs '^error ' $F && break; sleep 0.1; done; sleep 2
-spectacle -b -n -f -o $O/shot-failed.png > /dev/null 2>&1
-kill -0 $CP 2> /dev/null && echo "waits" > $O/failed-wait.txt
-pkill -f "ahl_splash $F "; wait $CP; echo "rc $?" >> $O/start4.txt; sleep 1; touch $O/failed.stop; wait $WP; rmdir $AHL_HOME/run/version
-cp $AHL_HOME/log/broker.log $O/broker-failed.log 2> /dev/null
-chk "the world does not start: the splash screen shows ahl's message, the command waits until it is closed" "grep -q '^error ' $O/failed.lines && [ -s $O/failed-wait.txt ] && ! grep -q 'rc 0' $O/start4.txt && [ \$(differs $O/shot-empty.png $O/shot-failed.png) -gt 5000 ]"
-# 5. the logo moves (waves, sway, blink) and stands still: with animations switched off in the desktop, once the start failed, with an app's icon
+timeout 60 $CLI io.github.jimbambuli.ahl.hello > $O/start4.txt 2>&1; echo "rc $?" >> $O/start4.txt; sleep 1; touch $O/failed.stop; wait $WP
+chk "the world does not start: a notification that stays says so, the command says it too and ends" "[ \$(notes | grep -c 'urgency=2') = 1 ] && grep -q 'the Android services did not start' $O/start4.txt && grep -qx 'rc 1' $O/start4.txt && grep -q 'did not start' $AHL_HOME.outside/log/message.log"
+chk "... the splash screen goes" "grep -qx start $O/failed.lines && ! pgrep -f 'ahl_splash $F ' > /dev/null"
+# a question: its button, its end by the user, and by the end of who asked
+notify() { gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m io.github.jimbambuli.ahl.TestNotify.$1 "${@:2}" > /dev/null; }
+question() {   # the notification's number in ID, the program that asks in QP
+  local n=$(grep -c '^NOTIFY .*|do,Do it|' $O/notify.log)
+  $T/own/bin/ahl_desktop ask 30 message urgent AHL 'a & <b>?' 'Do it' & QP=$!
+  for i in $(seq 50); do [ $(grep -c '^NOTIFY .*|do,Do it|' $O/notify.log) -gt $n ] && break; sleep 0.1; done
+  sleep 0.2; ID=$(sed -n 's/^NOTIFY \([0-9]*\) .*|do,Do it|.*/\1/p' $O/notify.log | tail -1)
+}
+question; notify Action $ID do; wait $QP; r1=$?; question; notify Dismiss $ID; wait $QP; r2=$?; question; kill $QP; wait $QP; r3=$?
+chk "a question: its button ($r1), closed ($r2), who asked ends ($r3) and it goes; its text is no markup" "[ $r1.$r2.$r3 = 10.0.0 ] && grep -qx 'CLOSE $ID' $O/notify.log && grep -q '|a &amp; &lt;b&gt;?|' $O/notify.log"
+# a desktop without notifications: the mark, until it is closed
+kill $(mine "notifyd.py $O/notify.log"); sleep 0.5
+timeout 60 $CLI io.github.jimbambuli.ahl.hello > $O/start5.txt 2>&1 & CP=$!
+for i in $(seq 300); do pgrep -f "ahl_splash $AHL_HOME.outside/window-" > $O/mark.txt && break; sleep 0.1; done; sleep 1
+spectacle -b -n -f -o $O/shot-failed.png > /dev/null 2>&1; kill -0 $CP 2> /dev/null && echo "waits" > $O/failed-wait.txt
+$T/own/bin/fakein sleep 300 key 1 1 sleep 50 key 1 0 > $O/fakein.txt 2>&1; for i in $(seq 30); do kill -0 $CP 2> /dev/null || { echo closed >> $O/failed-wait.txt; break; }; sleep 0.1; done
+kill $(mine "ahl_splash $AHL_HOME.outside/window-") 2> /dev/null; wait $CP; rmdir $AHL_HOME.outside/version; cp $AHL_HOME.outside/log/broker.log $O/broker-failed.log 2> /dev/null
+chk "... without a notification service a mark is there until Escape closes it" "[ -s $O/mark.txt ] && [ \"\$(tr '\\n' ' ' < $O/failed-wait.txt)\" = 'waits closed ' ] && [ \$(differs $O/shot-empty.png $O/shot-failed.png) -gt 5000 ]"
+# 5. the logo moves (waves, sway, blink) and stands still: with animations switched off in the desktop, and as a mark; a bar where it takes long; dark by the portal
 SP=$T/own/bin/ahl_splash; SS=$O/logo.status
-logo_shots() {   # NAME [ARGS]: the splash screen NAME seen twice 0.7 s apart; the pixels that differ
-  printf 'start\nservices 1 4 a\n' > $SS
-  $SP $SS 1.0.0 "${@:2}" < $SS > /dev/null 2>&1 & local P=$!   # the status is its input, as ahl starts it
+logo_shots() {   # NAME LINES: a splash screen seen twice 0.7 s apart; the pixels that differ
+  printf "$2" > $SS
+  $SP $SS $T/data/logo-text.pgm < $SS > /dev/null 2>&1 & local P=$!   # the status is its input, as ahl starts it
   sleep 1.5; spectacle -b -n -f -o $O/shot-$1-a.png > /dev/null 2>&1; sleep 0.7; spectacle -b -n -f -o $O/shot-$1-b.png > /dev/null 2>&1
-  if [ "$1" = failed-logo ]; then echo 'error no' >> $SS; sleep 1; spectacle -b -n -f -o $O/shot-$1-a.png > /dev/null 2>&1; sleep 0.7; spectacle -b -n -f -o $O/shot-$1-b.png > /dev/null 2>&1; fi
+  [ "$1" != bar ] || { sleep 5; spectacle -b -n -f -o $O/shot-late.png > /dev/null 2>&1; echo 'services 4 4 d' >> $SS; sleep 0.5; spectacle -b -n -f -o $O/shot-later.png > /dev/null 2>&1; }
   kill $P 2> /dev/null; wait $P 2> /dev/null; differs $O/shot-$1-a.png $O/shot-$1-b.png > $O/diff-$1.txt
 }
-logo_shots moving
-mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings; printf '[org/gnome/desktop/interface]\nenable-animations=false\n' > $XDG_CONFIG_HOME/glib-2.0/settings/keyfile
-GSETTINGS_BACKEND=keyfile logo_shots still; rm -f $XDG_CONFIG_HOME/glib-2.0/settings/keyfile
-logo_shots failed-logo
-python3 -I -c "from PIL import Image; Image.new('RGB', (64, 64), (200, 40, 40)).save('$O/icon.png')"
-logo_shots icon $O/icon.png
-chk "the logo moves: two views 0.7 s apart differ (waves at the balls, sway)" "[ \$(cat $O/diff-moving.txt) -gt 100 ]"
-chk "... animations off in the desktop (gtk-enable-animations): it stands still" "[ \$(cat $O/diff-still.txt) = 0 ]"
-chk "... the start failed: it stands still (the message and its button stay)" "[ \$(cat $O/diff-failed-logo.txt) = 0 ] && [ \$(differs $O/shot-moving-a.png $O/shot-failed-logo-a.png) -gt 1000 ]"
-chk "... an app's icon as argument: that icon, standing still" "[ \$(cat $O/diff-icon.txt) = 0 ] && [ \$(differs $O/shot-moving-a.png $O/shot-icon-a.png) -gt 100 ]"
+green() { python3 -I -c "import sys; from PIL import Image
+i = Image.open(sys.argv[1]).convert('RGB'); w, h = i.size; print(sum(1 for x in range(w) if i.getpixel((x, h // 2 + 107)) == (48, 182, 121)))" $1 2> /dev/null || echo -1; }
+portal() { printf "$1" > $O/look; AHL_FAKE_LOOK=$O/look python3 -I $T/broker/portalfake.py > $O/portal.log 2>&1 & PP=$!; sleep 1; }
+logo_shots bar 'start\nservices 2 4 b\n'; logo_shots mark 'error\n'; logo_shots first 'start\nfirst\nservices 3 4 a\n'
+portal 'org.gnome.desktop.interface enable-animations b false\n'; logo_shots still 'start\n'; kill $PP; wait $PP 2> /dev/null
+portal 'org.freedesktop.appearance color-scheme u 1\n'; logo_shots dark 'start\n'; kill $PP; wait $PP 2> /dev/null
+chk "the logo moves: two views 0.7 s apart differ (waves at the balls, sway)" "[ \$(cat $O/diff-bar.txt) -gt 100 ]"
+chk "... animations off in the desktop: it stands still" "[ \$(cat $O/diff-still.txt) = 0 ]"
+chk "... the mark that a start failed: it stands still" "[ \$(cat $O/diff-mark.txt) = 0 ] && [ \$(differs $O/shot-still-a.png $O/shot-mark-a.png) -gt 500 ]"
+chk "... dark as the desktop" "[ \$(differs $O/shot-bar-a.png $O/shot-dark-a.png) -gt 30000 ]"
+b=($(green $O/shot-bar-b.png) $(green $O/shot-late.png) $(green $O/shot-later.png) $(green $O/shot-first-a.png))
+chk "a bar only where it takes long: after 6 s, on a first start at once; it grows (${b[*]} pixels)" "[ ${b[0]} = 0 ] && [ ${b[1]} -gt 20 ] && [ ${b[2]} -gt ${b[1]} ] && [ ${b[3]} -gt 60 ]"
 cat $O/times.txt >> $O/summary.txt
 cat $O/summary.txt; [ $ok = 0 ]

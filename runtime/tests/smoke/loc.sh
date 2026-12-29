@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "location": the location in the device world (GeoClue) on world.sh in a desktop session with AHL Settings (AHL_SETTINGS_APK), the machine's xdg-desktop-portal and a fake GeoClue (geocluefake.py), never the machine's system bus.
-# AHL Settings' three modes (/data/system/ahl-location, ahl.HostLocation: desktop, manual, gps) are set through `config location put` or written before a world starts; worlds 1-4 vary mode, portal and receiver.
+# AHL Settings' three modes (/data/misc/ahl_location/place, ahl.HostLocation: desktop, manual, gps) are set through `config location put` or written before a world starts; worlds 1-4 vary mode, portal and receiver.
 # The logs (broker, HAL, helper) never name a place.
 # usage: loc.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
@@ -22,9 +22,9 @@ fstep() {   # NAME REGEX N [S]: N lines of the fake's log matching
 }
 c() { local n=$(grep -c '^done ' $FL); echo "$*" >&7; for i in $(seq 50); do [ $(grep -c '^done ' $FL) -gt $n ] && break; sleep 0.1; done; }   # a command, done
 app() { sh activity start-activity -n $P/.Main "$@" >> $O/drive.txt 2>&1; }   # the running app's commands (a new intent)
-put() { timeout 60 bash $B/box.sh am config location put "$@" >> $O/put.txt 2>&1; }   # KEY VALUE...: as AHL Settings' page
-get() { timeout 60 bash $B/box.sh am config location get 2>&1; }
-conf() { mkdir -p $WH/broker/system; printf '%s\n' "$@" > $WH/broker/system/ahl-location; }   # LINE...: the broker's file before a world
+put() { timeout 60 $T/own/bin/ahl sandbox am config location put "$@" >> $O/put.txt 2>&1; }   # KEY VALUE...: as AHL Settings' page
+get() { timeout 60 $T/own/bin/ahl sandbox am config location get 2>&1; }
+conf() { mkdir -p $WH/broker/misc/ahl_location; printf '%s\n' "$@" > $WH/broker/misc/ahl_location/place; }   # LINE...: the broker's file before a world
 PL='lat 55.676 lon 12.5683 alt 540 acc 1000'   # the place set by hand (Copenhagen), as the page keeps it
 place() { conf "lat 55.676" "lon 12.5683" "alt 540" "acc 1000" "$@"; }
 
@@ -57,7 +57,8 @@ wstart() {   # NAME
   get > $O/$1-get0.txt
 }
 wstop() {   # NAME
-  app --es do stop; applog $P | tail -n +$((W0 + 1)) | grep -a 'LOC ' > $O/$1-app.txt; get > $O/$1-get.txt; cp $WH/broker/system/ahl-location $O/$1-file.txt 2>/dev/null
+  helper_box ahl_location > $O/$1-box.txt
+  app --es do stop; applog $P | tail -n +$((W0 + 1)) | grep -a 'LOC ' > $O/$1-app.txt; get > $O/$1-get.txt; cp $WH/broker/misc/ahl_location/place $O/$1-file.txt 2>/dev/null
   dumpsys location > $O/$1-dumpsys-location.txt 2>&1
   world_stop
   cp $WL/$HL $O/$1-hal.log 2>/dev/null; cp $O/logcat.txt $O/$1-logcat.txt; cp $O/broker.log $O/$1-broker.log; mv $O/log $O/$1-log
@@ -72,8 +73,8 @@ c fix 55.6050 13.0038 30; step w1-desktop 'LOC location network 55.6050 13.0038 
 pkill -KILL -s $BW -x ahl_desktop; fstep w1-helper-session '^call Start client' 2 40; sleep 1
 c fix 55.7 13.1 30; step w1-helper-place 'LOC location network 55.7000 13.1000 acc 30' 30
 sleep 1.5; c gpsfix 55.6052 13.0040 8 420; step w1-receiver-network 'LOC location network 55.6052 13.0040 acc 8 alt 420' 20
-for i in $(seq 50); do grep -qx 'gnss 1' $WH/broker/system/ahl-location 2>/dev/null && break; sleep 0.1; done
-cp $WH/broker/system/ahl-location $O/w1-gnss-file.txt 2>/dev/null
+for i in $(seq 50); do grep -qx 'gnss 1' $WH/broker/misc/ahl_location/place 2>/dev/null && break; sleep 0.1; done
+cp $WH/broker/misc/ahl_location/place $O/w1-gnss-file.txt 2>/dev/null
 put latitude 55.676 longitude 12.5683 accuracy 1000 altitude 540; get > $O/w1-get-place.txt
 s0=$(calls Stop); put mode manual; get > $O/w1-get-manual.txt
 fstep w1-manual-session-ends '^call Stop client' $((s0 + 1)) 20
@@ -115,6 +116,8 @@ rm -rf $WH
 
 for w in 1 2 3 4; do chk "world $w: features location and network" "grep -q 'LOC feature location true gps .* network true' $O/w$w-list.txt"
   chk "world $w: providers network, fused, passive" "grep -q 'LOC providers .*network' $O/w$w-list.txt && grep -q 'LOC providers .*fused' $O/w$w-list.txt"; done
+chk "world 2: the location helper's sandbox: no privilege, no network, of the desktop its bus alone, and the place set by hand, no file of the user's or the world's ($(cat $O/w2-box.txt))" \
+  "grep -qE '^CapPrm=0+ CapBnd=0+ NoNewPrivs=1 Seccomp=2 net=lo, mounts ($O/bus \S*/broker/misc/ahl_location|\S*/broker/misc/ahl_location $O/bus) +strays usr *$' $O/w2-box.txt"
 chk "world 1 (mode desktop, no receiver): no GPS feature, no GPS provider" "grep -q 'LOC feature location true gps false' $O/w1-list.txt && ! grep -q 'LOC providers .*gps' $O/w1-list.txt"
 chk "world 2 (mode gps): the GPS feature and provider, AHL's GNSS" "grep -q 'LOC feature location true gps true' $O/w2-list.txt && grep -q 'LOC providers .*gps' $O/w2-list.txt && grep -q 'LOC model \"AHL: the place set by hand or the desktop.s receiver\" .* measurements false' $O/w2-list.txt"
 chk "world 3 (mode desktop, the desktop's receiver noted): the GPS feature and provider" "grep -q 'LOC feature location true gps true' $O/w3-list.txt && grep -q 'LOC providers .*gps' $O/w3-list.txt"

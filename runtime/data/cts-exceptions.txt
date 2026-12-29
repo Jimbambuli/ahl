@@ -144,7 +144,7 @@ android.permission.cts.FileSystemPermissionTest#testProcNetSane
 [named deviation: an app's processes are not dumpable until a debug way is released, so /proc/self/pagemap is not the process' own (EACCES)]
 android.permission.cts.FileSystemPermissionTest#testProcSelfPagemapSane
 
-[named deviation (no netd): /sys/class/xt_idletimer is the class of the kernel's netfilter target IDLETIMER, which netd's idle timers of the network interfaces load on a device; the desktop's kernel has it only while a rule of its firewall uses the target, and an app's /sys shows only the parts an app reads on a device (broker/box.sh)]
+[named deviation (no netd): /sys/class/xt_idletimer is the class of the kernel's netfilter target IDLETIMER, which netd's idle timers of the network interfaces load on a device; the desktop's kernel has it only while a rule of its firewall uses the target, and an app's /sys shows only the parts an app reads on a device (ahl sandbox)]
 android.permission.cts.FileSystemPermissionTest#testIdletimerDirectoryExistsAndSane
 
 [deliberately not supported: run-as, the shell's way into a debuggable app's uid (file capabilities CAP_SETUID/CAP_SETGID), does not exist in the device world]
@@ -1051,7 +1051,7 @@ android.appwidget.cts.RequestPinAppWidgetTest#testRequestPinAppWidgetAllowBal_di
 android.appsecurity.cts.StorageHostTest#testVerify
 android.appsecurity.cts.StorageHostTest#testCache
 
-[an app may list the directories above its own in the shared storage (they show nothing but its own: broker/box.sh), so the test counts the app's 18 MB twice; the system's number is right]
+[an app may list the directories above its own in the shared storage (they show nothing but its own: ahl sandbox), so the test counts the app's 18 MB twice; the system's number is right]
 android.appsecurity.cts.StorageHostTest#testVerifyStatsExternalConsistent
 android.scopedstorage.cts.host.ScopedStorageCoreHostTest#testAccess_directory
 

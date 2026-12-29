@@ -12,9 +12,9 @@ if [ "$mode" = in ]; then
   O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=$B
   exec > $O/in.txt 2>&1
   . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
-  sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
-  dumpsys() { timeout 60 bash $B/box.sh am cmd dumpsys "$@"; }
-  exec 9> $AHL_RUN/cmd.lock; flock -s 9   # a command's lock as box.sh am holds it: the broker stays while no app runs (ahl.DeviceLife)
+  sh() { timeout 120 /app/ahl/own/bin/ahl sandbox am cmd cmd "$@"; }
+  dumpsys() { timeout 60 /app/ahl/own/bin/ahl sandbox am cmd dumpsys "$@"; }
+  exec 9> $AHL_OUTSIDE/cmd.lock; flock -s 9   # a command's lock as ahl sandbox am holds it: the broker stays while no app runs (ahl.DeviceLife)
   broker() { for p in /proc/[0-9]*; do case "$(readlink $p/exe)" in */system/bin/app_process64) tr '\0' ' ' < $p/cmdline 2>/dev/null | grep -q 'ahl.D broker' && echo ${p#/proc/};; esac; done | head -1; }
   lmkd() { for p in /proc/[0-9]*; do [ "$(tr '\0' ' ' < $p/cmdline)" = "/system/bin/lmkd " ] && echo ${p#/proc/}; done 2>/dev/null | head -1; }
   triggers() { local f n=0; for f in /proc/$1/fd/*; do [ "$(readlink $f)" = /proc/pressure/memory ] && grep -q '^flags:.*1$' /proc/$1/fdinfo/${f##*/} && n=$((n + 1)); done 2>/dev/null; echo $n; }
@@ -31,18 +31,19 @@ if [ "$mode" = in ]; then
   echo "triggers: lmkd $(triggers $LP) broker $(triggers $BP)" >> $O/lmkd.txt
   for i in $(seq 100); do [ -n "$(env -i /system/bin/getprop persist.sys.lmk.reportkills)" ] && break; sleep 0.1; done
   echo "properties: reportkills $(env -i /system/bin/getprop sys.lmk.reportkills) persist $(env -i /system/bin/getprop persist.sys.lmk.reportkills)" >> $O/lmkd.txt
-  # keystore2's own property set from a native service's sandbox (box.sh hal) of lmkd's domain and of none
+  # keystore2's own property set from a native service's sandbox (ahl sandbox hal) of lmkd's domain and of none
   # (read in such a sandbox too: the broker's view, which is this script's, leaves the property out as AOSP's policy does for system_server)
-  kc() { AHL_HAL_DOMAIN=u:r:keystore:s0 timeout 60 bash $B/box.sh hal /dev/socket/hal-lmkd.sock 1069 /system/bin/getprop keystore.crash_count 2> /dev/null; }
+  kc() { AHL_HAL_DOMAIN=u:r:keystore:s0 timeout 60 /app/ahl/own/bin/ahl sandbox hal /dev/socket/hal-lmkd.sock 1069 /system/bin/getprop keystore.crash_count 2> /dev/null; }
   for i in $(seq 25); do KC=$(kc); [ -n "$KC" ] && break; sleep 0.2; done
   for d in u:r:lmkd:s0 none; do ( [ $d = none ] && unset AHL_HAL_DOMAIN || export AHL_HAL_DOMAIN=$d
-    timeout 60 bash $B/box.sh hal /dev/socket/hal-lmkd.sock 1069 /system/bin/setprop keystore.crash_count 77 ) > $O/setprop-${d//:/_}.txt 2>&1; done
+    timeout 60 /app/ahl/own/bin/ahl sandbox hal /dev/socket/hal-lmkd.sock 1069 /system/bin/setprop keystore.crash_count 77 ) > $O/setprop-${d//:/_}.txt 2>&1; done
   echo "propcheck: keystore ${KC:-none} after ${KC:+$(kc)}" >> $O/lmkd.txt
   grep -a 'ahl_property_area: \(permission denied\|invalid permissions\)' $AHL_LOG/device.log > $O/props-denied.txt
-  # LowMemDetector's level after a process ended that it did not end itself: four system processes killed 3 s apart, level 0.6 s after each (0: normal) against the machine's stall growth (frameworks/base low-memory-detector-unprivileged)
+  # LowMemDetector's level after a process ended that it did not end itself: four system processes killed 3 s apart, level 0.6 s after each (0: normal) against the machine's stall growth
   tot() { sed -n 's/^some .*total=//p' /proc/pressure/memory; }; T0=$(tot); LV=
-  for k in 1 2 3 4; do p=$(dumpsys activity processes | grep -oE 'ProcessRecord\{[0-9a-f]+ [0-9]+:[^/ ]+/u0a[0-9]+' | sed 's/.* \([0-9]*\):.*/\1/' | head -1)
-    [ -n "$p" ] && kill -KILL $p; sleep 0.6
+  # (one that is still being started has the number 0 there: to kill that would be to kill this script and the world with it)
+  for k in 1 2 3 4; do for i in $(seq 50); do p=$(dumpsys activity processes | grep -oE 'ProcessRecord\{[0-9a-f]+ [1-9][0-9]*:[^/ ]+/u0a[0-9]+' | sed 's/.* \([0-9]*\):.*/\1/' | head -1); [ -n "$p" ] && break; sleep 0.1; done
+    kill -KILL ${p:?no process of an app}; sleep 0.6
     LV="$LV$(dumpsys activity -a processes | sed -n 's/.* mLastMemoryLevel=\([0-9]*\) .*/\1/p' | head -1)"; sleep 2.4; done
   echo "levels: after-kills ${LV:-none} stall-us $(( $(tot) - T0 ))" >> $O/lmkd.txt
   dumpsys activity lmk > $O/lmk-1.txt 2>&1

@@ -1,0 +1,133 @@
+venus: the render server without the GL renderer and libepoxy
+
+AHL runs it for Vulkan alone (--no-virgl). The meson option vrend=false leaves the
+renderer for OpenGL out, which linked libepoxy in any case; in its place are the few
+functions the rest calls, for a renderer that does not start.
+
+--- a/meson.build
++++ b/meson.build
+@@ -85,7 +85,8 @@
+ not_found = dependency('', required: false)
+ gbm_dep = not_found
+ thread_dep = dependency('threads')
+-epoxy_dep = dependency('epoxy', version: '>= 1.5.4')
++with_vrend = get_option('vrend')
++epoxy_dep = with_vrend ? dependency('epoxy', version: '>= 1.5.4') : not_found
+ m_dep = cc.find_library('m', required : false)
+ dl_dep = not_found
+ if not with_host_windows and not with_host_darwin
+@@ -97,6 +98,9 @@
+ conf_data = configuration_data()
+ conf_data.set('VERSION', meson.project_version())
+ conf_data.set('_GNU_SOURCE', 1)
++if with_vrend
++  conf_data.set('HAVE_VREND', 1)
++endif
+ # Compile unstable APIs unconditionally to avoid building two variants of
+ # the lib. It's up to virglrenderer users to decide whether to use these
+ # APIs. Unstable APIs may be changed or removed without a notice.
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -135,3 +135,10 @@
+   value : 'false',
+   description : 'enable unstable apis'
+ )
++
++option(
++  'vrend',
++  type : 'boolean',
++  value : 'true',
++  description : 'the GL renderer; without it (and with VIRGL_RENDERER_NO_VIRGL only) no OpenGL and no libepoxy'
++)
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -179,7 +179,7 @@
+    virgl_depends += [sysprof_dep]
+ endif
+ 
+-virgl_sources += vrend_sources
++virgl_sources += with_vrend ? vrend_sources : ['vrend/iov.c', 'vrend/vrend_winsys.c', 'vrend/vrend_none.c']
+ 
+ if gbm_dep.found()
+    virgl_sources += vrend_winsys_gbm_sources
+--- a/src/virglrenderer.c
++++ b/src/virglrenderer.c
+@@ -25,7 +25,6 @@
+ #include <stdio.h>
+ #include <time.h>
+ 
+-#include <epoxy/gl.h>
+ 
+ #include <sys/stat.h>
+ #include <fcntl.h>
+--- a/src/vrend/vrend_none.c
++++ b/src/vrend/vrend_none.c
+@@ -0,0 +1,52 @@
++/* The GL renderer left out (meson option vrend): it does not start, so there is no resource or context of it to ask for. */
++#include "vrend_renderer.h"
++
++#include <errno.h>
++#include <string.h>
++
++#include "util/macros.h"
++
++int vrend_renderer_init(UNUSED const struct vrend_if_cbs *cbs, UNUSED uint32_t flags) { return ENOTSUP; }
++void vrend_renderer_fini(void) {}
++void vrend_renderer_reset(void) {}
++void vrend_renderer_prepare_reset(void) {}
++void vrend_renderer_poll(void) {}
++int vrend_renderer_get_poll_fd(void) { return -1; }
++void vrend_renderer_force_ctx_0(void) {}
++int vrend_renderer_create_ctx0_fence(UNUSED uint32_t fence_id) { return ENOTSUP; }
++
++void vrend_renderer_get_cap_set(UNUSED uint32_t cap_set, uint32_t *max_ver, uint32_t *max_size)
++{
++   *max_ver = 0;
++   *max_size = 0;
++}
++void vrend_renderer_fill_caps(UNUSED uint32_t set, UNUSED uint32_t version, UNUSED union virgl_caps *caps) {}
++
++struct virgl_context *vrend_renderer_context_create(UNUSED uint32_t handle, UNUSED uint32_t nlen, UNUSED const char *name)
++{
++   return NULL;
++}
++
++const struct virgl_resource_pipe_callbacks *vrend_renderer_get_pipe_callbacks(void) { return NULL; }
++struct pipe_resource *vrend_renderer_resource_create(UNUSED const struct vrend_renderer_resource_create_args *args, UNUSED void *image_eos)
++{
++   return NULL;
++}
++void vrend_renderer_resource_get_info(UNUSED struct pipe_resource *pres, struct vrend_renderer_resource_info *info)
++{
++   memset(info, 0, sizeof(*info));
++}
++uint32_t vrend_renderer_resource_get_map_info(UNUSED struct pipe_resource *pres) { return 0; }
++int vrend_renderer_resource_map(UNUSED struct pipe_resource *pres, UNUSED void **map, UNUSED uint64_t *out_size) { return -EINVAL; }
++int vrend_renderer_resource_unmap(UNUSED struct pipe_resource *pres) { return -EINVAL; }
++int vrend_renderer_export_query(UNUSED struct pipe_resource *pres, UNUSED struct virgl_renderer_export_query *query) { return -EINVAL; }
++int vrend_renderer_transfer_pipe(UNUSED struct pipe_resource *pres, UNUSED const struct vrend_transfer_info *info, UNUSED int mode)
++{
++   return EINVAL;
++}
++void vrend_renderer_get_rect(UNUSED struct pipe_resource *pres, UNUSED const struct iovec *iov, UNUSED unsigned int num_iovs,
++                             UNUSED uint32_t offset, UNUSED int x, UNUSED int y, UNUSED int width, UNUSED int height) {}
++void *vrend_renderer_get_cursor_contents(UNUSED struct pipe_resource *pres, UNUSED uint32_t *width, UNUSED uint32_t *height)
++{
++   return NULL;
++}
+--- a/src/vrend/vrend_renderer.h
++++ b/src/vrend/vrend_renderer.h
+@@ -38,7 +38,13 @@
+ #define VIRGL_GBM_MAX_PLANES 4
+ #endif
+ #include "virgl_hw.h"
++#ifdef HAVE_VREND
+ #include <epoxy/gl.h>
++#else
++typedef unsigned int GLenum, GLuint, GLbitfield;
++typedef int GLint, GLsizei;
++typedef int64_t GLint64;
++#endif
+ #ifdef WIN32
+ #include <d3d11.h>
+ #endif

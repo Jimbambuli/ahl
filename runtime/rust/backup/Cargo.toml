@@ -1,0 +1,15 @@
+[package]
+name = "backup"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base = { workspace = true, features = ["signals"] }
+rustix.workspace = true
+sandbox.workspace = true
+tz-rs = "0.7"   # the date in a file's name is the desktop's

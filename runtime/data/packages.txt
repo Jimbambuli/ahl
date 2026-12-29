@@ -1,32 +1,24 @@
 # What building and running AHL takes of the system, and the package that has it (make-ahl check, make-ahl linux check). Several: with commas; -: not known
-# USE: linux (make-ahl linux), aosp (make-ahl setup, build, package), both, codecs (make-ahl linux builds the video codecs' helper with it),
+# USE: linux (make-ahl linux alone), aosp (make-ahl setup, build, package), both, codecs (make-ahl linux builds the video codecs' helper with it),
 #      run (AHL runs with it: a package depends on it; the libraries its programs link are not here, the package tools find them),
-#      wants (a package recommends it: AHL starts without, or another one does it too). Beside these: the kernel's FUSE and udmabuf
+#      wants (a package recommends it: AHL starts without, or another one does it too). Beside these: the kernel's FUSE
 # WHAT: a command, pc:MODULE of pkg-config, py:MODULE of Python, lib:LIBRARY that is loaded by its name alone (Venus' render server); of wants only what it is for
-# a|b: either
+# a|b: either, the first that the distribution has (Ubuntu 24.04's cargo is too old for rust/, so it has a newer one beside it)
 # USE   WHAT                 Debian/Ubuntu         Fedora                    Arch                                Alpine                openSUSE
 both    bash                 bash                  bash                      bash                                bash                  bash
+both    coreutils            coreutils             coreutils                 coreutils                           coreutils             coreutils
 both    cc                   gcc,libc6-dev         gcc                       gcc                                 build-base,linux-headers gcc
+both    cargo                cargo-1.89|cargo      cargo                     rust                                cargo                 cargo
 both    meson                meson                 meson                     meson                               meson                 meson
 both    ninja                ninja-build           ninja-build               ninja                               samurai               ninja
 both    pkg-config           pkgconf               pkgconf-pkg-config        pkgconf                             pkgconf               pkgconf-pkg-config
 both    python3              python3               python3                   python                              python3               python3
+both    py:yaml              python3-yaml          python3-pyyaml            python-yaml                         py3-yaml              python3-PyYAML
 both    patch                patch                 patch                     patch                               patch                 patch
 both    xz                   xz-utils              xz                        xz                                  xz                    xz
 both    zstd                 zstd                  zstd                      zstd                                zstd                  zstd
-both    wayland-scanner      libwayland-dev        wayland-devel             wayland                             wayland-dev           wayland-devel
-both    pc:wayland-client    libwayland-dev        wayland-devel             wayland                             wayland-dev           wayland-devel
-both    pc:wayland-protocols wayland-protocols     wayland-protocols-devel   wayland-protocols                   wayland-protocols     wayland-protocols-devel
 both    pc:vulkan            libvulkan-dev         vulkan-loader-devel       vulkan-icd-loader,vulkan-headers    vulkan-loader-dev     vulkan-devel
-both    pc:libdrm            libdrm-dev            libdrm-devel              libdrm                              libdrm-dev            libdrm-devel
-both    pc:epoxy             libepoxy-dev          libepoxy-devel            libepoxy                            libepoxy-dev          libepoxy-devel
-both    pc:gbm               libgbm-dev            mesa-libgbm-devel         mesa                                mesa-dev              libgbm-devel
-both    pc:gio-unix-2.0      libglib2.0-dev        glib2-devel               glib2                               glib-dev              glib2-devel
-linux   pc:libcap            libcap-dev            libcap-devel              libcap                              libcap-dev            libcap-devel
-linux   pc:libjpeg           libjpeg-dev           libjpeg-turbo-devel       libjpeg-turbo                       libjpeg-turbo-dev     libjpeg8-devel
-linux   pc:libpipewire-0.3   libpipewire-0.3-dev   pipewire-devel            libpipewire                         pipewire-dev          pipewire-devel
-linux   pc:libpulse          libpulse-dev          pulseaudio-libs-devel     libpulse                            pulseaudio-dev        libpulse-devel
-linux   pc:gtk+-3.0          libgtk-3-dev          gtk3-devel                gtk3                                gtk+3.0-dev           gtk3-devel
+both    pc:libcap            libcap-dev            libcap-devel              libcap                              libcap-dev            libcap-devel
 codecs  pc:libva             libva-dev             libva-devel               libva                               libva-dev             libva-devel
 codecs  pc:libavcodec        libavcodec-dev        libavcodec-free-devel     ffmpeg                              ffmpeg-dev            ffmpeg-7-libavcodec-devel
 codecs  pc:libavutil         libavutil-dev         libavutil-free-devel      ffmpeg                              ffmpeg-dev            ffmpeg-7-libavutil-devel
@@ -42,19 +34,11 @@ aosp    flock                util-linux            util-linux                -  
 aosp    findmnt              util-linux            util-linux                -                                   -                     -
 aosp    flatpak              flatpak               flatpak                   -                                   -                     -
 aosp    mksquashfs           squashfs-tools        squashfs-tools            -                                   -                     -
-run     bash                 bash                  bash                      bash                                bash                  bash
-run     sha512sum            coreutils             coreutils                 coreutils                           coreutils             coreutils
-run     unzip                unzip                 unzip                     unzip                               unzip                 unzip
-run     setpriv              util-linux            util-linux                util-linux                          setpriv               util-linux
-run     flock                util-linux            util-linux                util-linux                          flock                 util-linux
-run     getent               libc-bin              glibc-common              glibc                               musl-utils            glibc
-run     gdbus                libglib2.0-bin        glib2                     glib2                               glib                  glib2-tools
 run     xdg-dbus-proxy       xdg-dbus-proxy        xdg-dbus-proxy            xdg-dbus-proxy                      xdg-dbus-proxy        xdg-dbus-proxy
-run     find                 findutils             findutils                 findutils                           findutils             findutils
-run     awk                  awk                   gawk                      gawk                                busybox               gawk
 run     lib:libvulkan.so.1   libvulkan1            vulkan-loader             vulkan-icd-loader                   vulkan-loader         libvulkan1
 wants   vulkan-driver        mesa-vulkan-drivers|vulkan-icd mesa-vulkan-drivers       vulkan-driver                       -                     -
 wants   sound,camera,MIDI    pipewire|pulseaudio   pipewire                  pipewire                            -                     pipewire
+wants   raw-cameras          libturbojpeg0|libturbojpeg turbojpeg             libjpeg-turbo                       libturbojpeg          libturbojpeg0
 wants   desktop-portals      xdg-desktop-portal    xdg-desktop-portal        xdg-desktop-portal                  -                     xdg-desktop-portal
 wants   the-desktop's-fonts  fontconfig            fontconfig                fontconfig                          fontconfig            fontconfig
 wants   the-folders'-names   xdg-user-dirs         xdg-user-dirs             xdg-user-dirs                       xdg-user-dirs         xdg-user-dirs

@@ -14,7 +14,7 @@ import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 
-/** What windows of an app do (win.sh): each thing to click is a one-colour block a screenshot finds. */
+/** What windows of an app do: each thing to click is a one-colour block a screenshot finds. */
 public class Main extends Activity {
     static final int GROUND = 0xff3366cc;
     static void log(String s) { Log.i("WINT", s); System.err.println("WINT " + s); }

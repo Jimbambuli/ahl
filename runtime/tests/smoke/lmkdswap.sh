@@ -45,7 +45,7 @@ EOM
 meminfo ok
 world_start --setenv AHL_TEST_MEMINFO $O/meminfo --setenv AHL_WORLD_IN "python3 -I /app/ahl/broker/lmkclient.py $O"
 for i in $(seq 200); do grep -qs registered $O/client.txt && break; sleep 0.1; done
-exec 9> $AHL_RUN/cmd.lock; flock -s 9   # a command's lock as box.sh am holds it: the broker stays while no app runs (ahl.DeviceLife)
+exec 9> $AHL_OUTSIDE/cmd.lock; flock -s 9   # a command's lock as ahl sandbox am holds it: the broker stays while no app runs (ahl.DeviceLife)
 kills() { grep -c 'LMKD-KILL' $O/client.txt; }
 sleep 30; K0=$(kills)
 echo "before: kills $K0; $(tail -1 $O/client.txt)" >> $O/summary.txt
@@ -67,7 +67,7 @@ LP=$(for p in /proc/[0-9]*; do [ "$(tr '\0' ' ' < $p/cmdline 2>/dev/null)" = "/s
 ticks() { awk '{print $14 + $15}' /proc/$LP/stat; }
 sleep 2; C0=$(ticks); sleep 30; C1=$(ticks); A2=$(grep ' alive ' $O/client.txt | tail -1 | sed 's/.* alive //'); P2=$(tail -1 $O/client.txt | sed 's/.* psi \([0-9. ]*\) alive.*/\1/')
 echo "nothing left to end: alive $A2; psi $P2; lmkd $LP took $((C1 - C0)) ticks in 30 s" >> $O/summary.txt
-kill $GP 2>/dev/null; wait $GP 2>/dev/null; pkill -f "$HERE/lmkstall.py" 2>/dev/null; rm -f $O/stall.bin
+kill $GP 2>/dev/null; wait $GP 2>/dev/null; kill $(world_pids "$HERE/lmkstall.py") 2>/dev/null; rm -f $O/stall.bin
 sleep 3; touch $O/client-stop; sleep 2
 grep -a "lowmemorykiller: Kill 'python3'" $L | sed 's/.*lowmemorykiller: //' | tail -n +5 > $O/kills-2.txt; cat $O/kills-2.txt >> $O/summary.txt
 chk "no file pages left: lmkd ended the previous app, then the service, no other" "[ \"\$(sed -n 's/.*LMKD-KILL \\([a-z0-9]*\\) .*/\\1/p' $O/client.txt | tr '\\n' ' ')\" = 'cached950 cached920 cached910 cached900 previous700 service500 ' ]"

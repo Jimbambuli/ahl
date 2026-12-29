@@ -4,6 +4,6 @@ group=2
 order=263
 files="anr.sh world.sh serving.sh pwprivate.sh"
 part() {
-  T0=$(date +%s); O=$LOGD/smoke-anr   # an app that does not respond: its report in /data/anr, which it reads as its exit's trace; old reports go; snapshot-profile
+  T0=$(date +%s); O=$LOGD/smoke-anr   # an app that does not respond: its report in /data/anr, which it reads as its exit's trace; old reports go
   if guard $O env bash $TREE/broker/anr.sh $TREE $O > $O.txt 2>&1; then echo "anr      ok $(( $(date +%s)-T0 )) s ($O)"; else echo "anr      FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed anr; fi
 }

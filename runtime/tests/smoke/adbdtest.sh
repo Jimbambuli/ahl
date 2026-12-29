@@ -2,20 +2,17 @@
 ok=0
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
 rm -f $O/summary.txt
-P=io.github.jimbambuli.ahl.st DP=io.github.jimbambuli.ahl.stdbg BL=$AHL_HOME/log/broker.log
+P=io.github.jimbambuli.ahl.st DP=io.github.jimbambuli.ahl.stdbg BL=$AHL_HOME.outside/log/broker.log
 . $T/broker/layout.sh; ahl_layout $AHL_HOME
-box() { local t=$1; shift; AHL_TREE=$t AHL_B=$t/broker bash $t/broker/box.sh "$@"; }
-# this test's processes of a program (its sandboxes show this directory's files, in mountinfo by their path in the file system)
-read -r FSR FST < <(findmnt -nro FSROOT,TARGET -T $O); FSR=${FSR%/}/${O#${FST%/}/}
-mine() { local p; for p in $(pgrep -u $(id -u) -f "$1"); do grep -qF -e "$FSR/run/ahl/" -e "$O/run/ahl/" /proc/$p/mountinfo /proc/$p/environ 2> /dev/null && echo $p; done; }
+box() { local t=$1; shift; AHL_TREE=$t AHL_B=$t/broker AHL_N= $t/own/bin/ahl sandbox "$@"; }
 prop() { local p; p=$(mine '^/system/bin/app_process64 .*ahl\.D broker' | head -1); nsenter -t $p -U -m --preserve-credentials env -i /system/bin/getprop $1; }
 stopworld() { $CLI stop > /dev/null 2>&1; for i in $(seq 100); do flock -n $AHL_HOME/broker.lock true && return; sleep 0.1; done; }
-apps() { $1/broker/ahl --install $T/broker/st.apk; $1/broker/ahl --install $T/broker/st_dbg.apk; $1/broker/ahl start $P; $1/broker/ahl start $DP; }
+apps() { $1/own/bin/ahl --install $T/broker/st.apk; $1/own/bin/ahl --install $T/broker/st_dbg.apk; $1/own/bin/ahl start $P; $1/own/bin/ahl start $DP; }
 none() {   # TREE WHAT: no adbd, nothing of it
   chk "$2: init.svc.adbd is stopped" '[ "$(prop init.svc.adbd)" = stopped ]'
   chk "$2: no address for adbd, no adbd, no socket of it" '[ -z "$(prop service.adb.listen_addrs)" ] && [ -z "$(mine ^/apex/com.android.adbd/bin/adbd)" ] && [ ! -e $AHL_SHELL/adbd.sock ] && [ ! -e $AHL_SHELL/jdwp.sock ]'
   r=0; box $1 adbd > $O/box-adbd.txt 2>&1 < /dev/null || r=$?
-  chk "$2: box.sh adbd is refused" '[ $r = 2 ]'
+  chk "$2: ahl sandbox adbd is refused" '[ $r = 2 ]'
   AHL_BOX_TRACE=1 box $1 am cmd dumpsys -l > /dev/null 2> $O/trace.txt
   chk "$2: the shell has no socket to read the log" 'grep -q "/dev/socket/logdw" $O/trace.txt && ! grep -q logdr $O/trace.txt'
   chk "$2: no run-as: no socket of it, nothing of it in a debuggable app" '[ ! -e $AHL_RUN/sock/runas.sock ] && [ -n "$(mine "^$DP\$")" ] && ! grep -qE " /test/run-as | /data/local/tmp " /proc/$(mine "^$DP\$" | head -1)/mountinfo'
@@ -29,11 +26,11 @@ stopworld
 N=$O/tree; mkdir -p $N/device $N/broker; for e in $T/*; do [ ${e##*/} = device ] || [ ${e##*/} = broker ] || ln -s $(readlink -f $e) $N/${e##*/}; done
 for d in device broker; do for e in $T/$d/*; do [ ${e##*/} = test ] || cp -a --reflink=auto $e $N/$d/; done; done
 export AHL_TEST_ADBD=1
-AHL_TREE=$N $N/broker/ahl boot; AHL_TREE=$N apps $N > $O/apps2.txt 2>&1
+AHL_TREE=$N $N/own/bin/ahl boot; AHL_TREE=$N apps $N > $O/apps2.txt 2>&1
 none $N "a tree without the test part, AHL_TEST_ADBD=1"
 stopworld
 # a test world and an adb server of its own, in a network namespace of its own, without USB
-mkdir -p $O/adbhome/.android $AHL_SHELL/misc/adb; export HOME=$O/adbhome ADB_MDNS_AUTO_CONNECT=0 ADB_USB=0 ADB_EMU=0
+mkdir -p $O/adbhome/.android $AHL_SHELL/misc/adb; unset TMPDIR; export HOME=$O/adbhome ADB_MDNS_AUTO_CONNECT=0 ADB_USB=0 ADB_EMU=0
 AD=$(readlink -f $T/device)/test/host/adb; $AD keygen $HOME/.android/adbkey; cp $HOME/.android/adbkey.pub $AHL_SHELL/misc/adb/adb_keys
 $CLI boot   # the world starts adbd
 for i in $(seq 300); do [ -S $AHL_SHELL/adbd.sock ] && break; sleep 0.1; done

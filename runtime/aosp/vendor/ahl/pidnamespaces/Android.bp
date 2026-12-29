@@ -1,0 +1,11 @@
+// The pids and tids of an app's own pid namespace, as the system's services translate them: compiled into services.core, which calls it
+// (frameworks/base the-pids-an-app-knows-itself-by). The licence is that of the services.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+filegroup {
+    name: "ahl_pid_namespaces_srcs",
+    srcs: ["src/**/*.java"],
+    visibility: ["//frameworks/base/services/core"],
+}

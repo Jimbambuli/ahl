@@ -13,7 +13,7 @@ more() { [ $(n "$1") -gt $2 ]; }   # REGEX N: more than N lines by now
 menu() { local e=$(n '^end'); echo menu >&5; await 20 more '^end' $e; awk '/^end/ {l = m; m = ""} /^entry/ {m = m $0 "\n"} END {printf "%s", l}' $TT > $O/menu-$1.txt; }   # NAME
 click() { echo "click $1" >&5; await 20 grep -q "^clicked $1" $TT; }
 token() { $T/own/bin/testlaunch $1 > $O/token.txt 2> $O/token.log & LP=$!; await 10 grep -q '^token ' $O/token.txt; echo "token $(sed -n 's/^token //p' $O/token.txt)" >&5; sleep 0.5; }   # the desktop's token of a click
-cfg() { timeout 60 bash $B/box.sh am config "$@" 2> /dev/null; }
+cfg() { timeout 60 $T/own/bin/ahl sandbox am config "$@" 2> /dev/null; }
 focus() { dumpsys window 2> /dev/null | grep -m1 'mCurrentFocus=' | grep -q "$1/"; }
 tray; : > $O/broker.log; { await 60 more '^icon' 0; grep -c 'step boot ok' $O/broker.log > $O/early.txt; menu early; } & W=$!   # a world that starts beside a tray
 WORLD_MAX_S=120 world_start 5>&-; wait $W; await 20 more '^title AHL ends at' 0; menu up; trayend; world_stop; mv $TT $O/tray-early.txt; : > $TT

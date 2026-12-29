@@ -26,7 +26,7 @@ public:
 private:
     VaapiControl();
     [[noreturn]] static void watch();             // ends this process with the helper
-    int32_t ask(ahl_vaapi_msg* m, int32_t* fd);   // with mLock: a request, then its answer in m; 0 or -EPIPE
+    int32_t ask(ahl_vaapi_msg* m, int32_t* fd);   // with mLock: a request, then its answer in m; 0, -EPIPE or -ETIMEDOUT
     std::mutex mLock;
     uint64_t mTag = 0;
     uint32_t mKinds = 0;
@@ -35,8 +35,8 @@ private:
     bool mLimitsKnown[AHL_VAAPI_KINDS] = {};
 };
 
-// one decoder or encoder of the helper. Every call answers -EPIPE once the helper is gone (the component then fails
-// with C2_CORRUPTED; there is no other codec behind it).
+// one decoder or encoder of the helper. Every call answers -EPIPE once the helper is gone; one that has no answer in time
+// answers -ETIMEDOUT, and the session is as gone (the component then fails with C2_CORRUPTED; there is no other codec behind it).
 class VaapiSession {
 public:
     // a decoded picture; its colour description and HDR metadata as the bitstream has them (ahl_vaapi_msg's FRAME)
@@ -70,6 +70,7 @@ public:
 
 private:
     int32_t ensureInput(uint32_t size);
+    int32_t receive(ahl_vaapi_msg* m, int32_t* fd);
     const bool mEncoder;
     int32_t mSock = -1;
     int32_t mError = 0;

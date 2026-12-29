@@ -293,7 +293,7 @@ def world(a):
             with zipfile.ZipFile(out + '/' + f) as z:
                 if 'assets/NOTICE.html.gz' not in z.namelist():
                     error('no NOTICE in the APEX', f)
-        if f.endswith('/webview.apk'):
+        if f.endswith('/AhlWebView.apk'):
             with open(L + '/webview-credits.html.gz', 'wb') as raw, gzip.GzipFile('', 'wb', 9, raw, 0) as h:
                 h.write(webview_credits(out + '/' + f, a.brotli))
     finish()

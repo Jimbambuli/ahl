@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "rpcrace": a client that goes away or breaks the protocol while setting up its RPC session ends its own session, never the broker.
-# rpcrace.py plays it at the shell's socket: vanished connections, killed half-set-up processes, reference-count breaks on the server's binder, session-id misuse (frameworks/native rpc-client-gone-while-connecting, rpc-protocol-break-ends-the-session, rpc-connections-on-demand, rpc-death-notices, rpc-root-object-without-the-lock), and sessions holding a Java service binder ended on a connection thread (must be a Java VM thread).
+# rpcrace.py plays it at the shell's socket: vanished connections, killed half-set-up processes, reference-count breaks on the server's binder, session-id misuse (frameworks/native rpc-client-gone-while-connecting, rpc-session-ends-within-a-command, rpc-hooks, rpc-root-object-without-the-lock), and sessions holding a Java service binder ended on a connection thread (must be a Java VM thread).
 # usage: rpcrace.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
 #        rpcrace.sh in OUTDIR      inside the world's sandbox, beside the broker
 #        rpcrace.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
@@ -11,8 +11,8 @@ if [ "$mode" = in ]; then
   O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME
   exec > $O/in.txt 2>&1
   . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
-  sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
-  exec 9> $AHL_RUN/cmd.lock; flock -s 9   # a command's lock as box.sh am holds it: the broker stays while no app runs (ahl.DeviceLife)
+  sh() { timeout 120 /app/ahl/own/bin/ahl sandbox am cmd cmd "$@"; }
+  exec 9> $AHL_OUTSIDE/cmd.lock; flock -s 9   # a command's lock as ahl sandbox am holds it: the broker stays while no app runs (ahl.DeviceLife)
   broker() { for p in /proc/[0-9]*; do case "$(readlink $p/exe)" in */system/bin/app_process64) tr '\0' ' ' < $p/cmdline 2>/dev/null | grep -q 'ahl.D broker' && echo ${p#/proc/};; esac; done | head -1; }
   sh package list packages android > $O/cmd-before.txt 2>&1
   echo "before $(broker)" > $O/race.txt
@@ -38,15 +38,16 @@ if [ "$mode" = check ]; then
   chk "$N times a connection for the server's calls that takes no data: its session ended, the next one served" "[ \$(grep -c '^gone [0-9]*: session ended served\$' $O/race.txt) = $N ]"
   chk "... the server's init failed on each and ended only that connection (libbinder's log)" "[ \$(grep -ac 'RpcServer: Could not add a connection for calls to the client of a session' $O/logcat.txt) -ge $N ]"
   chk "$N times a process killed with its session's connections half set up: the next session served" "[ \$(grep -c '^killed [0-9]*: signal 9 served\$' $O/race.txt) = $N ]"
-  chk "$N times a binder of the server released by nothing: the session ended, the next one served" "[ \$(grep -c '^zero [0-9]*: session ended served\$' $O/race.txt) = $N ]"
-  chk "$N times a binder of the server released with a oneway call on it still waiting for its turn: the session ended, the next one served" "[ \$(grep -c '^pending [0-9]*: session ended served\$' $O/race.txt) = $N ]"
-  chk "... each of these was told and ended that session only (libbinder's log)" "[ \$(grep -ac 'requested decStrong for [0-9]* of 0. Terminating' $O/logcat.txt) -ge $N ] && [ \$(grep -ac 'Binder released by the far side with 1 oneway calls waiting' $O/logcat.txt) -ge $N ]"
+  chk "$N times a binder of the server released by nothing: ignored, its count as before; the session ended with its last release" "[ \$(grep -c '^zero [0-9]*: answered, then session ended served\$' $O/race.txt) = $N ]"
+  chk "$N times a binder of the server released with a oneway call on it still waiting for its turn: the call kept it, had its turn, the session ended with it" "[ \$(grep -c '^pending [0-9]*: answered, then session ended served\$' $O/race.txt) = $N ]"
+  chk "$N times a binder of the server called after its release: the session ended, the next one served" "[ \$(grep -c '^unheld [0-9]*: held answered, released, the root answered, then session ended served\$' $O/race.txt) = $N ]"
+  chk "... each of those calls told (libbinder's log)" "[ \$(grep -ac 'Unknown binder address or non-local binder, not address' $O/logcat.txt) -ge $N ]"
   chk "$N times oneway calls behind one that never comes, 16 of 1 MB: the session ended, the next one served" "[ \$(grep -c '^hoard [0-9]*: session ended served\$' $O/race.txt) = $N ]"
   chk "$N times 16 of 250 descriptors: the session ended, the next one served" "[ \$(grep -c '^hoardfds [0-9]*: session ended served\$' $O/race.txt) = $N ]"
   chk "$N times further connections of a session, for its calls and for the server's: taken from its own process, refused from another one that knows its id; the session lives on" "[ \$(grep -c '^other [0-9]*: own process: taken taken, another process: refused refused, session alive served\$' $O/race.txt) = $N ]"
   chk "$N times 25 connections for the server's calls from the session's own process: 20 taken (16 + 4), 5 refused; the session lives on" "[ \$(grep -c '^full [0-9]*: taken 20 refused 5, session alive served\$' $O/race.txt) = $N ]"
-  chk "... each of those refusals told (libbinder's log)" "[ \$(grep -ac 'RpcServer: Connection for calls to the client of a session that has 20 of them refused' $O/logcat.txt) -ge $(( 5 * N )) ]"
-  chk "... each refusal told (libbinder's log)" "[ \$(grep -ac 'RpcServer: Connection of pid [0-9]* for the session of pid [0-9]* refused' $O/logcat.txt) -ge $(( 2 * N )) ]"
+  chk "... each of those refusals told (libbinder's log)" "[ \$(grep -ac 'RpcIdentity: Connection for calls to the client of a session that has 20 of them refused' $O/logcat.txt) -ge $(( 5 * N )) ]"
+  chk "... each refusal told (libbinder's log)" "[ \$(grep -ac 'RpcIdentity: Connection of pid [0-9]* for the session of pid [0-9]* refused' $O/logcat.txt) -ge $(( 2 * N )) ]"
   chk "$N times a session that holds a Java service's binder, ended on a connection for the server's calls that takes no data: the next one served" "[ \$(grep -c '^heldgone [0-9]*: session ended served\$' $O/race.txt) = $N ]"
   chk "$N times ... ended on a connection for the client's calls closed before its init: the next one served" "[ \$(grep -c '^heldclosed [0-9]*: session ended served\$' $O/race.txt) = $N ]"
   chk "$N times ... with 8 further connections for its calls, whose threads end it at the same time: the next one served" "[ \$(grep -c '^heldjoined [0-9]*: session ended served\$' $O/race.txt) = $N ]"

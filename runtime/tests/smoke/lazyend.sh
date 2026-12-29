@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "lazyend": a lazy native service lives as long as it has clients, as on a device: artd registers with LazyServiceRegistrar, the broker's service manager counts its clients (ahl.ClientCallbacks) and artd unregisters and exits.
-# Covers the first-start boot dexopt, artd restarting for an app's dexopt, artd in use never ended, an app may not register a client callback or unregister a service, and the allocator's Vulkan device (minigbm closes it 10 s after the last query).
+# Covers the first-start boot dexopt, artd restarting for an app's dexopt, artd in use never ended, an app may not register a client callback or unregister a service, and the allocator's Vulkan device (minigbm keeps it open while an app is and closes it 10 s after the last one).
 # The test asks the broker's runtime for a collection each second (SIGUSR1) so that a proxy's release does not depend on when the heap next fills.
 # usage: lazyend.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
 #        lazyend.sh in OUTDIR      inside the world's sandbox, beside the broker
@@ -12,8 +12,8 @@ if [ "$mode" = in ]; then
   O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=$B
   exec > $O/in.txt 2>&1
   . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
-  sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
-  exec 9> $AHL_RUN/cmd.lock; flock -s 9   # a command's lock as box.sh am holds it: the broker stays while no app runs (ahl.DeviceLife)
+  sh() { timeout 120 /app/ahl/own/bin/ahl sandbox am cmd cmd "$@"; }
+  exec 9> $AHL_OUTSIDE/cmd.lock; flock -s 9   # a command's lock as ahl sandbox am holds it: the broker stays while no app runs (ahl.DeviceLife)
   n() { grep -c "$1" $O/broker.log; }   # lines of the broker's log
   artds() { for p in /proc/[0-9]*; do tr '\0' ' ' < $p/cmdline 2>/dev/null | grep -q '^/apex/com.android.art/bin/artd' && echo $p; done | wc -l; }   # artd's processes
   broker() { for p in /proc/[0-9]*; do case "$(readlink $p/exe)" in */system/bin/app_process64) tr '\0' ' ' < $p/cmdline 2>/dev/null | grep -q 'ahl.D broker' && echo ${p#/proc/};; esac; done | head -1; }
@@ -39,15 +39,20 @@ if [ "$mode" = in ]; then
   sh activity start-activity -W -n $PM/.Main --es url lazy > $O/start-mod.txt 2>&1
   for i in $(seq 300); do grep -qs 'MOD lazy done' $AHL_LOG/$PM.log && break; sleep 0.1; done
   grep -a 'MOD lazy ' $AHL_LOG/$PM.log | sed 's/.*MOD lazy /lazy /' > $O/app-lazy.txt
-  mg() { grep -ac "minigbm:.*$1" $O/logcat.txt; }
-  closed() { local i; for i in $(seq 300); do [ $(mg 'closed: no layout asked') -ge $(mg 'linear layouts from') ] && break; sleep 0.1; done   # within 30 s
-    [ $(mg 'closed: no layout asked') = $(mg 'linear layouts from') ] && echo yes || echo no; }
+  AP=$(grep -a 'minigbm:.*\( strides\? \)' $O/logcat.txt | awk '{print $3; exit}')   # the allocator: it alone lays out buffers
+  mg() { grep -a "minigbm:.*$1" $O/logcat.txt | awk -v p=$AP '$3 == p {n++} END {print n + 0}'; }
+  closed() { local i; for i in $(seq 300); do [ $(mg 'closed: not used') -ge $(mg 'opened in') ] && break; sleep 0.1; done   # within 30 s
+    [ $(mg 'closed: not used') = $(mg 'opened in') ] && echo yes || echo no; }
   sh activity start-activity -W -n $P/.Main > $O/start-hello.txt 2>&1
-  TK=$(timeout 60 bash $B/box.sh am cmd dumpsys activity activities | grep -oE "#[0-9]+ type=standard A=[0-9]+:$P" | head -1 | cut -d' ' -f1 | tr -d '#')
-  a="idle closed $(closed)"; o=$(mg 'linear layouts from')
+  TK=$(timeout 60 /app/ahl/own/bin/ahl sandbox am cmd dumpsys activity activities | grep -oE "#[0-9]+ type=standard A=[0-9]+:$P" | head -1 | cut -d' ' -f1 | tr -d '#')
+  sleep 25; a="idle with an app: open $(( $(mg 'opened in') - $(mg 'closed: not used') ))"; o=$(mg 'opened in')
   sh activity task resize $TK 0 0 517 389 > $O/resize.txt 2>&1
-  for i in $(seq 100); do [ $(mg ' 517x389 in .* strides ') -ge 1 ] && break; sleep 0.1; done
-  echo "alloc: $a, a new size: layouts $(mg ' 517x389 in .* strides ') opened $(( $(mg 'linear layouts from') - o )), closed again $(closed)" >> $O/lazy.txt
+  for i in $(seq 100); do [ $(mg ' 517x389 in .* strides\? ') -ge 1 ] && break; sleep 0.1; done
+  a="$a, a new size: layouts $(mg ' 517x389 in .* strides\? ') opened $(( $(mg 'opened in') - o ))"
+  sh activity task resize $TK 0 0 600 400 >> $O/resize.txt 2>&1; sh input keyevent HOME >> $O/resize.txt 2>&1; sleep 25   # (behind the home task: minimized)
+  a="$a, minimized: open $(( $(mg 'opened in') - $(mg 'closed: not used') ))"
+  for t in $(timeout 60 /app/ahl/own/bin/ahl sandbox am cmd dumpsys activity activities | grep -oE '#[0-9]+ type=standard' | tr -dc '0-9\n' | sort -u); do sh activity stack remove $t >> $O/resize.txt 2>&1; done
+  echo "alloc: $a, without apps closed $(closed)" >> $O/lazy.txt
   : > $O/in-done; exit 0
 fi
 
@@ -59,7 +64,7 @@ if [ "$mode" = check ]; then
   chk "artd's service is added as a native service's (the broker names no refusal of it: it is no HAL's instance)" "grep -q 'servicemanager: .*artd' $O/broker.log && ! grep -q 'artd not added' $O/broker.log && ! grep -q 'hals: .* not added from uid .*: not declared' $O/broker.log"
   chk "artd registers its client callback and hears of its client (LazyServiceRegistrar, the broker's service manager)" "grep -q 'servicemanager: notifying artd they do (previously: don.t) have clients' $O/broker.log"
   chk "without a client it hears so at the service manager's interval, unregisters and exits; its sandbox ends, init.svc.artd is stopped" "line 'end 1: exited 1 unregistered 1 after [0-9]* s, processes 0, init.svc.artd stopped' > /dev/null && grep -q 'servicemanager: notifying artd they don.t (previously: do) have clients when we now have no record of a client' $O/broker.log"
-  chk "an app installed: artd starts again, its dexopt succeeds (the code next to the APK)" "line 'install: started 2 ' > /dev/null && grep -q '^Success' $O/install-hello.txt && grep -q '/oat/x86_64/base.odex [1-9]' $O/oat-hello.txt"
+  chk "an app installed: artd starts again, its dexopt succeeds (the code next to the APK)" "line 'install: started 2 ' > /dev/null && grep -q '^Success' $O/install-hello.txt && grep -qE '/oat/(x86_64|arm64)/base.odex [1-9]' $O/oat-hello.txt"
   chk "... and ends again" "line 'end 2: exited 2 unregistered 2 after [0-9]* s, processes 0, init.svc.artd stopped' > /dev/null"
   chk "artd in use (an app compiled again and again for 30 s) is not ended: every dexopt succeeds, the same artd, never told that it has no client" "line 'use: ' | grep -qE '^use: [0-9]+ s compiles ([0-9]+) successful \\1 started 3 exited 2 told no clients 0 processes [1-9]' && ! line 'use: ' | grep -q 'compiles 0 '"
   chk "... and ends after its last use" "line 'end 3: exited 3 unregistered 3 after [0-9]* s, processes 0, init.svc.artd stopped' > /dev/null"
@@ -67,7 +72,7 @@ if [ "$mode" = check ]; then
   chk "an app may neither register a client callback nor unregister a service: SecurityException, for a service it finds and one it does not" "[ \"\$(cat $O/app-lazy.txt)\" = 'lazy activity found true register SecurityException unregister SecurityException
 lazy artd found false register SecurityException unregister SecurityException
 lazy done' ]"
-  chk "the allocator's Vulkan device is closed when no layout was asked for 10 s; a window of a new size opens it once for its layout, and it closes again" "line 'alloc: idle closed yes, a new size: layouts 1 opened 1, closed again yes' > /dev/null && grep -aq 'minigbm:.*linear layouts from' $O/logcat.txt"
+  chk "the allocator's Vulkan device stays open while an app is, also a minimized one: a new size does not open it; without apps it closes" "line 'alloc: idle with an app: open 1, a new size: layouts [1-9][0-9]* opened 0, minimized: open 1, without apps closed yes' > /dev/null"
   sed 's/^/info /' $O/lazy.txt >> $O/summary.txt
   exit $ok
 fi

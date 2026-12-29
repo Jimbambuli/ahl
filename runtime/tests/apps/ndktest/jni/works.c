@@ -387,6 +387,14 @@ static const char *buffers(void)
 		memcpy(x, msg, sizeof x);
 		x[H_ID] = id++;
 		if (forged(AHardwareBuffer_recvHandleFromUnixSocket, x, n, f, nfds)) strcat(took, k ? " region-memfd" : " plane-memfd");
+		if (!k) {   /* it keeps its size now, but a seal against writing may still come, and then has */
+			fcntl(f[k], 1033 /* F_ADD_SEALS */, 2 /* SHRINK */);
+			x[H_ID] = id++;
+			if (forged(AHardwareBuffer_recvHandleFromUnixSocket, x, n, f, nfds)) strcat(took, " plane-to-be-sealed");
+			fcntl(f[k], 1033, 1 | 16 /* SEAL, FUTURE_WRITE */);
+			x[H_ID] = id++;
+			if (forged(AHardwareBuffer_recvHandleFromUnixSocket, x, n, f, nfds)) strcat(took, " plane-read-only");
+		}
 		close(f[k]);
 	}
 	for (int k = 0; k < nfds; k++) cut |= ftruncate(fds[k], 0) == 0;

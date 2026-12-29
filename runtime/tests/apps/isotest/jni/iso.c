@@ -24,8 +24,8 @@ static int64_t open_flags(int64_t f) {
 }
 static int64_t as_arm64(int64_t n, int64_t* v) {
     static const int16_t same[][2] = {{0, 63}, {1, 64}, {3, 57}, {5, 80}, {17, 67}, {41, 198}, {42, 203}, {49, 200}, {50, 201}, {53, 199}, {55, 209}, {59, 221}, {62, 129}, {63, 160}, {76, 45},
-        {101, 117}, {129, 138}, {140, 141}, {141, 140}, {144, 119}, {145, 120}, {155, 41}, {157, 167}, {188, 5}, {200, 130}, {234, 131}, {254, 27}, {262, 79},
-        {263, 35}, {267, 78}, {268, 53}, {272, 97}, {280, 88}, {294, 26}, {298, 241}, {302, 261}, {308, 268}, {310, 270}, {311, 271}, {316, 276}, {319, 279},
+        {101, 117}, {129, 138}, {140, 141}, {141, 140}, {144, 119}, {145, 120}, {155, 41}, {157, 167}, {188, 5}, {200, 130}, {234, 131}, {254, 27}, {258, 34}, {262, 79},
+        {263, 35}, {266, 36}, {267, 78}, {268, 53}, {272, 97}, {280, 88}, {294, 26}, {298, 241}, {302, 261}, {308, 268}, {310, 270}, {311, 271}, {316, 276}, {319, 279},
         {321, 280}, {322, 281}};
     switch (n) {
     case 2: v[3] = v[2]; v[2] = open_flags(v[1]); v[1] = v[0]; v[0] = -100; return 56;  // open: openat(AT_FDCWD, ...)
@@ -124,4 +124,35 @@ JNIEXPORT jlong JNICALL Java_io_github_jimbambuli_ahl_isotest_Try_swap(JNIEnv* e
     } while ((t[0] - t0[0]) * 1000 + (t[1] - t0[1]) / 1000000 < ms);
     sys(exit_nr, 0, 0, 0, 0, 0, 0);
     return 0;
+}
+
+// childOpen(path, orphan): what a process forked here gets from opening path (a descriptor or -errno); orphan: one whose own parent has ended
+JNIEXPORT jlong JNICALL Java_io_github_jimbambuli_ahl_isotest_Try_childOpen(JNIEnv* env, jclass c, jstring path, jboolean orphan) {
+#if defined(__aarch64__)
+    const int64_t clone_nr = 220, pipe_nr = 59, read_nr = 63, write_nr = 64, open_nr = 56, sleep_nr = 101, exit_nr = 94, close_nr = 57, wait_nr = 260;
+#else
+    const int64_t clone_nr = 56, pipe_nr = 293, read_nr = 0, write_nr = 1, open_nr = 257, sleep_nr = 35, exit_nr = 231, close_nr = 3, wait_nr = 61;
+#endif
+    int32_t p[2];
+    const char* f = (*env)->GetStringUTFChars(env, path, 0);
+    int64_t r = sys(pipe_nr, (int64_t)p, 0, 0, 0, 0, 0);
+    if (r < 0) return r;
+    const int64_t child = sys(clone_nr, 17, 0, 0, 0, 0, 0);   // SIGCHLD
+    if (child == 0) {
+        if (orphan) {
+            if (sys(clone_nr, 17, 0, 0, 0, 0, 0) != 0) sys(exit_nr, 0, 0, 0, 0, 0, 0);
+            const int64_t t[2] = {0, 200000000};
+            sys(sleep_nr, (int64_t)t, 0, 0, 0, 0, 0);
+        }
+        r = sys(open_nr, -100, (int64_t)f, 0, 0, 0, 0);
+        sys(write_nr, p[1], (int64_t)&r, sizeof r, 0, 0, 0);
+        sys(exit_nr, 0, 0, 0, 0, 0, 0);
+    }
+    sys(close_nr, p[1], 0, 0, 0, 0, 0);
+    r = child;
+    if (child > 0 && sys(read_nr, p[0], (int64_t)&r, sizeof r, 0, 0, 0) != sizeof r) r = -9997;
+    sys(close_nr, p[0], 0, 0, 0, 0, 0);
+    if (child > 0) sys(wait_nr, child, 0, 0, 0, 0, 0);
+    (*env)->ReleaseStringUTFChars(env, path, f);
+    return r;
 }

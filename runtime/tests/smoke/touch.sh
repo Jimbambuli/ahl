@@ -13,7 +13,7 @@ if [ -z "$AHL_WINDOW_SESSION" ]; then   # the test session's bus (no service act
 fi
 [ "$XDG_RUNTIME_DIR" = $O/xdg ] || exit 2   # never the desktop's own session
 ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png
-H=$(mktemp -d /tmp/ahl-window.XXXXXX)   # short: its sockets' paths have at most 108 bytes
+H=$(mktemp -d /tmp/ahl-window.XXXXXX); mkdir -p $H.outside/log; : >> $H.outside/cmd.lock   # short: its sockets' paths have at most 108 bytes
 mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings
 if [ $C = kwin ]; then
   QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > $O/kwin.log 2>&1 & KP=$!
@@ -24,11 +24,11 @@ for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done
 export WAYLAND_DISPLAY=ahlwin
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
-  --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
+  --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --bind $H.outside $H.outside --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk --setenv WAYLAND_DISPLAY ahlwin)   # as window.sh
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
 # world [N]: a world (logcatN.txt, broker.log or brokerN.log), until doneN; BW its session
-world() { setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
+world() { setsid nice -n 19 "${SB[@]}" bash -c '/app/ahl/own/bin/ahl world & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > '$O'/logcat'$1'.txt 2>&1 &
   for i in $(seq 1800); do [ -e '$O'/done'$1' ] && break; kill -0 $w || break; sleep 0.1; done
@@ -38,8 +38,8 @@ world_end() { touch $O/done$1; for i in $(seq 100); do kill -0 $BW 2>/dev/null |
   kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done; }
 world
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
-sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
-shell() { timeout 120 bash $B/box.sh am cmd "$@"; }    # the shell's own commands (config, start)
+sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
+shell() { timeout 120 $T/own/bin/ahl sandbox am cmd "$@"; }    # the shell's own commands (config, start)
 L=$O/logcat.txt
 waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(grep -cE "$1" $L) -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
 F=$T/own/bin/fakein
@@ -113,6 +113,15 @@ if [ -n "$Hh" ]; then
     tdown 0 $((X2 + W2 / 2)) $((Y2 + H2 / 2)) tframe sleep 60 tup 0 tframe sleep 300; keep finger; }
   if [ -n "$H2" ]; then
     FX=$((X2 + W2 / 2)); FY=$((Y2 + H2 / 2)); FO=$((X2 - 60)); [ $FO -gt 0 ] || FO=$((X2 + W2 + 60))
+    # an app that hides the pointer at a touch until the mouse moves (key B), then one that hides it for the mouse too (key N)
+    look() { tail -n +$((M + 1)) $L | grep -aoE 'hwc3-wayland: pointer ([a-z_]+|own bitmap .*) on task' | grep -v ' touch ' > $O/$1.look; }
+    input abs $((FX + 9)) $FY sleep 200 key 48 1 sleep 40 key 48 0 sleep 300
+    mark; input btn 272 1 sleep 60 btn 272 0 sleep 700 btn 272 1 sleep 5 btn 272 0 sleep 700; keep fhide; look fhide
+    mark; input abs $FX $FY sleep 300; keep fmove; look fmove
+    mark; input key 49 1 sleep 40 key 49 0 sleep 300 abs $((FX + 9)) $FY sleep 300; keep fnone; look fnone
+    mark; input btn 272 1 sleep 60 btn 272 0 sleep 500; keep fnone2; look fnone2
+    sh activity force-stop $P > /dev/null 2>&1; sleep 1; shell start $P > $O/start2b.txt 2>&1; waitfor "hwc3-wayland: task [0-9]+: app $P " 20 3
+    T2=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | tail -1 | awk '{print $3}' | tr -d :); waitfor "hwc3-wayland: -> broker: shown $T2( |\$)" 20; sleep 2
     mark; input abs $FX $FY sleep 200 btn 273 1 sleep 60 btn 273 0 sleep 300; keep fright
     mark; input btn 272 1 sleep 40 abs $((FX + 2)) $FY sleep 20 abs $((FX + 3)) $((FY + 2)) sleep 40 btn 272 0 sleep 300 abs $FX $FY sleep 200; keep ftap
     mark; input btn 274 1 sleep 60 btn 274 0 sleep 300; keep fmiddle
@@ -126,6 +135,7 @@ if [ -n "$Hh" ]; then
     # the focus goes to another app's window while the finger is down
     G=${P%test}game; sh package install -S $(stat -c %s $B/gesturegame.apk) < $B/gesturegame.apk >> $O/install.txt 2>&1
     shell config get $G > $O/config-game.txt 2>&1; shell config put $G size 900x700 >> $O/config-size.txt 2>&1
+    sh package install -S $(stat -c %s $B/gestureengine.apk) < $B/gestureengine.apk >> $O/install.txt 2>&1; shell config get ${P%test}engine > $O/config-engine.txt 2>&1
     mark; input btn 272 1 sleep 100; shell start $G > $O/start3.txt 2>&1
     waitfor "hwc3-wayland: task [0-9]+: app $G " 20; T3=$(grep -oE "hwc3-wayland: task [0-9]+: app $G " $L | tail -1 | awk '{print $3}' | tr -d :)
     waitfor "hwc3-wayland: -> broker: shown $T3( |\$)" 20; sleep 2; input btn 272 0 sleep 300; keep ffocus
@@ -197,6 +207,10 @@ seq_() { awk '{k = ""} /^hover ACTION_HOVER_ENTER/ {k = "h+"} /^hover ACTION_HOV
 # a one-finger swipe of STEP: its MOVEs and how far UP is from DOWN in x
 swipe() { awk '/^touch ACTION_(DOWN|MOVE|UP) n 1 touchscreen/ {match($0, /p0=[-0-9.]+/); x = substr($0, RSTART + 3, RLENGTH - 3)
     if (/ACTION_DOWN/) d = x; else if (/ACTION_MOVE/) n++; else printf "%d %.0f", n, x - d}' $O/$1.txt 2>/dev/null; }
+chk "... an app that hides the pointer at a touch: it stays after the click, without a move ($(tail -1 $O/fhide.look 2>/dev/null))" \
+  "[ \$(grep -c '^touch ACTION_UP ' $O/fhide.txt) = 2 ] && grep -qx 'pointer empty' $O/fhide.txt && ! grep -qE 'pointer (hidden|own bitmap)' $O/fhide.look"
+chk "... and is there once the mouse moves ($(tail -1 $O/fmove.look 2>/dev/null))" "grep -qx 'pointer default' $O/fmove.txt && ! grep -qE 'pointer (hidden|own bitmap)' $O/fmove.look"
+chk "... an app that hides it for the mouse too: hidden, also after a click ($(tail -1 $O/fnone.look 2>/dev/null))" "tail -1 $O/fnone.look | grep -q 'pointer hidden' && grep -q '^touch ACTION_UP ' $O/fnone2.txt && ! grep -qv 'pointer hidden' $O/fnone2.look"
 chk "... the mouse's hover ends before the finger and comes back after it ($(seq_ finger))" "seq_ finger | grep -qE 'h-m Df Uf h\\+m'"
 chk "... a click with three pixels of motion stays a tap, no scroll (AOSP's slop: $(grep -m1 -oE 'slop [0-9]+' $L))" \
   "grep -q '^touch ACTION_MOVE n 1 touchscreen' $O/ftap.txt && grep -qx 'onSingleTapUp touchscreen' $O/ftap.txt && ! grep -q onScroll $O/ftap.txt"
@@ -218,6 +232,7 @@ chk "... another app takes the focus meanwhile: the touch has one end ($(seq_ ff
 chk "the default: off for an app, on for a game (its category), as the settings page gets it" "grep -qx 'mouse_touch=false' $O/config-default.txt && grep -qx 'mouse_touch=true' $O/config-game.txt && grep -qx 'mouse=null' $O/config-game.txt"
 chk "... the game's left button is a finger from the start ($(seq_ game))" "seq_ game | grep -q 'Df Uf' && ! seq_ game | grep -q Dm"
 chk "... a swipe with it in the game: one finger down, on its way and up, 200 px to the left ($(swipe gswipe))" "swipe gswipe | awk '{exit !(\$1 >= 5 && \$2 > -201 && \$2 < -199)}' && seq_ gswipe | grep -qE 'h-m Df Uf h\\+m' && ! grep -qE '^touch .* mouse' $O/gswipe.txt"
+chk "... and for an app that has a game engine's library and does not say it is a game" "grep -qx 'mouse_touch=true' $O/config-engine.txt && grep -qx 'mouse=null' $O/config-engine.txt"
 chk "... the user's choice goes before it: off, the mouse ($(seq_ game0))" "grep -qx 'mouse_touch=false' $O/config-game0.txt && grep -qx 'mouse=0' $O/config-game0.txt && seq_ game0 | grep -q 'Dm Um' && ! seq_ game0 | grep -q Df"
 # FILE: the touch features, sorted
 touchfeatures() { sed -n 's/^feature:android\.hardware\.\([a-z]*touch.*\)/\1/p' $O/$1.txt 2>/dev/null | sort | tr '\n' ' '; }
@@ -237,6 +252,6 @@ chk "... a drag with it selects text ($(grep '^selection' $O/dselect.txt | tail 
 [ $C = kwin ] && chk "the test's input refuses a step it does not know ($(cat $O/fakein-bad.txt))" "[ '$BAD' = 2 ]"
 chk "no crash, no error of the input reader" "! grep -aqE 'FATAL EXCEPTION|Fatal signal|InputReader.*(error|Error)' $L"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW1 > /dev/null && ! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
-mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
+mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H $H.outside
 cat $O/summary.txt
 exit $ok

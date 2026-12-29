@@ -1,0 +1,43 @@
+relocate_boot_image: relocate the boot image once, into files
+
+Each runtime that loads the boot image relocates it by a random offset, into
+pages of its own. On a device all apps inherit them from one zygote; in AHL
+every app has its own zygote, and each has 21 MB of them. This new program
+relocates the image once, as a runtime does, and writes the copy to files, with
+links to its oat and vdex files. All processes map that copy (-Ximage,
+-Xnorelocate) and share its pages. The address is random at each start of the
+world. The code is vendor/ahl/bootimage; the module is here because ART's
+libraries are visible below art alone; nothing
+of ART itself changes.
+
+diff --git a/relocate_boot_image/Android.bp b/relocate_boot_image/Android.bp
+new file mode 100644
+--- /dev/null
++++ b/relocate_boot_image/Android.bp
+@@ -0,0 +1,26 @@
++package {
++    default_applicable_licenses: ["art_license"],
++}
++
++// The boot image relocated once into files, which every process of a world maps at that address. With a copy of ART of its own:
++// libart.so does not export what it needs, and the ART APEX stays as it is.
++art_cc_binary {
++    name: "relocate_boot_image",
++    defaults: [
++        "art_defaults",
++        "libart_static_defaults",
++    ],
++    srcs: [":ahl_relocate_boot_image_srcs"],
++    target: {
++        android: {
++            compile_multilib: "first",
++            // the runtime's, which libart_static_defaults leaves to its user
++            shared_libs: [
++                "heapprofd_client_api",
++                "libdl_android",
++            ],
++            // the parser of odrefresh's cache info, inlined at link time, has a frame of 88 bytes more than ART's limit: a warning
++            ldflags: ["-Wl,--no-fatal-warnings"],
++        },
++    },
++}

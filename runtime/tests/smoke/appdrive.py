@@ -28,7 +28,7 @@ usage: appdrive.py OUTDIR APPLOG HOOKS FAKEIN RESOURCECLASS ACTION...
   dragcolor:C1,C2[=>PAT]   a drag with the left button from the middle of color C1 (RRGGBB) to that of C2
   tdragcolor:C1,C2[=>PAT]  the same with a finger
   dragin:RC,X,Y[=>PAT]     a drag from the window of the other client RC (e.g. testdnd) to X, Y of the app's window (as fake's at)
-  output:N[=>LOGPATTERN]   the desktop moves the app's windows to its output N (KWin scripting, virtual output Virtual-(N-1); gui.sh AHL_OUTPUT2)
+  output:N[=>LOGPATTERN]   the desktop moves the app's windows to its output N (KWin scripting, virtual output Virtual-(N-1))
   close:[=>LOGPATTERN]     the desktop closes the app's windows
   quiet:SECONDS,CPU,WAKES  PASS if the app uses at most CPU ms and its vsync thread wakes at most WAKES times meanwhile
   fake:STEP,...[=>LOGPATTERN]  fakein steps at the window centre: btn CODE 1|0, key CODE 1|0, axis V, haxis V, sleep MS
@@ -64,7 +64,7 @@ def vm_cmd(pid):   # the VM's command line: a process that is named (Process.set
     if b"ahl.D" in cmd: return cmd
     parent = re.search(r"^PPid:\s+(\d+)", open("/proc/%s/status" % pid).read(), re.M).group(1)
     return open("/proc/%s/cmdline" % parent, "rb").read().split(b"\0")
-def ours(pid):   # a process of this run: a descendant of the shell that started the broker and this script (gui.sh's inner.sh)
+def ours(pid):   # a process of this run: a descendant of the shell that started the broker and this script
     while pid not in ("0", "1"):
         pid = re.search(r"^PPid:\s+(\d+)", open("/proc/%s/status" % pid).read(), re.M).group(1)
         if pid == str(os.getppid()): return True
@@ -239,7 +239,7 @@ def main():
                 time.sleep(0.05)
             for g in (got.strip()[len('string "'):-1].split("|")[1:] if got else []): print(kind.upper() + " " + g.replace(";", " "), flush=True)
             step(a, bool(got))
-        elif kind == "output":   # N: the desktop moves the app's windows to its output N (1, 2: gui.sh AHL_OUTPUT2)
+        elif kind == "output":   # N: the desktop moves the app's windows to its output N (1, 2)
             kwin_js('for (const w of workspace.windowList()) if (ours(w, "%s")) workspace.sendClientToScreen(w, workspace.screens.find(s => s.name == "Virtual-%d"));' % (RC, int(arg) - 1))
             step(a, not pat or wait_log(pat, since))
         elif kind == "close":

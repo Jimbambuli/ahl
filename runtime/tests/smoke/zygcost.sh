@@ -7,8 +7,8 @@ S=$(dirname $(readlink -f $0)); APP=$3 APKG=$4
 WA=(); [ -n "$AHL_ZYGOTE_PRELOAD" ] && WA+=(--setenv AHL_ZYGOTE_PRELOAD $AHL_ZYGOTE_PRELOAD)
 [ -n "$ZC_STARTER" ] && WA+=(--ro-bind $(readlink -f $ZC_STARTER) /tmp/starter.apk --setenv AHL_STARTER_APK /tmp/starter.apk)
 WORLD_MAX_S=1500 world_start "${WA[@]}"
-# a command's lock as box.sh am holds it: the broker stays between steps (it stops after 5 min without an app at ahl.DeviceLife's polls)
-exec 9> $H/run/cmd.lock; flock -s 9
+# a command's lock as ahl sandbox am holds it: the broker stays between steps (it stops after 5 min without an app at ahl.DeviceLife's polls)
+exec 9> $H.outside/cmd.lock; flock -s 9
 # ZC_SHELL: a variant of the world set at runtime by the shell's cmd before the steps (e.g. "device_config put NS KEY VALUE")
 [ -n "$ZC_SHELL" ] && sh $ZC_SHELL > $O/zc-shell.txt 2>&1
 snap() { sleep ${2:-5}; local k=; case $1 in idle|app|end) k=$O/ksm-$1.tsv;; esac

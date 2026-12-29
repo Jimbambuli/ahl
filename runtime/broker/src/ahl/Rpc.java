@@ -13,8 +13,8 @@ final class Rpc {
     /** The system zygote forked pid (as seen here) for uid; uid -1: the process ended. A pid names the recorded process only while its start time matches (pid reuse). */
     static native void forked(int pid, int uid);
     static native void forkEnded(long number);
-    /** A connection to the Unix socket at path that the process peer listens on, whose reads, writes and connecting take at most ms: its descriptor or -errno (EPERM: another process', EAGAIN: the time). */
-    static native int connectTo(String path, int peer, int ms);
+    /** A connection (packets: SOCK_SEQPACKET, else a stream) to the Unix socket at path that the process peer (0: any) listens on, whose reads, writes and connecting take at most ms: its descriptor or -errno (EPERM: another process', EAGAIN: the time). */
+    static native int connectTo(String path, int peer, boolean packets, int ms);
     /** The uid the system zygote forked pid or its nearest forked ancestor for, -1 if none: Process.getUidForPid here (frameworks/base uid-of-a-pid-as-started). */
     static native int uidOf(int pid);
     static native void setServiceManager(android.os.IBinder sm);
@@ -29,7 +29,6 @@ final class Rpc {
     /** Ends the sessions of socketPath (null: every socket) whose peer is pid, also those whose descriptors another process holds. */
     static native void endSessions(String socketPath, int pid);
     static native int innerPid(int pid);
-    /** The reader's read-only descriptor of the file fd at path (as fdFilter's), or -errno. */
     /** The datagram socket at path on which an app sandbox's processes hand over a descriptor of their /proc/self/smaps (ProcessMemory): kept for Debug.getMemoryInfo and getPss while the fork record (forked) names that process. */
     static native boolean serveSmaps(String path);
     static native void stopSmaps(String path);

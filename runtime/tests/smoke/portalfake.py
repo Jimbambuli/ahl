@@ -2,7 +2,7 @@
 """Fake xdg-desktop-portal for share.sh on the session bus: OpenURI (OpenURI, OpenFile) and Email (ComposeEmail); FileChooser
 (OpenFile: the Uri of env AHL_FAKE_CHOOSE, cancelled without it) for files.sh;
 with env AHL_FAKE_LOOK (a file of
-"NAMESPACE KEY TYPE VALUE" lines) Settings (ReadAll, ReadOne) for win.sh, a change of the file emitted as SettingChanged (not for
+"NAMESPACE KEY TYPE VALUE" lines) Settings (ReadAll, ReadOne), a change of the file emitted as SettingChanged (not for
 a line that begins with "~ ": its value read, its change not told, as KDE's portal does not tell kdeglobals' colors).
 Calls go to stdout (a file by its path as the
 portal would find it, and its bytes); every other request answers 0 (done)."""
@@ -46,7 +46,7 @@ def look():
     for l in lines:
         if l.startswith('~ '): l = l[2:]; QUIET.add(tuple(l.split(None, 2)[:2]))
         ns, k, t, v = l.split(None, 3)
-        d[(ns, k)] = GLib.Variant(t, float(v) if t == 'd' else int(v) if t in ('u', 'i') else tuple(float(x) for x in v.split()) if t == '(ddd)' else v)
+        d[(ns, k)] = GLib.Variant(t, float(v) if t == 'd' else v == 'true' if t == 'b' else int(v) if t in ('u', 'i') else tuple(float(x) for x in v.split()) if t == '(ddd)' else v)
     return d
 seen = [look() if LOOK else {}]
 def settings(c, sender, path, itf, m, p, inv):

@@ -1,7 +1,7 @@
 #!/bin/bash
-# Smoke test "fuse": the shared storage by path, a FUSE mount in each sandbox (broker/jni/storagemount.c) before the session of MediaProvider's
+# Smoke test "fuse": the shared storage by path, a FUSE mount in each sandbox (rust/storage: storagemount) before the session of MediaProvider's
 # FuseDaemon, which the vold stand-in opens. Apps use it by the kernel's calls (St.java: errno), Java's File API, the NDK and a program
-# they run (Pa.java); the program behind the mounts (storage.c) puts each app's uid into the requests, MediaProvider decides. A is
+# they run (Pa.java); the program behind the mounts (storage) puts each app's uid into the requests, MediaProvider decides. A is
 # io.github.jimbambuli.ahl.files (its pictures, one with GPS in its EXIF, a text file, 65 MiB of data), B
 # io.github.jimbambuli.ahl.files2, at the stages none, pictures (READ_MEDIA_IMAGES; then ACCESS_MEDIA_LOCATION), revoked,
 # partial access (READ_MEDIA_VISUAL_USER_SELECTED with a grant of one picture), all READ_MEDIA_*, MANAGE_EXTERNAL_STORAGE and
@@ -33,7 +33,7 @@ run ownpath $F1 "nd:walk:$D:nftw,nd:walk:$D:fts,nd:walk:$D:ftschdir,nd:walk:$D:d
 run script $F1 "ex:sh:$DL/sh.txt"
 # the shell (a test's executeShellCommand, uid 2000): the volume's Android/data and obb themselves, as vold binds them for a device's shell
 install_apks $B/shell.apk
-shrun() { echo "$1 $(timeout 120 bash $B/box.sh am cmd instrument -w --no-hidden-api-checks -e run "$2" io.github.jimbambuli.ahl.shell/.Shell 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p')"; }
+shrun() { echo "$1 $(timeout 120 $T/own/bin/ahl sandbox am cmd instrument -w --no-hidden-api-checks -e run "$2" io.github.jimbambuli.ahl.shell/.Shell 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p')"; }
 { shrun data "ls $V/Android/data"; shrun obb "ls $V/Android/obb"; shrun cat "cat $V/Android/data/$F1/pa.txt"; shrun touch "touch $V/Android/data/$F1/shell.txt"
   echo "lower $(ls $AHL_STORE/0/Android/data/$F1/shell.txt 2>&1)"; } > $O/shell.txt
 B0="st:list:$D,st:stat:$D/a.png,st:open:$D/a.png,st:open:$D/gps.jpg,st:open:$DL/a.txt,st:list:$DL,pa:list:$D,pa:read:$D/a.png,nd:fopen:$D/a.png,pa:exists:$D/a.png,pa:read:$D/gps.jpg,pa:read:$DL/a.txt"
@@ -50,7 +50,7 @@ run revoked $F2 "$B0"
 # partial access: READ_MEDIA_VISUAL_USER_SELECTED and a grant of A's a.png (MediaProvider's grant_media_read_for_package, as the shell may)
 U=$(sed -n "s|.*FILES fuseown DCIM/AhlFuse/a.png content://media/external_primary/images/media/\([0-9]*\) .*|content://media/picker/0/com.android.providers.media.photopicker/media/\1|p" $O/own.log | head -1); echo "a.png $U" > $O/grant.txt   # the picker's URI, as the photo picker grants
 sh package grant $F2 android.permission.READ_MEDIA_VISUAL_USER_SELECTED >> $O/install.txt 2>&1
-timeout 60 bash $B/box.sh am content call --uri content://media --method grant_media_read_for_package --extra "uri:s:$U" --extra android.intent.extra.PACKAGE_NAME:s:$F2 >> $O/grant.txt 2>&1
+timeout 60 $T/own/bin/ahl sandbox am content call --uri content://media --method grant_media_read_for_package --extra "uri:s:$U" --extra android.intent.extra.PACKAGE_NAME:s:$F2 >> $O/grant.txt 2>&1
 run partial $F2 "$B0"
 sh package revoke $F2 android.permission.READ_MEDIA_VISUAL_USER_SELECTED >> $O/install.txt 2>&1
 # all of READ_MEDIA_*; MANAGE_EXTERNAL_STORAGE (an app op) and its revocation
@@ -222,7 +222,7 @@ chk "... ... (Android/data)" "grep -q 'st stat $V/Android/data/$F1 err 2\$' $O/m
 c "... A's picture removed" "st stat $D/a.png err 2$" $O/manage.log
 c "... by path: A's text file read" "pa read $DL/a.txt ok size 9" $O/manage.log
 c "... ... A's Android/data not there (B's sandbox shows its own alone)" "pa exists $V/Android/data/$F1 exists false" $O/manage.log
-c "... A's directories in the volume's Android/.uid-UID (box.sh) not found either" "st stat $V/Android/.uid-$A_UID/data/$F1 err 2$" $O/manage.log
+c "... A's directories in the volume's Android/.uid-UID (ahl sandbox) not found either" "st stat $V/Android/.uid-$A_UID/data/$F1 err 2$" $O/manage.log
 M_SHA=$(printf 'AHL pa main.obb\n' | sha256sum | cut -c1-16)
 c "B with REQUEST_INSTALL_PACKAGES (an app op): a file written into A's Android/obb" "pa write $OB/$F1/main.obb ok wrote 16 length 16" $O/installer.log
 c "... ... read, listed" "pa read $OB/$F1/main.obb ok size 16 sha $M_SHA" $O/installer.log

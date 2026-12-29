@@ -1,0 +1,10 @@
+# smoke part rate: the app's frame rate on outputs of other rates, VSync Fast (rate.sh, KWin with two outputs)
+group=2
+order=432
+limit=400
+files="appdrive.py rate.sh world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-rate
+  if guard $O env bash $TREE/broker/rate.sh $TREE $O > $O.txt 2>&1; then echo "rate ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "rate FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed rate; fi
+}

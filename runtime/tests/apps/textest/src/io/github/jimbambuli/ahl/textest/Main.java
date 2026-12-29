@@ -56,6 +56,11 @@ public class Main extends Activity {
         String[] mode = {""};
         try (BufferedReader r = new BufferedReader(new FileReader(new File(MEDIA + "mode")))) { mode[0] = r.readLine(); } catch (IOException e) { }
         if (mode[0].equals("perf")) { perf(); log("done"); return; }
+        if (mode[0].startsWith("encoder ")) {
+            for (int i = 0, n = Integer.parseInt(mode[0].substring(8)); i < n; i++) check("encoder " + i, this::encoder);
+            log("done");
+            return;
+        }
         check("canvas", this::canvas);
         check("hwcanvas", this::hwCanvas);
         check("gl", () -> gl(0));
@@ -435,14 +440,17 @@ public class Main extends Activity {
         Gl g = new Gl(s, 0, 0, 0);
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         int track = -1, out = 0;
+        // a picture only when no output waits: MediaCodec takes no input while too many do, and the surface would block this thread for good
+        boolean drained = true;
         for (int i = 0, idle = 0; idle < 200; ) {
-            if (i < 60) {
+            if (i < 60 && drained) {
                 g.pattern();
                 EGLExt.eglPresentationTimeANDROID(g.dpy, g.surf, 1000000000L + i * 1000000000L / 30);
                 Gl.must(g.swap(), "eglSwapBuffers");
                 if (++i == 60) c.signalEndOfInputStream();
             }
-            int o = c.dequeueOutputBuffer(info, 10000);
+            int o = c.dequeueOutputBuffer(info, i < 60 ? 0 : 10000);
+            drained = o == MediaCodec.INFO_TRY_AGAIN_LATER;
             if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { track = mux.addTrack(c.getOutputFormat()); mux.start(); }
             if (o < 0) { idle++; continue; }
             if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && info.size > 0) { mux.writeSampleData(track, c.getOutputBuffer(o), info); out++; }

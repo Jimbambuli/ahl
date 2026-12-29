@@ -4,8 +4,8 @@ A task can carry trusted overlays (addTrustedTaskOverlay), a window without a
 task cannot. AHL needs one to draw the frame of a crash dialog where the
 desktop leaves window frames to the client. addTrustedWindowOverlay() adds it
 to the window whose surface has the given layer id and returns the window's
-frame. The window's surface carries the window's type, so that the overlay
-counts as part of it.
+frame. The window's surface carries the window's type and its owner's uid, so
+that the overlay and the app's own surface count as part of it.
 
 diff --git a/services/core/java/com/android/server/wm/WindowManagerInternal.java b/services/core/java/com/android/server/wm/WindowManagerInternal.java
 --- a/services/core/java/com/android/server/wm/WindowManagerInternal.java
@@ -86,20 +86,23 @@ diff --git a/services/core/java/com/android/server/wm/WindowManagerService.java 
 diff --git a/services/core/java/com/android/server/wm/WindowState.java b/services/core/java/com/android/server/wm/WindowState.java
 --- a/services/core/java/com/android/server/wm/WindowState.java
 +++ b/services/core/java/com/android/server/wm/WindowState.java
-@@ -30,6 +30,7 @@ import static android.os.InputConstants.DEFAULT_DISPATCHING_TIMEOUT_MILLIS;
+@@ -30,6 +30,8 @@ import static android.os.InputConstants.DEFAULT_DISPATCHING_TIMEOUT_MILLIS;
  import static android.os.PowerManager.DRAW_WAKE_LOCK;
  import static android.os.Trace.TRACE_TAG_WINDOW_MANAGER;
  import static android.util.SequenceUtils.getNextSeq;
++import static android.view.SurfaceControl.METADATA_OWNER_UID;
 +import static android.view.SurfaceControl.METADATA_WINDOW_TYPE;
  import static android.view.SurfaceControl.Transaction;
  import static android.view.ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_CONTENT;
  import static android.view.ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_FRAME;
-@@ -1250,6 +1251,8 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
+@@ -1250,6 +1252,10 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
  
      @Override
      void setInitialSurfaceControlProperties(SurfaceControl.Builder b) {
-+        // Also on the container, for the layers of the window's overlays.
++        // For the layers of the window: the app makes its own, whose metadata SurfaceFlinger
++        // does not trust, and the window's overlays are others'.
 +        b.setMetadata(METADATA_WINDOW_TYPE, mAttrs.type);
++        b.setMetadata(METADATA_OWNER_UID, getUid());
          super.setInitialSurfaceControlProperties(b);
          getPendingTransaction().setTrustedOverlay(mSurfaceControl, isWindowTrustedOverlay());
          getPendingTransaction().setSecure(mSurfaceControl, isSecureLocked());

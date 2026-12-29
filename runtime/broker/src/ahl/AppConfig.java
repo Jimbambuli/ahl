@@ -18,6 +18,7 @@ final class AppConfig {
         if (!there(System.getenv("AHL_PIPEWIRE")) && !there(System.getenv("AHL_PULSE"))) l.add("sound");
         if (!pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL)) l.add("gpu");
         if (android.os.SystemProperties.get("ro.ahl.isolated_protection").startsWith("reduced")) l.add("isolated");
+        if (android.os.SystemProperties.get("ro.ahl.sys_view").startsWith("reduced")) l.add("apps");
         return l;
     }
     private static boolean there(String socket) { return socket != null && !socket.isEmpty() && new java.io.File(socket).exists(); }
@@ -100,7 +101,22 @@ final class AppConfig {
         String own = get(pkg, "mouse");
         if (own != null) return own.equals("1");
         android.content.pm.ApplicationInfo a = info(SystemServices.ctx.getPackageManager(), pkg);
-        return a != null && (a.category == android.content.pm.ApplicationInfo.CATEGORY_GAME || (a.flags & android.content.pm.ApplicationInfo.FLAG_IS_GAME) != 0);
+        if (a == null) return false;
+        if (a.category == android.content.pm.ApplicationInfo.CATEGORY_GAME || (a.flags & android.content.pm.ApplicationInfo.FLAG_IS_GAME) != 0) return true;
+        return a.category == android.content.pm.ApplicationInfo.CATEGORY_UNDEFINED && ENGINES.computeIfAbsent(a.sourceDir, d -> gameEngine(a));
+    }
+    private static final Map<String, Boolean> ENGINES = new ConcurrentHashMap<>();   // by the base APK's path, another one after each update
+    private static final java.util.regex.Pattern ENGINE = java.util.regex.Pattern.compile("lib/[^/]+/lib(unity|UE4|Unreal|godot[^/]*|cocos2d[^/]*)\\.so");
+    /** Many games do not say that they are one: an app without a category that has a game engine's library (Unity, Unreal, Godot, Cocos2d-x). */
+    private static boolean gameEngine(android.content.pm.ApplicationInfo a) {
+        java.util.List<String> apks = new java.util.ArrayList<>(java.util.List.of(a.sourceDir));
+        if (a.splitSourceDirs != null) apks.addAll(java.util.Arrays.asList(a.splitSourceDirs));
+        for (String apk : apks) {
+            try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(apk)) {
+                if (z.stream().anyMatch(e -> ENGINE.matcher(e.getName()).matches())) return true;
+            } catch (IOException e) { D.warn("broker: " + apk + ": " + e); }
+        }
+        return false;
     }
 
     static String backKey() {
@@ -132,6 +148,11 @@ final class AppConfig {
             case "debug": ok = v.equals("debug") || v.equals("full"); break;
             case "size": ok = v.matches("[1-9]\\d{1,3}(\\.\\d{1,2})?x[1-9]\\d{1,3}(\\.\\d{1,2})?"); break;
             case "fullscreen": ok = v.equals("1"); break;
+            case "gamemode": ok = v.matches("[234]"); break;   // GameManager's: performance, battery, custom
+            case "vsync": ok = v.equals("fast"); break;
+            case "overlay": ok = v.equals("1"); break;
+            case "overlayshows": ok = !v.isEmpty() && Meter.ALL.containsAll(java.util.List.of(v.split(","))); break;
+            case "fps": ok = v.matches("[2-9]|[1-9]\\d"); break;
             case "remember": case "place": ok = v.equals("off"); break;
             case "menu": ok = v.equals("off"); break;
             case "bar": ok = v.equals("back") || v.equals("system") || v.equals("nav"); break;
@@ -142,6 +163,7 @@ final class AppConfig {
             case "boot": ok = v.matches("[01]") && pkg.equals(STARTER); break;
             case "downloads": case "documents": case "pictures": case "music": case "videos": case "splash": ok = v.equals("off") && pkg.equals(STARTER); break;
             case "tray": ok = v.equals("off") && pkg.equals(STARTER); break;
+            case "reserve": ok = (v.equals("on") || v.equals("off")) && pkg.equals(STARTER); break;
             case "updates": ok = v.matches("daily|weekly|monthly") && pkg.equals(STARTER); break;
             case "logs": ok = v.equals("verbose") && pkg.equals(STARTER); break;
             default: ok = false;
@@ -211,6 +233,21 @@ final class AppConfig {
         String id = "f:" + DOC_IDS.incrementAndGet();
         DOCS.put(id, new Doc(fd, name, typeOf(name), writable));
         return android.provider.DocumentsContract.buildDocumentUri(DOCUMENTS, id);
+    }
+
+    /** A file the desktop's drag or selection names, to read. A web page may have written the name: nothing of AHL's own data, of the system's processes or of the world's paths, and only a regular file */
+    static android.os.ParcelFileDescriptor desktopFile(String path) throws java.io.IOException {
+        String home = System.getenv("AHL_HOME");
+        Path p = Paths.get(path).toAbsolutePath().normalize();
+        for (String no : new String[] {home, new java.io.File(home).getCanonicalPath(), "/data", "/storage", "/mnt/user", "/proc", "/sys", "/dev"})
+            if (p.startsWith(no)) throw new IOException("not a file of the desktop's");
+        java.io.FileDescriptor fd = null;
+        try {
+            fd = android.system.Os.open(p.toString(), android.system.OsConstants.O_RDONLY | android.system.OsConstants.O_NONBLOCK | android.system.OsConstants.O_CLOEXEC, 0);
+            if (!android.system.OsConstants.S_ISREG(android.system.Os.fstat(fd).st_mode)) throw new IOException("no regular file");
+            return android.os.ParcelFileDescriptor.dup(fd);
+        } catch (android.system.ErrnoException e) { throw new IOException(e.getMessage(), e);
+        } finally { if (fd != null) try { android.system.Os.close(fd); } catch (android.system.ErrnoException e) { } }
     }
 
     static void forgetDocument(android.net.Uri u) {
@@ -288,7 +325,7 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "updates", "logs", "tray"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "vsync", "overlay", "overlayshows", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "updates", "logs", "tray"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     r.putBoolean("mouse_touch", mouseAsTouch(pkg));   // ("mouse": the user's choice)
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
@@ -296,12 +333,14 @@ final class AppConfig {
                     if (pkg.equals(STARTER)) r.putString("autostart", Autostart.state());
                     if (pkg.equals(STARTER)) r.putString("boot", boot() ? "1" : "0");
                     if (pkg.equals(STARTER)) r.putBoolean("tray_there", DesktopTray.there());
+                    if (pkg.equals(STARTER)) r.putString("reserve", Reserve.on() ? "on" : "off");   // (the default is the machine's)
                     if (pkg.equals(STARTER)) r.putString("data_dir", System.getenv("AHL_HOME"));
                     if (pkg.equals(STARTER)) {
                         java.util.Map<String, String> shown = DesktopFolders.shown(), desktop = DesktopFolders.desktop();
                         for (String[] f : new String[][] {{"downloads", "Download"}, {"documents", "Documents"}, {"pictures", "Pictures"}, {"music", "Music"}, {"videos", "Movies"}}) {
                             r.putString("shown_" + f[0], shown.get(f[1]));
                             r.putString("desktop_" + f[0], desktop.get(f[1]));
+                            if (DesktopFolders.refused().contains(f[0])) r.putBoolean("refused_" + f[0], true);
                         }
                     }
                     r.putBoolean("preparing", false);
@@ -320,6 +359,7 @@ final class AppConfig {
                     if (x.containsKey("logs")) { logs(false); return null; }
                     if (x.containsKey("tray")) { DesktopTray.settings(); return null; }
                     if (x.containsKey("updates")) { update("due"); return null; }
+                    if (x.containsKey("reserve")) { Reserve.later(); return null; }
                     // the app's next window takes them
                     if (x.containsKey("fullscreen") || x.containsKey("remember") || x.containsKey("place")) {
                         if ("off".equals(x.getString("place"))) put(pkg, "session", null);
@@ -330,6 +370,8 @@ final class AppConfig {
                         DesktopTasks.settingsChanged(pkg.equals(STARTER) ? null : pkg);
                         return null;
                     }
+                    if (x.containsKey("vsync")) GameModes.limits(SystemServices.ctx);
+                    if (x.containsKey("vsync") || x.containsKey("overlay") || x.containsKey("overlayshows")) { DesktopTasks.settingsChanged(pkg); return null; }
                     // taken over when its processes start: stopped now for the next start, otherwise when none of it is seen
                     if (method.equals("once") || !visible(pkg)) {
                         // IActivityManager.forceStopPackage: not on the broker's compile class path
@@ -373,8 +415,10 @@ final class AppConfig {
                     if (!pkg.equals(STARTER)) throw new IllegalArgumentException("save " + pkg);
                     DesktopSave.save(x);
                     return null;
+                case "game":
+                    return GameModes.call(SystemServices.ctx, pkg, x);
                 case "perf":
-                    return Performance.of(SystemServices.ctx, pkg);
+                    return x != null && x.getBoolean("picture") ? Performance.picture(SystemServices.ctx, pkg) : Performance.of(SystemServices.ctx, pkg);
                 case "log": {
                     long from = x == null ? -1 : x.getLong("from", -1);
                     java.io.File f = D.logPath(pkg);
@@ -400,16 +444,25 @@ final class AppConfig {
                     new Thread(() -> power.reboot(why), "restart").start();
                     return null;
                 }
-                case "updates": {   // AHL's own updates (broker/update.sh); x: "do" check, load or cancel
+                case "check": {   // does this computer suit AHL (rust/checks): "lines", the first a head, without personal data
+                    if (!pkg.equals(STARTER)) throw new IllegalArgumentException("check " + pkg);
+                    Bundle r = new Bundle();
+                    r.putStringArray("lines", ComputerCheck.lines());
+                    return r;
+                }
+                case "backup":   // everything in one file, and back (rust/backup)
+                    if (!pkg.equals(STARTER)) throw new IllegalArgumentException("backup " + pkg);
+                    return Backup.call(x);
+                case "updates": {   // AHL's own updates (rust/update); x: "do" check, load or cancel
                     if (!pkg.equals(STARTER)) throw new IllegalArgumentException("updates " + pkg);
                     String what = x == null ? null : x.getString("do");
                     if (what != null && !what.matches("check|load|cancel")) throw new IllegalArgumentException("updates " + what);
                     if (what != null && !update(what)) throw new IllegalStateException("updates: not possible");
                     Bundle r = new Bundle();
-                    r.putBoolean("possible", Files.exists(Paths.get(System.getenv("AHL_RUN"), "update.fifo")));
+                    r.putBoolean("possible", Files.exists(Paths.get(System.getenv("AHL_OUTSIDE"), "update.fifo")));
                     r.putString("often", get(STARTER, "updates"));
                     try {
-                        for (String l : Files.readAllLines(Paths.get(System.getenv("AHL_HOME"), "updates"))) {
+                        for (String l : Files.readAllLines(Paths.get(System.getenv("AHL_OUTSIDE"), "updates"))) {
                             int i = l.indexOf(' ');
                             if (i > 0) r.putString(l.substring(0, i), l.substring(i + 1));
                         }
@@ -455,11 +508,13 @@ final class AppConfig {
             }
         } finally { Binder.restoreCallingIdentity(id); }
     }
-    /** A request to broker/update.sh; false: nobody takes it, as this AHL has no updates. */
-    private static boolean update(String request) {
+    /** A request to rust/update; false: nobody takes it, as this AHL has no updates. */
+    private static boolean update(String request) { return tell("update.fifo", request); }
+    /** A line for a helper beside the broker's sandbox (rust/update, rust/checks), which reads outside/fifo; false: none reads it. */
+    static boolean tell(String fifo, String request) {
         java.io.FileDescriptor f = null;
         try {
-            f = android.system.Os.open(System.getenv("AHL_RUN") + "/update.fifo", android.system.OsConstants.O_WRONLY | android.system.OsConstants.O_NONBLOCK, 0);
+            f = android.system.Os.open(System.getenv("AHL_OUTSIDE") + "/" + fifo, android.system.OsConstants.O_WRONLY | android.system.OsConstants.O_NONBLOCK, 0);
             byte[] b = (request + "\n").getBytes();
             return android.system.Os.write(f, b, 0, b.length) == b.length;
         } catch (android.system.ErrnoException | java.io.InterruptedIOException e) {

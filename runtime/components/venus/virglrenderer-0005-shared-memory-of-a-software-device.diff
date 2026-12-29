@@ -1,0 +1,456 @@
+venus: a software device's memory is shared memory
+
+A driver on the CPU (lavapipe) can only make dma-bufs through /dev/udmabuf,
+which many kernels do not have or keep closed. Its memory is the CPU's anyway:
+allocate each VkDeviceMemory of a device of type CPU as a sealed memfd and give
+it to the driver as host memory (VK_EXT_external_memory_host). The client gets
+the memfd as the blob's fd and hears of neither dma-bufs nor DRM format
+modifiers, whether there is a udmabuf or not. (The driver's own opaque fd would
+not do: it begins with a header that whoever has the fd can overwrite.)
+
+An import takes a memfd beside a dma-buf, but only one sealed against
+shrinking, as large as the client says and that can be mapped: cut below its
+size it would end the renderer of whoever got it.
+
+The client's part is external/mesa3d venus-shared-memory-of-a-software-renderer.
+
+diff --git a/src/proxy/proxy_context.c b/src/proxy/proxy_context.c
+index d6cca7ee..f3ea4f8c 100644
+--- a/src/proxy/proxy_context.c
++++ b/src/proxy/proxy_context.c
+@@ -474,10 +474,12 @@ proxy_context_attach_resource(struct virgl_context *base, struct virgl_resource
+       return;
+ 
+    /* The current render protocol only supports importing dma-buf, shm or pipe resource
+-    * that can be exported to dma-buf. A protocol change is needed when there exists use
+-    * case for importing external Vulkan opaque resource.
++    * that can be exported to dma-buf, and as opaque the memfd of a software device's memory. A
++    * protocol change is needed when there exists use case for importing external Vulkan opaque
++    * resource.
+     */
+    if (res->fd_type != VIRGL_RESOURCE_FD_INVALID &&
++       res->fd_type != VIRGL_RESOURCE_FD_OPAQUE &&
+        res->fd_type != VIRGL_RESOURCE_FD_DMABUF &&
+        res->fd_type != VIRGL_RESOURCE_FD_SHM) {
+       proxy_log("failed to attach res %d with fd_type %d", res_id, res->fd_type);
+diff --git a/src/venus/vkr_buffer.c b/src/venus/vkr_buffer.c
+index 9e466f83..f6122ffb 100644
+--- a/src/venus/vkr_buffer.c
++++ b/src/venus/vkr_buffer.c
+@@ -37,6 +37,12 @@ vkr_dispatch_vkCreateBuffer(struct vn_dispatch_context *dispatch,
+     * vkr_physical_device_init_memory_properties as well.
+     */
+ 
++   VkExternalMemoryBufferCreateInfo *external_info = vkr_find_struct(
++      args->pCreateInfo->pNext, VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO);
++   if (external_info && external_info->handleTypes &&
++       vkr_device_from_handle(args->device)->physical_device->host_memory)
++      external_info->handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT;
++
+    vkr_buffer_create_and_add(dispatch->data, args);
+ }
+ 
+diff --git a/src/venus/vkr_context.c b/src/venus/vkr_context.c
+index 4c2fc694..135b9f27 100644
+--- a/src/venus/vkr_context.c
++++ b/src/venus/vkr_context.c
+@@ -344,7 +344,10 @@ vkr_context_create_resource_from_device_memory(struct vkr_context *ctx,
+       }
+    }
+ 
+-   if (!vkr_context_import_resource_internal(ctx, res_id, blob_size, blob.type, res_fd,
++   /* A resource of type shm is one the renderer itself reads commands from. Memory is not. */
++   const enum virgl_resource_fd_type res_type =
++      blob.type == VIRGL_RESOURCE_FD_SHM ? VIRGL_RESOURCE_FD_OPAQUE : blob.type;
++   if (!vkr_context_import_resource_internal(ctx, res_id, blob_size, res_type, res_fd,
+                                              NULL)) {
+       if (res_fd >= 0)
+          close(res_fd);
+diff --git a/src/venus/vkr_device.c b/src/venus/vkr_device.c
+index cf70df17..748903a3 100644
+--- a/src/venus/vkr_device.c
++++ b/src/venus/vkr_device.c
+@@ -133,6 +133,7 @@ vkr_dispatch_vkCreateDevice(struct vn_dispatch_context *dispatch,
+    ext_count += physical_dev->KHR_external_memory_fd;
+    ext_count += physical_dev->EXT_external_memory_dma_buf;
+    ext_count += physical_dev->KHR_external_fence_fd;
++   ext_count += physical_dev->host_memory;
+    if (ext_count > args->pCreateInfo->enabledExtensionCount) {
+       exts = malloc(sizeof(*exts) * ext_count);
+       if (!exts) {
+@@ -149,6 +150,8 @@ vkr_dispatch_vkCreateDevice(struct vn_dispatch_context *dispatch,
+          exts[ext_count++] = "VK_EXT_external_memory_dma_buf";
+       if (physical_dev->KHR_external_fence_fd)
+          exts[ext_count++] = "VK_KHR_external_fence_fd";
++      if (physical_dev->host_memory)
++         exts[ext_count++] = "VK_EXT_external_memory_host";
+ 
+       ((VkDeviceCreateInfo *)args->pCreateInfo)->ppEnabledExtensionNames = exts;
+       ((VkDeviceCreateInfo *)args->pCreateInfo)->enabledExtensionCount = ext_count;
+diff --git a/src/venus/vkr_device_memory.c b/src/venus/vkr_device_memory.c
+index 5b00d037..839c7df8 100644
+--- a/src/venus/vkr_device_memory.c
++++ b/src/venus/vkr_device_memory.c
+@@ -10,6 +10,11 @@
+ #include "vkr_device_memory_gen.h"
+ #include "vkr_physical_device.h"
+ 
++#ifdef HAVE_MEMFD_CREATE
++#include <fcntl.h>
++#include <sys/mman.h>
++#endif
++
+ static bool
+ vkr_get_fd_info_from_resource_info(struct vkr_context *ctx,
+                                    const VkImportMemoryResourceInfoMESA *res_info,
+@@ -227,6 +232,112 @@ vkr_gbm_get_fd_info_from_allocation_info(UNUSED struct vkr_physical_device *phys
+ 
+ #endif /* ENABLE_GBM_ALLOCATION */
+ 
++#ifdef HAVE_MEMFD_CREATE
++
++static void
++vkr_pnext_remove(void *s, VkStructureType type)
++{
++   void *prev = vkr_find_prev_struct(s, type);
++   if (prev)
++      vkr_pnext_set_next(prev, vkr_pnext_get_next(vkr_pnext_get_next(prev)));
++}
++
++/* The memory of a software device: a memfd, a new one or that of the resource to import */
++static void
++vkr_allocate_host_memory(struct vkr_context *ctx,
++                         struct vkr_device *dev,
++                         struct vn_command_vkAllocateMemory *args)
++{
++   VkMemoryAllocateInfo *alloc_info = (VkMemoryAllocateInfo *)args->pAllocateInfo;
++   const VkImportMemoryResourceInfoMESA *res_info =
++      vkr_find_struct(alloc_info->pNext, VK_STRUCTURE_TYPE_IMPORT_MEMORY_RESOURCE_INFO_MESA);
++   const VkExportMemoryAllocateInfo *export_info =
++      vkr_find_struct(alloc_info->pNext, VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO);
++   const bool might_export = export_info && export_info->handleTypes;
++   const uint32_t mem_type_index = alloc_info->memoryTypeIndex;
++   const size_t size = align64(alloc_info->allocationSize, getpagesize());
++   void *ptr = MAP_FAILED;
++   int fd;
++
++   /* a memfd may be larger than all memory there is */
++   const VkPhysicalDeviceMemoryProperties *props = &dev->physical_device->memory_properties;
++   args->ret = VK_ERROR_OUT_OF_DEVICE_MEMORY;
++   if (size < alloc_info->allocationSize ||
++       size > props->memoryHeaps[props->memoryTypes[mem_type_index].heapIndex].size)
++      return;
++
++   if (res_info) {
++      struct vkr_resource *res = vkr_context_get_resource(ctx, res_info->resourceId);
++      if (!res) {
++         vkr_log("failed to import resource: invalid res_id %u", res_info->resourceId);
++         vkr_context_set_fatal(ctx);
++         return;
++      }
++      /* who made the resource looked at the seals and that the memfd is as large as it says */
++      if (res->fd_type != VIRGL_RESOURCE_FD_OPAQUE || res->size < alloc_info->allocationSize) {
++         args->ret = VK_ERROR_INVALID_EXTERNAL_HANDLE;
++         return;
++      }
++      fd = os_dupfd_cloexec(res->u.fd);
++   } else {
++      fd = memfd_create("vkr-memory", MFD_CLOEXEC | MFD_ALLOW_SEALING);
++      if (fd >= 0 &&
++          (ftruncate(fd, size) || fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW))) {
++         vkr_log("no memfd of %zu bytes (%s)", size, strerror(errno));
++         close(fd);
++         return;
++      }
++   }
++   if (fd >= 0)
++      ptr = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
++   if (ptr == MAP_FAILED) {
++      vkr_log("no memory of %zu bytes (%s)", size, strerror(errno));
++      if (fd >= 0)
++         close(fd);
++      return;
++   }
++
++   vkr_pnext_remove(alloc_info, VK_STRUCTURE_TYPE_IMPORT_MEMORY_RESOURCE_INFO_MESA);
++   vkr_pnext_remove(alloc_info, VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO);
++   const VkImportMemoryHostPointerInfoEXT host_info = {
++      .sType = VK_STRUCTURE_TYPE_IMPORT_MEMORY_HOST_POINTER_INFO_EXT,
++      .pNext = alloc_info->pNext,
++      .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT,
++      .pHostPointer = ptr,
++   };
++   alloc_info->pNext = &host_info;
++   alloc_info->allocationSize = size;
++
++   struct vkr_device_memory *mem = vkr_device_memory_create_and_add(ctx, args);
++   if (!mem) {
++      munmap(ptr, size);
++      close(fd);
++      return;
++   }
++
++   mem->device = dev;
++   mem->might_export = might_export;
++   mem->property_flags = props->memoryTypes[mem_type_index].propertyFlags;
++   mem->udmabuf_fd = -1;
++   mem->host_fd = fd;
++   mem->host_ptr = ptr;
++   mem->host_size = size;
++   mem->allocation_size = size;
++   mem->memory_type_index = mem_type_index;
++}
++
++#else /* HAVE_MEMFD_CREATE */
++
++static void
++vkr_allocate_host_memory(UNUSED struct vkr_context *ctx,
++                         UNUSED struct vkr_device *dev,
++                         struct vn_command_vkAllocateMemory *args)
++{
++   args->ret = VK_ERROR_OUT_OF_DEVICE_MEMORY;
++}
++
++#endif /* HAVE_MEMFD_CREATE */
++
+ static void
+ vkr_dispatch_vkAllocateMemory(struct vn_dispatch_context *dispatch,
+                               struct vn_command_vkAllocateMemory *args)
+@@ -243,6 +354,11 @@ vkr_dispatch_vkAllocateMemory(struct vn_dispatch_context *dispatch,
+       return;
+    }
+ 
++   if (physical_dev->host_memory) {
++      vkr_allocate_host_memory(ctx, dev, args);
++      return;
++   }
++
+    /* translate VkImportMemoryResourceInfoMESA into VkImportMemoryFdInfoKHR in place */
+    VkImportMemoryFdInfoKHR local_import_info = { .fd = -1 };
+    VkImportMemoryResourceInfoMESA *res_info = NULL;
+@@ -393,8 +509,10 @@ vkr_dispatch_vkFreeMemory(struct vn_dispatch_context *dispatch,
+    if (!mem)
+       return;
+ 
+-   vkr_device_memory_release(mem);
++   /* host memory is the driver's until it has freed it */
++   struct vkr_device_memory freed = *mem;
+    vkr_device_memory_destroy_and_remove(dispatch->data, args);
++   vkr_device_memory_release(&freed);
+ }
+ 
+ static void
+@@ -438,6 +556,14 @@ vkr_dispatch_vkGetMemoryResourcePropertiesMESA(
+       return;
+    }
+ 
++   if (dev->physical_device->host_memory && res->fd_type == VIRGL_RESOURCE_FD_OPAQUE) {
++      /* the driver takes any page of the CPU's in each of its types */
++      args->pMemoryResourceProperties->memoryTypeBits =
++         BITFIELD_MASK(dev->physical_device->memory_properties.memoryTypeCount);
++      args->ret = VK_SUCCESS;
++      return;
++   }
++
+    if (res->fd_type != VIRGL_RESOURCE_FD_DMABUF) {
+       args->ret = VK_ERROR_INVALID_EXTERNAL_HANDLE;
+       return;
+@@ -492,6 +618,10 @@ vkr_device_memory_release(struct vkr_device_memory *mem)
+       vkr_gbm_bo_destroy(mem->gbm_bo);
+    if (mem->udmabuf_fd >= 0)
+       close(mem->udmabuf_fd);
++   if (mem->host_ptr) {
++      munmap(mem->host_ptr, mem->host_size);
++      close(mem->host_fd);
++   }
+ }
+ 
+ bool
+@@ -525,6 +655,25 @@ vkr_device_memory_export_blob(struct vkr_device_memory *mem,
+                                       : VIRGL_RENDERER_MAP_CACHE_WC;
+    }
+ 
++   if (mem->host_ptr) {
++      if (mem->host_size < blob_size) {
++         vkr_log("mem size %zu < blob_size %" PRIu64, mem->host_size, blob_size);
++         return false;
++      }
++      const int host_fd = os_dupfd_cloexec(mem->host_fd);
++      if (host_fd < 0) {
++         vkr_log("mem memfd dup failed (%s)", strerror(errno));
++         return false;
++      }
++      mem->exported = true;
++      *out_blob = (struct virgl_context_blob){
++         .type = VIRGL_RESOURCE_FD_SHM,
++         .u.fd = host_fd,
++         .map_info = map_info,
++      };
++      return true;
++   }
++
+    const bool can_export_dma_buf = mem->valid_fd_types & (1 << VIRGL_RESOURCE_FD_DMABUF);
+    const bool can_export_opaque = mem->valid_fd_types & (1 << VIRGL_RESOURCE_FD_OPAQUE);
+    enum virgl_resource_fd_type fd_type;
+diff --git a/src/venus/vkr_device_memory.h b/src/venus/vkr_device_memory.h
+index 6e4e12e7..6715add2 100644
+--- a/src/venus/vkr_device_memory.h
++++ b/src/venus/vkr_device_memory.h
+@@ -26,6 +26,11 @@ struct vkr_device_memory {
+    /* udmabuf backing non-external mappable memory */
+    int udmabuf_fd;
+ 
++   /* memfd backing all memory of a software device, mapped at host_ptr */
++   int host_fd;
++   void *host_ptr;
++   size_t host_size;
++
+    uint64_t allocation_size;
+    uint32_t memory_type_index;
+ 
+diff --git a/src/venus/vkr_image.c b/src/venus/vkr_image.c
+index 2b627e37..099de434 100644
+--- a/src/venus/vkr_image.c
++++ b/src/venus/vkr_image.c
+@@ -31,6 +31,12 @@ vkr_dispatch_vkCreateImage(struct vn_dispatch_context *dispatch,
+     * situation because the app does not consider the memory external.
+     */
+ 
++   VkExternalMemoryImageCreateInfo *external_info = vkr_find_struct(
++      args->pCreateInfo->pNext, VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO);
++   if (external_info && external_info->handleTypes &&
++       vkr_device_from_handle(args->device)->physical_device->host_memory)
++      external_info->handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT;
++
+    vkr_image_create_and_add(dispatch->data, args);
+ }
+ 
+diff --git a/src/venus/vkr_physical_device.c b/src/venus/vkr_physical_device.c
+index 65bba91a..80550ca2 100644
+--- a/src/venus/vkr_physical_device.c
++++ b/src/venus/vkr_physical_device.c
+@@ -242,6 +242,24 @@ vkr_physical_device_init_memory_properties(struct vkr_physical_device *physical_
+    }
+ }
+ 
++/* whether the driver imports host memory that starts at any page */
++static bool
++vkr_physical_device_takes_pages(struct vkr_physical_device *physical_dev)
++{
++   VkPhysicalDeviceExternalMemoryHostPropertiesEXT host = {
++      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_MEMORY_HOST_PROPERTIES_EXT,
++   };
++   VkPhysicalDeviceProperties2 props = {
++      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
++      .pNext = &host,
++   };
++
++   physical_dev->proc_table.GetPhysicalDeviceProperties2(
++      physical_dev->base.handle.physical_device, &props);
++   return host.minImportedHostPointerAlignment &&
++          getpagesize() % host.minImportedHostPointerAlignment == 0;
++}
++
+ static void
+ vkr_physical_device_init_extensions(struct vkr_physical_device *physical_dev)
+ {
+@@ -265,10 +283,25 @@ vkr_physical_device_init_extensions(struct vkr_physical_device *physical_dev)
+       return;
+    }
+ 
++   /* A driver on the CPU shares memory as plain shared memory. What it could do with dma-bufs hangs
++    * on /dev/udmabuf, so the client does not hear of them.
++    */
++   if (physical_dev->properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) {
++      for (uint32_t i = 0; i < count; i++) {
++         if (!strcmp(exts[i].extensionName, "VK_EXT_external_memory_host"))
++            physical_dev->host_memory = vkr_physical_device_takes_pages(physical_dev);
++      }
++   }
++
+    uint32_t advertised_count = 0;
+    for (uint32_t i = 0; i < count; i++) {
+       VkExtensionProperties *props = &exts[i];
+ 
++      if (physical_dev->host_memory &&
++          (!strcmp(props->extensionName, "VK_EXT_external_memory_dma_buf") ||
++           !strcmp(props->extensionName, "VK_EXT_image_drm_format_modifier")))
++         continue;
++
+       if (!strcmp(props->extensionName, "VK_KHR_external_memory_fd"))
+          physical_dev->KHR_external_memory_fd = true;
+       else if (!strcmp(props->extensionName, "VK_EXT_external_memory_dma_buf"))
+diff --git a/src/venus/vkr_physical_device.h b/src/venus/vkr_physical_device.h
+index b0b66918..4ca1af30 100644
+--- a/src/venus/vkr_physical_device.h
++++ b/src/venus/vkr_physical_device.h
+@@ -34,6 +34,9 @@ struct vkr_physical_device {
+    void *gbm_device;
+    int udmabuf_dev_fd;
+ 
++   /* a software device: its memory is a sealed memfd, given to the driver as host memory */
++   bool host_memory;
++
+    VkQueueFamilyProperties *queue_family_properties;
+    uint32_t queue_family_property_count;
+ 
+diff --git a/vtest/vtest_renderer.c b/vtest/vtest_renderer.c
+index 20617ce5..9894f896 100644
+--- a/vtest/vtest_renderer.c
++++ b/vtest/vtest_renderer.c
+@@ -44,6 +44,9 @@
+ #include <sys/uio.h>
+ #include <sys/socket.h>
+ #include <sys/mman.h>
++#include <sys/stat.h>
++#include <sys/vfs.h>
++#include <linux/magic.h>
+ #ifdef HAVE_EVENTFD_H
+ #include <sys/eventfd.h>
+ #endif
+@@ -3090,6 +3093,34 @@ out:
+    return ret;
+ }
+ 
++/*
++ * What a client's buffer is, 0 if none to take. A memfd (a software device's memory) comes from any
++ * process: only the seal keeps it from being cut while the renderer has it mapped, which would end the
++ * renderer. Whether it can be mapped at all is tried here, where a refusal has an answer.
++ */
++static uint32_t vtest_blob_fd_type(int fd, uint64_t size)
++{
++   struct statfs fs;
++   struct stat st;
++   void *map;
++
++   if (fstatfs(fd, &fs))
++      return 0;
++   if ((uint32_t)fs.f_type == DMA_BUF_MAGIC)
++      return VIRGL_RENDERER_BLOB_FD_TYPE_DMABUF;
++
++   const int seals = fcntl(fd, F_GET_SEALS);
++   if (seals < 0 || !(seals & F_SEAL_SHRINK) || (uint32_t)fs.f_type != TMPFS_MAGIC ||
++       size == 0 || size > SIZE_MAX ||
++       fstat(fd, &st) || st.st_size < 0 || (uint64_t)st.st_size < size)
++      return 0;
++   map = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
++   if (map == MAP_FAILED)
++      return 0;
++   munmap(map, size);
++   return VIRGL_RENDERER_BLOB_FD_TYPE_OPAQUE;
++}
++
+ int vtest_resource_import_blob(UNUSED uint32_t length_dw)
+ {
+    struct vtest_context *ctx = vtest_get_current_context();
+@@ -3115,9 +3146,9 @@ int vtest_resource_import_blob(UNUSED uint32_t length_dw)
+    memset(&args, 0, sizeof(args));
+    args.res_handle = res->res_id;
+    args.blob_mem = VIRGL_RENDERER_BLOB_MEM_HOST3D;
+-   args.fd_type = VIRGL_RENDERER_BLOB_FD_TYPE_DMABUF;
+    args.fd = fd;
+    args.size = buf[VCMD_RES_IMPORT_BLOB_SIZE_LO] | (uint64_t)buf[VCMD_RES_IMPORT_BLOB_SIZE_HI] << 32;
++   args.fd_type = vtest_blob_fd_type(fd, args.size);
+    /* the resource owns fd from here on */
+    ret = virgl_renderer_resource_import_blob(&args);
+    if (ret) {

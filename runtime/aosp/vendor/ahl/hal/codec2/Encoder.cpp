@@ -6,7 +6,7 @@
 // C2SoftHevcEnc.cpp) that VA-API takes: size, frame rate, bit rate and its mode, profile and level, the sync frame
 // interval and a sync frame on request; no B frames (AOSP's software encoders have none by default either), so each
 // picture's packet comes out with its work. Each stream (from the start or a flush to the end of the stream) has a session
-// of its own: the helper runs every encoder session in a process of its own (native/vaapi.c, NAMED DEVIATION there).
+// of its own: the helper runs every encoder session in a process of its own (rust/vaapi_codec, NAMED DEVIATION there).
 #define LOG_TAG "ahl-c2-encoder"
 #include "Encoder.h"
 

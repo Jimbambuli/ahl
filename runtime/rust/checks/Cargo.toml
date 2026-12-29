@@ -1,0 +1,16 @@
+[package]
+name = "checks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base.workspace = true
+rustix = { workspace = true, features = ["system"] }
+
+[dev-dependencies]
+base = { workspace = true, features = ["signals"] }

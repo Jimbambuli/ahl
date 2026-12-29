@@ -1,7 +1,7 @@
 """pcscfake.py OUTDIR PCSC [NAME]: a pcscd of the test's own (tools/test-pcscd.sh: PCSC) at OUTDIR/pcscd.comm with a contactless reader NAME (default
 "ACME Contactless Reader"; -: none) and a contact reader with a card in it, both virtual (vpcd); the cards are made up here.
 Commands on stdin: "tag KIND" (ntag, desfire, typeb, mfc, icode, blank: on the reader), "untag", "alone" (does any program hold the card? an exclusive
-connection of the test's own), "hold 1|0" (another program holds it alone), "text" (the NDEF message on it),
+connection of the test's own), "hold 1|0" (another program holds it alone), "lock 1|0" (another program shares it and is in a transaction), "text" (the NDEF message on it),
 "down", "up" (pcscd and its readers go, come back).
 Lines on stdout: "apdu READER HEX" each command a card or reader gets, "state ..." answers."""
 import ctypes, os, signal, socket, struct, subprocess, sys, threading
@@ -132,11 +132,11 @@ d = start()
 os.environ['PCSCLITE_CSOCK_NAME'] = sock; os.environ['LD_LIBRARY_PATH'] = P + '/lib'
 L = ctypes.CDLL(P + '/lib/libpcsclite_real.so.1'); W, H = ctypes.c_ulong, ctypes.c_long
 L.SCardEstablishContext.argtypes = [W, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(H)]; L.SCardConnect.argtypes = [H, ctypes.c_char_p, W, W, ctypes.POINTER(H), ctypes.POINTER(W)]
-L.SCardDisconnect.argtypes = [H, W]; L.SCardReleaseContext.argtypes = [H]
-def connect():
+L.SCardDisconnect.argtypes = [H, W]; L.SCardBeginTransaction.argtypes = [H]; L.SCardReleaseContext.argtypes = [H]
+def connect(share=1):
     x, c, p = H(), H(), W()
     L.SCardEstablishContext(2, None, None, x)
-    r = L.SCardConnect(x, (NAME + ' 00 00').encode(), 1, 3, c, p) & 0xFFFFFFFF
+    r = L.SCardConnect(x, (NAME + ' 00 00').encode(), share, 3, c, p) & 0xFFFFFFFF
     if r: L.SCardReleaseContext(x)
     return r, x, c
 held = None
@@ -152,7 +152,10 @@ for line in sys.stdin:
         if r == 0: L.SCardDisconnect(c, 0); L.SCardReleaseContext(x)
     elif w[0] == 'down': d.kill(); d.wait(); out('state down')
     elif w[0] == 'up': d = start(); out('state up')
-    elif w[0] == 'hold':
-        if w[1] == '1': held = connect(); out('state held %08x' % held[0])
+    elif w[0] in ('hold', 'lock'):
+        if w[1] == '1':
+            held = connect(1 if w[0] == 'hold' else 2)
+            if w[0] == 'lock' and held[0] == 0: held = (L.SCardBeginTransaction(held[2]) & 0xFFFFFFFF,) + held[1:]
+            out('state held %08x' % held[0])
         elif held: L.SCardDisconnect(held[2], 0); L.SCardReleaseContext(held[1]); held = None; out('state released')
 d.kill()

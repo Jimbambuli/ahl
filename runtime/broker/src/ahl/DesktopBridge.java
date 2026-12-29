@@ -20,12 +20,12 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Function;
 
-/** The desktop's D-Bus for the broker in the device ART (bionic), which cannot load GIO: the desktop helper, a glibc process (native/desktop.c, which has the frames' form) the broker starts and talks to over a socket. */
+/** The desktop's D-Bus for the broker in the device ART (bionic), which has no library for it: the desktop helper, a process of the desktop's side (rust/desktop, whose frame.rs and value.rs have the frames' form) the broker starts and talks to over a socket. */
 final class DesktopBridge {
     static final int CONNECT = 1, CLOSE = 2, CALL = 3, SUBSCRIBE = 4, UNSUBSCRIBE = 5, WATCH = 6, EXPORT = 7, UNEXPORT = 8,
             EXPORT_SUBTREE = 9, UNEXPORT_SUBTREE = 10, UNIQUE_NAME = 11, REPLY = 12, ERROR = 13, EMIT = 14;
     private static final int ANSWER = 0, ON_SIGNAL = 101, ON_NAME = 102, ON_CALL = 103;
-    /** native/desktop.c's MAX_FDS and MAX_BODY; a frame beyond them ends the connection */
+    /** rust/desktop's MAX_FDS and MAX_BODY (frame.rs); a frame beyond them ends the connection */
     private static final int MAX_FDS = 64, MAX_BODY = 128 << 20, HEAD = 16;
 
     private static Link link;

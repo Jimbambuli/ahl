@@ -121,7 +121,7 @@ public final class D {
         Looper.prepareMainLooper();
     }
 
-    /** The broker's service manager socket, as for every process of the world; for the shell client the shell's socket (box.sh am). */
+    /** The broker's service manager socket, as for every process of the world; for the shell client the shell's socket (ahl sandbox am). */
     static final String SOCK = "/dev/socket/rpc_servicemanager";
 
     static final int GONE = 69;

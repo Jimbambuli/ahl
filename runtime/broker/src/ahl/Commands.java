@@ -7,9 +7,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
-/** The shell's commands that start an app (`ahl start`, `ahl shortcut`), run here for the command line (jni/ask.c) as uid 2000: the shell client's sandbox and VM would cost more time than the app's process. The socket is in AHL_RUN, which no sandbox of the world shows. One packet with the arguments; the answers: o and text, r and the exit status. */
+/** The shell's commands that start an app (`ahl start`, `ahl shortcut`) and `ahl screenshot`, run here for the command line (ahl ask) as uid 2000: the shell client's sandbox and VM would cost more time than the app's process. The socket is in AHL_RUN, which no sandbox of the world shows. One packet with the arguments; the answers: o and text, r and the exit status. */
 final class Commands {
-    private static final java.util.Set<String> KNOWN = java.util.Set.of("start", "shortcut");
+    private static final java.util.Set<String> KNOWN = java.util.Set.of("start", "shortcut", "screenshot");
     private static Server server;
 
     private static java.io.File path() { return new java.io.File(Broker.sockDir, "ahl.sock"); }

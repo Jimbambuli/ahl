@@ -11,7 +11,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Broker smoke test app: logs its lifecycle and permission answers; a small window on a #2a7f62 background (gui.sh, window.sh) that logs the input it receives. */
+/** Broker smoke test app: logs its lifecycle and permission answers; a small window on a #2a7f62 background (window.sh) that logs the input it receives. */
 public class Main extends Activity {
     static void log(String s) { System.err.println("HELLO " + s); }
 
@@ -86,6 +86,15 @@ public class Main extends Activity {
                 log("edit input type 0x" + Integer.toHexString(edit.getInputType()) + " task " + getTaskId());
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.INPUT_TYPE"), RECEIVER_EXPORTED);
+        // by broadcast: over GL a pointer larger than any desktop shows (cursor.sh)
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent in) {
+                android.graphics.Bitmap huge = android.graphics.Bitmap.createBitmap(2048, 2048, android.graphics.Bitmap.Config.ARGB_8888);
+                huge.eraseColor(0xffcc0000);
+                gl.setPointerIcon(android.view.PointerIcon.create(huge, 2, 2));
+                log("huge pointer task " + getTaskId());
+            }
+        }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.HUGE_POINTER"), RECEIVER_EXPORTED);
         // whether the app finds a service by name (textinput.sh), by broadcast
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) {

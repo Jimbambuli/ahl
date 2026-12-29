@@ -381,7 +381,12 @@ public class Main extends Activity {
         cm.requestNetwork(new android.net.NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), new ConnectivityManager.NetworkCallback() { });
         cm.registerNetworkCallback(new android.net.NetworkRequest.Builder().build(), new ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(Network net) { log("net listen onAvailable " + net + " " + caps(cm.getNetworkCapabilities(net)) + " all=" + cm.getAllNetworks().length); }
-            @Override public void onLost(Network net) { log("net listen onLost " + net + " all=" + cm.getAllNetworks().length); }
+            // ConnectivityService tells of the loss before it takes the network off its list: counted a little later
+            @Override public void onLost(Network net) {
+                log("net listen onLost " + net);
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                        () -> log("net after onLost " + net + " all=" + cm.getAllNetworks().length + " active=" + cm.getActiveNetwork()), 500);
+            }
         });
         String host = System.getProperty("ahl.systest.host", "example.org");
         long t = SystemClock.elapsedRealtime();

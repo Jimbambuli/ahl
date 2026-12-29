@@ -1,15 +1,48 @@
-// The APKs for external/chromium-webview's module (patch apk-of-ahl): Chromium's WebView as components/webview.sh puts it here, that of the
-// architecture that is built (a pattern: the other one need not be there)
+// The WebView provider in the place of AOSP's module webview (external/chromium-webview), whose APK is not meant for users and has known
+// security holes: Chromium's WebView as components/webview.sh puts it here, signed and installed as AOSP does with its own.
+package {
+    default_applicable_licenses: ["ahl_webview_license"],
+}
+
+license {
+    name: "ahl_webview_license",
+    license_kinds: ["SPDX-license-identifier-Unicode-DFS"], // as external_chromium-webview_license; the text: webview-credits.html.gz
+    visibility: ["//visibility:private"],
+}
+
+android_app_import {
+    name: "AhlWebView",
+    product_specific: true,
+    default_dev_cert: true,
+    required: [
+        "libwebviewchromium_loader",
+        "libwebviewchromium_plat_support",
+    ],
+    arch: {
+        arm64: {
+            apk: ":ahl_webview_apk_arm64",
+        },
+        x86_64: {
+            apk: ":ahl_webview_apk_x86_64",
+        },
+    },
+    // those its manifest names
+    optional_uses_libs: [
+        "android.test.base",
+        "androidx.window.extensions",
+        "android.ext.adservices",
+    ],
+}
+
+// the APK of the architecture that is built (a pattern: the other one need not be there)
 filegroup {
     name: "ahl_webview_apk_arm64",
     srcs: ["webview-arm64*.apk"],
-    visibility: ["//external/chromium-webview"],
 }
 
 filegroup {
     name: "ahl_webview_apk_x86_64",
     srcs: ["webview-x86_64*.apk"],
-    visibility: ["//external/chromium-webview"],
 }
 
 // what of it asks Google's servers on its own: off (SystemConfig's component-override)

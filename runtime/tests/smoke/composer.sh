@@ -27,7 +27,7 @@ whole() { chk "... $1: hello's window is still there, on the same connection" "s
 install_apks $B/hello.apk; sh package install --abi x86_64 -S $(stat -c %s $B/ndktest.apk) < $B/ndktest.apk >> $O/install.txt 2>&1
 sh settings put global hidden_api_policy 1 > /dev/null 2>&1   # (the test app's SurfaceControl calls)
 start hello $P/.Main; waitfor "hwc3-wayland: -> broker: shown" 30; T1=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3}' | tr -d :)
-drive $P move:20,20; HP=$(pgrep -f "^$P\$" | head -1)
+drive $P move:20,20; HP=$(world_pids "^$P\$" | head -1)
 if step slow; then layers slow
   chk "a layer whose GPU work takes 200 ms a frame does not hold another one up ($R)" "sed -n 's/.* took ms //p' <<< '$R' | awk '{for (i = 1; i <= NF; i++) late += \$i > 60} END {exit !(NF > 40 && late <= 2)}'"
   layers quick; echo "time   a frame whose GPU work took 10 ms: $R" >> $O/times.txt; fi
@@ -75,7 +75,7 @@ if step restart; then
   KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 "${WP[@]}" kwin_wayland --virtual --no-lockscreen --socket ahlworld --width 1600 --height 1400 > $O/kwin2.log 2>&1 & KP=$!
   waitfor 'hwc3-wayland: connected again' 20; await 20 seen back 2a7f62
   chk "the compositor killed and started again: hello's window comes back, its process and the composer's the same" \
-    "seen back 2a7f62 && [ -n '$HP' ] && [ \"\$(pgrep -f '^$P\$' | head -1)\" = '$HP' ] && [ -n '$C0' ] && [ \"\$(composer)\" = '$C0' ]"
+    "seen back 2a7f62 && [ -n '$HP' ] && [ \"\$(world_pids '^$P\$' | head -1)\" = '$HP' ] && [ -n '$C0' ] && [ \"\$(composer)\" = '$C0' ]"
   read -r _ x y w h < <(grep -m1 '^area' $O/areas-back.txt); k=$(cat $L $WL/*.log | grep -c 'HELLO key up KEYCODE_X')
   [ -z "$h" ] || $F abs $((x + 30)) $((y + h - 30)) sleep 80 btn 272 1 sleep 50 btn 272 0 sleep 500 key 45 1 sleep 40 key 45 0 sleep 300 >> $O/drive.txt 2>&1
   chk "... and takes a click and a key" "waitfor 'HELLO key up KEYCODE_X' 5 $((k + 1))"

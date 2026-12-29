@@ -2,7 +2,7 @@
 ok=0
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
 rm -f $O/summary.txt
-P=io.github.jimbambuli.ahl.st S=io.github.jimbambuli.ahl.settings B=$T/broker BL=$AHL_HOME/log/broker.log L=$APPSLOG/io.github.jimbambuli.ahl.st.log SL=$APPSLOG/io.github.jimbambuli.ahl.settings.log
+P=io.github.jimbambuli.ahl.st S=io.github.jimbambuli.ahl.settings B=$T/broker BL=$AHL_HOME.outside/log/broker.log L=$APPSLOG/io.github.jimbambuli.ahl.st.log SL=$APPSLOG/io.github.jimbambuli.ahl.settings.log
 E=$DATA/applications/io.github.Jimbambuli.AHL.$P.desktop
 python3 -I $B/portalfake.py $O/no > $O/portal.log 2>&1 & PP=$!
 rc() { "$@" > $O/last.txt 2>&1 < /dev/null; echo $?; }
@@ -25,7 +25,7 @@ echo text > $O/bad.apk
 chk "not an APK: 3" '[ $(rc $CLI $O/bad.apk) = 3 ] && [ $(rc $CLI --install $O/bad.apk) = 3 ]'
 chk "native code for other processors only: 7" '[ $(rc $CLI --install $B/st_arm.apk) = 7 ] && ! $CLI list | grep -q io.github.jimbambuli.ahl.starm'
 # built for an old Android version (target SDK 22): only when the user says so, at a terminal (pty); PackageManager refuses it
-ask() { echo $1 | python3 -I -c "import pty, sys; pty.spawn(sys.argv[1:])" bash $CLI $2 $B/st_old.apk > $O/ask-$1.txt 2>&1; }
+ask() { echo $1 | python3 -I -c "import pty, sys; pty.spawn(sys.argv[1:])" $CLI $2 $B/st_old.apk > $O/ask-$1.txt 2>&1; }
 chk "old target SDK, no terminal: 8, the broker refused it" '[ $(rc $CLI --install $B/st_old.apk) = 8 ] && grep -q "old Android version (target SDK 22)" $O/last.txt && syslog "App io.github.jimbambuli.ahl.stold targets deprecated sdk version" && ! $CLI list | grep -q io.github.jimbambuli.ahl.stold'
 chk "... asked at a terminal, no: not installed" 'ask n --install; grep -q "(target SDK 22).*Install it anyway? \[y/N\]" $O/ask-n.txt && ! $CLI list | grep -q io.github.jimbambuli.ahl.stold'
 # an app built for Android 5 shows PermissionController's review before its own activity
@@ -33,7 +33,7 @@ chk "... yes: installed and started, its permissions reviewed first" 'ask y; gre
 $CLI uninstall io.github.jimbambuli.ahl.stold > /dev/null 2>&1
 chk "... --allow-old-target: installed without a question" '[ $(rc $CLI --allow-old-target --install $B/st_old.apk) = 0 ] && $CLI list | grep -q io.github.jimbambuli.ahl.stold'
 $CLI uninstall io.github.jimbambuli.ahl.stold > /dev/null 2>&1
-chk "a file is installed and started" '[ $(rc $CLI $B/st.apk) = 0 ] && grep -q "installed $P uid .* by com.android.shell" $BL && swait $L 0 "ST create sdk 36 release 16 marker false" 20'
+chk "a file is installed and started" '[ $(rc $CLI $B/st.apk) = 0 ] && grep -q "installed $P uid .* by com.android.shell" $BL && swait $L 0 "ST create sdk 37 release 17 marker false" 20'
 U1=$(grep -oE "installed $P uid [0-9]+" $BL | tail -1)
 swait $L 0 'TIME first_frame' 20
 chk "--list: package, label, version" '$CLI --list | grep -qP "^io.github.jimbambuli.ahl.st\tStart test\t1.0$"'
@@ -78,7 +78,7 @@ chk "... a new broker serves" '[ -n "$VM2" ] && [ "$VM2" != "$VM" ] && kill -0 $
 # no Android version per app: a kept one goes when the world reads the settings, a new one is refused
 $CLI stop > /dev/null; echo "$P sdk 35" >> $AHL_HOME/broker/system/app-config
 $CLI shell config put $P mouse 1; $CLI shell config put $P sdk 35 > $O/config-sdk.txt 2>&1; $CLI $P -- --es cmd kill > /dev/null; sleep 2; n=$(new $L)
-chk "an Android version per app: the one kept dropped, a new one refused, the app sees the system's" '$CLI $P > /dev/null; swait $L $n "ST create sdk 36 release 16" 20 && ! grep -q " sdk " $AHL_HOME/broker/system/app-config && grep -qx "Error: sdk: 35" $O/config-sdk.txt'
+chk "an Android version per app: the one kept dropped, a new one refused, the app sees the system's" '$CLI $P > /dev/null; swait $L $n "ST create sdk 37 release 17" 20 && ! grep -q " sdk " $AHL_HOME/broker/system/app-config && grep -qx "Error: sdk: 35" $O/config-sdk.txt'
 swait $L $n 'TIME first_frame' 20; sleep 1
 $CLI shell cmd window dump-visible-window-views > /dev/null 2>&1
 drive $P tapxy:200,200 > /dev/null 2>&1

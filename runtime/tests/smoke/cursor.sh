@@ -12,7 +12,7 @@ if [ -z "$AHL_WINDOW_SESSION" ]; then   # the test session's bus (no service act
 fi
 [ "$XDG_RUNTIME_DIR" = $O/xdg ] || exit 2   # never the desktop's own session
 ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png
-H=$(mktemp -d /tmp/ahl-window.XXXXXX)   # short: its sockets' paths have at most 108 bytes
+H=$(mktemp -d /tmp/ahl-window.XXXXXX); mkdir -p $H.outside/log; : >> $H.outside/cmd.lock   # short: its sockets' paths have at most 108 bytes
 mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings
 if [ $C = kwin ]; then
   QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > $O/kwin.log 2>&1 & KP=$!
@@ -23,18 +23,18 @@ for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done
 export WAYLAND_DISPLAY=ahlwin
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
-  --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
+  --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --bind $H.outside $H.outside --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as window.sh
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
-setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
+setsid nice -n 19 "${SB[@]}" bash -c '/app/ahl/own/bin/ahl world & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
   for i in $(seq '$(( ${AHL_PART_LIMIT:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
 . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
-sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
-shell() { timeout 120 bash $B/box.sh am cmd "$@"; }    # the shell's own commands (config, start)
+sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
+shell() { timeout 120 $T/own/bin/ahl sandbox am cmd "$@"; }    # the shell's own commands (config, start)
 L=$O/logcat.txt
 waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(grep -cE "$1" $L) -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
 F=$T/own/bin/fakein
@@ -71,7 +71,7 @@ seen() { tail -n +$((M + 1)) $L | grep -E 'hwc3-wayland: pointer ([a-z_]+|own bi
 go() { input abs $1 $2 sleep 300; }
 step() {   # NAME X Y PATTERN: the pointer to X Y, the bridge's pointer lines after it (NAME.seen), whether PATTERN came
   mark; go $2 $3; after "$4" 3; echo "$(seen)" > $O/$1.seen; tail -n +$((M + 1)) $L | grep -qE "$4"; }
-r_label=1 r_edit=1 r_button=1 r_hand=1 r_own=1 r_large=1 r_e=1 r_s=1 r_se=1 r_back=1 r_foreign=1
+r_label=1 r_edit=1 r_button=1 r_hand=1 r_own=1 r_large=1 r_huge=1 r_e=1 r_s=1 r_se=1 r_back=1 r_foreign=1
 if [ -n "$DH" ] && [ -n "$Hh" ] && [ -n "$TH" ]; then
   go $((DX + DW / 2)) $((DY + DH / 2))
   step label $(view vk 80) "pointer default on task $T1" && r_label=0
@@ -80,6 +80,8 @@ if [ -n "$DH" ] && [ -n "$Hh" ] && [ -n "$TH" ]; then
   step hand $(view note) "pointer pointer on task $T1" && r_hand=0
   step own $(view vk) "pointer own bitmap 24x24 hot spot 2,2 on task $T1" && r_own=0
   step large $(view gl) "pointer own bitmap 512x512" || { grep -q 'pointer default on task' $O/large.seen && r_large=0; }
+  go $(view vk 80); sh activity broadcast -a $P.HUGE_POINTER -p $P > $O/huge.txt 2>&1; waitfor "HELLO huge pointer task $T1" 10
+  step huge $(view gl) "pointer own bitmap 2048x2048" || { grep -q 'pointer default on task' $O/huge.seen && r_huge=0; }
   step e $((X + W + 6)) $((Y + Hh / 2)) "pointer e_resize on task $T1" && r_e=0
   step s $((X + W / 2)) $((Y + Hh + 6)) "pointer s_resize on task $T1" && r_s=0
   step se $((X + W + 6)) $((Y + Hh + 6)) "pointer se_resize on task $T1" && r_se=0
@@ -118,6 +120,8 @@ chk "... a button: the default arrow, as AOSP 16 has it (enableArrowIconOnHoverW
 chk "... the button Notify, which chose the hand (TYPE_HAND): cursor-shape pointer ($(s hand))" "[ $r_hand = 0 ]"
 chk "... the Vulkan button: the app's own bitmap 24x24, hot spot 2,2, on the pointer's surface ($(s own))" "[ $r_own = 0 ]"
 chk "... the GL button: the app's 512x512 pointer is not shown, it would lie over the desktop: the default ($(s large))" "[ $r_large = 0 ]"
+chk "... then a 2048x2048 one: refused before its pixels are copied, the default ($(s huge))" \
+  "[ $r_huge = 0 ] && grep -q \"desktop pointer: an app's icon 2048x2048 too large\" $L && ! grep -q \"an app's pointer 2048x2048\" $L"
 chk "... the compositor's connection holds (the pixels' pool is the compositor's to map)" "[ $r_own = 0 ] && ! grep -q \"hwc3-wayland: the compositor's connection broke\" $L"
 chk "the band right of the window: e_resize ($(s e))" "[ $r_e = 0 ]"
 chk "... below it: s_resize ($(s s)); the corner: se_resize ($(s se))" "[ $r_s = 0 ] && [ $r_se = 0 ]"
@@ -130,6 +134,6 @@ chk "... the window shows the task's width ($W in the screenshot's 8 px cells, t
 chk "... a click in the window still arrives in hello" "[ $r_click = 0 ]"
 chk "... a later drag of the right edge still resizes the window: ${NW}x$NH -> ${GW}x$GH (hello's colour $WW wide)" "[ -n '$GW' ] && [ -n '$NW' ] && [ '$GW' -ge \$(( NW + 100 )) ] && [ '$GH' = '$NH' ] && [ -n '$WW' ] && [ \$(( WW > GW ? WW - GW : GW - WW )) -le 8 ]"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
-mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
+mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H $H.outside
 cat $O/summary.txt
 exit $ok

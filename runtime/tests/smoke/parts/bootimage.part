@@ -1,0 +1,10 @@
+# smoke part bootimage: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=3
+order=414
+limit=600   # (a slow machine compiles for minutes)
+files="bootimage.sh nouffd.py world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-bootimage   # a kernel without userfaultfd: the boot image is compiled once
+  if guard $O env bash $TREE/broker/bootimage.sh $TREE $O > $O.txt 2>&1; then echo "bootimage ok $(( $(date +%s)-T0 )) s ($O)"; else echo "bootimage FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed bootimage; fi
+}

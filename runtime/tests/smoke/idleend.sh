@@ -6,11 +6,11 @@
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 P=io.github.jimbambuli.ahl.hello M=io.github.jimbambuli.ahl.mod S=io.github.jimbambuli.ahl.settings
 rm -rf $O/autostart; mkdir -p $O/autostart; ENV=(--setenv AHL_AUTOSTART $O/autostart --setenv AHL_CLI ahl)
-cfg() { timeout 60 bash $B/box.sh am config get $S 2>/dev/null | sed -n 's/^background=//p'; }
+cfg() { timeout 60 $T/own/bin/ahl sandbox am config get $S 2>/dev/null | sed -n 's/^background=//p'; }
 WORLD_MAX_S=400 world_start "${ENV[@]}"   # it ends by itself long before
 install_apks $B/hello.apk $B/mod.apk
-{ echo "default $(cfg)"; for v in 30 45 always; do timeout 60 bash $B/box.sh am config put $S background $v > /dev/null 2>&1; echo "put $v: $(cfg)"; done
-  timeout 60 bash $B/box.sh am config put $P background 30 > /dev/null 2>&1 && echo "put for another app"; timeout 60 bash $B/box.sh am config put $S background 30 > /dev/null 2>&1; echo "last $(cfg)"; } > $O/config.txt
+{ echo "default $(cfg)"; for v in 30 45 always; do timeout 60 $T/own/bin/ahl sandbox am config put $S background $v > /dev/null 2>&1; echo "put $v: $(cfg)"; done
+  timeout 60 $T/own/bin/ahl sandbox am config put $P background 30 > /dev/null 2>&1 && echo "put for another app"; timeout 60 $T/own/bin/ahl sandbox am config put $S background 30 > /dev/null 2>&1; echo "last $(cfg)"; } > $O/config.txt
 { sh package grant $P android.permission.CAMERA; sh appops set $P RUN_ANY_IN_BACKGROUND ignore; sh settings put global ahl_idleend 7
   sh appops note $P VIBRATE; } > $O/set.txt 2>&1
 sh package grant $M android.permission.POST_NOTIFICATIONS >> $O/set.txt 2>&1

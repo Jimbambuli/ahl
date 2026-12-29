@@ -10,12 +10,12 @@ license {
     license_text: ["LICENSE"],
 }
 
-// AHL's backend for minigbm (external/minigbm): buffers in shared memory through /dev/udmabuf, compiled into its gralloc modules
-// (patch external/minigbm udmabuf-backend).
+// AHL's backend for minigbm (external/minigbm): buffers in memory of the GPU, without one in shared memory, compiled into its gralloc modules
+// (patch external/minigbm ahl-backend).
 filegroup {
     name: "ahl_minigbm_srcs",
     srcs: [
-        "udmabuf.c",
-        "udmabuf_vk.c",
+        "ahl_gralloc.c",
+        "ahl_vk.c",
     ],
 }

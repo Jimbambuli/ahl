@@ -31,7 +31,7 @@ PF=io.github.jimbambuli.ahl.perftest
 for pk in $H0 $PF; do mkdir -p $H/apps/$pk/ce/cache; head -c 3000000 /dev/zero > $H/apps/$pk/ce/cache/blob; done
 blobs() { ls $H/apps/$H0/ce/cache/blob $H/apps/$PF/ce/cache/blob 2> /dev/null | wc -l; }
 # a place set by hand and the mode gps: the altitude's field and its lookup (when the machine has a network)
-for a in "latitude 55.676 longitude 12.5683 accuracy 1000 altitude 1" "mode gps"; do timeout 60 bash $B/box.sh am config location put $a >> $O/drive.txt 2>&1; done
+for a in "latitude 55.676 longitude 12.5683 accuracy 1000 altitude 1" "mode gps"; do timeout 60 $T/own/bin/ahl sandbox am config location put $a >> $O/drive.txt 2>&1; done
 
 link() {   # VIEW PACKAGE-REGEX: the row's page starts and draws, Back returns
   local t= b= i n=$(grep -ac 'ActivityTaskManager: Displayed ' $L)
@@ -56,7 +56,7 @@ for p in $PAGES; do
   if [ $p = location ]; then   # the altitude on the button: a value of the service where the world has a network (the test world has none: no DNS), else the field stays and the page says so
     if waitview location_altitude_lookup 10 && taprow location_altitude_lookup; then
       sleep 4; shot wide-location-altitude
-      echo "altitude lookup value $(timeout 60 bash $B/box.sh am config location get 2> /dev/null | sed -n 's/^altitude=//p' | cut -d. -f1)" >> $O/steps.txt
+      echo "altitude lookup value $(timeout 60 $T/own/bin/ahl sandbox am config location get 2> /dev/null | sed -n 's/^altitude=//p' | cut -d. -f1)" >> $O/steps.txt
     fi
   fi
   [ $p = display ] && waitview language_region 10 && echo "display language row" >> $O/steps.txt
@@ -102,7 +102,7 @@ sh uimode night no >> $O/drive.txt 2>&1; sleep 3
 VALUES="fps frame_times discarded android_frames pss cpu architecture sound start_cold graphics window storage crashes background"
 start perf $PF/.Main; sleep 2
 window perf 1200x900
-open_page performance; for i in $(seq 30); do n=0; for v in $VALUES; do seen value_$v && n=$((n + 1)); done; [ $n = $(wc -w <<< "$VALUES") ] && break; sleep 0.5; done
+open_page performance; taprow perf_details; sleep 1; for i in $(seq 30); do n=0; for v in $VALUES; do seen value_$v && n=$((n + 1)); done; [ $n = $(wc -w <<< "$VALUES") ] && break; sleep 0.5; done
 for v in $VALUES; do seen value_$v && echo "value $v" >> $O/values.txt; done
 shot perf-performance
 # a crash with its stack: perftest crashes, the page lists it, its row shows the stack
@@ -145,13 +145,13 @@ fi
 # «Verbose logs» (the tests run with it): the switch sets the starter's setting at once; off, the broker logs no step, `ahl config logs verbose` sets it on again
 window logs 1200x900; open_page troubleshooting
 forks() { grep -ac "forked by AOSP's zygote" $O/broker.log; }
-logs() { timeout 60 bash $B/box.sh am config get $P 2> /dev/null | sed -n 's/^logs=//p'; }
+logs() { timeout 60 $T/own/bin/ahl sandbox am config get $P 2> /dev/null | sed -n 's/^logs=//p'; }
 fork() { sh activity force-stop $PF >> $O/drive.txt 2>&1; local f0=$(forks); start logs-$1 $PF/.Main; sleep 1; echo "forks $1 $(( $(forks) - f0 ))" >> $O/steps.txt; }
 if waitview verbose_logs 15; then
   taprow verbose_logs; for i in $(seq 10); do [ "$(logs)" = verbose ] && break; sleep 0.5; done; echo "logs on $(logs)" >> $O/steps.txt
   taprow verbose_logs; for i in $(seq 10); do [ "$(logs)" = null ] && break; sleep 0.5; done; echo "logs off $(logs)" >> $O/steps.txt
   fork off
-  timeout 60 bash $B/box.sh am config put $P logs verbose >> $O/drive.txt 2>&1; echo "logs again $(logs)" >> $O/steps.txt
+  timeout 60 $T/own/bin/ahl sandbox am config put $P logs verbose >> $O/drive.txt 2>&1; echo "logs again $(logs)" >> $O/steps.txt
   fork on
 fi
 window restart 1200x900; open_page troubleshooting   # (perftest's window lay over it)
@@ -222,6 +222,7 @@ chk "restart from the page: the world ends for a restart (sys.powerctl reboot,ah
 chk "the world anew on its data: AHL Settings starts, the app's data is there" "grep -qx restarted $O/steps.txt && grep -qx 'data kept' $O/steps.txt"
 chk "clear the cache from the page: the world ends for it (reboot,ahl-clear-cache)" "grep -qx clear-cache $O/restart2.txt"
 chk "ahl_clear_caches empties the dalvik-cache, the app's data stays, it starts again" "grep -q 'dalvik-cache after 0 files' $O/steps.txt && grep -qx 'data kept after clearing' $O/steps.txt && grep -qx 'perftest starts after clearing' $O/steps.txt"
+chk "every process asked for started, the WebView's of a system package (the licences) too: one that fails keeps all others waiting" "! grep -a 'ActivityManager: Failure starting process' $L"
 chk "AHL Settings did not crash" "[ ! -s $O/fatal.txt ]"
 V=$(cat $T/data/version)
 chk "AHL Settings' version is AHL's ($V; up to its build's +COMMIT; build: VERSION)" "[ \"\$(cut -d+ -f1 $O/settings-version.txt)\" = '${V%%+*}' ]"

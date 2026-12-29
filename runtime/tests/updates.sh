@@ -1,12 +1,12 @@
 #!/bin/bash
-# updates.sh TOOL RUNTIME ZSYNCMAKE: AHL's updates (broker/update.sh) with the real appimageupdatetool (TOOL: the AppImage's ahl/update/appimageupdatetool), on made-up AppImages (RUNTIME: the
+# updates.sh TOOL RUNTIME ZSYNCMAKE: AHL's updates (rust/update; its service alone: cargo build -p update --example updates, or AHL_UPDATES) with the real appimageupdatetool (TOOL: the AppImage's ahl/update/appimageupdatetool), on made-up AppImages (RUNTIME: the
 # AppImage runtime, with a version and 20 MB behind it), test keys and a web server, in a network of its own. ZSYNCMAKE: the program. Needs gpg, python3, unshare, openssl, mksquashfs. Nothing leaves the machine
 [ -n "$UPDATES_NET" ] || exec env UPDATES_NET=1 unshare -rnm bash "$0" "$(readlink -f "$1")" "$(readlink -f "$2")" "$(readlink -f "$3")"
 R=$(cd "$(dirname "$0")/.." && pwd -P); TOOL=$1 RT=$2 ZM=$3 FAILED=0
 D=$(mktemp -d /tmp/ahl-up.XXXX); export HOME=$D/home XDG_RUNTIME_DIR=$D/xr; mkdir -m 700 $HOME $XDG_RUNTIME_DIR; WEB= LOOP=
 finish() { kill $LOOP $WEB 2> /dev/null; wait 2> /dev/null; for k in a b c d; do gpgconf --homedir $D/$k --kill all; done; umount $D/full 2> /dev/null; rm -rf --one-file-system $D; }
 trap finish EXIT; ip link set lo up
-ok() { echo "ok   $1"; }; bad() { echo "FAIL $1"; FAILED=1; sed 's/^/     /' $W/updates; tail -5 $D/log | cut -c1-300; }
+ok() { echo "ok   $1"; }; bad() { echo "FAIL $1"; FAILED=1; sed 's/^/     /' $W.outside/updates; tail -5 $D/log | cut -c1-300; }
 is() { local n=$1; shift; if "$@"; then ok "$n"; else bad "$n"; fi; }
 for k in a:rsa4096 b:rsa4096 c:ed25519 d:ed25519; do mkdir -m 700 $D/${k%:*}; gpg --homedir $D/${k%:*} --batch -q --passphrase '' --quick-generate-key ${k%:*} ${k#*:} sign never 2> /dev/null; done
 fpr() { gpg --homedir $D/$1 --batch --with-colons --list-keys 2> /dev/null | awk -F: '$1 == "fpr" {print $10; exit}'; }
@@ -22,11 +22,13 @@ make() {   # FILE CONTENT [KEY]
 mkdir $D/s $D/made; for x in "0a i0 a" "1a i1 a" "2a i2 a" "2b i2 b" "2none i2" "3a i3 a" "1c i1 c"; do set -- $x; make $D/made/$1 $D/$2 $3; done
 offer() { cp $D/made/$1 $D/s/ahl.AppImage; [ -z "$2" ] || (cd $D/s; eval "$2"); (cd $D/s; $ZM -u ${FILES:-$HTTP}/ahl.AppImage -o ahl.AppImage.zsync ahl.AppImage 2> /dev/null); }
 web() { [ -z "$WEB" ] || { kill $WEB; wait $WEB; } 2> /dev/null; WEB=; : > $D/web; [ "$1" = off ] || { python3 -I $R/tests/smoke/updates-server.py $D/s $D/web "$@" & WEB=$!; for i in $(seq 50); do : 2> /dev/null < /dev/tcp/127.0.0.1/8099 && break; sleep 0.1; done; }; }
-# as broker/ahl has them
-W=$D/w AHL_RUN=$D/w/run AHL_SYS=$D/w/broker T=$D/t STARTER=set.tings CLI=$D/w.AppImage; mkdir -p $AHL_RUN $AHL_SYS/system $T/data $D/app
+# as ahl has them
+W=$D/w AHL_RUN=$D/w/run AHL_SYS=$D/w/broker T=$D/t STARTER=set.tings CLI=$D/w.AppImage; mkdir -p $W.outside $AHL_RUN $AHL_SYS/system $T/data $D/app
 mkdir $T/update; ln -s $TOOL $T/update/; echo key > $T/update/key; ln -s $D/app/ahl.AppImage $CLI
-. $R/broker/update.sh
-serve() { [ -z "$LOOP" ] || { kill $LOOP; wait $LOOP; } 2> /dev/null; ( updates_serve ) >> $D/log 2>&1 & LOOP=$!; for i in $(seq 30); do [ -p $UPDATE_FIFO ] && break; sleep 0.1; done; }
+UPDATES=$W.outside/updates UPDATE_FIFO=$W.outside/update.fifo UPDATE_STILL=300 PROGRAM=${AHL_UPDATES:-${CARGO_TARGET_DIR:-$R/rust/target}/debug/examples/updates}
+[ -x $PROGRAM ] || { echo "$PROGRAM is not built"; exit 1; }
+update_older() { $PROGRAM older $1 $2; }
+serve() { [ -z "$LOOP" ] || { kill $LOOP; wait $LOOP; } 2> /dev/null; AHL_HOME=$W AHL_TREE=$T AHL_LINK=$CLI $PROGRAM $UPDATE_STILL >> $D/log 2>&1 & LOOP=$!; for i in $(seq 30); do [ -p $UPDATE_FIFO ] && break; sleep 0.1; done; }
 fresh() { [ -z "$LOOP" ] || { kill $LOOP; wait $LOOP; } 2> /dev/null; rm -rf $D/app; mkdir $D/app; cp $D/made/${1:-1a} $D/app/ahl.AppImage; rm -f $UPDATES; : > $D/web; serve; }
 ask() { echo $1 > $UPDATE_FIFO; }
 state() { sed -n "s/^$1 //p" $UPDATES 2> /dev/null; }
@@ -54,6 +56,9 @@ offer 2b; fresh; load; refused "signed with another key"
 offer 2a 'printf x | dd of=ahl.AppImage bs=1 seek=5000000 conv=notrunc status=none'; fresh; load; refused "changed after the signing"
 offer 2none "dd if=$D/made/1a of=ahl.AppImage bs=1 skip=$(off .sha256_sig) seek=$(off .sha256_sig) count=9216 conv=notrunc status=none"; fresh; load; refused "with the old file's signature"
 offer 2b "dd if=$D/made/1a of=ahl.AppImage bs=1 skip=$(off .sig_key) seek=$(off .sig_key) count=8192 conv=notrunc status=none"; fresh; load; refused "another key's signature beside our key"
+# a .zsync that names a compressed version of the file: the tool cannot unpack one (appimage/zsync2-without-compressed-downloads.diff)
+offer 2a; LC_ALL=C sed -i "0,/^URL:/s//Z-URL: ahl.gz\nURL:/" $D/s/ahl.AppImage.zsync; fresh; load
+is "a compressed version of the file: refused" eval '[ "$(state state)" = failed ] && grep -q "unrecognised tag Z-URL" $D/log'; is "... AHL's file is as it was" same 1a
 # more than one signature: ours has to be among them, and none may be wrong (short keys: the section has 1 kB)
 sig() { gpg --homedir $D/$1 --batch --yes --detach-sign -o $D/sg-$1$3 $2 2> /dev/null; }
 cp $D/made/2none $D/unsigned; sha256sum $D/unsigned | cut -c1-64 | tr -d '\n' > $D/dg; echo other > $D/dx; for k in c d; do sig $k $D/dg; sig $k $D/dx x; done
@@ -111,4 +116,10 @@ fresh; mount --bind $D/app $D/app; mount -o remount,ro,bind $D/app; load; is "no
 mkdir $D/full; mount -t tmpfs -o size=30m none $D/full; cp $D/made/1a $D/full/ahl.AppImage; rm $CLI; ln -s $D/full/ahl.AppImage $CLI; serve; load
 is "no room: said" eval '[ "$(state state) $(state why)" = "failed space" ] && cmp -s $D/full/ahl.AppImage $D/made/1a'; rm $CLI; ln -s $D/app/ahl.AppImage $CLI
 mkdir $D/nogpg; for p in /usr/bin/*; do ln -s $p $D/nogpg/ 2> /dev/null; done; rm -f $D/nogpg/gpg; P=$PATH; PATH=$D/nogpg; fresh; load; PATH=$P; is "without GnuPG: said" eval '[ "$(state state) $(state why)" = "failed gnupg" ] && same 1a'
+# a package's files are replaced below a running AHL: once they are settled the new command is called
+kill $LOOP; wait $LOOP 2> /dev/null; rm -f $UPDATES; echo "linux 1" > $T/components.txt; printf '#!/bin/sh\necho "$@" > %s/called\n' $D > $D/newahl; chmod 755 $D/newahl
+AHL_HOME=$W AHL_TREE=$T AHL_COMMAND=$D/newahl $PROGRAM >> $D/log 2>&1 & LOOP=$!; sleep 1
+is "a package: the system updates it" eval '[ "$(state state)" = system ] && [ ! -e $UPDATE_FIFO ]'
+echo "linux 2" > $T/c; mv $T/c $T/components.txt; for i in $(seq 60); do [ ! -e $D/called ] || break; sleep 0.5; done
+is "... its files replaced: the new command is called" eval '[ "$(cat $D/called)" = boot ]'
 exit $FAILED

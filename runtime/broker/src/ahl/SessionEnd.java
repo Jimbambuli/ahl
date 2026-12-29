@@ -46,7 +46,7 @@ final class SessionEnd {
         power.shutdown(false, "session end", false);
     }
 
-    /** returns once init (device-world.sh) ends the broker with SIGTERM */
+    /** returns once init (ahl world) ends the broker with SIGTERM */
     private static native void nTerminated();
 
     /** Whether the world may start a sandbox: not once the session ends. */

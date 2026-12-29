@@ -99,7 +99,7 @@ constexpr int32_t kSeatKeymap = 2, kSeatLayout = 3;
 // ... whether the seat has touch (type kSeatTouch, value 1 or 0), and the desktop's end of Pointer Capture (type kSeatCaptureEnd)
 constexpr int32_t kSeatTouch = 4, kSeatCaptureEnd = 5;
 // ... the desktop's window a device's pointer is on from here on (type kSeatWindow, code the device, value the task id or minus
-// the layer id of a window of no task): the dispatcher gives its events to that window's only (frameworks/native events-to-the-host-window)
+// the layer id of a window of no task): the dispatcher gives its events to that window's only (frameworks/native the-windows-a-host-shows-tasks-in)
 constexpr int32_t kSeatWindow = 6;
 constexpr int32_t kXkbV1 = 1;   // WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1
 // The name the keyboard's key character map is loaded under (KeyCharacterMap::getLoadFileName, in the InputDevice of every
@@ -118,6 +118,8 @@ struct WirePointer {
     int32_t width, height, hotX, hotY;
 };
 constexpr int32_t kHidden = 0, kDefault = 1, kOwnBitmap = -1;
+// The bridge shows none above 128 logical pixels: at no desktop's scale (up to 4) one above this
+constexpr uint32_t kLargestBitmap = 512;
 // ... or Pointer Capture's state (shape kCapture, width the reader's PointerCaptureMode: 0 none, else captured)
 constexpr int32_t kCapture = -2;
 
@@ -1009,6 +1011,11 @@ public:
             sendLocked();
             return;
         }
+        if (info.width > kLargestBitmap || info.height > kLargestBitmap) {   // before any of it is read or copied
+            LOG(WARNING) << "desktop pointer: an app's icon " << info.width << "x" << info.height << " too large: the default pointer";
+            sendLocked();
+            return;
+        }
         const size_t size = size_t{info.width} * info.height * 4;
         base::unique_fd fd(memfd_create("pointer", MFD_CLOEXEC | MFD_ALLOW_SEALING));
         void* at = fd.ok() && ftruncate(fd.get(), static_cast<off_t>(size)) == 0
@@ -1022,16 +1029,23 @@ public:
         // RGBA or BGRA bytes -> ARGB8888 words (wl_shm), premultiplied
         const bool premultiplied = (info.flags & ANDROID_BITMAP_FLAGS_ALPHA_MASK) != ANDROID_BITMAP_FLAGS_ALPHA_UNPREMUL;
         auto* to = static_cast<uint32_t*>(at);
+        uint32_t seen = 0;
         for (uint32_t y = 0; y < info.height; y++) {
             const uint8_t* p = from + size_t{y} * info.stride;
             for (uint32_t x = 0; x < info.width; x++, p += 4) {
                 uint32_t r = p[rgba ? 0 : 2], g = p[1], b = p[rgba ? 2 : 0];
                 const uint32_t a = p[3];
+                seen |= a;
                 if (!premultiplied) r = r * a / 255, g = g * a / 255, b = b * a / 255;
                 to[size_t{y} * info.width + x] = a << 24 | r << 16 | g << 8 | b;
             }
         }
         munmap(at, size);
+        if (seen == 0) {   // nothing to see: how game engines hide the pointer, as TYPE_NULL
+            mShape = {.shape = kHidden};
+            sendLocked();
+            return;
+        }
         // its size fixed (the compositor maps the pool writable: no F_SEAL_WRITE)
         (void)fcntl(fd.get(), F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL);
         mShape = {.shape = kOwnBitmap, .width = static_cast<int32_t>(info.width), .height = static_cast<int32_t>(info.height),

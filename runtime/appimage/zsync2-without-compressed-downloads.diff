@@ -1,0 +1,295 @@
+No download of a compressed version of the file (Z-URL, Z-Map2 in a .zsync): AHL publishes none, and unpacking it needs zsync's own changed copy of zlib 1.2.1.1 of 2003.
+A .zsync that names one is refused, as every header the program does not know.
+
+--- a/lib/libzsync/zsync.c
++++ b/lib/libzsync/zsync.c
+@@ -48,7 +48,6 @@
+ # include <dmalloc.h>
+ #endif
+ 
+-#include "zlib/zlib.h"
+ 
+ #include "librcksum/rcksum.h"
+ #include "zsync.h"
+@@ -97,11 +96,6 @@
+     char **url;
+     int nurl;
+ 
+-    /* URLs to compressed versions of the target, and the zmap of that compressed version */
+-    struct zmap *zmap;
+-    char **zurl;
+-    int nzurl;
+-
+     char *cur_filename;         /* If we have taken the filename from rcksum, it is here */
+ 
+     /* Hints for the output file, from the .zsync */
+@@ -211,9 +205,6 @@
+             else if (!strcmp(buf, "URL")) {
+                 zs->url = (char **)append_ptrlist(&(zs->nurl), zs->url, strdup(p));
+             }
+-            else if (!strcmp(buf, "Z-URL")) {
+-                zs->zurl = (char **)append_ptrlist(&(zs->nzurl), zs->zurl, strdup(p));
+-            }
+             else if (!strcmp(buf, "Blocksize")) {
+                 zs->blocksize = atol(p);
+                 if (zs->blocksize < 0 || (zs->blocksize & (zs->blocksize - 1))) {
+@@ -233,29 +224,6 @@
+                     return NULL;
+                 }
+             }
+-            else if (zs->blocks && !strcmp(buf, "Z-Map2")) {
+-                int nzblocks;
+-                struct gzblock *zblock;
+-
+-                nzblocks = atoi(p);
+-                if (nzblocks < 0) {
+-                    fprintf(stderr, "bad Z-Map line\n");
+-                    free(zs);
+-                    return NULL;
+-                }
+-
+-                zblock = malloc(nzblocks * sizeof *zblock);
+-                if (zblock) {
+-                    if (fread(zblock, sizeof *zblock, nzblocks, f) < nzblocks) {
+-                        fprintf(stderr, "premature EOF after Z-Map\n");
+-                        free(zs);
+-                        return NULL;
+-                    }
+-
+-                    zs->zmap = zmap_make(zblock, nzblocks);
+-                    free(zblock);
+-                }
+-            }
+             else if (!strcmp(buf, ckmeth_sha1)) {
+                 if (strlen(p) != SHA1_DIGEST_LENGTH * 2) {
+                     fprintf(stderr, "SHA-1 digest from control file is wrong length.\n");
+@@ -390,7 +358,7 @@
+  * Returns true if we think we'll be able to download compressed data to get
+  * the needed data to complete the target file */
+ int zsync_hint_decompress(const struct zsync_state *zs) {
+-    return (zs->nzurl > 0 ? 1 : 0);
++    return 0;
+ }
+ 
+ /* zsync_blocksize(self)
+@@ -454,16 +422,9 @@
+  * is returned in *type which tells libzsync in later calls what version of the
+  * target is being retrieved. */
+ const char *const *zsync_get_urls(struct zsync_state *zs, int *n, int *t) {
+-    if (zs->zmap && zs->nzurl) {
+-        *n = zs->nzurl;
+-        *t = 1;
+-        return zs->zurl;
+-    }
+-    else {
+-        *n = zs->nurl;
+-        *t = 0;
+-        return zs->url;
+-    }
++    *n = zs->nurl;
++    *t = 0;
++    return zs->url;
+ }
+ 
+ /* zsync_needed_byte_ranges(self, &num, type)
+@@ -503,19 +464,6 @@
+     case 0:
+         *num = nrange;
+         return byterange;
+-    case 1:
+-        {   /* Convert ranges in the uncompressed data to ranges in the compressed data */
+-            off_t *zbyterange =
+-                zmap_to_compressed_ranges(zs->zmap, byterange, nrange, &nrange);
+-
+-            /* Store the number of compressed ranges and return them, freeing
+-             * the uncompressed ones now we've used them. */
+-            if (zbyterange) {
+-                *num = nrange;
+-            }
+-            free(byterange);
+-            return zbyterange;
+-        }
+     default:
+         free(byterange);
+         return NULL;
+@@ -755,18 +703,13 @@
+     /* Free rcksum object and zmap */
+     if (zs->rs)
+         rcksum_end(zs->rs);
+-    if (zs->zmap)
+-        zmap_free(zs->zmap);
+ 
+     /* Clear download URLs */
+     for (i = 0; i < zs->nurl; i++)
+         free(zs->url[i]);
+-    for (i = 0; i < zs->nzurl; i++)
+-        free(zs->zurl[i]);
+ 
+     /* And the rest. */
+     free(zs->url);
+-    free(zs->zurl);
+     free(zs->checksum);
+     free(zs->filename);
+     free(zs->zfilename);
+@@ -780,32 +723,6 @@
+ /* Next come the methods for accepting data received from the remote copies of
+  * the target and incomporating them into the local copy under construction. */
+ 
+-/* zsync_configure_zstream_for_zdata(self, &z_stream_s, zoffset, &outoffset)
+- * Rewrites the state in the given zlib stream object to be ready to decompress
+- * data from the compressed version of this zsync stream at the given offset in
+- * the compressed file. Returns the offset in the uncompressed stream that this
+- * corresponds to in the 4th parameter. 
+- */
+-void zsync_configure_zstream_for_zdata(const struct zsync_state *zs,
+-                                       struct z_stream_s *zstrm,
+-                                       long zoffset, long long *poutoffset) {
+-    configure_zstream_for_zdata(zs->zmap, zstrm, zoffset, poutoffset);
+-    {                           /* Load in prev 32k sliding window for backreferences */
+-        long long pos = *poutoffset;
+-        int lookback = (pos > 32768) ? 32768 : pos;
+-
+-        /* Read in 32k of leading uncompressed context - needed because the deflate
+-         * compression method includes back-references to previously-seen strings. */
+-        unsigned char wbuf[32768];
+-        rcksum_read_known_data(zs->rs, wbuf, pos - lookback, lookback);
+-
+-        /* Fake an output buffer of 32k filled with data to zlib */
+-        zstrm->next_out = wbuf + lookback;
+-        zstrm->avail_out = 0;
+-        updatewindow(zstrm, lookback);
+-    }
+-}
+-
+ /* zsync_submit_data(self, buf[], offset, blocks)
+  * Passes data retrieved from the remote copy of
+  * the target file to libzsync, to be written into our local copy. The data is
+@@ -833,7 +750,6 @@
+  */
+ struct zsync_receiver {
+     struct zsync_state *zs;     /* The zsync_state that we are downloading for */
+-    struct z_stream_s strm;     /* Decompression object */
+     int url_type;               /* Compressed or not */
+     unsigned char *outbuf;      /* Working buffer to keep incomplete blocks of data */
+     off_t outoffset;            /* and the position in that buffer */
+@@ -853,12 +769,6 @@
+         return NULL;
+     }
+ 
+-    /* Set up new inflate object */
+-    zr->strm.zalloc = Z_NULL;
+-    zr->strm.zfree = Z_NULL;
+-    zr->strm.opaque = NULL;
+-    zr->strm.total_in = 0;
+-
+     zr->url_type = url_type;
+     zr->outoffset = 0;
+ 
+@@ -925,86 +835,6 @@
+     return ret;
+ }
+ 
+-/* zsync_receive_data_compressed(self, buf[], offset, buflen)
+- * Passes data received corresponding to the compressed version of this file at
+- * the given offset; data in buf, buflen bytes.
+- * Returns 0 unless there's an error (e.g. the submitted data doesn't match the
+- * expected checksum for the corresponding blocks)
+- */
+-static int zsync_receive_data_compressed(struct zsync_receiver *zr,
+-                              const unsigned char *buf, off_t offset,
+-                              size_t len) {
+-    int ret = 0;
+-    int eoz = 0;
+-    size_t blocksize = zr->zs->blocksize;
+-
+-    if (!len)
+-        return 0;
+-
+-    /* Now set up for the downloaded block */
+-    zr->strm.next_in = buf;
+-    zr->strm.avail_in = len;
+-
+-    if (zr->strm.total_in == 0 || offset != zr->strm.total_in) {
+-        zsync_configure_zstream_for_zdata(zr->zs, &(zr->strm), offset,
+-                                          &(zr->outoffset));
+-
+-        /* On first iteration, we might be reading an incomplete block from zsync's point of view. Limit avail_out so we can stop after doing that and realign with the buffer. */
+-        zr->strm.avail_out = blocksize - (zr->outoffset % blocksize);
+-        zr->strm.next_out = zr->outbuf;
+-    }
+-    else {
+-        if (zr->outoffset == -1) {
+-            fprintf(stderr,
+-                    "data didn't align with block boundary in compressed stream\n");
+-            return 1;
+-        }
+-        zr->strm.next_in = buf;
+-        zr->strm.avail_in = len;
+-    }
+-
+-    while (zr->strm.avail_in && !eoz) {
+-        int rc;
+-
+-        /* Read in up to the next block (in the libzsync sense on the output stream) boundary */
+-
+-        rc = inflate(&(zr->strm), Z_SYNC_FLUSH);
+-        switch (rc) {
+-        case Z_STREAM_END:
+-            eoz = 1;
+-        case Z_BUF_ERROR:
+-        case Z_OK:
+-            if (zr->strm.avail_out == 0 || eoz) {
+-                /* If this was at the start of a block, try submitting it */
+-                if (!(zr->outoffset % blocksize)) {
+-                    int rc;
+-
+-                    if (zr->strm.avail_out)
+-                        memset(zr->strm.next_out, 0, zr->strm.avail_out);
+-                    rc = zsync_submit_data(zr->zs, zr->outbuf,
+-                                           zr->outoffset, 1);
+-                    if (!zr->strm.avail_out)
+-                        ret |= rc;
+-                    zr->outoffset += blocksize;
+-                }
+-                else {
+-                    /* We were reading a block fragment; update outoffset, and we are now block-aligned. */
+-                    zr->outoffset += (zr->strm.next_out - zr->outbuf);
+-                }
+-                zr->strm.avail_out = blocksize;
+-                zr->strm.next_out = zr->outbuf;
+-            }
+-            break;
+-        default:
+-            fprintf(stderr, "zlib error: %s (%d)\n", zr->strm.msg, rc);
+-            eoz = 1;
+-            ret = -1;
+-            break;
+-        }
+-    }
+-    return ret;
+-}
+-
+ /* zsync_receive_data(self, buf[], offset, buflen)
+  * Passes data received from the source URL at the given offset; 
+  * data is buflen bytes in buf[].
+@@ -1013,19 +843,11 @@
+  */
+ int zsync_receive_data(struct zsync_receiver *zr, const unsigned char *buf,
+                        off_t offset, size_t len) {
+-    if (zr->url_type == 1) {
+-        return zsync_receive_data_compressed(zr, buf, offset, len);
+-    }
+-    else {
+-        return zsync_receive_data_uncompressed(zr, buf, offset, len);
+-    }
++    return zsync_receive_data_uncompressed(zr, buf, offset, len);
+ }
+ 
+ /* Destructor */
+ void zsync_end_receive(struct zsync_receiver *zr) {
+-    if (zr->strm.total_in > 0) {
+-        inflateEnd(&(zr->strm));
+-    }
+     free(zr->outbuf);
+     free(zr);
+ }

@@ -1,10 +1,47 @@
 Zygote: a child zygote's socket in the file system
 
-The sockets of the WebView and app zygotes are abstract. On a device SELinux
+The sockets of the WebView and app zygotes, ART's and the native one's, are abstract. On a device SELinux
 and distinct uids keep other processes away; in AHL an abstract socket would
 be open to the whole desktop. Bind them at /dev/socket/zygote_child/UUID,
 which only Android's world sees. A name without a leading '/' stays abstract.
 
+diff --git a/core/java/android/os/NativeZygoteProcess.java b/core/java/android/os/NativeZygoteProcess.java
+--- a/core/java/android/os/NativeZygoteProcess.java
++++ b/core/java/android/os/NativeZygoteProcess.java
+@@ -157,12 +157,8 @@
+                                                long nativeReservedAddress,
+                                                long nativeReservedSize,
+                                                String nativeLibraryRelroPath) {
+-        // Create an unguessable address in the global abstract namespace.
+-        String serverAddress = processClass + "/" + UUID.randomUUID().toString();
+-        // The address of abstract socket should be prefixed with '@'.  LocalSocket.connect()
+-        // internally adds a leading null-byte, but we have to explicitly add '@' when passing the
+-        // path to Native Zygote over the JNI code.
+-        String serverAddressForNative = "@" + serverAddress;
++        // Create an unguessable address in the device's socket directory.
++        String serverAddress = "/dev/socket/zygote_child/" + UUID.randomUUID().toString();
+ 
+         LoadedApk loadedApk = new LoadedApk(
+                 /*activityThread*/ null,
+@@ -178,7 +174,7 @@
+         try {
+             connectToZygote();
+             pid = nativeStartNativeChildZygote(mSocket.getFileDescriptor(), uid, gid, niceName,
+-                    seInfo, appInfo.targetSdkVersion, runtimeFlags, serverAddressForNative,
++                    seInfo, appInfo.targetSdkVersion, runtimeFlags, serverAddress,
+                     uidRangeStart, uidRangeEnd, params.permittedLibsDir, params.libPath,
+                     params.isShared, params.zipPath, params.nativeSharedLibs, nativePreloadLibrary,
+                     nativePreloadInit,
+@@ -194,7 +190,8 @@
+             throw new RuntimeException("Failed to start a Native Child Zygote process", e);
+         }
+         return ChildZygoteProcess.createNativeChildZygoteProcess(
+-                new LocalSocketAddress(serverAddress), pid, uid);
++                new LocalSocketAddress(serverAddress, LocalSocketAddress.Namespace.FILESYSTEM),
++                pid, uid);
+     }
+ 
+     @Override
 diff --git a/core/java/android/os/ZygoteProcess.java b/core/java/android/os/ZygoteProcess.java
 --- a/core/java/android/os/ZygoteProcess.java
 +++ b/core/java/android/os/ZygoteProcess.java

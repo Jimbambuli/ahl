@@ -75,7 +75,7 @@ static int32_t seal_rule_entries(int32_t rs, int32_t dir, const char* skip, cons
     return e;
 }
 
-// making and removing below path (links followed: box.sh's, before any app code runs), if it is there
+// making and removing below path (links followed: ahl sandbox's, before any app code runs), if it is there
 static int32_t seal_rule_make(int32_t rs, const char* path, uint64_t make) {
     const int32_t fd = (int32_t)syscall(SYS_openat, AT_FDCWD, path, O_PATH | O_DIRECTORY | O_CLOEXEC);   // not a preloaded library's open
     if (fd < 0) return errno == ENOENT ? 0 : -1;
@@ -84,8 +84,8 @@ static int32_t seal_rule_make(int32_t rs, const char* path, uint64_t make) {
     return e;
 }
 
-// The /sys of an app's sandbox: a Landlock layer set once by the sandbox' zygote (single-threaded) before it forks, so every process has it and none can loosen it.
-// It limits /sys to the parts an app domain reads on a device (parts: names below /sys, ':' between; box.sh appzygote has the list) and /usr, should the sandbox
+// The /sys of an app's sandbox: a Landlock layer set once by the sandbox' zygote on its main thread, the one that forks, before it does, so every process has it and none can loosen it.
+// It limits /sys to the parts an app domain reads on a device (parts: names below /sys, ':' between; ahl sandbox appzygote has the list) and /usr, should the sandbox
 // have one; no app process needs it. No boundary between apps, replaces no mount.
 // Landlock only allows: the ruleset handles reading files, listing directories and refer (ABI 2: rename/link across directories, refused otherwise), so
 // programs of /usr cannot run either. Allowed below every entry of / but sys and usr (links get no rule), below each of parts, and below store (a descriptor
@@ -153,7 +153,7 @@ static int32_t seal_sys_view(char* parts, int32_t store, int32_t handed, const c
                 e |= snprintf(d, sizeof(d), "%s/%s", in[i].dir, p) < (int)sizeof(d) ? seal_rule_make(rs, d, in[i].make) : -1;
             }
     }
-    // the kernel wants CAP_SYS_ADMIN in the sandbox's own user namespace (box.sh; AOSP's zygote gives it up for each app) or no_new_privs,
+    // the kernel wants CAP_SYS_ADMIN in the sandbox's own user namespace (ahl sandbox; AOSP's zygote gives it up for each app) or no_new_privs,
     // which an app process does not have on a device
     e |= (int32_t)syscall(SYS_landlock_restrict_self, rs, 0);
     close(rs);
