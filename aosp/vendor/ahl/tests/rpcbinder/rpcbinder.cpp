@@ -94,7 +94,7 @@
  * exit 0 if all of that holds; one line per case on stdout.
  *
  * ahl_rpcbinder serve PATH: a server at PATH until its standard input ends, for a peer that breaks the protocol on purpose
- * (tests/smoke/rpcrace.py, ways late, window and unread): its handlers wait until the peer lets them go on, so the peer's commands
+ * (tests/smoke/rpcrace.py, ways late, window, unread and orphans): its handlers wait until the peer lets them go on, so the peer's commands
  * reach the server at moments that are otherwise a matter of timing. And the server of the case death (S_END).
  */
 #include <binder/Binder.h>
@@ -1354,7 +1354,10 @@ int serve(const char* path) {
     const sp<Stage> stage = sp<Stage>::make();
     stage->other = sp<Stage>::make();
     const sp<RpcServer> server = RpcServer::make();
-    server->setRootObject(stage);
+    server->setPerSessionRootObject([stage](wp<RpcSession> session, const void*, size_t) -> sp<IBinder> {
+        ahl::setTrustForwardedCaller(session.promote(), true);   // its peer may send obituaries
+        return stage;
+    });
     server->setMaxThreads(ahl::kConnections);
     server->setSupportedFileDescriptorTransportModes({RpcSession::FileDescriptorTransportMode::UNIX});
     if (server->setupUnixDomainServer(path) != OK) return 1;

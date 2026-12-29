@@ -18,6 +18,7 @@
 #include <inttypes.h>
 #include <string.h>
 
+#include <algorithm>
 #include <mutex>
 #include <set>
 #include <thread>
@@ -31,6 +32,9 @@ using android::binder::unique_fd;
 // as the peer's session ends beyond it. A descriptor counts as a page.
 static constexpr size_t kOnewayHeldBytes = 4 * binder::kRpcTransactionLimitBytes;
 static constexpr size_t kOnewayBytesPerFd = 4096;
+
+// Obituaries kept for binders that are still to come, the latest ones.
+static constexpr size_t kDeadAddresses = 1024;
 
 namespace {
 // RpcWireTransaction::reserved[0] of a forwarded call: the magic, below it the size of the original
@@ -431,9 +435,10 @@ status_t RpcExtension::processObituary(Connection& connection, RpcSession& sessi
         auto it = state.mNodeForAddress.find(RpcWireAddress::toRaw(body.address));
         if (it != state.mNodeForAddress.end()) {
             binder = it->second.binder.promote();
-        } else if (state.mDeadAddresses.size() < 1024) {
-            // It came before the binder, on another connection.
-            state.mDeadAddresses.insert(RpcWireAddress::toRaw(body.address));
+        } else {
+            // It came before the binder, on another connection; or after the binder's release, and stays.
+            if (state.mDeadAddresses.size() == kDeadAddresses) state.mDeadAddresses.pop_front();
+            state.mDeadAddresses.push_back(RpcWireAddress::toRaw(body.address));
         }
     }
     if (binder != nullptr && binder->remoteBinder() != nullptr) binder->remoteBinder()->sendObituary();
@@ -441,7 +446,7 @@ status_t RpcExtension::processObituary(Connection& connection, RpcSession& sessi
 }
 
 void RpcExtension::onProxyMade(RpcState& state, uint64_t address, const sp<IBinder>& proxy) {
-    if (state.mDeadAddresses.erase(address) != 0) proxy->remoteBinder()->sendObituary();
+    if (std::erase(state.mDeadAddresses, address) != 0) proxy->remoteBinder()->sendObituary();
 }
 
 bool RpcExtension::hold(RpcState& state, size_t dataSize, size_t fds) {

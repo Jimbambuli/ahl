@@ -909,14 +909,14 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 diff --git a/libs/binder/RpcState.h b/libs/binder/RpcState.h
 --- a/libs/binder/RpcState.h
 +++ b/libs/binder/RpcState.h
-@@ -25,6 +25,7 @@
+@@ -22,6 +22,7 @@
+ #include <binder/RpcThreads.h>
+ #include <binder/unique_fd.h>
+ 
++#include <deque>
  #include <map>
  #include <optional>
  #include <queue>
-+#include <set>
- 
- #include <sys/uio.h>
- 
 @@ -85,7 +86,8 @@ public:
  
      [[nodiscard]] status_t transact(RpcSession::RpcConnection& connection,
@@ -951,8 +951,8 @@ diff --git a/libs/binder/RpcState.h b/libs/binder/RpcState.h
      std::map<uint64_t, BinderNode> mNodeForAddress;
 +    // of all asyncTodo
 +    size_t mHeldBytes = 0;
-+    // addresses whose obituary came before the binder itself
-+    std::set<uint64_t> mDeadAddresses;
++    // addresses whose obituary came before the binder itself, the oldest first
++    std::deque<uint64_t> mDeadAddresses;
  };
  
  } // namespace android

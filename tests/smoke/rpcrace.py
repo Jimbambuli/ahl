@@ -1,9 +1,9 @@
 # rpcrace.py SOCKET ROUNDS [WAY]: test helper, a client of the broker's RPC server that breaks its session setup or the reference-count protocol (libbinder's RPC wire format spoken by hand). Each round must end with a fresh session getting its id ("... served"); exit 0 if every round did.
-# WAYs: gone, killed, heldgone, heldclosed, heldjoined (client vanishes mid-setup); zero, pending (a release of nothing, a release while a oneway call waits), unheld (a call on a binder it released); hoard, hoardfds (oneway calls that wait for one never sent); other, full (session id misuse, connection limit 16 + 4); late, window, unread (the releases of binders the server let go of are not read) (against ahl_rpcbinder serve, part devhal); callerpid NAME PID (the caller a forwarded oneway call names); replace NAME... (adds a service of each name, at the socket of a native service's uid); dial K (timing measurement only).
+# WAYs: gone, killed, heldgone, heldclosed, heldjoined (client vanishes mid-setup); zero, pending (a release of nothing, a release while a oneway call waits), unheld (a call on a binder it released); hoard, hoardfds (oneway calls that wait for one never sent); other, full (session id misuse, connection limit 16 + 4); late, window, unread (the releases of binders the server let go of are not read), orphans (obituaries of binders that never come) (against ahl_rpcbinder serve, part devhal); callerpid NAME PID (the caller a forwarded oneway call names); replace NAME... (adds a service of each name, at the socket of a native service's uid); dial K (timing measurement only).
 import array, errno, os, select, signal, socket, struct, sys, threading, time
 
 VERSION, UNIX_FDS, INCOMING = 2, 1, 1   # RPC_WIRE_PROTOCOL_VERSION, FileDescriptorTransportMode::UNIX, RPC_CONNECTION_OPTION_INCOMING
-TRANSACT, REPLY, DEC_STRONG = 0, 1, 2   # RPC_COMMAND_*
+TRANSACT, REPLY, DEC_STRONG, OBITUARY = 0, 1, 2, 3   # RPC_COMMAND_*
 GET_ROOT, GET_MAX_THREADS, GET_SESSION_ID = 0, 1, 2   # RPC_SPECIAL_TRANSACT_*
 PING, ONEWAY = 0x5f504e47, 1   # IBinder::PING_TRANSACTION, FLAG_ONEWAY
 path, rounds = sys.argv[1], int(sys.argv[2]); ways = sys.argv[3:] or ["gone", "killed", "zero", "pending", "unheld", "other", "full", "heldgone", "heldclosed", "heldjoined", "hoard", "hoardfds"]
@@ -176,6 +176,12 @@ def unread():
         for i in range(some, 10 * some): give(s, a, stability, i * each, each, i)
     except ConnectionError: pass   # the session ended
     return f"{some * each} releases read late, then not: {ended(s)}"
+def orphans():
+    s, _ = session(); transact(s, 0, GET_ROOT); status, parcel = reply(s); a = binder(parcel); stability = parcel[12:16]; n = 1024
+    for i in range(n + 1): s.sendall(struct.pack("<II8xQI4x", OBITUARY, 16, 1 | i << 32, 0))   # as many as are kept, and the one of a binder that comes
+    give(s, a, stability, n, 1); status, parcel = reply(s); dead = struct.unpack_from("<i", parcel)[0]
+    give(s, a, stability, n + 1, 1); status, parcel = reply(s)
+    return f"dead {dead}, another one {struct.unpack_from('<i', parcel)[0]}"
 def callerpid(name, own):
     uid, gid = os.getuid(), os.getgid(); os.unshare(os.CLONE_NEWUSER | os.CLONE_NEWPID)
     for f, v in (("setgroups", "deny"), ("uid_map", f"{uid} {uid} 1"), ("gid_map", f"{gid} {gid} 1")):
@@ -248,7 +254,7 @@ bad = 0
 for i in range(1, rounds + 1):
     for way in ways:
         try:
-            r = gone() if way == "gone" else killed() if way == "killed" else other() if way == "other" else full() if way == "full" else unheld() if way == "unheld" else late(2 * i) if way == "late" else window() if way == "window" else unread() if way == "unread" else hoard(way == "hoardfds") if way.startswith("hoard") else held(way) if way.startswith("held") else refcount(way)
+            r = gone() if way == "gone" else killed() if way == "killed" else other() if way == "other" else full() if way == "full" else unheld() if way == "unheld" else late(2 * i) if way == "late" else window() if way == "window" else unread() if way == "unread" else orphans() if way == "orphans" else hoard(way == "hoardfds") if way.startswith("hoard") else held(way) if way.startswith("held") else refcount(way)
             session()[0].close(); r += " served"
         except (OSError, EOFError, ValueError) as e: r = f"FAILED {type(e).__name__} {e}"; bad = 1
         print(f"{way} {i}: {r}", flush=True)
