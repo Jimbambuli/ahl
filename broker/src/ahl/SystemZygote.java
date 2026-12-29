@@ -545,11 +545,21 @@ final class SystemZygote {
         static synchronized void endBefore(long t, String why) {
             List<AppZygote> old = new ArrayList<>(BY_UID.values());
             old.removeIf(z -> z.since - t >= 0);
+            killed(old);
+            for (AppZygote z : old) z.end(why);
+        }
+
+        /** The world ends: the processes of all apps before the broker, whose end their render servers would not outlive (an app that loses its own aborts, and reports a crash at its next start). */
+        static synchronized void endWithWorld() {
+            long t = System.nanoTime();
+            killed(BY_UID.values());
+            D.log("system zygote: the apps ended with the world in " + (System.nanoTime() - t) / 1_000_000 + " ms");
+        }
+        private static void killed(java.util.Collection<AppZygote> all) {
             List<Long> first = new ArrayList<>();
-            for (AppZygote z : old) if (z.zygote > 0) first.add(z.zygote);
+            for (AppZygote z : all) if (z.zygote > 0) first.add(z.zygote);
             for (long p : first) try { android.system.Os.kill((int) p, android.system.OsConstants.SIGKILL); } catch (android.system.ErrnoException e) { }
             gone(first);
-            for (AppZygote z : old) z.end(why);
         }
 
         /** Until every process of the sandboxes with these zygotes is gone, 2 s at most: the first process of a pid namespace is a zombie or gone only after all others of it. */

@@ -302,6 +302,11 @@ final class DeviceLife {
         } catch (InterruptedException e) { }
         endCommands();
         DesktopBridge.stop();
+        // (a thread of its own: a start under way may hold the zygotes' lock)
+        Thread a = new Thread(SystemZygote.AppZygote::endWithWorld, "broker ends apps");
+        a.setDaemon(true);
+        a.start();
+        try { a.join(REST_MS / 2); } catch (InterruptedException e) { }
         Runtime.getRuntime().halt(0);
     }
     /** what ShutdownThread has written, without ActivityManager and windows */

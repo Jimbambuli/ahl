@@ -151,7 +151,7 @@ def main():
     time.sleep(0.3)
     for a in sys.argv[6:]:
         kind, _, arg = a.partition(":")
-        arg, _, pat = arg.partition("=>") if kind in ("click", "dclick", "type", "notify-click", "tap", "tapxy", "scroll", "scale", "resize", "close", "fullscreen", "clickcolor", "fake", "output", "dragin", "dragcolor", "tdragcolor") else (arg, "", "")
+        arg, _, pat = arg.partition("=>") if kind in ("click", "dclick", "edge", "type", "notify-click", "tap", "tapxy", "scroll", "scale", "resize", "close", "fullscreen", "clickcolor", "fake", "output", "dragin", "dragcolor", "tdragcolor") else (arg, "", "")
         since = log_len()
         if kind == "app":
             RC, LOG = arg, os.path.join(os.path.dirname(LOG), arg + ".log")
@@ -176,12 +176,33 @@ def main():
                 for k in range(1, 9): cmd += ["tmove", "0", str(c1[0] + (c2[0] - c1[0]) * k / 8), str(c1[1] + (c2[1] - c1[1]) * k / 8), "tframe", "sleep", "80"]
                 subprocess.run(cmd + ["sleep", "300", "tup", "0", "tframe", "sleep", "300"])
             step(a, bool(c1 and c2) and (not pat or wait_log(pat, since, 10.0)))
-        elif kind == "edge":   # N[,STEPS,MS]: the window's right edge dragged by N logical pixels, in STEPS steps MS apart (30, 25)
+        elif kind == "edge":   # N[,STEPS,MS]: the window's right edge dragged by N logical pixels, in STEPS steps MS apart (30, 25); with a pattern the next step comes once the log
+            # has a line of it for the step before (5 s at most, "missed" then; the first steps, before the compositor's drag begins, have none)
             v = [int(x) for x in arg.split(",")]; n = v[0]; steps, ms = (v[1], v[2]) if len(v) > 2 else (30, 25); geo = geometry()
             if geo:
                 gx, gy, gw, gh = geo[-1]; cmd = [FAKEIN, "abs", str(gx + gw + 2), str(gy + gh / 2), "sleep", "200", "btn", "272", "1", "sleep", "100"]
-                for i in range(1, steps + 1): cmd += ["abs", str(gx + gw + 2 + n * i / steps), str(gy + gh / 2), "sleep", str(ms)]
-                subprocess.run(cmd + ["btn", "272", "0", "sleep", "300"])
+                sent, seen = ["%s/edge-%s-%%d" % (O, w) for w in ("sent", "seen")]
+                for i in range(1, steps + 1):
+                    for f in (sent % i, seen % i):
+                        if os.path.exists(f): os.remove(f)
+                    cmd += ["abs", str(gx + gw + 2 + n * i / steps), str(gy + gh / 2)] + (["mark", sent % i, "until", seen % i, "6000"] if pat else ["sleep", str(ms)])
+                drag = subprocess.Popen(cmd + ["btn", "272", "0", "sleep", "300"])
+                if pat:
+                    got = before = missed = 0; rest = b""; trace = open(O + "/edge.txt", "w")
+                    with open(LOG, "rb") as f:
+                        f.seek(since)
+                        for i in range(1, steps + 1):
+                            while not os.path.exists(sent % i) and drag.poll() is None: time.sleep(0.002)
+                            end = time.time() + (5 if got else 0.1)
+                            while got == before and time.time() < end:
+                                *lines, rest = (rest + f.read()).split(b"\n"); lines = [l.decode(errors="replace") for l in lines]; lines = [l for l in lines if re.search(pat, l)]; got += len(lines)
+                                for l in lines: print("line", l, file=trace)
+                                time.sleep(0.002)
+                            missed += got == before and got > 0; before = got
+                            print("step %d at %.3f, %d lines" % (i, time.time() % 60, got), file=trace)
+                            open(seen % i, "w").close()
+                    print("EDGE %d steps, %d lines, missed %d" % (steps, got, missed), flush=True)
+                drag.wait()
             step(a, bool(geo))
         elif kind == "dclick":   # double click (DocumentsUI with a mouse: a click selects, a double click opens)
             p = target(arg)

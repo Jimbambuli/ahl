@@ -57,7 +57,7 @@ for n in user mnt pid net ipc uts; do a shell run-as $DP readlink /proc/self/ns/
 p=$(a shell pidof $P); { echo "$p"; a shell pidof $DP; a shell ps -A -o PID,NAME; } > $O/c-pidof.txt 2>&1
 a shell "kill -9 $p; echo rc \$?; kill -0 $p; echo rc \$?; cat /proc/$p/environ; echo rc \$?; ls /proc/$p/root/; echo rc \$?; echo 1000 > /proc/$p/oom_score_adj; echo rc \$?; sleep 100 & kill \$!; echo own \$?" > $O/c-kill.txt 2>&1; a shell pidof $P >> $O/c-kill.txt
 a shell 'kill -9 -1' > /dev/null 2>&1; for i in $(seq 60); do a connect $S > /dev/null; [ "$(a shell pidof $P)" ] && break; sleep 0.5; done; a shell pidof $P $DP > $O/c-killall.txt
-a logcat -d -t 200 > $O/c-logcat.txt 2>&1
+a logcat -d ActivityTaskManager:V ActivityManager:V '*:S' > $O/c-logcat.txt 2>&1
 { a root; a remount; a shell pm create-user u2; } > $O/c-refused.txt 2>&1
 for t in full.SECONDARY full.GUEST full.RESTRICTED full.DEMO profile.MANAGED profile.CLONE profile.COMMUNAL profile.PRIVATE profile.SUPERVISING; do
   case $t in profile.*) of="--profileOf 0";; *) of=;; esac; echo "$t $(a shell pm create-user $of --user-type android.os.usertype.$t u 2>&1 | grep -oE '^Success|couldn.t create User' | head -1)"; done > $O/c-users.txt

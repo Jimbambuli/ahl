@@ -19,7 +19,7 @@ ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png
 H=$(mktemp -d /tmp/ahl-window.XXXXXX); mkdir -p $H.outside/log; : >> $H.outside/cmd.lock   # short: its sockets' paths have at most 108 bytes
 # the compositor's policy that protects the active window
 mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings
-printf '[Windows]\nFocusStealingPreventionLevel=2\n' > $XDG_CONFIG_HOME/kwinrc
+printf '[Windows]\nFocusStealingPreventionLevel=2\nBorderSnapZone=0\nCenterSnapZone=0\nWindowSnapZone=0\n' > $XDG_CONFIG_HOME/kwinrc   # (no snapping: a dragged edge has a size of its own at each step)
 # Mutter: strict gives no new window the focus, not even the first, so use smart until the launcher's window has its token
 policy() { printf "[org/gnome/desktop/wm/preferences]\nfocus-new-windows='%s'\n" $1 > $XDG_CONFIG_HOME/glib-2.0/settings/keyfile; }
 policy smart
@@ -115,10 +115,11 @@ tail -n +$((NYV + 1)) $L | grep -E 'hwc3-wayland: layer' > $O/yuv-log.txt
 sh activity broadcast -a io.github.jimbambuli.ahl.hello.YUV -p $P >> $O/yuv.txt 2>&1
 waitfor "HELLO yuv removed task $T1" 10; sleep 0.5
 # a second app started by the shell (no token) while the user clicks into hello: own toplevel, no focus
-sh activity start-activity -W -n $E/.Main --ei wait 1000 > $O/start-2.txt 2>&1 & SP=$!   # (its window after the click, however fast an app starts)
-for i in $(seq 300); do grep -qE "desktop tasks: onTaskCreated [0-9]+ $E" $O/broker.log && break; sleep 0.1; done   # its start is under way
-read -r _ x y w h < <(grep -m1 '^area' $O/areas-one.txt 2>/dev/null)
-[ -n "$h" ] && click $((x + w / 2)) $((y + h / 2)) > $O/input-0.txt 2>&1
+sh activity start-activity -W -n $E/.Main --ez held true > $O/start-2.txt 2>&1 & SP=$!   # (its window after the click, however fast an app starts)
+waitfor "PAD held\$" 30   # its start is under way
+nd=$(grep -c "HELLO touch ACTION_UP" $L); read -r _ x y w h < <(grep -m1 '^area' $O/areas-one.txt 2>/dev/null)
+[ -n "$h" ] && click $((x + w / 2)) $((y + h / 2)) > $O/input-0.txt 2>&1; waitfor "HELLO touch ACTION_UP" 5 $((nd + 1))
+sh activity broadcast -a $E.GO -p $E > $O/go.txt 2>&1
 waitfor "hwc3-wayland: task [0-9]+: app $E " 30
 T2=$(task $E); waitfor "hwc3-wayland: -> broker: shown $T2( |\$)" 30; wait $SP
 for i in $(seq 100); do grep -q "desktop tasks: task $T2 started without the user" $O/broker.log && break; sleep 0.1; done; sleep 0.5
@@ -219,7 +220,7 @@ waitfor "HELLO scroll v [0-9.]+ h 0.0 at [0-9]+,[0-9]+ task $T1" 5
 # a drag of hello's window size (burst of sizes): the bridge tells each size once the broker applied the one before
 nr=$(grep -c "hwc3-wayland: -> broker: resize $T1 " $L)
 if [ $C = kwin ]; then
-  drive $P "edge:240,60,16" >> $O/drive.txt 2>&1
+  drive $P "edge:240,60,0=>hwc3-wayland: -> broker: resize $T1 " >> $O/drive.txt 2>&1   # (each step once the size of the one before is told: as fast as the machine is)
 else
   combo 56 66; a=(); for i in $(seq 30); do a+=("key 106 1" "key 106 0" "sleep 20"); done; seat "${a[@]}"; key 28
 fi > /dev/null 2>&1
@@ -236,10 +237,13 @@ at = next((l for l in ls[last:] if re.search(r"hwc3-wayland: task %s at \d+,\d+ 
 # second while dragging
 lat = sorted(t(s) - t(ls[i]) for i, z in asked for s in [next((l for l in ls[i:] if re.search(r"hwc3-wayland: task %s at \d+,\d+ %s\b" % (sys.argv[2], z.replace(" ", "x")), l)), None)] if s)
 span = t(ls[asked[-1][0]]) - t(ls[asked[0][0]])
-print("sizes %d last %sx%s after %s s; shown %d, median %.0f ms, max %.0f ms after told; %.1f sizes/s" % (len(asked), w, h, "%.2f" % (t(at) - t(ls[last])) if at else "never",
-      len(lat), lat[len(lat) // 2] * 1000 if lat else -1, lat[-1] * 1000 if lat else -1, (len(asked) - 1) / span if span > 0 else 0))
+# sizes told before the window showed the one before: none if the bridge waited for the app's frame
+shows = lambda i, z, end: any(re.search(r"hwc3-wayland: task %s at \d+,\d+ %s\b" % (sys.argv[2], z.replace(" ", "x")), l) for l in ls[i:end])
+early = sum(not shows(i, z, j) for (i, z), (j, _) in zip(asked, asked[1:]))
+print("sizes %d last %sx%s after %s s; shown %d, median %.0f ms, max %.0f ms after told; %.1f sizes/s; early %d" % (len(asked), w, h, "%.2f" % (t(at) - t(ls[last])) if at else "never",
+      len(lat), lat[len(lat) // 2] * 1000 if lat else -1, lat[-1] * 1000 if lat else -1, (len(asked) - 1) / span if span > 0 else 0, early))
 PY
-read -r _ RN _ RS _ RT _ _ _ _ RM _ _ RX _ _ _ RR _ < <(tr -d ';,' < $O/resize-drag.txt)
+read -r _ RN _ RS _ RT _ _ _ _ RM _ _ RX _ _ _ RR _ _ RO < <(tr -d ';,' < $O/resize-drag.txt)
 # the same size told to the broker again and again: it must not be repeated until the app's frame comes
 RP=$(grep -oE 'hwc3-wayland: -> broker: resize [0-9]+ [0-9]+ [0-9]+' $L | uniq -d -c | awk '{n += $1 - 1} END {print n + 0}')
 nf=$(grep -c "keyboard focus on task $T1\$" $L)
@@ -465,7 +469,7 @@ chk "the desktop's wheel scrolls in hello's window where the pointer is: down (A
 chk "a drag of the window's size: $RN sizes from the desktop, the task at the last ($RS) $RT s after it (at most 1.5 s)" "[ '${RN:-0}' -ge 5 ] && awk -v t='$RT' 'BEGIN {exit !(t != \"never\" && t <= 1.5)}'"
 chk "... each size shown in the window (the app's frame) $RM ms after it was told (median, at most 100 ms; max $RX ms), $RR sizes/s" "awk -v m='$RM' 'BEGIN {exit !(m != \"\" && m >= 0 && m <= 100)}'"
 chk "no size told to the broker twice in a row: $RP repeats (the whole test)" "[ '$RP' = 0 ]"
-[ $C = kwin ] && chk "... KWin's sizes of the drag's 60 steps: $RN told to the broker (at least 48: one a step, the next once the size before is applied)" "[ '${RN:-0}' -ge 48 ]"
+[ $C = kwin ] && chk "... KWin's sizes of the drag's 60 steps: $RN told to the broker (at least 48: one a step, but for the first, before KWin's drag begins), $(sed -n 's/^EDGE .*missed //p' $O/drive.txt) without one; $RO of them before the window showed the one before (at least 24: the next once the broker applied a size, not after the app's frame)" "[ '${RN:-0}' -ge 48 ] && grep -q '^EDGE 60 steps, .* missed 0\$' $O/drive.txt && [ '${RO:-0}' -ge 24 ]"
 DPI=$(awk -v s=$SC 'BEGIN {printf "%d", 160 * s + 0.5}'); SCF=$(awk -v s=$SC 'BEGIN {printf "%.3f", s}')
 chk "the desktop's scale $SCF: the display has the output's pixels, the density is $DPI dpi (160 per logical pixel)" "grep -qE 'hwc3-wayland: connected; .*: display [0-9]+x[0-9]+, logical [0-9]+x[0-9]+, scale $SCF' $L && grep -qE 'desktop tasks: the desktop.s scale .*: density $DPI dpi' $O/broker.log && grep -q 'HELLO density $DPI task $T1' $L"
 chk "closing gamepad's window removes its task; hello's window stays and shows hello" "grep -q 'desktop tasks: task $T2 removed: true' $O/broker.log && grep -q 'hwc3-wayland: -> broker: gone $T2' $L && ! sed -n '/broker: gone $T2/,/broker: close $T1/p' $L | grep -q 'broker: gone $T1' && wide '$RW' $O/areas-four.txt"

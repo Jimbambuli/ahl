@@ -29,7 +29,8 @@ world_end() {   # the world ends (as ahl's): up to 10 s, under load a killed pro
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
 P=io.github.jimbambuli.ahl.systest
 sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (Shell: cmd)
-run() {   # run N: start the app's step keep, wait for its end, its lines to $O/appN.log
+run() {   # run N: once the shared storage is mounted (after user 0's unlock, beside the first apps, as on a device), start the app's step keep, wait for its end, its lines to $O/appN.log
+  for i in $(seq 600); do grep -qs 'StorageManagerService: Volume emulated;0 broadcasting mounted' $O/logcat$1.txt && break; sleep 0.1; done
   sh activity start-activity -W -n $P/.Main --es io.github.jimbambuli.ahl.steps keep > $O/start$1.txt 2>&1
   for i in $(seq 600); do grep -qs 'SYS done' $H/log/$P.log && break; sleep 0.1; done
   { cat $H/log/$P.log 2>/dev/null; sed -n 's/.* System\.\(out\|err\): \(SYS .*\)$/\2/p' $O/logcat$1.txt; } | grep '^.*SYS ' > $O/app$1.log
