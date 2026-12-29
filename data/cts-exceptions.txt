@@ -1443,6 +1443,8 @@ android.compilation.cts.CompilationTest#testCompileSecondaryDexUnsupportedClassL
 [no SettingsIntelligence and no QuickSearchBox (data/device-modules.txt): no search in Settings and no app for a web search]
 android.content.cts.AvailableIntentsTest#testSettingsSearchIntent
 android.content.cts.AvailableIntentsTest#testWebSearchPlainText
+android.content.cts.AvailableIntentsTest#testWebSearchNormalUrl
+android.content.cts.AvailableIntentsTest#testWebSearchSecureUrl
 
 [no fstab: the storage is directories of the desktop's user]
 fs_mgr#DefaultFstabContainsUserdata
@@ -1662,3 +1664,10 @@ android.permissionui.cts.LocationButtonTest#testLocationButton_buttonTooSmall_do
 android.permissionui.cts.LocationButtonTest#testLocationButton_grantsPreciseLocation
 android.permissionui.cts.LocationButtonTest#testLocationButton_heightGreaterThanWidth_doesGrantPermission
 android.permissionui.cts.LocationButtonTest#testLocationButton_minSize_doesGrantPermission
+
+[no OBB is mounted (data/system-services.txt, vold createObb): a loop device needs root; the listener gets ERROR_COULD_NOT_MOUNT]
+android.os.storage.cts.StorageManagerTest#testMountAndUnmountObbNormal
+android.os.storage.cts.StorageManagerTest#testMountAndUnmountTwoObbs
+
+[no calendar app of the product (data/device-modules.txt: system/product/app/Calendar); the user installs one]
+android.content.cts.AvailableIntentsTest#testCalendarAddAppointment
