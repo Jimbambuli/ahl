@@ -170,6 +170,12 @@ pub fn alone() -> Vec<u8> {
 fn calls(c: &Calls, names: bool) -> Program {
     let mut p = Program::default();
     p.load(NUMBER);
+    // unshare(CLONE_NEWNET) alone: the zygote takes the network from an app without INTERNET, and then the call from everything (jni/appzygote_device.c)
+    p.unless(EQUAL, c.refused[0], 4);
+    p.load(arg(0));
+    p.unless(EQUAL, 0x4000_0000, 1);
+    p.result(ALLOW);
+    p.result(errno(EPERM));
     for n in c.refused.iter().chain(&REFUSED) {
         p.unless(EQUAL, *n, 1);
         p.result(errno(EPERM));
@@ -294,6 +300,12 @@ mod tests {
         let cases: &[(u32, u32, &[u32], u32)] = &[
             (x, 0, &[], ALLOW),
             (x, 165, &[], errno(EPERM)),
+            (x, 272, &[0x4000_0000], ALLOW),
+            (x, 272, &[0x4002_0000], errno(EPERM)),
+            (x, 272, &[0x1000_0000], errno(EPERM)),
+            (x, 272, &[], errno(EPERM)),
+            (a, 97, &[0x4000_0000], ALLOW),
+            (a, 97, &[0x2_0000], errno(EPERM)),
             (x, 428, &[], errno(EPERM)),
             (x, 425, &[], errno(EPERM)),
             (a, 426, &[], errno(EPERM)),

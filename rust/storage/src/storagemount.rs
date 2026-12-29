@@ -6,6 +6,10 @@
 //! Also a UTS namespace with init's domain name, which the sandbox' own takes over (bwrap sets the host name alone).
 //! AHL_STORAGE_SYSTEM: where the mount of the system's packages is (another process' /proc/PID/root/...): COMMAND gets a descriptor of its root
 //! (O_PATH) as SYSTEM_FD, for the Landlock rule by which an app opens a file handed to it from there again (jni/seal.h).
+//!
+//! storagemount neutral -- COMMAND...: the same without a mount, for a sandbox made before its app is known; COMMAND gets the user namespaces for it, the inner
+//! one without a uid, as USERS (bwrap --userns, --userns2).
+//! storagemount SOCK UID DIR [PACKAGE...] --into PID ZYGOTE -- ARG...: that sandbox, whose bwrap is PID, becomes the app's (join.rs).
 
 #![forbid(unsafe_code)]
 
@@ -16,6 +20,8 @@ use rustix::mount::{mount, MountFlags};
 use rustix::net::{connect, socket_with, AddressFamily, SocketAddrUnix, SocketFlags, SocketType};
 use rustix::process::{getegid, geteuid, getrlimit, setrlimit, Resource, Rlimit};
 use rustix::thread::{capability_is_in_bounding_set, remove_capability_from_bounding_set, CapabilitySet};
+mod join;
+
 use std::ffi::{CString, OsStr, OsString};
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
@@ -26,42 +32,80 @@ use storage::{answered, kernel, Message, Owner, ANSWER_MAX};
 
 /// ahl sandbox: AHL_HANDED_FD
 const SYSTEM_FD: i32 = 99;
+/// ahl sandbox: --userns, --userns2
+const USERS: [i32; 2] = [97, 98];
 const LIMIT: Duration = Duration::from_secs(10);
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    let Err(e) = run(&args);
+    let Err(e) = run(&args) else { return ExitCode::SUCCESS };
     eprintln!("{}{}", if e.status == 2 { "" } else { "storagemount: " }, e.text);
     ExitCode::from(e.status)
 }
 
-fn run(args: &[OsString]) -> Result<std::convert::Infallible> {
-    let usage = || Failed { status: 2, text: "usage: storagemount SOCK UID|processes DIR [PACKAGE...] -- COMMAND...".into() };
+fn run(args: &[OsString]) -> Result<()> {
+    let usage = || Failed { status: 2, text: "usage: storagemount SOCK UID|processes DIR [PACKAGE...] [--into PID ZYGOTE] -- COMMAND...".into() };
+    if let [neutral, _, program, args @ ..] = args {
+        if neutral == "neutral" {
+            return self::neutral(program, args);
+        }
+    }
     let [sock, uid, dir, rest @ ..] = args else { return Err(usage()) };
     let end = rest.iter().position(|a| a == "--").ok_or_else(usage)?;
-    let (own, [_, program, args @ ..]) = rest.split_at(end) else { return Err(usage()) };
+    let (own, [_, args @ ..]) = rest.split_at(end) else { return Err(usage()) };
     let owner = match uid.to_str() {
         Some("processes") => Owner::Processes,
         u => Owner::App(u.and_then(|u| u.parse().ok()).ok_or_else(usage)?),
     };
 
+    if let Some(i) = own.iter().position(|a| a == "--into") {
+        let (own, [_, pid, zygote]) = own.split_at(i) else { return Err(usage()) };
+        let number = |s: &OsString| s.to_str().and_then(|s| s.parse().ok()).filter(|n: &i32| *n > 1).ok_or_else(usage);
+        return join::join(&join::Join { sock: Path::new(sock), owner, dir, own, pid: number(pid)?, zygote: number(zygote)?, args });
+    }
+    let [program, args @ ..] = args else { return Err(usage()) };
+
     // (first of all: the program knows the sandbox by the process that connects, and its number is the world's)
     let program_end = connected(Path::new(sock))?;
-    if let Some(p) = env("AHL_STORAGE_SYSTEM") {
-        match system_mount(Path::new(&p)) {
-            Ok(fd) => hand_on(&fd)?,
-            Err(e) => eprintln!("storagemount: {}: {e}", Path::new(&p).display()),
-        }
-    }
+    system()?;
     namespaces().map_err(|e| Failed { status: 71, ..e })?;
-    let device = fuse(dir).map_err(|e| Failed { status: 71, ..e })?;
-    let own: Vec<&[u8]> = own.iter().map(|p| p.as_encoded_bytes()).collect();
-    send(&program_end, &Message::mount(owner, &own), &device)?;
-    drop(device);
-    answer(&program_end)?;
+    storage(&program_end, owner, dir, 0, own)?;
+    begin(program, args)
+}
+
+fn begin(program: &OsStr, args: &[OsString]) -> Result<()> {
     no_capability()?;
     let e = Command::new(program).args(args).exec();
     Err(Failed { status: 127, text: format!("{}: {e}", Path::new(program).display()) })
+}
+
+fn neutral(program: &OsStr, args: &[OsString]) -> Result<()> {
+    system()?;
+    namespaces().map_err(|e| Failed { status: 71, ..e })?;
+    for (fd, number) in join::users().map_err(|e| Failed { status: 71, ..e })?.iter().zip(USERS) {
+        hand_on(fd, number)?;
+    }
+    begin(program, args)
+}
+
+fn system() -> Result<()> {
+    let Some(p) = env("AHL_STORAGE_SYSTEM") else { return Ok(()) };
+    match system_mount(Path::new(&p)) {
+        Ok(fd) => hand_on(&fd, SYSTEM_FD),
+        Err(e) => {
+            eprintln!("storagemount: {}: {e}", Path::new(&p).display());
+            Ok(())
+        }
+    }
+}
+
+/// The mount at DIR, known to the program. SANDBOX: the process it is for; 0: this one.
+fn storage(program_end: &OwnedFd, owner: Owner, dir: &OsStr, sandbox: i32, own: &[OsString]) -> Result<()> {
+    let device = fuse(dir).map_err(|e| Failed { status: 71, ..e })?;
+    let own: Vec<&[u8]> = own.iter().map(|p| p.as_encoded_bytes()).collect();
+    send(program_end, &Message::mount(owner, sandbox, &own), &device)?;
+    drop(device);
+    answer(program_end)
 }
 
 fn connected(sock: &Path) -> Result<OwnedFd> {
@@ -88,12 +132,12 @@ fn system_mount(p: &Path) -> std::io::Result<OwnedFd> {
     Err(Errno::TIMEDOUT.into())
 }
 
-fn hand_on(fd: &OwnedFd) -> Result<()> {
-    let handed = fcntl_dupfd_cloexec(fd, SYSTEM_FD).about("the system's mount")?;
-    if handed.as_raw_fd() != SYSTEM_FD {
-        return Err(Failed::new(format!("descriptor {SYSTEM_FD} is not free")));
+fn hand_on(fd: &OwnedFd, number: i32) -> Result<()> {
+    let handed = fcntl_dupfd_cloexec(fd, number).about("a descriptor for the sandbox")?;
+    if handed.as_raw_fd() != number {
+        return Err(Failed::new(format!("descriptor {number} is not free")));
     }
-    fcntl_setfd(&handed, FdFlags::empty()).about("the system's mount")?;
+    fcntl_setfd(&handed, FdFlags::empty()).about("a descriptor for the sandbox")?;
     // (COMMAND's from here on)
     let _ = std::os::fd::IntoRawFd::into_raw_fd(handed);
     Ok(())

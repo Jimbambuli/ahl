@@ -302,12 +302,12 @@ impl Server {
         }
     }
 
-    fn new_mount(&mut self, client: u64, owner: Owner, device: OwnedFd, own: Vec<Vec<u8>>) -> std::result::Result<(), Errno> {
+    fn new_mount(&mut self, client: u64, owner: Owner, device: OwnedFd, of: i32, own: Vec<Vec<u8>>) -> std::result::Result<(), Errno> {
         if self.mounts.len() >= MOUNTS_MAX {
             return Err(Errno::MFILE);
         }
-        // storagemount, which becomes the sandbox's bwrap
-        let pid = self.clients.get(&client).and_then(|c| kernel::peer(c).ok().flatten());
+        // storagemount, which becomes the sandbox's bwrap, or the one it names
+        let pid = if of > 0 { Some(of) } else { self.clients.get(&client).and_then(|c| kernel::peer(c).ok().flatten()) };
         let sandbox = pid.filter(|p| is_of_this_namespace(*p)).map(|pid| proc::pidfd(pid).map(|pidfd| Sandbox { pid, pidfd })).transpose()?;
         fcntl_setfl(&device, OFlags::RDWR | OFlags::NONBLOCK)?;
         let id = self.id();
@@ -413,7 +413,7 @@ impl Server {
                 Ok(()) => return,
                 Err(e) => Err(e),
             },
-            Ok(Message::Mount { owner, device, own }) => self.new_mount(id, owner, device, own),
+            Ok(Message::Mount { owner, device, sandbox, own }) => self.new_mount(id, owner, device, sandbox, own),
             Ok(Message::Process(p)) => {
                 let pid = p.pid;
                 // (its end is an event)
