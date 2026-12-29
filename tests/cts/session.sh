@@ -48,6 +48,6 @@ bt)   # the fake BlueZ's commands come from the FIFO, which this shell holds ope
   for i in $(seq 100); do grep -q "^bus " $O/btfake.txt && break; sleep 0.1; done
   grep -q "^bus " $O/btfake.txt || { echo "cts: no fake BlueZ"; exit 1; }
   export AHL_SYSTEM_BUS=$(sed -n "s/^bus //p" $O/btfake.txt)
-  bash $T/broker/pkg.sh $T $O $S; exit $?;;
+  bash $T/broker/pkg.sh $T $O $S 7>&-; exit $?;;   # ahl wants its descriptors free
 *) echo "session.sh: KIND plain, net or bt, not '$K'" >&2; exit 2;;
 esac
