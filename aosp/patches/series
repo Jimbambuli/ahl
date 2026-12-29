@@ -42,7 +42,6 @@ frameworks/base frameworks-base-0024-fingerprints-enrolled-by-the-host.diff desk
 frameworks/base frameworks-base-0025-audio-buses-are-no-devices.diff sound
 frameworks/base frameworks-base-0026-print-spooler-on-demand.diff desktop-services
 frameworks/base frameworks-base-0027-pending-writes-at-shutdown.diff shutdown
-frameworks/base frameworks-base-0028-thermal-listener-outlives-its-manager.diff faults
 frameworks/base frameworks-base-0029-window-transaction-within-an-action.diff windows
 frameworks/base frameworks-base-0030-caller-of-an-rpc-transaction.diff rpc-binder
 frameworks/base frameworks-base-0031-fs-verity-of-the-apps-file-system.diff desktop-kernel
