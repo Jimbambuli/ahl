@@ -39,7 +39,7 @@ One file in `tests/smoke/parts/` and usually one script beside the others. `clip
 - `part()` runs the script under `guard`, which ends it when it hangs
 - the script sources `world.sh`: `world_init`, `world_start`, its steps, `world_stop`, a `chk "what holds" "test"` for each check, `world_end`
 
-Drive the world by Android's own commands (`sh activity`, `sh input`, `dumpsys`) and look at what a user or an app sees. An app for the test goes into `tests/apps/`; `components/broker.sh` builds
+Drive the world by Android's own commands (`sh activity`, `sh input`, `dumpsys`) and look at what a user or an app sees. An app for the test goes into `tests/apps/`; `tests/apps/build.sh` builds
 it. Test apps are never part of a package.
 
 ## Tests without a world
