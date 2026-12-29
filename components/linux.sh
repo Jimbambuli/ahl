@@ -1,13 +1,17 @@
-# linux.sh: (sourced with R set) the Linux half of AHL, the programs that link a distribution's libraries, with Meson. One recipe for the build's components (native.sh, venus.sh), the
-# AppImage (appimage/sdk.sh) and a distribution (make-ahl linux); the other half: android.sh. Each takes a build directory and DESTDIR, then Meson's further arguments; compiler and
+# linux.sh: (sourced with R set) the Linux half of AHL, the programs that link a distribution's libraries, with Meson. One recipe for the build's
+# components (native.sh, venus.sh), the
+# AppImage (appimage/sdk.sh) and a distribution (make-ahl linux); the other half: android.sh. Each takes a build directory and DESTDIR, then Meson's
+# further arguments; compiler and
 # flags are the environment's (CC, CFLAGS, LDFLAGS), LINUX_JOBS the jobs
 linux_build() {   # BUILD SOURCE ARGUMENTS...
   local b=$1 s=$2; shift 2
   meson setup $([ ! -d $b ] || echo --reconfigure) $b $s --prefix=/ --libdir=lib "$@"
   meson compile -C $b -j ${LINUX_JOBS:-4}
 }
-# AHL's own programs in Rust (rust/), one of each crate that is one: DESTDIR/bin. Nothing is loaded from the network: the crates of Cargo.lock are taken from CRATES, a directory with
-# their archives (appimage/sources.sh: AI_CRATES), whose checksums Cargo.lock has. LINUX_TESTS=1: the tests' programs too. The video codecs' program only where FFmpeg and libva are;
+# AHL's own programs in Rust (rust/), one of each crate that is one: DESTDIR/bin. Nothing is loaded from the network: the crates of Cargo.lock are taken
+# from CRATES, a directory with
+# their archives (appimage/sources.sh: AI_CRATES), whose checksums Cargo.lock has. LINUX_TESTS=1: the tests' programs too. The video codecs' program
+# only where FFmpeg and libva are;
 # AHL_FFMPEG=static: FFmpeg's libraries are archives. TARGET: another architecture's, with A_CC's compiler as the linker (build)
 linux_rust() {   # BUILD DESTDIR CRATES [TARGET]
   local b=$1 o=$2 s=$3 t=${4:-} v=$1/vendor f n c x=() p
@@ -26,24 +30,31 @@ linux_rust() {   # BUILD DESTDIR CRATES [TARGET]
   f=$b/${t:+$t/}release; [ ! -d $f ] || find $f -maxdepth 1 -type f -perm -u+x -delete   # (a program that is no more)
   p=("${LINUX_TESTS:+--workspace --exclude ahl_vaapi_codec}")
   ! ${PKG_CONFIG:-pkg-config} --exists libavcodec libavutil libva || p+=("-p ahl_vaapi_codec")
-  for n in "${p[@]}"; do (cd $R/rust && RUSTC=${c/%cargo*/rustc${c##*cargo}} $c build $n --release --offline --locked --target-dir $b -j ${LINUX_JOBS:-4} "${x[@]}" \
-    --config 'source.crates-io.replace-with="ahl"' --config "source.ahl.directory=\"$v\"") || return 1; done
+  for n in "${p[@]}"; do
+    (cd $R/rust && RUSTC=${c/%cargo*/rustc${c##*cargo}} $c build $n --release --offline --locked --target-dir $b -j ${LINUX_JOBS:-4} "${x[@]}" \
+    --config 'source.crates-io.replace-with="ahl"' --config "source.ahl.directory=\"$v\"") || return 1
+  done
   find $f -maxdepth 1 -type f -perm -u+x -exec install -t $o/bin {} +
   # the helpers are one program by the names of its table
   for n in $(sed -n 's/^    ("\(ahl_[a-z_]*\)", .*/\1/p' $R/rust/helpers/src/main.rs); do ln -sfn ahl_helpers $o/bin/$n; done
   # the licences of what is in the programs: Rust's own library and the crates, but those for other systems
   f=$(${c/%cargo*/rustc${c##*cargo}} --print sysroot); mkdir -p $o/licenses/rust-std
-  for n in $f/share/doc/rust $f/share/licenses/rust /usr/share/licenses/rust /usr/share/doc/libstd-rust-dev; do [ ! -f $n/LICENSE-MIT ] || { cp $n/LICENSE-MIT $n/COPYRIGHT $o/licenses/rust-std/; break; }; done
+  for n in $f/share/doc/rust $f/share/licenses/rust /usr/share/licenses/rust /usr/share/doc/libstd-rust-dev; do
+    [ ! -f $n/LICENSE-MIT ] || { cp $n/LICENSE-MIT $n/COPYRIGHT $o/licenses/rust-std/; break; }
+  done
   for n in $v/*/; do n=${n%/} f=${n##*/}; f=$o/licenses/rust-${f%%-[0-9]*}
     case $f in */rust-windows-*) ;; *) mkdir -p $f; find $n -maxdepth 1 \( -name 'LICENSE*' -o -name 'COPYRIGHT*' \) -exec cp -t $f {} +;; esac; done
 }
-# the AppImage's programs that run whatever C library the system has, so that they can tell what it lacks: ahl itself and ahl_desktop, static with musl, in the place of linux_rust's.
+# the AppImage's programs that run whatever C library the system has, so that they can tell what it lacks: ahl itself and ahl_desktop, static with musl,
+# in the place of linux_rust's.
 # After linux_rust, with its BUILD and DESTDIR. AHL_CARGO's Rust has musl's target
 linux_static() {   # BUILD DESTDIR ARCHITECTURE
   local b=$1 o=$2 t=$3-unknown-linux-musl c n
   c=$(linux_cargo) || return 1
-  for n in "-p ahl" "-p ahl_helpers --no-default-features --features desktop"; do (cd $R/rust && RUSTC=${c/%cargo*/rustc${c##*cargo}} $c build $n --release --offline --locked --target $t \
-    --target-dir $b/static -j ${LINUX_JOBS:-4} --config 'source.crates-io.replace-with="ahl"' --config "source.ahl.directory=\"$b/vendor\"") || return 1; done
+  for n in "-p ahl" "-p ahl_helpers --no-default-features --features desktop"; do
+    (cd $R/rust && RUSTC=${c/%cargo*/rustc${c##*cargo}} $c build $n --release --offline --locked --target $t \
+    --target-dir $b/static -j ${LINUX_JOBS:-4} --config 'source.crates-io.replace-with="ahl"' --config "source.ahl.directory=\"$b/vendor\"") || return 1
+  done
   install $b/static/$t/release/ahl $o/bin/ahl; rm -f $o/bin/ahl_desktop; install $b/static/$t/release/ahl_helpers $o/bin/ahl_desktop
   for n in ahl ahl_desktop; do ! readelf -d $o/bin/$n | grep -q NEEDED || { echo "$n is not static" >&2; return 1; }; done
 }
