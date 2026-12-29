@@ -133,9 +133,15 @@ impl<T> Listener<T> {
         unsafe { (m.add_listener)(object, self.hook, (events as *const E).cast(), self.data.cast()) };
     }
 
+    /// Its object has been destroyed: that emptied the list, and the hook still names memory that is freed.
+    fn gone(&self) {
+        // SAFETY: the hook is ours, and in no list any more
+        unsafe { (*self.hook).link = List { next: null_mut(), prev: null_mut() } };
+    }
+
     /// Out of the list: no callback comes any more.
     fn remove(&self) {
-        // SAFETY: as spa_hook_remove does it; the list's neighbours are there as long as the hook is in it (its object clears it as it ends)
+        // SAFETY: as spa_hook_remove does it; the hook's neighbours are there as long as its object, see gone()
         unsafe {
             let h = &mut *self.hook;
             if !h.link.next.is_null() {
@@ -283,7 +289,10 @@ pub struct Client(Rc<Context>);
 impl Client {
     /// PROPS: of the context, for the client's configuration. Without PipeWire's library an error.
     pub fn new(props: &[(&str, &str)]) -> Result<Client, String> {
-        let l = library()?;
+        Client::with(library()?, props)
+    }
+
+    fn with(l: &'static Library, props: &[(&str, &str)]) -> Result<Client, String> {
         // SAFETY: the loop is this thread's from here on; the context gets properties of its own
         unsafe {
             let main = (l.pw_loop_new)(null());
@@ -722,6 +731,7 @@ impl Drop for Stream {
     fn drop(&mut self) {
         // SAFETY: waits until the real-time thread has left it; then its listener goes
         unsafe { (self.core.0.context.l.pw_stream_destroy)(self.stream) };
+        self.listener.gone();
     }
 }
 
@@ -834,5 +844,66 @@ impl Drop for Filter {
     fn drop(&mut self) {
         // SAFETY: waits until the real-time thread has left it; then its listener goes
         unsafe { (self.core.0.context.l.pw_filter_destroy)(self.filter) };
+        self.listener.gone();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rustix::net::{socketpair, AddressFamily, SocketFlags, SocketType};
+    use std::cell::Cell;
+
+    thread_local! { static HOOK: Cell<*mut Hook> = const { Cell::new(null_mut()) }; static NEXT: Cell<*mut List> = const { Cell::new(null_mut()) }; }
+
+    /// What the hook's stale link names once the object is freed: memory that has another owner.
+    unsafe fn reused() {
+        let next = Box::into_raw(Box::new(List { next: null_mut(), prev: null_mut() }));
+        NEXT.set(next);
+        unsafe { (*HOOK.get()).link = List { next, prev: next } };
+    }
+    unsafe extern "C" fn destroy_stream(s: *mut c_void) {
+        unsafe {
+            (library().unwrap().pw_stream_destroy)(s);
+            reused();
+        }
+    }
+    unsafe extern "C" fn destroy_filter(f: *mut c_void) {
+        unsafe {
+            (library().unwrap().pw_filter_destroy)(f);
+            reused();
+        }
+    }
+
+    struct Still;
+    impl StreamCycle for Still {}
+    impl FilterCycle for Still {
+        fn cycle(&mut self, _: &mut Ports, _: Option<CycleClock>) {}
+    }
+
+    /// Needs PipeWire's library, no server.
+    #[test]
+    fn a_destroyed_objects_memory_is_left_alone() {
+        library().unwrap();
+        let l = Box::leak(Box::new(Library { pw_stream_destroy: destroy_stream, pw_filter_destroy: destroy_filter, ..Library::load().unwrap() }));
+        let client = Client::with(l, &[]).unwrap();
+        let (own, _server) = socketpair(AddressFamily::UNIX, SocketType::STREAM, SocketFlags::CLOEXEC, None).unwrap();
+        let core = client.connect_over(1, own, &[]).unwrap();
+        // SAFETY: made by reused(), and nobody else's
+        let written = || unsafe {
+            let next = Box::from_raw(NEXT.replace(null_mut()));
+            !next.next.is_null() || !next.prev.is_null()
+        };
+
+        let spec = StreamSpec { name: "s", props: &[], direction: Direction::Output, formats: &[], real_time: false };
+        let stream = core.stream(2, spec, Box::new(Still)).unwrap();
+        HOOK.set(stream.listener.hook);
+        drop(stream);
+        assert!(!written(), "stream");
+
+        let filter = core.filter(3, "f", &[], &[], Box::new(Still)).unwrap();
+        HOOK.set(filter.listener.hook);
+        drop(filter);
+        assert!(!written(), "filter");
     }
 }
