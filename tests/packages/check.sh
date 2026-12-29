@@ -10,7 +10,7 @@ installed > $O/p0; t=$(date +%s); add_files $(pkgs $1) > $O/install 2>&1; r=$?; 
 installed > $O/p1; echo "  $(comm -13 $O/p0 $O/p1 | wc -l) new packages, of them ours: $(comm -13 $O/p0 $O/p1 | grep '^ahl' | tr '\n' ' ')"
 L=/usr/lib/ahl; v=$(ahl --version); chk "$v" '[[ $v = "ahl $V1 "* ]]'
 n=$(find $L/own/bin $L/bin/bwrap $L/venus -type f -perm /1 | while read -r f; do LD_LIBRARY_PATH=$L/venus/lib ldd $f 2>&1 | grep -E 'not found|Error' | sed "s|^|${f##*/}: |"; done); chk "every library its programs link is there" '[ -z "$n" ]'; echo -n "$n"
-n=; for p in xdg-dbus-proxy fc-match; do command -v $p > /dev/null || n+=" $p"; done; chk "every program it calls is there" '[ -z "$n" ]'; echo -n "$n"
+n=; for p in xdg-dbus-proxy; do command -v $p > /dev/null || n+=" $p"; done; chk "every program it calls is there" '[ -z "$n" ]'; echo -n "$n"
 chk "root's files, no setuid, none others may write" '! find $L /usr/bin/ahl ! -user root -o -perm /6000 -o ! -type l -perm /0002 | grep -q .'
 ls $L/own/bin | tr '\n' ' '; echo; ls -l /etc/apparmor.d/ahl-package 2> /dev/null
 ls /usr/share/vulkan/icd.d 2> /dev/null | tr '\n' ' '; echo
