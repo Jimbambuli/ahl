@@ -340,7 +340,7 @@ struct WaylandFrameComposer::State {
         std::string toldState;   // the states told to the broker last
         bool wantsFullscreen = false, awaitsFullscreen = false;   // once the desktop said whether it maximizes; asked, not yet answered
         bool restored = false, child = false;   // the desktop restores it from its session; it has a parent window
-        int64_t awaitsSize = 0;   // since when its first configure waits for the task at the size the desktop restores (0: not)
+        int64_t awaitsSize = 0;   // since when its first configure waits for the task at the size the desktop restores or has fullscreen (0: not)
         bool unmaximized = false;   // asked to open floating, for the size chosen in AHL Settings
         int32_t keptW = 0, keptH = 0;   // the floating size told to the broker last ("size", pixels)
         Shadow shadow;

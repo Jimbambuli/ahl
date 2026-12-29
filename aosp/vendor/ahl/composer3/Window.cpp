@@ -105,8 +105,9 @@ void surfaceConfigure(void* data, xdg_surface* xs, uint32_t serial) {
         t->awaitsFullscreen = false;
         return;
     }
-    // a frame at another size than the one restored would move the window once it follows: KWin centres a size of the client's own
-    if (t->restored && t->resizing) {
+    // a frame at another size than the one restored would move the window once it follows: KWin centres a size of the client's own.
+    // Fullscreen it would take that size for the window's and ask for it from then on
+    if ((t->restored || t->fullscreen) && t->resizing) {
         if (t->awaitsSize == 0) t->awaitsSize = nowNs();
         t->configureSerial = serial;
         ALOGI("hwc3-wayland: task %d: waits for its restored size %dx%d", t->id, t->askedW, t->askedH);
