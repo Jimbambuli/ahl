@@ -65,7 +65,6 @@ file ahl/own/bin/ahl_vaapi          ahl rust-std rust-rustix rust-bitflags rust-
 file ahl/own/bin/ahl_vaapi_codec    ahl rust-std rust-rustix rust-bitflags rust-linux-raw-sys ffmpeg
 file ahl/own/lib/libturbojpeg.so.*  libjpeg
 file ahl/own/lib/libpcsclite*.so*   pcsc-lite
-file ahl/venus/lib/libepoxy.so.*    libepoxy
 file ahl/broker/broker.dex ahl frameworks/libs/systemui external/libmonet
 file ahl/broker/*.svg               ahl
 file ahl/broker/*                   ahl
@@ -155,7 +154,6 @@ text rust-wayland-client share/licenses/io.github.Jimbambuli.AHL/rust-wayland-cl
 text rust-wayland-protocols share/licenses/io.github.Jimbambuli.AHL/rust-wayland-protocols/LICENSE.txt
 text rust-wayland-scanner share/licenses/io.github.Jimbambuli.AHL/rust-wayland-scanner/LICENSE.txt
 text rust-wayland-sys share/licenses/io.github.Jimbambuli.AHL/rust-wayland-sys/LICENSE.txt
-text libepoxy        share/licenses/io.github.Jimbambuli.AHL/libepoxy/COPYING
 text virglrenderer   ahl/venus/licenses/COPYING
 text noto-sans       ahl/data/logo-text.LICENSE
 # AOSP's color library in the broker (components/broker.sh), both parts Apache 2.0
