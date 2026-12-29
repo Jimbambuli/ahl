@@ -79,12 +79,13 @@ if [ "$HOSTBOX_LOOK" != 1 ]; then
   nsenter -t $BP -U --preserve-credentials -m -p env $(tr '\0' '\n' < /proc/$BP/environ | grep '^DBUS_') python3 -I -c "$(< $B/hostboxportal.py)" thread > $O/thread.txt 2>&1
   chk "the Realtime portal takes a thread of the world and names the machine's to rtkit ($(tr '\n' ' ' < $O/thread.txt); $(tail -1 $O/rtkit.txt))" \
     "grep -q granted $O/thread.txt && [ \"\$(sed -n 's/^thread //p' $O/thread.txt)\" = \"\$(sed -n 's/.*in-world //p' $O/rtkit.txt | tail -1)\" ]"
-  # a helper with a real-time thread is in the world's pid namespace: testconfined in the place of ahl_midi, in that one's sandbox
+  # a helper with a real-time thread is in the world's pid namespace: testconfined in the place of ahl_midi, in that one's sandbox (the tree's: the
+  # AppImage has no test programs)
   mapfile -d '' -t E < <(grep -zE '^(DBUS_|AHL_|PATH=)' /proc/$BP/environ)
-  nsenter -t $BP -U --preserve-credentials -m -p env -i "${E[@]}" bash -c 'N=$(mktemp -d); mkdir $N/bin; for i in ahl ahl_helpers ahl_realtime; do cp -P $AHL_N/bin/$i $N/bin/; done; cp $AHL_N/bin/testconfined $N/bin/ahl_midi
-    sleep 60 & P=$!; T=$AHL_N/bin/testconfined
+  nsenter -t $BP -U --preserve-credentials -m -p env -i "${E[@]}" bash -c 'N=$(mktemp -d); mkdir $N/bin; for i in ahl ahl_helpers ahl_realtime; do cp -P $AHL_N/bin/$i $N/bin/; done; T=$N/bin/ahl_midi; cp /proc/self/fd/3 $T; chmod 755 $T
+    sleep 60 & P=$!
     for i in here landlock; do echo $P | $T $i > $N/$i 2>&1; done; echo $P | AHL_N=$N timeout 30 $AHL_N/bin/ahl sandbox helper midi serve > $N/serve 2>&1
-    kill $P; for i in here landlock serve; do sed "s/^/$i /" $N/$i; done; rm -r $N' > $O/confined.txt 2>&1
+    kill $P; for i in here landlock serve; do sed "s/^/$i /" $N/$i; done; rm -r $N' 3< $(readlink -f $T/own)/bin/testconfined > $O/confined.txt 2>&1
   ways="kill tkill tgkill sigqueue tgsigqueue pidfd owner limit read trace cmdline environ mem"
   chk "the ways to another process are ones, without a sandbox" "[ \"\$(sed -n 's/^here \([a-z]*\) ok$/\1/p' $O/confined.txt | tr '\n' ' ')\" = '$ways ' ]"
   chk "a helper with a real-time thread: no signal to a process of the world, by no way, no limit, no memory, no command line of its ($(grep -c '^serve .*\(not permitted\|No such file\)' $O/confined.txt) of 13)" \
