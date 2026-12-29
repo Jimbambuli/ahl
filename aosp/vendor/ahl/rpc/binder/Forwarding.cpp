@@ -45,15 +45,6 @@ bool isForwarded(const RpcWireTransaction& transaction) {
     return (transaction.reserved[0] & ~kForwardedCallerSidMask) == kForwardedCallerMagic;
 }
 
-// set by a forwarder for the one transaction it sends
-struct ForwardedCaller {
-    bool set = false;
-    uid_t uid = 0;
-    pid_t pid = 0;
-    const char* sid = nullptr;
-    pid_t senderPid = 0; // the caller's pid as this process sees it: whose descriptors they are
-};
-thread_local ForwardedCaller tForwardedCaller;
 // set by a forwarder for the reply it returns: the target whose descriptors it holds
 struct ForwardedReply {
     const IBinder* forwarder = nullptr;
@@ -152,7 +143,8 @@ protected:
                 pid = map(ipc->getCallingPid(), receiverPid);
             }
         }
-        const ForwardedCaller saved = tForwardedCaller;
+        auto& tForwardedCaller = RpcExtension::tForwardedCaller;
+        const RpcExtension::ForwardedCaller saved = tForwardedCaller;
         tForwardedCaller = {true, ipc->getCallingUid(), pid, ipc->getCallingSid(), ipc->getCallingPid()};
         Parcel r;
         status_t st = mTarget->transact(code, d, &r, flags);
@@ -277,8 +269,9 @@ sp<IBinder> RpcExtension::binderFromSession(const sp<IBinder>& binder) {
     return binder;
 }
 
-RpcExtension::Outgoing::Outgoing() {
-    if (!tForwardedCaller.set) return;
+thread_local constinit RpcExtension::ForwardedCaller RpcExtension::tForwardedCaller;
+
+void RpcExtension::Outgoing::takeCaller() {
     mForwarded = true;
     mUid = tForwardedCaller.uid;
     mPid = tForwardedCaller.pid;
@@ -288,7 +281,7 @@ RpcExtension::Outgoing::Outgoing() {
     LOG_ALWAYS_FATAL_IF(mSidSize > kForwardedCallerSidMask, "SELinux context of %zu bytes", mSidSize);
 }
 
-status_t RpcExtension::Outgoing::check(RpcSession& session, uint32_t code, uint32_t flags, size_t bodySize, const Fds** fds) {
+status_t RpcExtension::Outgoing::checkAll(RpcSession& session, uint32_t code, uint32_t flags, size_t bodySize, const Fds** fds) {
     if (*fds != nullptr && !(*fds)->empty()) {
         if (const DescriptorFilter filter(session); filter.isSet()) {
             for (const auto& v : **fds) {
@@ -313,8 +306,7 @@ status_t RpcExtension::Outgoing::check(RpcSession& session, uint32_t code, uint3
     return OK;
 }
 
-void RpcExtension::Outgoing::writeCaller(RpcWireTransaction* transaction) const {
-    if (!mForwarded) return;
+void RpcExtension::Outgoing::writeForwardedCaller(RpcWireTransaction* transaction) const {
     transaction->reserved[0] = kForwardedCallerMagic | static_cast<uint32_t>(mSidSize);
     transaction->reserved[1] = static_cast<uint32_t>(mUid);
     transaction->reserved[2] = static_cast<uint32_t>(mPid);
@@ -417,7 +409,7 @@ void RpcExtension::sendObituaries(const sp<RpcSession>& session, std::map<sp<IBi
     status_t st = RpcSession::ExclusiveConnection::find(session.get(), ConnectionUse::CLIENT_ASYNC, &connection);
     if (st == OK) {
         iovec iov{obituaries.data(), obituaries.size() * sizeof(Obituary)};
-        st = send(*connection.get(), *session, "obituaries", &iov, 1, std::nullopt, nullptr, false /*hasReply*/,
+        st = send(orNone(connection.get()), *session, "obituaries", &iov, 1, std::nullopt, nullptr, false /*hasReply*/,
                   connection.nested());
     }
     ALOGW_IF(st != OK, "%zu obituaries of forwarded binders not sent: %s", obituaries.size(), statusToString(st).c_str());

@@ -17,32 +17,18 @@ namespace android {
 
 using namespace android::binder::impl;
 
-// Never destroyed: no exit-time destructors in libbinder.
-static std::mutex& defaultSessionMutex() {
-    static std::mutex* m = new std::mutex;
-    return *m;
-}
-static sp<RpcSession>& defaultSession() {
-    static sp<RpcSession>* s = new sp<RpcSession>;
-    return *s;
-}
-
-static std::atomic<bool> gKernelBinderAbsent = false;
+// Constant from the start and never destroyed: Parcels are made before and after libbinder's constructors and destructors.
+[[clang::no_destroy]] constinit std::mutex RpcExtension::sDefaultSessionMutex;
+[[clang::no_destroy]] constinit sp<RpcSession> RpcExtension::sDefaultSession;
+constinit std::atomic<bool> RpcExtension::sKernelBinderAbsent = false;
 
 void RpcExtension::kernelBinderAbsent() {
-    gKernelBinderAbsent.store(true, std::memory_order_relaxed);
+    sKernelBinderAbsent.store(true, std::memory_order_relaxed);
 }
 
 void ahl::setDefaultRpcSession(const sp<RpcSession>& session) {
-    std::lock_guard<std::mutex> _l(defaultSessionMutex());
-    defaultSession() = session;
-}
-
-bool RpcExtension::initParcel(Parcel& parcel) {
-    std::lock_guard<std::mutex> _l(defaultSessionMutex());
-    if (defaultSession() == nullptr && !gKernelBinderAbsent.load(std::memory_order_relaxed)) return false;
-    parcel.mVariantFields.emplace<Parcel::RpcFields>(sp<RpcSession>(defaultSession()));
-    return true;
+    std::lock_guard<std::mutex> _l(RpcExtension::sDefaultSessionMutex);
+    RpcExtension::sDefaultSession = session;
 }
 
 std::optional<status_t> RpcExtension::flattenBinder(Parcel& parcel, const sp<IBinder>& binder) {

@@ -11,6 +11,8 @@
 #include <binder/RpcTransport.h>
 #include <binder/unique_fd.h>
 
+#include "RpcState.h"
+
 #include <sys/uio.h>
 
 #include <atomic>
@@ -19,6 +21,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <variant>
@@ -27,14 +30,14 @@
 struct sockaddr;
 
 namespace android {
-class RpcState;
 struct RpcSessionExtension;
 struct RpcWireHeader;
 struct RpcWireTransaction;
 template <typename T>
 struct Span;
 
-// A friend of the classes of libbinder it extends.
+// A friend of the classes of libbinder it extends. What every call passes is inline here, and always: libbinder is built with
+// a profile (afdo) that does not know these functions and would leave them out of line as cold.
 struct RpcExtension {
     using Connection = RpcSession::RpcConnection;
     using ConnectionUse = RpcSession::ConnectionUse;
@@ -109,20 +112,35 @@ struct RpcExtension {
     // mMutex held: the session has just been shut down
     static void shutDown(RpcSession& session);
     // Whether the connection at index of count is one for this use.
-    static bool carries(ConnectionUse use, size_t index, size_t count);
+    // The far side reads a connection command after command: calls with a reply must not wait behind a oneway call's handler.
+    // Every kStride-th connection carries the oneway calls, by index so that it keeps its part while the far side still adds
+    // connections. A step is a oneway connection and the ones for calls with a reply up to the next one.
+    static constexpr size_t kStride = ahl::kConnectionStep;
+    [[gnu::always_inline]] static bool carries(ConnectionUse use, size_t index, size_t count) {
+        return count == 1 || (index % kStride == 0) == (use == ConnectionUse::CLIENT_ASYNC);
+    }
     // mMutex held: the index behind connection, at which the next oneway call looks for one
-    static size_t behind(const RpcSession& session, const Connection* connection);
+    [[gnu::always_inline]] static size_t behind(const RpcSession& session, const Connection* connection) {
+        const auto& outgoing = session.mConnections.mOutgoing;
+        size_t i = session.mConnections.mOutgoingOffset; // from which it was looked for
+        while (outgoing[i].get() != connection) i = i + 1 == outgoing.size() ? 0 : i + 1;
+        return i + 1 == outgoing.size() ? 0 : i + 1;
+    }
     // mMutex held: writes waiting commands on the free connections that carry them
-    static void writeWaiting(RpcSession& session);
-    // mMutex held: all connections for this use are taken. Asks for more; a command without a reply need not wait for one but
-    // gets a connection without transport, for which send() keeps it.
-    static bool goesWithout(RpcSession& session, ConnectionUse use, sp<Connection>* connection);
+    [[gnu::always_inline]] static void writeWaiting(RpcSession& session);
+    // mMutex held: all connections for this use are taken. Asks for more; a command without a reply need not wait for one.
+    static bool goesWithout(RpcSession& session, ConnectionUse use);
+    // The connection to send() on: for a command that goes without one, one that has no transport and is nobody's.
+    [[gnu::always_inline]] static Connection& orNone(const sp<Connection>& connection) {
+        return connection != nullptr ? *connection : none();
+    }
     static bool hasWaiting(const RpcSession& session);
     // As RpcState::rpcSend. A command without a reply does not wait for a peer that does not read, where the session can keep
     // it. nested: a call up this stack has the connection.
-    static status_t send(Connection& connection, RpcSession& session, const char* what, iovec* iovs, int niovs,
-                         const std::optional<binder::impl::SmallFunction<status_t()>>& altPoll, const Fds* fds, bool hasReply,
-                         bool nested);
+    [[gnu::always_inline]] static status_t send(Connection& connection, RpcSession& session, const char* what, iovec* iovs,
+                                                int niovs,
+                                                const std::optional<binder::impl::SmallFunction<status_t()>>& altPoll,
+                                                const Fds* fds, bool hasReply, bool nested);
     // A command being processed: a client keeps an incoming connection of each kind ahead, as the server cannot ask for one.
     class Busy {
     public:
@@ -139,7 +157,12 @@ struct RpcExtension {
     // Parcels.cpp
     static void kernelBinderAbsent();
     // Makes an empty Parcel one of the process's default session, or of none; false: it is one of the kernel's binder.
-    static bool initParcel(Parcel& parcel);
+    [[gnu::always_inline]] static bool initParcel(Parcel& parcel) {
+        std::lock_guard<std::mutex> _l(sDefaultSessionMutex);
+        if (sDefaultSession == nullptr && !sKernelBinderAbsent.load(std::memory_order_relaxed)) return false;
+        parcel.mVariantFields.emplace<Parcel::RpcFields>(sp<RpcSession>(sDefaultSession));
+        return true;
+    }
     // Writes what an RPC Parcel does not write itself: a binder without a session, or one of another session.
     static std::optional<status_t> flattenBinder(Parcel& parcel, const sp<IBinder>& binder);
     // The session ended: null in place of the binder begun at pos. The call fails, not the writing.
@@ -158,17 +181,35 @@ struct RpcExtension {
     static sp<IBinder> binderForSession(const sp<RpcSession>& session, const sp<IBinder>& binder);
     // The binder to read from a parcel for binder: itself, or the one a forwarder of ours stands in for.
     static sp<IBinder> binderFromSession(const sp<IBinder>& binder);
+    // set by a forwarder for the one transaction it sends
+    struct ForwardedCaller {
+        bool set = false;
+        uid_t uid = 0;
+        pid_t pid = 0;
+        const char* sid = nullptr;
+        pid_t senderPid = 0; // the caller's pid as this process sees it: whose descriptors they are
+    };
+    static thread_local constinit ForwardedCaller tForwardedCaller;
     // A transaction to send: with the original caller, if a forwarder sends it.
     class Outgoing {
     public:
-        Outgoing();
+        [[gnu::always_inline]] Outgoing() {
+            if (tForwardedCaller.set) [[unlikely]] takeCaller();
+        }
         size_t callerSize() const { return mSidSize; }
         iovec callerIov() const { return {const_cast<char*>(mSid), mSidSize}; }
         // Whether the peer may have it: *fds as the peer gets them.
-        status_t check(RpcSession& session, uint32_t code, uint32_t flags, size_t bodySize, const Fds** fds);
-        void writeCaller(RpcWireTransaction* transaction) const;
+        [[gnu::always_inline]] status_t check(RpcSession& session, uint32_t code, uint32_t flags, size_t bodySize,
+                                              const Fds** fds);
+        [[gnu::always_inline]] void writeCaller(RpcWireTransaction* transaction) const {
+            if (mForwarded) [[unlikely]] writeForwardedCaller(transaction);
+        }
 
     private:
+        void takeCaller();
+        void writeForwardedCaller(RpcWireTransaction* transaction) const;
+        status_t checkAll(RpcSession& session, uint32_t code, uint32_t flags, size_t bodySize, const Fds** fds);
+
         bool mForwarded = false;
         uid_t mUid = 0;
         pid_t mPid = 0;
@@ -215,7 +256,16 @@ struct RpcExtension {
     static binder::unique_fd apartFromProgram(binder::unique_fd fd);
 
 private:
+    static std::mutex sDefaultSessionMutex;
+    static sp<RpcSession> sDefaultSession; // with sDefaultSessionMutex
+    static std::atomic<bool> sKernelBinderAbsent;
+    friend void ahl::setDefaultRpcSession(const sp<RpcSession>& session);
+
     struct WaitingCommand;
+    static Connection& none();
+    static void writeWaitingCommands(RpcSession& session);
+    static status_t sendOrKeep(Connection& connection, RpcSession& session, const char* what, iovec* iovs, int niovs,
+                               const Fds* fds, bool nested);
     static void writeOn(RpcSession& session, const sp<Connection>& connection, WaitingCommand&& first);
     static bool nextWaiting(RpcSession& session, const sp<Connection>& connection, WaitingCommand* command);
     static status_t sendWithoutReply(Connection& connection, RpcSession& session, bool nested, iovec* iovs, int niovs,
@@ -263,4 +313,26 @@ struct RpcSessionExtension {
     std::atomic<bool> queuesCommands = false;
     std::atomic<size_t> waitingBytes = 0; // of waitingCommands and of what is being written of them
 };
+
+inline void RpcExtension::writeWaiting(RpcSession& session) {
+    if (!of(session).waitingCommands.empty()) [[unlikely]] writeWaitingCommands(session);
+}
+
+inline status_t RpcExtension::send(Connection& connection, RpcSession& session, const char* what, iovec* iovs, int niovs,
+                                   const std::optional<binder::impl::SmallFunction<status_t()>>& altPoll, const Fds* fds,
+                                   bool hasReply, bool nested) {
+    if (hasReply || !of(session).queuesCommands.load()) {
+        return session.state()->rpcSend(connection, session, what, iovs, niovs, altPoll, fds);
+    }
+    return sendOrKeep(connection, session, what, iovs, niovs, fds, nested);
+}
+
+inline status_t RpcExtension::Outgoing::check(RpcSession& session, uint32_t code, uint32_t flags, size_t bodySize,
+                                              const Fds** fds) {
+    if ((*fds == nullptr || (*fds)->empty()) &&
+        (!(flags & IBinder::FLAG_ONEWAY) || of(session).waitingBytes.load() == 0)) [[likely]] {
+        return OK;
+    }
+    return checkAll(session, code, flags, bodySize, fds);
+}
 } // namespace android

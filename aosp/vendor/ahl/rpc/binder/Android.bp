@@ -1,7 +1,7 @@
 // What AHL adds to RPC binder, so that it serves in the place of the kernel's binder. libbinder calls it at the hooks of
 // the patch frameworks/native rpc-hooks (RpcExtension.h) and compiles these sources into itself: each of its variants
 // (system, vendor, recovery, host) with its own flags, no library to load before the first Parcel, none for a linker
-// namespace to miss, and nothing between a call and its hook that link-time optimisation does not see.
+// namespace to miss. What every call passes is inline in RpcExtension.h.
 // The licence is that of libbinder, of which this becomes a part in every process.
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],

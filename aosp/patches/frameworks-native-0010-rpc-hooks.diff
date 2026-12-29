@@ -500,8 +500,8 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
                                        &connection);
      if (status != OK) return status;
 -    return state()->transact(*connection.get(), binder, code, data, *this, reply, flags);
-+    return state()->transact(*connection.get(), binder, code, *sent, *this, reply, flags,
-+                             connection.nested());
++    return state()->transact(RpcExtension::orNone(connection.get()), binder, code, *sent, *this,
++                             reply, flags, connection.nested());
  }
  
  status_t RpcSession::sendDecStrong(const BpBinder* binder) {
@@ -621,7 +621,7 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
          LOG_RPC_DETAIL("No available connections (have %zu clients and %zu servers). Waiting...",
                         session->mConnections.mOutgoing.size(),
                         session->mConnections.mIncoming.size());
-+        if (RpcExtension::goesWithout(*session, use, &connection->mConnection)) break;
++        if (RpcExtension::goesWithout(*session, use)) break;
          session->mAvailableConnectionCv.wait(_l);
      }
      session->mConnections.mWaitingThreads--;
@@ -803,8 +803,8 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
      };
      iovec iovs[]{{&cmd, sizeof(cmd)}, {&body, sizeof(body)}};
 -    return rpcSend(*connection.get(), session, "dec ref", iovs, countof(iovs), std::nullopt);
-+    return RpcExtension::send(*connection.get(), session, "dec ref", iovs, countof(iovs),
-+                              std::nullopt, nullptr, false /*hasReply*/, connection.nested());
++    return RpcExtension::send(RpcExtension::orNone(connection.get()), session, "dec ref", iovs,
++                              countof(iovs), std::nullopt, nullptr, false /*hasReply*/, connection.nested());
  }
  
  status_t RpcState::getAndExecuteCommand(RpcSession::RpcConnection& connection, RpcSession& session,

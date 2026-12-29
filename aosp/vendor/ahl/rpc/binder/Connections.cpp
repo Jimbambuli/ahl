@@ -33,11 +33,6 @@ using android::binder::unique_fd;
 static constexpr size_t kOnewaySpaceBytes = (1024 * 1024 - 2 * 4096) / 2;
 static constexpr size_t kOnewayBytesPerFd = 4096;
 
-// The far side reads a connection command after command: calls with a reply must not wait behind a oneway call's handler.
-// Every kStride-th connection carries the oneway calls, by index so that it keeps its part while the far side still adds
-// connections. A step is a oneway connection and the ones for calls with a reply up to the next one.
-static constexpr size_t kStride = ahl::kConnectionStep;
-
 // exclusiveTid of a connection a writer has (writeOn): no thread's
 static constexpr uint64_t kWriterTid = std::numeric_limits<uint64_t>::max();
 
@@ -101,20 +96,6 @@ void RpcExtension::shutDown(RpcSession& session) {
     of(session).waitingCommands.clear();
 }
 
-static bool carriesOneway(size_t index, size_t count) {
-    return count == 1 || index % kStride == 0;
-}
-
-bool RpcExtension::carries(ConnectionUse use, size_t index, size_t count) {
-    return use == ConnectionUse::CLIENT_ASYNC ? carriesOneway(index, count) : count == 1 || index % kStride != 0;
-}
-
-size_t RpcExtension::behind(const RpcSession& session, const Connection* connection) {
-    const auto& outgoing = session.mConnections.mOutgoing;
-    const auto it = std::find(outgoing.begin(), outgoing.end(), connection);
-    return (static_cast<size_t>(it - outgoing.begin()) + 1) % outgoing.size();
-}
-
 size_t RpcExtension::WaitingCommand::size() const {
     return data.size() + fds.size() * kOnewayBytesPerFd;
 }
@@ -128,21 +109,19 @@ bool RpcExtension::hasWaiting(const RpcSession& session) {
     return !of(session).waitingCommands.empty();
 }
 
-bool RpcExtension::goesWithout(RpcSession& session, ConnectionUse use, sp<Connection>* connection) {
+bool RpcExtension::goesWithout(RpcSession& session, ConnectionUse use) {
     addConnections(session, false /*incoming*/);
-    if (use == ConnectionUse::CLIENT || !of(session).queuesCommands.load()) return false;
-    static auto* none = new sp<Connection>(sp<Connection>::make());
-    *connection = *none;
-    return true;
+    return use != ConnectionUse::CLIENT && of(session).queuesCommands.load();
+}
+
+RpcExtension::Connection& RpcExtension::none() {
+    static auto* connection = new sp<Connection>(sp<Connection>::make());
+    return **connection;
 }
 
 // MUST ALWAYS SHUTDOWN ON ERROR, as RpcState::rpcSend
-status_t RpcExtension::send(Connection& connection, RpcSession& session, const char* what, iovec* iovs, int niovs,
-                            const std::optional<SmallFunction<status_t()>>& altPoll, const Fds* fds, bool hasReply,
-                            bool nested) {
-    if (hasReply || !of(session).queuesCommands.load()) {
-        return session.state()->rpcSend(connection, session, what, iovs, niovs, altPoll, fds);
-    }
+status_t RpcExtension::sendOrKeep(Connection& connection, RpcSession& session, const char* what, iovec* iovs, int niovs,
+                                  const Fds* fds, bool nested) {
     const status_t status = sendWithoutReply(connection, session, nested, iovs, niovs, fds);
     if (status == OK) return OK;
     ALOGE_IF(status != DEAD_OBJECT && status != -ECONNRESET, "Failed to write %s (%d iovs) on RpcTransport %p, error: %s",
@@ -201,11 +180,11 @@ status_t RpcExtension::sendWithoutReply(Connection& connection, RpcSession& sess
     return OK;
 }
 
-void RpcExtension::writeWaiting(RpcSession& session) {
+void RpcExtension::writeWaitingCommands(RpcSession& session) {
     auto& outgoing = session.mConnections.mOutgoing;
     auto& commands = of(session).waitingCommands;
     for (size_t i = 0; i < outgoing.size() && !commands.empty(); i++) {
-        if (!carriesOneway(i, outgoing.size()) || outgoing[i]->exclusiveTid.has_value()) continue;
+        if (!carries(ConnectionUse::CLIENT_ASYNC, i, outgoing.size()) || outgoing[i]->exclusiveTid.has_value()) continue;
         writeOn(session, outgoing[i], std::move(commands.front()));
         commands.pop_front();
     }
@@ -237,7 +216,7 @@ bool RpcExtension::nextWaiting(RpcSession& session, const sp<Connection>& connec
     auto& outgoing = session.mConnections.mOutgoing;
     const auto it = std::find(outgoing.begin(), outgoing.end(), connection);
     if (!x.waitingCommands.empty() && it != outgoing.end() &&
-        carriesOneway(static_cast<size_t>(it - outgoing.begin()), outgoing.size())) {
+        carries(ConnectionUse::CLIENT_ASYNC, static_cast<size_t>(it - outgoing.begin()), outgoing.size())) {
         *command = std::move(x.waitingCommands.front());
         x.waitingCommands.pop_front();
         return true;
@@ -252,7 +231,7 @@ bool RpcExtension::nextWaiting(RpcSession& session, const sp<Connection>& connec
 
 // The connections for oneway calls among the first count.
 static size_t onewaysOf(size_t count) {
-    return (count + kStride - 1) / kStride;
+    return (count + ahl::kConnectionStep - 1) / ahl::kConnectionStep;
 }
 
 RpcExtension::Busy::Busy(RpcSession& session, const Connection& connection)
