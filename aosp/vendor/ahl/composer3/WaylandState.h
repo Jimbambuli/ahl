@@ -99,6 +99,7 @@ struct WirePointer {
     int32_t width, height, hotX, hotY;
 };
 constexpr int32_t kPointerHidden = 0, kPointerOwnBitmap = -1;
+constexpr int32_t kPointerFaded = 1;   // width of kPointerHidden: AOSP faded the pointer (a touch, typing), not the app (TYPE_NULL)
 // ... or the reader's Pointer Capture (shape kPointerCapture, width its PointerCaptureMode: 0 none, else captured)
 constexpr int32_t kPointerCapture = -2;
 

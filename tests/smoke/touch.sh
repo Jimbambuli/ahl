@@ -113,6 +113,8 @@ if [ -n "$Hh" ]; then
     tdown 0 $((X2 + W2 / 2)) $((Y2 + H2 / 2)) tframe sleep 60 tup 0 tframe sleep 300; keep finger; }
   if [ -n "$H2" ]; then
     FX=$((X2 + W2 / 2)); FY=$((Y2 + H2 / 2)); FO=$((X2 - 60)); [ $FO -gt 0 ] || FO=$((X2 + W2 + 60))
+    mark; input abs $((FX + 9)) $FY abs $FX $FY sleep 300 btn 272 1 sleep 5 btn 272 0 sleep 700 btn 272 1 sleep 5 btn 272 0 sleep 700; keep fclick
+    tail -n +$((M + 1)) $L | grep -a 'hwc3-wayland: pointer ' > $O/fclick.pointer
     mark; input abs $FX $FY sleep 200 btn 273 1 sleep 60 btn 273 0 sleep 300; keep fright
     mark; input btn 272 1 sleep 40 abs $((FX + 2)) $FY sleep 20 abs $((FX + 3)) $((FY + 2)) sleep 40 btn 272 0 sleep 300 abs $FX $FY sleep 200; keep ftap
     mark; input btn 274 1 sleep 60 btn 274 0 sleep 300; keep fmiddle
@@ -197,6 +199,7 @@ seq_() { awk '{k = ""} /^hover ACTION_HOVER_ENTER/ {k = "h+"} /^hover ACTION_HOV
 # a one-finger swipe of STEP: its MOVEs and how far UP is from DOWN in x
 swipe() { awk '/^touch ACTION_(DOWN|MOVE|UP) n 1 touchscreen/ {match($0, /p0=[-0-9.]+/); x = substr($0, RSTART + 3, RLENGTH - 3)
     if (/ACTION_DOWN/) d = x; else if (/ACTION_MOVE/) n++; else printf "%d %.0f", n, x - d}' $O/$1.txt 2>/dev/null; }
+chk "... the pointer stays after short clicks, without a move" "[ \$(grep -c '^touch ACTION_UP ' $O/fclick.txt) = 2 ] && ! grep -q 'pointer hidden ' $O/fclick.pointer"
 chk "... the mouse's hover ends before the finger and comes back after it ($(seq_ finger))" "seq_ finger | grep -qE 'h-m Df Uf h\\+m'"
 chk "... a click with three pixels of motion stays a tap, no scroll (AOSP's slop: $(grep -m1 -oE 'slop [0-9]+' $L))" \
   "grep -q '^touch ACTION_MOVE n 1 touchscreen' $O/ftap.txt && grep -qx 'onSingleTapUp touchscreen' $O/ftap.txt && ! grep -q onScroll $O/ftap.txt"
