@@ -157,6 +157,7 @@ PRODUCT_VENDOR_PROPERTIES += \
     debug.mesa.vtest.socket.name=/dev/socket/venus \
     ro.vendor.hwcomposer.mode=wayland \
     ro.vendor.hwcomposer.wayland.tasks=/dev/socket/desktop/tasks \
+    ro.vendor.ahl.vsync_fast_hz=240 \
     ro.input.event_hub_library=libahl_eventhub.so \
     ro.input.event_hub_socket=/dev/socket/desktop/input \
     ro.input.event_hub_width=32768 \

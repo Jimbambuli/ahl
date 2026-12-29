@@ -285,6 +285,8 @@ final class DesktopTasks {
                         AppConfig.changed(null);
                     } else if (w[0].equals("display") && w.length > 2) {
                         DesktopDisplay.size(ctx, id, Integer.parseInt(w[2]));
+                    } else if (w[0].equals("rate") && w.length > 2) {
+                        GameModes.rate(ctx, Long.parseLong(w[1]), Integer.parseInt(w[2]));
                     } else if (w[0].equals("scale") && w.length > 1) {
                         DesktopDensity.scale(id);
                     } else if (w[0].equals("focus") && id < 0) {   // a window of no task: minus the layer id of its surface
@@ -390,8 +392,13 @@ final class DesktopTasks {
         send(line);
         if (line.startsWith("app ") && base != null)
             send("pointer " + i.taskId + (AppConfig.mouseAsTouch(base.getPackageName()) ? " touch" : " mouse"));
-        if (line.startsWith("app ") && base != null) tellGestures(i.taskId, base.getPackageName());
+        if (line.startsWith("app ") && base != null) {
+            tellGestures(i.taskId, base.getPackageName());
+            tellVsync(i.taskId, base.getPackageName());
+        }
     }
+
+    private static void tellVsync(int id, String pkg) { send("vsync " + id + (GameModes.fast(pkg) ? " fast" : " on")); }
 
     private static void tellGestures(int id, String pkg) {
         send("gestures " + id + ("0".equals(AppConfig.get(pkg, "gestures")) ? " off" : " on"));
@@ -679,6 +686,7 @@ final class DesktopTasks {
                     continue;
                 tellBar(i.taskId, base.getPackageName());
                 tellGestures(i.taskId, base.getPackageName());
+                tellVsync(i.taskId, base.getPackageName());
             }
         });
     }

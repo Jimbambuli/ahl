@@ -9,18 +9,31 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * A game's mode as AHL Settings' page Performance sets it (AppConfig "game"): mode and resolution are GameManagerService's, which tells the game. The frame rate limit
- * is a whole part of the display's rate (AppConfig "fps": every n-th frame), worked out for the rate there is now: GameManagerService keeps whole numbers of frames,
+ * is a whole part of the desktop's rate (AppConfig "fps": every n-th frame), worked out for the rate there is now: GameManagerService keeps whole numbers of frames,
  * and SurfaceFlinger passes over a limit that does not divide the rate exactly (30 of 59.95 Hz).
+ * Any app may draw as fast as it can (AppConfig "vsync"): the display then has several vsyncs in one of the desktop (the composer's "rate"), and the desktop's
+ * rate is the limit of every other app.
  */
 final class GameModes {
     private static final int LEAST = 30, CUSTOM = 4;   // FPS; GameManager.GAME_MODE_CUSTOM
-    private static final java.util.Map<String, Integer> SHOWN = new ConcurrentHashMap<>();   // the games that had a window: their uid
-    private static float rate;
+    private static final java.util.Map<String, Integer> SHOWN = new ConcurrentHashMap<>();   // the apps that had a window: their uid
+    private static final java.util.Map<Integer, Float> LIMITS = new java.util.HashMap<>();   // by uid, as SurfaceFlinger has them
+    private static volatile float rate;   // the desktop's, 0: not told yet
+    private static volatile int times = 1;   // the display's vsyncs in one of the desktop
 
-    /** The display mode's rate: Display.getRefreshRate() is the one SurfaceFlinger composes at, which a limited game itself lowers. */
     private static float rate(android.content.Context ctx) {
-        return ctx.getSystemService(android.hardware.display.DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY).getMode().getRefreshRate();
+        return rate > 0 ? rate : ctx.getSystemService(android.hardware.display.DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY).getMode().getRefreshRate();
     }
+
+    /** The composer's "rate PERIOD TIMES" */
+    static void rate(android.content.Context ctx, long period, int n) {
+        rate = 1e9f / period;
+        times = n;
+        limits(ctx);
+    }
+
+    /** Its frames are not held to the desktop's: the user's choice, where no limit is chosen too. */
+    static boolean fast(String pkg) { return "fast".equals(AppConfig.get(pkg, "vsync")) && AppConfig.get(pkg, "fps") == null; }
 
     /** With GameManagerService: at a user's start and an app's update it goes back to the standard mode where the game itself names no other; the user's choice (AppConfig "gamemode") stands. */
     static void started(android.content.Context ctx) {
@@ -89,36 +102,30 @@ final class GameModes {
         return r;
     }
 
-    /** The game shows a window: its limit for the display's rate now (GameManagerService clears its own at times). */
+    /** The app shows a window: its limit for the rate now (GameManagerService clears its own at times). */
     static void shown(android.content.Context ctx, String pkg) {
-        int uid = uid(ctx, pkg);
-        if (uid < 0) return;
-        if (SHOWN.isEmpty()) {
-            rate = rate(ctx);
-            ctx.getSystemService(android.hardware.display.DisplayManager.class).registerDisplayListener(new android.hardware.display.DisplayManager.DisplayListener() {
-                @Override public void onDisplayAdded(int id) { }
-                @Override public void onDisplayRemoved(int id) { }
-                @Override public void onDisplayChanged(int id) {
-                    float now = id == Display.DEFAULT_DISPLAY ? rate(ctx) : rate;
-                    if (now == rate) return;
-                    rate = now;
-                    SHOWN.forEach((p, u) -> limit(ctx, p, u));
-                }
-            }, android.os.Handler.getMain());
-        }
-        SHOWN.put(pkg, uid);
-        limit(ctx, pkg, uid);
+        try { SHOWN.put(pkg, ctx.getPackageManager().getApplicationInfo(pkg, 0).uid); }
+        catch (android.content.pm.PackageManager.NameNotFoundException e) { return; }
+        limit(ctx, pkg, SHOWN.get(pkg));
     }
 
-    private static void limit(android.content.Context ctx, String pkg, int uid) {
+    /** Every app's limit anew: another rate, or another choice of the user's */
+    static void limits(android.content.Context ctx) {
+        SHOWN.forEach((p, u) -> limit(ctx, p, u));
+    }
+
+    private static synchronized void limit(android.content.Context ctx, String pkg, int uid) {
         float hz = rate(ctx);
-        int n = every(pkg, service().getGameMode(pkg, 0), hz);
+        int n = uid(ctx, pkg) < 0 ? 1 : every(pkg, service().getGameMode(pkg, 0), hz);
+        float fps = n > 1 || times > 1 && !fast(pkg) ? hz / n : 0;
+        if (fps == 0 && !LIMITS.containsKey(uid)) return;
         try {
             // GameManagerService's own way to SurfaceFlinger; its callers there round to whole frames
             java.lang.reflect.Method m = com.android.server.app.GameManagerService.class.getDeclaredMethod("nativeSetGameModeFrameRateOverride", int.class, float.class);
             m.setAccessible(true);
-            m.invoke(null, uid, n == 1 ? 0f : hz / n);
+            m.invoke(null, uid, fps);
         } catch (ReflectiveOperationException e) { D.warn("game modes: no limit for " + pkg + ": " + e); return; }
-        D.log("game modes: " + pkg + ": " + (n == 1 ? "no limit" : hz / n + " FPS") + " of " + hz + " Hz");
+        if (fps == 0) LIMITS.remove(uid); else LIMITS.put(uid, fps);
+        D.log("game modes: " + pkg + ": " + (fps == 0 ? "no limit" : fps + " FPS") + " of " + hz + " Hz" + (times > 1 ? " x " + times : ""));
     }
 }

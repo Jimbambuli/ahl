@@ -293,6 +293,10 @@ struct WaylandFrameComposer::State {
         std::string framesShown, framesLatency;
         uint32_t framesCount = 0, framesDiscarded = 0;
         int64_t framesToldAt = 0;
+        // whether it draws all the time (timesNow): its frames since pacedAt
+        bool lively = false;
+        int64_t pacedAt = 0;
+        uint32_t paced = 0;
         bool client = false;        // layers of it are in the client target (validateDisplay): its target surface shows its part of it
         bool dirty = true;          // its window has something to commit (commit)
         std::vector<int64_t> order;   // its planes as they are stacked, bottom to top
@@ -774,7 +778,13 @@ struct WaylandFrameComposer::State {
     struct wp_presentation_feedback* feedback = nullptr;   // the one asked for (presentDisplay, mu); the event thread ends it
     int64_t feedbackAt = 0;   // ... when: one of a window no longer shown may never be answered
     Output* feedbackOutput = nullptr;               // its sync_output
-    int64_t newPeriod = 0;   // the vsync period the display is to have (presentDisplay gives it one), 0: it stays (mu)
+    // the display's mode has the output's rate, or `times` it while an app that asked for it (fast) draws in the active window:
+    // it draws and SurfaceFlinger composes so much more often, the desktop shows the newest frame at each of its vsyncs (mu)
+    int64_t outputPeriod = 0, newPeriod = 0;   // the output's vsync period the display follows; the one it is to follow (presentDisplay), 0: it stays
+    int32_t times = 1;
+    std::set<int32_t> fast;  // the tasks ("vsync ID fast")
+    int32_t timesNow(int64_t now);
+    void tellRate();
     struct Grid {
         int64_t phase = 0, lastPresented = 0;           // the grid's vsync (CLOCK_MONOTONIC); the previous presentation
         uint64_t lastSeq = 0;

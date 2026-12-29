@@ -81,7 +81,7 @@ void WaylandFrameComposer::run() {
         {
             std::scoped_lock l(mStateLock, old->mu);
             next->display = display = old->display;
-            next->displayPeriod = old->displayPeriod;
+            next->displayPeriod = old->displayPeriod, next->outputPeriod = old->outputPeriod, next->times = old->times;
             // the display stays as Android has it; the broker hears of another output ("display")
             next->displayWidth = old->displayWidth, next->displayHeight = old->displayHeight;
             next->turnedAt = old->turnedAt;
@@ -141,7 +141,7 @@ HWC3::Error WaylandFrameComposer::onDisplayCreate(Display* display) {
     std::scoped_lock k(mStateLock);
     std::scoped_lock l(mState->mu);
     mState->display = display;
-    mState->displayPeriod = period;
+    mState->displayPeriod = period, mState->outputPeriod = period;
     return HWC3::Error::None;
 }
 HWC3::Error WaylandFrameComposer::onDisplayDestroy(Display* display) {
@@ -315,6 +315,7 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
             t->inputWaiting = 0;
         }
         s.commit(t.get());
+        t->paced++;
         shown++;
     }
     wl_display_flush(s.dpy);
@@ -342,11 +343,15 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
               PRIu64 ", tasks %zu, committed %u",
               s.frames, s.clientFrames, s.planes.size(), s.acquireFences, s.acquireSignaled, s.presentFences,
               s.releasedInTime, s.tasks.size(), shown);
-    if (s.newPeriod == 0) return HWC3::Error::None;
+    const int32_t times = s.timesNow(nowNs());
+    if (s.newPeriod == 0 && times == s.times) return HWC3::Error::None;
     // the display at the desktop's rate, as a device's display that is connected with other modes (here SurfaceFlinger holds the display)
-    const int64_t period = std::exchange(s.newPeriod, 0);
+    if (s.newPeriod != 0) s.outputPeriod = std::exchange(s.newPeriod, 0);
+    const int64_t period = s.outputPeriod / times;
     const auto configs = displayConfigs(s.displayWidth, s.displayHeight, period);
-    ALOGI("hwc3-wayland: the display's vsync period %d -> %" PRId64 " ns: the active window's output", s.displayPeriod, period);
+    ALOGI("hwc3-wayland: the display's vsync period %d -> %" PRId64 " ns: %d in one of the active window's output", s.displayPeriod, period, times);
+    s.displayPeriod = static_cast<int32_t>(period), s.times = times;
+    s.tellRate();
     l.unlock();   // (onActiveConfigChange takes it)
     return display->setConfigs(configs, configs.front().getId());
 }
