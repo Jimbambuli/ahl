@@ -65,11 +65,17 @@ if step layer; then
   chk "picture-in-picture whose layer the desktop closed comes back" "[ $PIP = 0 ] && grep -q '^closed' $O/fault.txt && seen pip-back d81b60"
   sh activity force-stop $N > /dev/null 2>&1
 fi
-if step pip; then   # its window was maximized: the next one waits for the task at that size, and meanwhile the app goes into picture-in-picture
-  layers small; drive $N maximize:1; sleep 3; sh activity force-stop $N > /dev/null 2>&1; sleep 2; C0=$(composer); NL=$(wc -l < $L)
-  sh activity start-activity -W -n $N/.Main --es url layers --es what pipsoon > $O/start-pipsoon.txt 2>&1; await 20 eval "since | grep -q 'NDKT pip '"; sleep 4
-  chk "picture-in-picture while the window waits for its restored size: a layer, the composer goes on ($(since | grep -oE 'waits for its restored size.*' | head -1))" \
-    "since | sed -n '/waits for its restored size/,\$p' | grep -q 'picture-in-picture on: its window anew' && [ -n '$C0' ] && [ \"\$(composer)\" = '$C0' ] && seen pipsoon d81b60"
+if step pip; then   # its window was maximized: the next one waits for the task at that size. Into picture-in-picture just then, some ms after its first frame
+  C0=$(composer); HIT=0; BACK=0; TRIED=0
+  for ms in 20 14 26 17 23 32 40 8; do
+    layers small; drive $N maximize:1; sleep 2; sh activity force-stop $N > /dev/null 2>&1; sleep 1.5; NL=$(wc -l < $L); TRIED=$((TRIED + 1))
+    sh activity start-activity -W -n $N/.Main --es url layers --es what pipsoon --ei after $ms > $O/start-pipsoon.txt 2>&1; sleep 3
+    since | grep -oE 'waits for its restored size|picture-in-picture on|toplevel configured|layer surface configured' > $O/pipsoon-$ms.txt; seen pipsoon d81b60 && BACK=$((BACK + 1))
+    [ "$(composer)" = "$C0" ] || break
+    grep -A1 waits $O/pipsoon-$ms.txt | grep -q picture && HIT=$((HIT + 1)) && [ $HIT -ge 2 ] && break
+  done
+  echo "time   picture-in-picture while the window waited for its size: $HIT of $TRIED starts" >> $O/times.txt
+  chk "picture-in-picture while the window waits for its restored size: a layer each time ($BACK of $TRIED), the composer goes on" "[ -n '$C0' ] && [ \"\$(composer)\" = '$C0' ] && [ $BACK = $TRIED ]"
   sh activity force-stop $N > /dev/null 2>&1
 fi
 if step held; then

@@ -21,14 +21,11 @@ final class Layers {
             FrameLayout f = new FrameLayout(a);
             final int[] drawn = {0};
             f.addView(new View(a) {
-                @Override protected void onSizeChanged(int w, int h, int ow, int oh) {   // its first frame at a new size takes long
-                    if (drawn[0] > 0 && "pipsoon".equals(what)) android.os.SystemClock.sleep(1500);
-                }
                 @Override protected void onDraw(Canvas c) {
                     c.drawColor(what.startsWith("pip") ? 0xffd81b60 : 0xff5e35b1);
                     c.drawRect(0, 0, drawn[0]++ % 64, 8, new android.graphics.Paint());
-                    if (drawn[0] == 1 && "pipsoon".equals(what))
-                        new Thread(() -> { android.os.SystemClock.sleep(500); Main.log("pip " + a.enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder().build())); }).start();
+                    if (drawn[0] == 1 && "pipsoon".equals(what))   // as its window appears
+                        new Thread(() -> { android.os.SystemClock.sleep(a.getIntent().getIntExtra("after", 0)); Main.log("pip " + a.enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder().build())); }).start();
                     if (!what.startsWith("pip") && !"slow".equals(what) && !"quick".equals(what)) invalidate();
                 }
             });
