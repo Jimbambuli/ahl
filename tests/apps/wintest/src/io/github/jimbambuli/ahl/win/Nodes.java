@@ -9,7 +9,7 @@ import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.util.List;
 
-/** UiAutomation node queries (win.sh part a11y, `am instrument`): Main's window as the active one, its root, a child by id, the block "dialog" by content description and a click on it, and the descriptions in the other windows. */
+/** UiAutomation node queries (`am instrument`): Main's window as the active one, its root, a child by id, the block "dialog" by content description and a click on it, and the descriptions in the other windows. */
 public class Nodes extends Instrumentation {
     @Override public void onCreate(Bundle arguments) { start(); }
 

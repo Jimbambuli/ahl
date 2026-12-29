@@ -1,9 +1,0 @@
-# smoke part hw: build sources it in its group (group 0: after the groups) in the order of `order`;
-# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
-group=2
-order=190
-files="appdrive.py gui.sh hw.sh hwfake.py notifyd.py"
-part() {
-  T0=$(date +%s); O=$LOGD/smoke-hw       # sensors, display rotation, location, Wi-Fi with fake services (hwfake.py) on a private bus
-  open_part hw || if guard $O env bash $TREE/broker/hw.sh $TREE $O > $O.txt 2>&1; then echo "hw       ok $(( $(date +%s)-T0 )) s ($O)"; else echo "hw       FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed hw; fi
-}

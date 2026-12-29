@@ -11,7 +11,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Broker smoke test app: logs its lifecycle and permission answers; a small window on a #2a7f62 background (gui.sh, window.sh) that logs the input it receives. */
+/** Broker smoke test app: logs its lifecycle and permission answers; a small window on a #2a7f62 background (window.sh) that logs the input it receives. */
 public class Main extends Activity {
     static void log(String s) { System.err.println("HELLO " + s); }
 

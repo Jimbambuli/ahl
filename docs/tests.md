@@ -9,8 +9,6 @@
 | Probes: by hand, with a real camera, an APK of yours or the internet | `tests/probes/` | you look for a cause |
 | Hardware: Bluetooth devices, a machine without free memory | `tests/hardware/` | by hand, on a machine meant for it: read the head of the script first |
 
-`tests/tablet/` is the source of a small compositor with a stylus, which a smoke part builds.
-
 ## Smoke parts
 
 After `make-ahl build`, with the same `AHL_BASE`:

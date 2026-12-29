@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Test notification service on a private session bus (gui.sh): org.freedesktop.Notifications that logs every Notify /
+"""Test notification service on a private session bus: org.freedesktop.Notifications that logs every Notify /
 CloseNotification as one line to LOG ("NOTIFY id app|summary|body|icon|actions|hints": the hints as name=value, image-data as
 WxH), plus the user's side in io.github.jimbambuli.ahl.TestNotify: Click(id) emits ActionInvoked(id, "default") as a click on
 the desktop would (appdrive.py notify-click), ClickToken(id, token) the same after ActivationToken(id, token), Action(id, name) ActionInvoked(id, name) as a button, Dismiss(id)

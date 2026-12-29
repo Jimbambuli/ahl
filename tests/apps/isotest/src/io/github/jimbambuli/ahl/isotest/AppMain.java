@@ -15,7 +15,7 @@ import java.nio.file.Files;
 import java.util.List;
 
 /**
- * App isolation (isoapp.sh): app A (isoapp, INTERNET) starts B (isoapp2, no INTERNET); each tries with direct system calls what the host lists in AHL_OUT/iso-targets and what every sandbox has a path for.
+ * App isolation: app A (isoapp, INTERNET) starts B (isoapp2, no INTERNET); each tries with direct system calls what the host lists in AHL_OUT/iso-targets and what every sandbox has a path for.
  * One line each: "ISOAPP t GROUP OWNER OP TARGET =OPEN|eERRNO" (OWNER "own": this app's). B sets a clip while focused, A reads the clipboard in the background.
  */
 public class AppMain extends Activity {

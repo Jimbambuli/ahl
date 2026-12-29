@@ -2,7 +2,7 @@
 """Fake xdg-desktop-portal for share.sh on the session bus: OpenURI (OpenURI, OpenFile) and Email (ComposeEmail); FileChooser
 (OpenFile: the Uri of env AHL_FAKE_CHOOSE, cancelled without it) for files.sh;
 with env AHL_FAKE_LOOK (a file of
-"NAMESPACE KEY TYPE VALUE" lines) Settings (ReadAll, ReadOne) for win.sh, a change of the file emitted as SettingChanged (not for
+"NAMESPACE KEY TYPE VALUE" lines) Settings (ReadAll, ReadOne), a change of the file emitted as SettingChanged (not for
 a line that begins with "~ ": its value read, its change not told, as KDE's portal does not tell kdeglobals' colors).
 Calls go to stdout (a file by its path as the
 portal would find it, and its bytes); every other request answers 0 (done)."""

@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Fake fprintd, polkit and ModemManager for the devices smoke test (dev.sh) on its own bus (dbus-daemon, printed as "bus ADDRESS"). Every call is
+"""Fake fprintd, polkit and ModemManager for the smoke tests of the modem and the fingerprint reader on its own bus (dbus-daemon, printed as "bus ADDRESS"). Every call is
 printed. usage: devfake.py SOCKET SERVICE...   SERVICE: fprint, polkit, mm, mmnosim (no SIM), mmnone (no modem). Commands on stdin:
 polkit: "pkanswer wait|yes|no|unregistered" (CheckAuthorization's answer from now: wait holds it, as an agent asking the
 password, until "pkreply yes|no"; unregistered: AHL's action not on the host);
