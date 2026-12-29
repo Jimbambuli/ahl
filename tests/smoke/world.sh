@@ -31,15 +31,15 @@ world_init() {   # TREE OUTDIR [desktop] -- ARGS (the script's, for its new star
   trap world_reap EXIT
 }
 # at the script's end, whatever the end: the test's own buses end with it
-world_reap() { kill $(mine "[-]-address=unix:path=$O/") 2>/dev/null; return 0; }
-# mine REGEX: the pids of this test's processes whose command line matches, never another test's or the user's: by their environment, or
+world_reap() { kill $(world_pids "[-]-address=unix:path=$O/") 2>/dev/null; return 0; }
+# world_pids REGEX: the pids of this test's processes whose command line matches, never another test's or the user's: by their environment, or
 # (an app's, a service's) by the world's data directory among their mounts
-mine() {
+world_pids() {
   local p; for p in $(pgrep -u $(id -u) -f -- "$1"); do
-    if grep -qszxF -e "HOME=$HOME" -e "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" /proc/$p/environ || { [ -n "$H" ] && grep -qsF "/${H##*/}/" /proc/$p/mountinfo; }; then echo $p; fi
+    if grep -qszxF -e "HOME=$HOME" -e "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" /proc/$p/environ || { [ -n "$WDIR" ] && grep -qsF "/${WDIR##*/}/" /proc/$p/mountinfo; }; then echo $p; fi
   done
 }
-none() { [ -z "$(mine "$1")" ]; }   # REGEX: no such process
+world_none() { [ -z "$(world_pids "$1")" ]; }   # REGEX: no such process
 
 # world_prio: WP, a command prefix giving the desktop's stand-ins their CPU share first, as window.sh
 world_prio() {
@@ -71,6 +71,7 @@ world_bus() {   # a session bus of the test's own with its socket in OUTDIR, whi
 world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin); returns when the broker serves; it ends after
   # WORLD_MAX_S seconds at the latest (default: the part's bound AHL_PART_LIMIT, else 180)
   H=${WH:-$(mktemp -d /tmp/ahl-world.XXXXXX)}   # short: its sockets' paths have at most 108 bytes; WH: the data of a world before (a restart)
+  WDIR=$H
   if [ $WMODE = desktop ]; then
     # its log with KWin's decisions (activation, focus), as window.sh's
     if [ "$AHL_TEST_COMPOSITOR" = mutter ]; then   # GNOME's compositor, its seat over a remote desktop session (world_seat)
