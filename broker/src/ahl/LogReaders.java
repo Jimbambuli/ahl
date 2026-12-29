@@ -44,10 +44,16 @@ final class LogReaders {
         } catch (java.io.IOException | RuntimeException e) { return -1; }
     }
 
+    /** of one state of the list: a start's thread empties it (forked) while the log's reads it */
+    private static Owner newest(int pid) {
+        java.util.List<Owner> l = OWNERS.get(pid);
+        Owner[] all = l == null ? null : l.toArray(new Owner[0]);
+        return all == null || all.length == 0 ? null : all[all.length - 1];
+    }
+
     /** the last known owner of the number pid; its end is noted here (looked at once a second): the kernel gives the number to another process later */
     private static Owner last(int pid) {
-        java.util.List<Owner> l = OWNERS.get(pid);
-        Owner o = l == null || l.isEmpty() ? null : l.get(l.size() - 1);
+        Owner o = newest(pid);
         long now = android.os.SystemClock.uptimeMillis();
         if (o == null || o.until != Long.MAX_VALUE || now - o.looked < 1000) return o;
         o.looked = now;
@@ -75,10 +81,10 @@ final class LogReaders {
         if (born < 0 || last != null && (last.until == Long.MAX_VALUE || ms <= last.until)) return null;   // it has ended, or the line is of none known
         long since = last == null ? Long.MIN_VALUE : last.until + 1;
         for (long p = parent(pid); p > 1; p = parent(p)) {
-            java.util.List<Owner> a = OWNERS.get((int) p);
-            if (a == null || a.isEmpty() || a.get(a.size() - 1).uid < 0) continue;
+            Owner a = newest((int) p);
+            if (a == null || a.uid < 0) continue;
             int in = inner(String.valueOf(pid));
-            Owner o = new Owner(since, born, a.get(a.size() - 1).uid, in > 0 ? in : pid, false);
+            Owner o = new Owner(since, born, a.uid, in > 0 ? in : pid, false);
             OWNERS.computeIfAbsent(pid, x -> new java.util.concurrent.CopyOnWriteArrayList<>()).add(o);
             return o;
         }
@@ -196,17 +202,17 @@ final class LogReaders {
 
     private static int outer(int inner, int peer) {
         long z = zygote(peer);
-        for (java.util.Map.Entry<Integer, java.util.List<Owner>> e : OWNERS.entrySet()) {
-            java.util.List<Owner> l = e.getValue();
-            if (!l.isEmpty() && l.get(l.size() - 1).inner == inner && z > 0 && zygote(e.getKey()) == z) return e.getKey();
+        for (int pid : OWNERS.keySet()) {
+            Owner o = newest(pid);
+            if (o != null && o.inner == inner && z > 0 && zygote(pid) == z) return pid;
         }
         return 0;
     }
 
     private static long zygote(long pid) {
         for (long p = pid; p > 1; p = parent(p)) {
-            java.util.List<Owner> l = OWNERS.get((int) p);
-            if (l != null && !l.isEmpty() && l.get(l.size() - 1).forked) return parent(p);
+            Owner o = newest((int) p);
+            if (o != null && o.forked) return parent(p);
         }
         return -1;
     }
