@@ -71,7 +71,15 @@ pub fn world(ahl: &Install) -> Result<(Args, String)> {
     for d in sandbox::gpu::devices_and(&named) {
         a.add(&[&"--dev-bind-try", &d, &d]);
     }
+    if test_networks(&ahl.tree, base::env("AHL_TEST_TAPS").is_some()) {
+        a.options("--dev-bind-try /dev/net/tun /dev/net/tun");
+    }
     Ok((a, named))
+}
+
+/// CTS's networks of its own (tests/cts/session.sh) are TUN devices: only for a tree with the test part, which no package has.
+fn test_networks(tree: &Path, asked: bool) -> bool {
+    asked && tree.join("device/test/adbd/world.sh").is_file()
 }
 
 /// AHL's data, by its path and its real one; of what is outside the world only to look.
@@ -166,4 +174,20 @@ fn tree(a: &mut Args, tree: &Path) -> Result<()> {
         a.set("PATH", "/app/ahl/bin:/usr/bin:/bin"); // the AppImage's own programs first
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_networks_are_no_users() {
+        let tree = std::env::temp_dir().join(format!("ahl-view-{}", std::process::id()));
+        std::fs::create_dir_all(tree.join("device/test/adbd")).unwrap();
+        assert!(!test_networks(&tree, true));
+        std::fs::write(tree.join("device/test/adbd/world.sh"), "").unwrap();
+        assert!(test_networks(&tree, true));
+        assert!(!test_networks(&tree, false));
+        std::fs::remove_dir_all(tree).unwrap();
+    }
 }
