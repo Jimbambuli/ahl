@@ -96,10 +96,18 @@ public:
           : mTarget(target), mTargetSession(targetSession) {}
     // Not under gForwardersMutex: linkToDeath may call back.
     status_t link() { return mTarget->linkToDeath(sp<RpcForwarder>::fromExisting(this), this); }
-    // gForwardersMutex held. false: the target is dead, the caller sends the obituary.
-    bool sentTo(const sp<RpcSession>& session) {
+    // gForwardersMutex held, and *live to be let go of without it. false: the target is dead, the caller sends the obituary.
+    bool sentTo(const sp<RpcSession>& session, std::vector<sp<RpcSession>>* live) {
         if (mDead) return false;
-        mSessions.insert(session);
+        if (mSessions.insert(session).second && mSessions.size() > mTidyAbove) {
+            std::erase_if(mSessions, [live](const wp<RpcSession>& w) {
+                sp<RpcSession> s = w.promote();
+                if (s == nullptr) return true;
+                live->push_back(std::move(s));
+                return false;
+            });
+            mTidyAbove = std::max(kTidyAbove, 2 * mSessions.size());
+        }
         return true;
     }
     void binderDied(const wp<IBinder>&) override { died(); }
@@ -165,7 +173,9 @@ private:
     friend status_t transactTo(const sp<IBinder>&, uint32_t, const Parcel&, Parcel*, uint32_t);
     const sp<IBinder> mTarget;
     const wp<RpcSession> mTargetSession;
+    static constexpr size_t kTidyAbove = 16;
     std::set<wp<RpcSession>> mSessions; // with gForwardersMutex
+    size_t mTidyAbove = kTidyAbove;     // with gForwardersMutex: with more sessions, those that ended go
     bool mDead = false;                 // with gForwardersMutex
 };
 
@@ -225,6 +235,7 @@ void ahl::setFileDescriptorFilter(int (*filter)(int, pid_t, uid_t, pid_t, uid_t)
 sp<IBinder> RpcExtension::binderForSession(const sp<RpcSession>& session, const sp<IBinder>& binder) {
     if (binder == nullptr || !gForwardForeignBinders.load()) return binder;
     sp<RpcForwarder> created, dead; // handled after the unlock
+    std::vector<sp<RpcSession>> live;
     sp<IBinder> result = binder;
     {
         std::lock_guard<std::mutex> l(gForwardersMutex);
@@ -233,10 +244,10 @@ sp<IBinder> RpcExtension::binderForSession(const sp<RpcSession>& session, const 
             sp<RpcForwarder> f;
             if (auto it = gForwarders.find(binder.get()); it != gForwarders.end()) f = it->second.promote();
             if (f != nullptr) {
-                if (!f->sentTo(session)) dead = f;
+                if (!f->sentTo(session, &live)) dead = f;
             } else {
                 f = sp<RpcForwarder>::make(binder, bp->getPrivateAccessor().rpcSession());
-                f->sentTo(session);
+                f->sentTo(session, &live);
                 gForwarders[binder.get()] = f;
                 gForwarderTargets[f.get()] = binder.get();
                 created = f;
@@ -247,7 +258,7 @@ sp<IBinder> RpcExtension::binderForSession(const sp<RpcSession>& session, const 
                 BpBinder* target = const_cast<IBinder*>(it->second)->remoteBinder();
                 if (target->getPrivateAccessor().rpcSession() == session) return sp<IBinder>::fromExisting(target);
                 auto* f = static_cast<RpcForwarder*>(local);
-                if (!f->sentTo(session)) dead = sp<RpcForwarder>::fromExisting(f);
+                if (!f->sentTo(session, &live)) dead = sp<RpcForwarder>::fromExisting(f);
             }
         }
     }

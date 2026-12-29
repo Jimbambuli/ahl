@@ -118,6 +118,7 @@ chk "RPC binder: 3 times a peer that reads the releases of its binders late has 
 chk "RPC binder: 3 times more obituaries than are kept, of binders that never come: the latest one still finds its binder, one without an obituary lives" \
   "[ \$(grep -c '^orphans [0-9]*: dead 1, another one 0 served\$' $O/rpcpeer.txt) = 3 ]"
 chk "... the peer's rounds all went through, the server ended by itself afterwards (no abort)" "[ \$(grep -cx 'python 0' $O/rpcpeer.txt) = 2 ] && grep -qx served $O/rpcserve.txt && grep -qx 'rc 0' $O/rpcserve.txt"
+chk "RPC binder: a process that forwards binders keeps nothing of the sessions it sent them to that ended" "grep -q '^rpcbinder sessions gone: .*: 200 taken, nothing kept (yes, ' $O/rpcbinder.txt"
 chk "RPC binder: a process takes further calls while a thread of it is in a callback that calls back (one incoming thread would not)" \
   "grep -q '^rpcbinder nested: 20 incoming .*: further calls taken at once' $O/rpcbinder.txt && grep -q '^rpcbinder nested: 1 incoming .*waiting there.*: further calls not taken' $O/rpcbinder.txt && grep -qx 'rc 0' $O/rpcbinder.txt"
 chk "RPC binder: a hand-written proxy's Parcel (no target named) arrives as written when it was made for the process's session or for another one (binders, file descriptor), or has the kernel's format without objects" \
