@@ -128,7 +128,6 @@ packages/modules/Permission packages-modules-Permission-0002-sms-role-without-fa
 packages/modules/Wifi packages-modules-Wifi-0001-wifi-run-by-another-system.diff desktop-services
 packages/providers/DownloadProvider packages-providers-DownloadProvider-0001-boot-leaves-running-jobs.diff faults
 packages/providers/MediaProvider packages-providers-MediaProvider-0001-fuse-over-a-socket.diff desktop-services
-system/core system-core-0001-host-ashmem-on-memfd.diff desktop-kernel
 system/core system-core-0002-property-info-of-the-own-uid.diff one-uid
 system/core system-core-0003-no-process-group-without-cgroups.diff desktop-kernel
 system/core system-core-0004-tombstoned-with-pid-namespaces.diff pid-namespaces
