@@ -1,7 +1,7 @@
 #!/bin/bash
 # outside.sh TREE OUTDIR [WORD]: what is outside the world's sandbox (`ahl` and its parts) changes nothing but its own, whatever the world has put in its data directory:
 # at each path that both use a link to a file, to a directory or to nothing, a pipe and a directory with files, left there by a world before this start or put there
-# while it runs; and whatever it asks for. The command line is the tree's, the world a stand-in (outside.py) in a sandbox with the data directory as the world has it.
+# while it runs; and whatever it asks for. The desktop's folders that are above AHL's data or the home, and the terminal of a command. The command line is the tree's, the world a stand-in (outside.py) in a sandbox with the data directory as the world has it.
 # WORD: only the cases whose name has it. Needs bwrap, python3
 T=$(readlink -f $1) O=$2; mkdir -p $O; O=$(readlink -f $O); : > $O/summary.txt; ok=0
 SELF=$(dirname "$(readlink -f "$0")")
@@ -16,9 +16,13 @@ cat > $X/tree/bin/bwrap <<E
 CASE=\${AHL_HOME%/d}   # (the world gets few variables)
 case " \$* " in
   *" /proxy "*) for a; do case \$a in */bus/*) python3 -I -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' \$a;; esac; done; exec sleep 60;;
-  *" sandbox am "*) exit 68;;
+  *" sandbox am "*) [ "\$AHL_HOME" = $X/t/d ] || exit 68   # (the sandbox itself, in it what looks at the terminal)
+    a=(); for w; do [ "\$w" != /app/ahl/own/bin/ahl ] || break; a+=("\$w"); done; exec $BOX "\${a[@]}" python3 -I -c "\$(cat $SELF/terminal.py)";;
   *" backup-box "*) exec $BOX "\$@";;
 esac
+# what is above the data: with the mounts the world gets
+[[ \$AHL_HOME != $X/f/* ]] || { a=(); while [ \$# -gt 0 ]; do case "\$1 \$3" in "--bind $X/f"*|"--ro-bind $X/f"*) a+=("\$1" "\$2" "\$3"); shift 2;; esac; shift; done
+  exec $BOX --ro-bind / / --dev /dev --proc /proc "\${a[@]}" --die-with-parent python3 -I $SELF/outside.py $X/f/music folders; }
 exec $BOX --ro-bind / / --dev /dev --proc /proc --bind \$AHL_HOME \$AHL_HOME --bind \$CASE \$CASE --ro-bind \$CASE/mine \$CASE/mine --die-with-parent python3 -I $SELF/outside.py \$CASE
 E
 printf '#!/bin/bash\n[ "$3" != document ] || { [ "$4" = w1 ] && echo $CASE/picked.tar; exit; }\nexit 1\n' > $X/tree/own/bin/ahl_desktop
@@ -76,6 +80,24 @@ xargs -P ${OUTSIDE_JOBS:-6} -L 1 bash -c 'one "$@" || echo "$*"' - < $O/all.txt 
 for k in before during; do for t in file dir none pipe full; do n=$(grep -c "^$k .* $t \(restart\|clear-cache\)$" $O/all.txt)
   [ $n = 0 ] || { b=$(grep "^$k .* $t \(restart\|clear-cache\)$" $O/bad.txt | cut -d' ' -f2 | sort | tr '\n' ' '); chk "$k the start, $n places, $(case $t in file) echo "links to a file";; dir) echo "links to a directory";; none) echo "links to nothing";; pipe) echo pipes;; full) echo "directories with files";; esac)${b:+: $b}" ${#b}; }; done; done
 for k in path twice long purge word link; do grep -q " $k$" $O/all.txt && { grep -q " $k$" $O/bad.txt; chk "what the world asks for: $k" $((1 - $?)); }; done
+if [ -z "$3" ] || [ "$3" = folders ]; then   # one with the data in it, one with the home in it and one with a link to the data; and one that is a folder like others
+  F=$X/f; mkdir -p $F/docs/real $F/up/home $F/links $F/music; ln -s ../docs/real $F/links/to
+  (export HOME=$F/up/home XDG_RUNTIME_DIR=$F/x AHL_HOME=$F/links/to/d AHL_DESKTOP_DATA= AHL_AUTOSTART= XDG_DOCUMENTS_DIR=$F/docs XDG_DOWNLOAD_DIR=$F/up XDG_PICTURES_DIR=$F/links XDG_MUSIC_DIR=$F/music
+    mkdir -p $XDG_RUNTIME_DIR; timeout 40 $A start a.b < /dev/null) > $O/folders.txt 2>&1
+  L=$F/links/to/d.outside/log/broker.log; cat $F/music/said $L >> $O/folders.txt 2> /dev/null
+  chk "a folder above the data, the home or a link to them is not the world's: $(grep '^could' $F/music/said 2> /dev/null | tr '\n' ';')" $([ -s $F/music/said ] && ! grep -q '^could' $F/music/said; echo $?)
+  chk "... and the log says which ($(grep -c 'is not shared with Android' $L))" $([ "$(grep 'is not shared with Android' $L | grep -oE '\((documents|downloads|pictures)\)' | sort -u | wc -l)" = 3 ]; echo $?)
+fi
+if [ -z "$3" ] || [ "$3" = terminal ]; then
+  C=$X/t; mkdir -p $C/{d,x,mine/home}; echo "before x none-such restart" > $C/plan
+  export AHL_HOME=$C/d HOME=$C/mine/home XDG_RUNTIME_DIR=$C/x AHL_DESKTOP_DATA= AHL_AUTOSTART=
+  at_tty() { timeout 60 python3 -I -c 'import os, pty, sys; sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))' "$@" < /dev/null; }
+  at_tty $A shell x > $O/tty-shell.txt 2>&1; at_tty $A list > $O/tty-list.txt 2>&1; timeout 60 $A shell x < /dev/null > $O/no-tty.txt 2>&1
+  chk "a command at the terminal has its input and output, and types nothing into it ($(tr -d '\r' < $O/tty-shell.txt | grep ^terminal))" $(tr -d '\r' < $O/tty-shell.txt | grep -qx 'terminal 11 typed EPERM pasted EPERM'; echo $?)
+  chk "... one that needs none has none ($(tr -d '\r' < $O/tty-list.txt | grep ^terminal))" $(tr -d '\r' < $O/tty-list.txt | grep -qx 'terminal 00 none'; echo $?)
+  chk "... nor one that is not at one ($(grep ^terminal $O/no-tty.txt))" $(grep -qx 'terminal 00 none' $O/no-tty.txt; echo $?)
+  timeout 60 $A stop > /dev/null 2>&1
+fi
 # (that the cases are what they say: the stand-in served, and one asked for its backup by the desktop's document)
 [ -n "$3" ] || { n=$(grep -L 'NOT SERVED' $O/cases/*.txt | wc -l); chk "in $n of $(wc -l < $O/all.txt) cases the world served" $(( n * 10 < $(wc -l < $O/all.txt) * 8 )); }
 exit $ok
