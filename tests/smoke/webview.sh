@@ -42,6 +42,11 @@ for p in $(desc $BW); do n=$(tr '\0' ' ' 2> /dev/null < /proc/$p/cmdline | cut -
   case $n in io.github.jimbambuli.ahl.web) n=app;; io.github.jimbambuli.ahl.web:com.android.webview:sandboxed_process*) n=renderer;; *) continue;; esac
   echo "$n $(awk '/^(Seccomp|Seccomp_filters|NoNewPrivs|CapEff):/ {printf "%s %s ", $1, $2} /^NSpid:/ {printf "pids %d ", NF - 1}' /proc/$p/status)owner $(stat -c %u /proc/$p/environ)"
 done > $O/confined.txt 2>&1
+# the renderer's zygote and whether either has a Java runtime
+for p in $(desc $BW); do n=$(tr '\0' ' ' 2> /dev/null < /proc/$p/cmdline | cut -d' ' -f1)
+  case $n in io.github.jimbambuli.ahl.web:com.android.webview:sandboxed_process*) n=renderer;; native_webview_zygote*) n=zygote;; *) continue;; esac
+  echo "$n java $(grep -c 'libart\.so' /proc/$p/maps) webview $(grep -ci 'webview\.apk' /proc/$p/maps) $(awk '/^(Seccomp|NoNewPrivs|CapEff):/ {printf "%s %s ", $1, $2}' /proc/$p/status)"
+done > $O/native.txt 2>&1
 # the WebView zygote's socket: the world's socket directory and the network namespace's abstract sockets
 ls $H/run/device/socket/zygote_child > $O/zygote-child.txt 2>&1; grep -o '@com.android.internal.os.WebViewZygoteInit/[^ ]*' /proc/net/unix > $O/abstract.txt
 # the developer tools of the app's WebView, whose abstract socket every process of the network namespace can connect to: asked from outside the world
@@ -58,7 +63,7 @@ PY
 grep -q 'WEB pixels' $O/web.txt || { pkill -QUIT -s $BW -f 'ahl.D broker'; sleep 3; }
 # the WebView zygote's socket after a GC of the system process (SIGUSR1): it still takes connections one after another (a collected LocalSocket once closed the listening socket)
 Z=$(head -1 $O/zygote-child.txt); pkill -USR1 -s $BW -f 'ahl.D broker'; sleep 3
-zc() { python3 -I -c 'import socket, sys; s = socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect(sys.argv[1]); s.close(); print("ok")' $H/run/device/socket/zygote_child/$Z 2>&1 | tail -1; }
+zc() { python3 -I -c 'import socket, sys; s = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET); s.settimeout(3); s.connect(sys.argv[1]); s.close(); print("ok")' $H/run/device/socket/zygote_child/$Z 2>&1 | tail -1; }
 ZC1=$(zc); sleep 0.5; ZC2=$(zc); sleep 0.5; ZC3=$(zc)
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 chk "the broker serves in the device ART after the list's steps" "grep -q 'system services: [0-9]* steps after' $O/broker.log && ! grep -q 'system services: step [a-z_]* FAILED' $O/broker.log"
@@ -68,6 +73,8 @@ chk "the app's WebView uses the provider" "grep -q 'WEB new WebView .* provider 
 chk "the local page loads (onPageFinished, its title)" "grep -q 'WEB page_finished file:///android_asset/test.html title=WebView test page' $O/web.txt"
 chk "the page is drawn (its background colour)" "grep -q 'WEB pixels .* background #e0f2f1' $O/web.txt"
 chk "the renderer is an isolated process of the app, forked by its zygote (AOSP's) for the WebView zygote, under Landlock" "grep -q 'system zygote: io.github.jimbambuli.ahl.web:com.android.webview:sandboxed_process[0-9]*:[^ ]* isolated uid 99[0-9]* of io.github.jimbambuli.ahl.web (code com.android.webview) seq [0-9]* forked by AOSP.s zygote' $O/broker.log && grep -q 'ahl-appzygote: pid [0-9]*: isolated uid 99[0-9]*: its own broker socket, full: seccomp, landlock [0-9]*' $O/logcat.txt"
+chk "the renderer and its zygote, the app sandbox' own, have no Java runtime but the WebView's library: $(tr '\n' ';' < $O/native.txt)" "[ \$(grep -cE '^(renderer|zygote) java 0 webview [1-9]' $O/native.txt) = 2 ]"
+chk "... that zygote is confined as an isolated process: Landlock and seccomp, no_new_privs, no capability" "grep -q 'app zygote of uid 1053: confined as its isolated processes, full: seccomp, landlock [0-9]' $O/logcat.txt && grep -q '^zygote .* CapEff: 0* NoNewPrivs: 1 Seccomp: 2 ' $O/native.txt"
 chk "the kernel holds the renderer to more than its app: a further seccomp filter, no_new_privs, no capability, a pid namespace below the world's, not dumpable: $(tr '\n' ';' < $O/confined.txt)" \
   "awk '{for (i = 2; i < NF; i++) v[\$1, \$i] = \$(i + 1)} END {exit !(v[\"app\", \"Seccomp_filters:\"] > 0 && v[\"renderer\", \"Seccomp:\"] == 2 && v[\"renderer\", \"Seccomp_filters:\"] > v[\"app\", \"Seccomp_filters:\"] && v[\"renderer\", \"NoNewPrivs:\"] == 1 && v[\"renderer\", \"CapEff:\"] == \"0000000000000000\" && v[\"renderer\", \"pids\"] >= 3 && v[\"renderer\", \"owner\"] == $(stat -c %u /usr))}' $O/confined.txt"
 chk "the WebView zygote's socket is a filesystem socket of the world (/dev/socket/zygote_child, the name ZygoteProcess gave), no abstract one" "grep -qE '^[0-9a-f-]{36}\$' $O/zygote-child.txt && grep -qE 'system zygote: child zygote /dev/socket/zygote_child/[0-9a-f-]{36} served here' $O/broker.log && [ ! -s $O/abstract.txt ]"
