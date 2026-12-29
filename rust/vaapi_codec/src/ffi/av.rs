@@ -287,6 +287,37 @@ impl Drop for Context {
     }
 }
 
+/// FFmpeg's own by name: those have VA-API (for AV1 the default is libdav1d, without). Null where the desktop's FFmpeg is built without it.
+fn decoder(kind: Kind) -> *const AVCodec {
+    let name = match kind {
+        Kind::Avc => c"h264",
+        Kind::Hevc => c"hevc",
+        Kind::Vp9 => c"vp9",
+        Kind::Av1 => c"av1",
+    };
+    // SAFETY: a name.
+    unsafe { avcodec_find_decoder_by_name(name.as_ptr()) }
+}
+
+fn encoder(kind: Kind) -> *const AVCodec {
+    let name = match kind {
+        Kind::Avc => c"h264_vaapi",
+        Kind::Hevc => c"hevc_vaapi",
+        Kind::Vp9 | Kind::Av1 => return null(),
+    };
+    // SAFETY: a name.
+    unsafe { avcodec_find_encoder_by_name(name.as_ptr()) }
+}
+
+/// Whether the desktop's FFmpeg has them: a distribution may leave out H.264 and HEVC (Fedora's libavcodec-free), whatever the GPU can.
+pub fn has_decoder(kind: Kind) -> bool {
+    !decoder(kind).is_null()
+}
+
+pub fn has_encoder(kind: Kind) -> bool {
+    !encoder(kind).is_null()
+}
+
 pub struct Decoder<'a> {
     context: Context,
     kept: Option<Kept>,
@@ -295,15 +326,7 @@ pub struct Decoder<'a> {
 
 impl<'a> Decoder<'a> {
     pub fn open(device: &'a Device, kind: Kind) -> Result<Decoder<'a>, Errno> {
-        // FFmpeg's own by name: those have VA-API (for AV1 the default is libdav1d, without)
-        let name = match kind {
-            Kind::Avc => c"h264",
-            Kind::Hevc => c"hevc",
-            Kind::Vp9 => c"vp9",
-            Kind::Av1 => c"av1",
-        };
-        // SAFETY: a name.
-        let mut c = Context::new(unsafe { avcodec_find_decoder_by_name(name.as_ptr()) })?;
+        let mut c = Context::new(decoder(kind))?;
         c.set(AVCodecContext::HW_DEVICE_CTX, device.0.another()?);
         c.set(AVCodecContext::GET_FORMAT, hardware as GetFormat);
         c.set(AVCodecContext::EXTRA_HW_FRAMES, 8); // pictures the HAL has not taken yet
@@ -385,15 +408,9 @@ pub struct Encoder {
 
 impl Encoder {
     pub fn open(device: &Device, kind: Kind, (width, height): (u32, u32), s: &Settings) -> Result<Encoder, Errno> {
-        let name = match kind {
-            Kind::Avc => c"h264_vaapi",
-            Kind::Hevc => c"hevc_vaapi",
-            Kind::Vp9 | Kind::Av1 => return Err(Errno::NOSYS),
-        };
         let side = |n: u32| i32::try_from(n).map_err(|_| Errno::INVAL);
         let (width, height) = (side(width)?, side(height)?);
-        // SAFETY: a name.
-        let mut c = Context::new(unsafe { avcodec_find_encoder_by_name(name.as_ptr()) })?;
+        let mut c = Context::new(encoder(kind))?;
         // SAFETY: a new AVHWFramesContext, not used before its init.
         let frames = unsafe {
             let frames = Buffer::new(av_hwframe_ctx_alloc(device.0 .0.as_ptr()))?;

@@ -16,7 +16,7 @@ mod stream;
 use base::inbox::{inbox, Inbox, Post};
 use base::message::{receive, send};
 use base::{helper, wait, About, Failed, Result};
-use ffi::Device;
+use ffi::{has_decoder, has_encoder, Device};
 use rustix::io::Errno;
 use rustix::net::{socketpair, AddressFamily, SocketFlags, SocketType};
 use rustix::process::{getppid, pidfd_open, set_parent_process_death_signal, Pid, PidfdFlags, Signal};
@@ -152,8 +152,9 @@ impl Codecs {
                 let d = device.display();
                 let bit = |is: bool, bit: u32| if is { bit } else { 0 };
                 let mask = Kind::ALL.iter().fold(0, |mask, k| {
-                    let ten_bit = d.decodes(*k, false) && d.decodes(*k, true);
-                    mask | bit(d.decodes(*k, false), k.decoded()) | bit(ten_bit, k.decoded_10bit()) | bit(d.encodes(*k), k.encoded())
+                    let decodes = has_decoder(*k) && d.decodes(*k, false);
+                    let ten_bit = decodes && d.decodes(*k, true);
+                    mask | bit(decodes, k.decoded()) | bit(ten_bit, k.decoded_10bit()) | bit(has_encoder(*k) && d.encodes(*k), k.encoded())
                 });
                 eprintln!("ahl_vaapi: {}: mask {mask:#x}", d.vendor());
                 Gpu::There { device, mask }
