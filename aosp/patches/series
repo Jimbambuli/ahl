@@ -26,7 +26,6 @@ frameworks/base frameworks-base-0006-child-zygote-socket.diff desktop-network
 frameworks/base frameworks-base-0007-zygote-drops-a-refused-peer.diff app-zygotes
 frameworks/base frameworks-base-0008-webview-address-of-the-world.diff app-zygotes
 frameworks/base frameworks-base-0009-marshall-an-rpc-parcel.diff rpc-binder
-frameworks/base frameworks-base-0010-bitmap-within-its-region.diff faults
 frameworks/base frameworks-base-0011-libraries-of-a-translated-abi.diff foreign-apps
 frameworks/base frameworks-base-0012-signature-spoofing.diff foreign-apps
 frameworks/base frameworks-base-0013-display-focus-of-the-host.diff windows
