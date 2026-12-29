@@ -146,13 +146,16 @@ camtest() {
   apk camtest2 $APPS/camtest/AndroidManifest.xml --rename-manifest-package $PKG.camtest2
   with_dex camtest camtest2
 }
-# touch gestures; gesturegame: the same as a game (touch.sh)
+# touch gestures; gesturegame: the same as a game; gestureengine: as an app that has a game engine's library and does not say it is a game (touch.sh)
 gesturetest() {
   java_app gesturetest gesturetest 26
   sed 's/package="[^"]*"/package="'$PKG'.gesturegame"/; s/<application /&android:appCategory="game" /; s/android:name="\.Main"/android:name="'$PKG'.gesturetest.Main"/' \
     $APPS/gesturetest/AndroidManifest.xml > $W/gesturegame.xml
   apk gesturegame $W/gesturegame.xml
   with_dex gesturetest gesturegame
+  apk gestureengine $APPS/gesturetest/AndroidManifest.xml --rename-manifest-package $PKG.gestureengine
+  with_dex gesturetest gestureengine
+  mkdir -p $W/native/gestureengine/lib/$A_ABI; echo "no library" > $W/native/gestureengine/lib/$A_ABI/libunity.so; with_libs gestureengine gestureengine
 }
 # microG: Play Services' signature, accounts, push, licensing, location
 gmstest() {

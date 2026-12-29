@@ -101,7 +101,22 @@ final class AppConfig {
         String own = get(pkg, "mouse");
         if (own != null) return own.equals("1");
         android.content.pm.ApplicationInfo a = info(SystemServices.ctx.getPackageManager(), pkg);
-        return a != null && (a.category == android.content.pm.ApplicationInfo.CATEGORY_GAME || (a.flags & android.content.pm.ApplicationInfo.FLAG_IS_GAME) != 0);
+        if (a == null) return false;
+        if (a.category == android.content.pm.ApplicationInfo.CATEGORY_GAME || (a.flags & android.content.pm.ApplicationInfo.FLAG_IS_GAME) != 0) return true;
+        return a.category == android.content.pm.ApplicationInfo.CATEGORY_UNDEFINED && ENGINES.computeIfAbsent(a.sourceDir, d -> gameEngine(a));
+    }
+    private static final Map<String, Boolean> ENGINES = new ConcurrentHashMap<>();   // by the base APK's path, another one after each update
+    private static final java.util.regex.Pattern ENGINE = java.util.regex.Pattern.compile("lib/[^/]+/lib(unity|UE4|Unreal|godot[^/]*|cocos2d[^/]*)\\.so");
+    /** Many games do not say that they are one: an app without a category that has a game engine's library (Unity, Unreal, Godot, Cocos2d-x). */
+    private static boolean gameEngine(android.content.pm.ApplicationInfo a) {
+        java.util.List<String> apks = new java.util.ArrayList<>(java.util.List.of(a.sourceDir));
+        if (a.splitSourceDirs != null) apks.addAll(java.util.Arrays.asList(a.splitSourceDirs));
+        for (String apk : apks) {
+            try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(apk)) {
+                if (z.stream().anyMatch(e -> ENGINE.matcher(e.getName()).matches())) return true;
+            } catch (IOException e) { D.warn("broker: " + apk + ": " + e); }
+        }
+        return false;
     }
 
     static String backKey() {
