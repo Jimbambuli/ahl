@@ -286,6 +286,6 @@ PRODUCT_PRODUCT_PROPERTIES += \
     ro.tether.denied=true
 # The shared storage's FUSE daemon (MediaProvider) hands a file it lets open over to the kernel's side as the lower file's
 # descriptor (passthrough: with the reply over the session's socket, packages/providers/MediaProvider fuse-over-a-socket);
-# the program behind the sandboxes' FUSE mounts offers it in its INIT as the kernel does (broker/jni/storage.c)
+# the program behind the sandboxes' FUSE mounts offers it in its INIT as the kernel does (rust/storage)
 PRODUCT_PRODUCT_PROPERTIES += \
     persist.sys.fuse.passthrough.enable=true

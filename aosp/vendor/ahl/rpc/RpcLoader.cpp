@@ -244,11 +244,11 @@ void dropEndedSmaps() {
 }
 
 // a read-only procfs descriptor of /INNER/smaps (opened as /proc/self/smaps by that process), else why not
-const char* notOwnSmaps(int fd, pid_t inner) {
+const char* notOwnSmaps(int32_t fd, pid_t inner) {
     struct statfs fs;
     struct stat st;
     if (fstatfs(fd, &fs) != 0 || fs.f_type != PROC_SUPER_MAGIC) return "not a file of procfs";
-    const int flags = fcntl(fd, F_GETFL);
+    const int32_t flags = fcntl(fd, F_GETFL);
     if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || flags < 0 || (flags & O_ACCMODE) != O_RDONLY) return "not a file opened for reading";
     char link[64], path[PATH_MAX];
     snprintf(link, sizeof link, "/proc/self/fd/%d", fd);
@@ -280,15 +280,15 @@ const char* takeSmaps(pid_t pid, android::base::unique_fd f, uint32_t sandbox) {
 // one datagram socket per app sandbox (ahl sandbox appzygote): no sender waits and one sandbox's messages fill its own queue only;
 // one thread serves the ready sockets in turn, so a sandbox that sends without end delays no other
 std::mutex gSmapsSocketsMutex;
-std::map<std::string, std::pair<int, uint32_t>> gSmapsSockets;   // with gSmapsSocketsMutex: path -> its socket, its number
+std::map<std::string, std::pair<int32_t, uint32_t>> gSmapsSockets;   // with gSmapsSocketsMutex: path -> its socket, its number
 uint32_t gSmapsSandboxes;                                         // with gSmapsSocketsMutex: numbers given
-int gSmapsEpoll = -1;
+int32_t gSmapsEpoll = -1;
 std::map<pid_t, uint32_t> gSmapsRefusals;   // the receiving thread's: refusals logged per pid (the first ones only)
 
-void receiveSmaps(int sock, uint32_t sandbox) {
+void receiveSmaps(int32_t sock, uint32_t sandbox) {
     char byte;
     struct iovec v = {.iov_base = &byte, .iov_len = 1};
-    union { struct cmsghdr h; char c[CMSG_SPACE(sizeof(struct ucred)) + CMSG_SPACE(sizeof(int) * 4)]; } u;
+    union { struct cmsghdr h; char c[CMSG_SPACE(sizeof(struct ucred)) + CMSG_SPACE(sizeof(int32_t) * 4)]; } u;
     struct msghdr m = {};
     m.msg_iov = &v;
     m.msg_iovlen = 1;
@@ -301,9 +301,9 @@ void receiveSmaps(int sock, uint32_t sandbox) {
         if (c->cmsg_level != SOL_SOCKET) continue;
         if (c->cmsg_type == SCM_CREDENTIALS) { struct ucred cr; memcpy(&cr, CMSG_DATA(c), sizeof cr); pid = cr.pid; }
         if (c->cmsg_type == SCM_RIGHTS)
-            for (size_t i = 0; i < (c->cmsg_len - CMSG_LEN(0)) / sizeof(int); i++) {
-                int fd;
-                memcpy(&fd, CMSG_DATA(c) + i * sizeof(int), sizeof fd);
+            for (size_t i = 0; i < (c->cmsg_len - CMSG_LEN(0)) / sizeof(int32_t); i++) {
+                int32_t fd;
+                memcpy(&fd, CMSG_DATA(c) + i * sizeof fd, sizeof fd);
                 fds.emplace_back(fd);
             }
     }
@@ -319,8 +319,8 @@ void receiveSmaps(int sock, uint32_t sandbox) {
 void receiveSmapsLoop() {
     for (;;) {
         struct epoll_event e[16];
-        const int n = epoll_wait(gSmapsEpoll, e, 16, -1);
-        for (int i = 0; i < n; i++) {
+        const int32_t n = epoll_wait(gSmapsEpoll, e, 16, -1);
+        for (int32_t i = 0; i < n; i++) {
             std::lock_guard<std::mutex> l(gSmapsSocketsMutex);   // the socket is still served (stopSmaps)
             for (const auto& [path, s] : gSmapsSockets) {
                 if (s.first == e[i].data.fd) { receiveSmaps(s.first, s.second); break; }
@@ -345,8 +345,8 @@ jboolean rpcServeSmaps(JNIEnv* env, jclass, jstring path) {
     auto old = gSmapsSockets.find(p);   // a sandbox started again under its name
     if (old != gSmapsSockets.end()) { close(old->second.first); gSmapsSockets.erase(old); }
     unlink(a.sun_path);
-    const int on = 1;
-    const int s = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    const int32_t on = 1;
+    const int32_t s = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     struct epoll_event e = {.events = EPOLLIN};
     e.data.fd = s;
     if (s < 0 || setsockopt(s, SOL_SOCKET, SO_PASSCRED, &on, sizeof on) != 0 || bind(s, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 ||
@@ -773,7 +773,7 @@ int fdFilter(int fd, pid_t receiverPid, uid_t receiverUid, pid_t senderPid, uid_
     const ssize_t n = readlink(proc.c_str(), l, sizeof l - 1);
     l[n > 0 ? n : 0] = 0;
     int32_t r = -ENOENT;
-    // MediaProvider's openWithFuse: a file at the system's packages' mount, where the storage's program (broker/jni/storage.c) answers MediaProvider's process
+    // MediaProvider's openWithFuse: a file at the system's packages' mount, where the storage's program (rust/storage) answers MediaProvider's process
     // alone: the receiver opens it again only by its own right
     if (fs.f_type == FUSE_SUPER_MAGIC && !path && strncmp(l, "/mnt/user/", 10) == 0) return fd;
     StorageFile of = {};

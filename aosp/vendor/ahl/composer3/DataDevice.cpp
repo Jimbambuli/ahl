@@ -180,7 +180,7 @@ void sourceSend(void* data, wl_data_source* s, const char* type, int32_t fd) {
     const bool html = !strcmp(type, "text/html"), uris = !strcmp(type, "text/uri-list"), key = !strcmp(type, kFileTransfer),
                image = c.image > 0 && c.imageType == type;
     const size_t at[] = {0, c.text, c.text + c.html, c.text + c.html + c.uris, c.text + c.html + c.uris + c.key};
-    const int k = image ? 4 : key ? 3 : uris ? 2 : html ? 1 : 0;
+    const int32_t k = image ? 4 : key ? 3 : uris ? 2 : html ? 1 : 0;
     const off_t from = static_cast<off_t>(at[k]);
     const size_t n = image ? c.image : key ? c.key : uris ? c.uris : html ? c.html : c.text;
     ALOGI("hwc3-wayland: the desktop reads the world's clip as %s: %zu bytes", type, n);

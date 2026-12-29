@@ -3,7 +3,7 @@
 //!
 //!   ahl_location serve  beside the HAL (ahl sandbox hal), in a sandbox of its own: serves its end of a socket pair, the standard input
 //!
-//! The world has the GNSS HAL only when it is its GPS (device-world.sh, ahl.Hals): AHL Settings' "place set by hand, also as GPS", or "desktop
+//! The world has the GNSS HAL only when it is its GPS (rust/world, ahl.Hals): AHL Settings' "place set by hand, also as GPS", or "desktop
 //! location" with a satellite receiver. What it reports says the broker's file (source.rs), read again while the HAL wants locations:
 //!  - the place set by hand at the HAL's interval: the network provider's place, never the desktop's;
 //!  - GeoClue's locations through xdg-desktop-portal's location portal (a session while the HAL wants locations, exact accuracy asked), only those

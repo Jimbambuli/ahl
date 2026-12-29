@@ -196,7 +196,7 @@ void State::taskLine(const std::string& line) {
     }
     char sid[256];
     char whose[8];
-    if (const int n = sscanf(line.c_str(), "session %d %255s %7s", &id, sid, whose); n >= 2) {   // before "app": the app's session of the desktop
+    if (const int32_t n = sscanf(line.c_str(), "session %d %255s %7s", &id, sid, whose); n >= 2) {   // before "app": the app's session of the desktop
         std::unique_lock l(mu);
         sessionOf[id] = sid;
         if (n == 3 && !strcmp(whose, "own")) ownSizes.insert(id);

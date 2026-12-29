@@ -287,7 +287,7 @@ struct WaylandFrameComposer::State {
         // the size told last (pixels): not told again. Android has it (applied, or "kept": the task had it already) even
         // while the window does not show it yet (an app's frame at the old size in the new bounds answers the resize):
         // told again, the broker kept it at once, again and again until the app's frame at that size came
-        long toldW = 0, toldH = 0;
+        int32_t toldW = 0, toldH = 0;
         uint32_t inputSerial = 0;   // the serial of the desktop's last button or key release on its window (0: none yet)
         int64_t inputAt = 0;        // ... and when it came
         uint32_t pressSerial = 0;   // the serial of the last button press on its window: what move and resize start from
