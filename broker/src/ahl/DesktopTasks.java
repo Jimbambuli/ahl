@@ -1110,7 +1110,7 @@ final class DesktopTasks {
         wct.setBounds(me.token, b);
         try { atm.getWindowOrganizerController().applyTransaction(wct); }
         catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
-        OverlayArea.follow(me.taskId);
+        TASKS.execute(() -> OverlayArea.follow(me.taskId));   // not here: a start holds WindowManager's lock, which follow takes inside its own
     }
 
     /** the bounds of a new task: WMS's, or the app's start size, within the display */
