@@ -11,7 +11,7 @@ order() { views "$P/" | awk '$3 ~ /^id\/page_/ && $3 !~ /page_(pane|title)/ {pri
 ended() { local i; for i in $(seq 600); do kill -0 $BW 2> /dev/null || return 0; sleep 0.1; done; return 1; }
 world() { world_start --ro-bind $A /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk; }
 export WORLD_MAX_S=280
-testbus; mkfifo $O/tray.in; python3 -I $B/trayhost.py < $O/tray.in > $O/tray.txt 2>&1 & exec 5> $O/tray.in
+testbus; mkfifo $O/tray.in; python3 -I $B/trayhost.py < $O/tray.in > $O/tray.txt 2>&1 & exec 8> $O/tray.in
 world; install_apks $B/hello.apk
 start hello $H0/.Main
 window narrow 480x900; echo "narrow $(order)" >> $O/steps.txt; shot narrow
@@ -33,7 +33,7 @@ testbus; WH=$H world; start remove $P/.MainActivity; waitview page_apps 30; slee
 taprow remove_ahl; waitany remove_ahl_data 10 && echo "remove asks" >> $O/steps.txt; shot remove
 tap android:id/button2 || tap id/button2; sleep 2; [ ! -e $H/run/uninstall ] && kill -0 $BW && echo "remove cancelled" >> $O/steps.txt
 taprow remove_ahl; waitany remove_ahl_data 10; tap id/remove_ahl_data; sleep 1; tap android:id/button1 || tap id/button1; ended && echo "removal $(cat $H/run/uninstall)" >> $O/steps.txt
-exec 5>&-; world_stop
+exec 8>&-; world_stop
 for w in wide narrow; do chk "$w: the pages by subject, «Quit AHL» last" "grep -qx '$w $ORDER quit' $O/steps.txt"; done
 chk "why AHL runs, below Quit AHL and on the page Desktop integration ($(grep '^why' $O/steps.txt))" "grep -q '^why Open: .*[Hh]ello' $O/steps.txt && grep -q '^running_why .*Open: ' $O/texts-desktop.txt"
 chk "the tray's switch, off" "grep -qx 'tray off' $O/steps.txt"
