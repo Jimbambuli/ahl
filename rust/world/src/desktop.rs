@@ -50,6 +50,9 @@ impl Desktop {
                 c.args(["sandbox", "helper", name]);
             }
             c.envs(session.iter().cloned());
+            if ["sensors", "fprint", "modem"].contains(&name) {
+                c.envs(sandbox::bus_address(&p.w, name).map(|a| ("DBUS_SYSTEM_BUS_ADDRESS", a)));
+            }
             d.start(p, name, c)?;
         }
         // of the portals, one question of the desktop's helper each

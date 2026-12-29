@@ -20,7 +20,7 @@ cli_init() {   # NAME
   ahl_layout $W; A=$AHL_LOG/$P.log A2=$AHL_LOG/${P}2.log E=$XDG_CONFIG_HOME/$ENTRY
 }
 . $B/layout.sh
-cli() { timeout 120 bash $B/ahl "$@"; }
+cli() { timeout 120 $T/own/bin/ahl "$@"; }
 runs() { ! flock -n $W/broker.lock true; }
 gen() { stat -c %.9Y $W/run/device/props.txt 2>/dev/null; }   # which broker: its world's properties are made anew at each start
 ended() { local t=$(date +%s); while runs && [ $(( $(date +%s) - t )) -lt $1 ]; do alive; sleep 0.5; done; echo $(( $(date +%s) - t )); }

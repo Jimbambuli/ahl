@@ -133,7 +133,7 @@ pub fn run(w: &World, package: &OsStr, uid: &OsStr, sock: &Path) -> Result<()> {
     exec(Some(c), a, true)
 }
 
-/// In a cgroup of its own (host.sh), and before the broker's processes the kernel's choice when memory ends, an app before the system's packages.
+/// In a cgroup of its own (host/src/scope.rs), and before the broker's processes the kernel's choice when memory ends, an app before the system's packages.
 fn resources(app: &App) {
     if let Some(all) = env("AHL_CGROUP") {
         let c = PathBuf::from(all).join(format!("app-{}", app.uid));

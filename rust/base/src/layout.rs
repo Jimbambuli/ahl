@@ -1,17 +1,30 @@
-//! The paths of AHL's data directory, as broker/layout.sh names them for the scripts (what each is: there).
+//! The one place that names the paths of AHL's data directory. All in one file system: the sandboxes' views have hard links of sockets.
+//! Beside those below: links/ (a link to the menu entry of each app dragged to the desktop), dalvik-cache/, keychain/, resource-cache/ and
+//! shared_relro/ (SHARED), and the file `layout`, the layout of the directory (host/src/data.rs).
 
 use crate::env;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+#[derive(Clone)]
 pub struct Layout {
+    /// $XDG_DATA_HOME/ahl, or AHL_HOME
     pub home: PathBuf,
+    /// installed packages (Android's /data/app)
     pub reg: PathBuf,
+    /// apps/PKG/: an app's data: ce/, de/, prof/, root/ (its /data), gpu/ (its render server's shader cache); system and shared-uid packages are in a group's
+    /// directory (apps/sys/pkg/PKG, apps/uid-UID/PKG)
     pub apps: PathBuf,
+    /// broker/: the Android world's /data (system/: the system services' state)
     pub sys: PathBuf,
+    /// the shared storage of each user: storage/N is /storage/emulated/N
     pub store: PathBuf,
+    /// broker.log, shell-CMD.log, PKG.log, system.log, the native services' logs. broker.log and PKG.log begin anew with each broker (the run before:
+    /// NAME.log.1), shell-CMD.log with each command
     pub log: PathBuf,
+    /// only what lives while the broker runs (sockets, locks)
     pub run: PathBuf,
+    /// the shell's /data (ahl sandbox am)
     pub shell: PathBuf,
 }
 

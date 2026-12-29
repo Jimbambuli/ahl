@@ -3,7 +3,7 @@
 ## The AppImage
 
 `make-ahl package` makes `ahl-x86_64.AppImage`, with its `.zsync` if `AHL_UPDATE_URL` is set. It needs a desktop with glibc 2.39 or
-newer (Ubuntu 24.04, Debian 13, Fedora 40 on), a GPU with a hardware Vulkan driver, PipeWire (or PulseAudio with its client library: sound, but no cameras and MIDI devices), D-Bus, `unzip`, `gdbus`, `setpriv` (util-linux) and FUSE 3 (`fusermount3`; without it `--appimage-extract`
+newer (Ubuntu 24.04, Debian 13, Fedora 40 on), a GPU with a hardware Vulkan driver, PipeWire (or PulseAudio with its client library: sound, but no cameras and MIDI devices), D-Bus and FUSE 3 (`fusermount3`; without it `--appimage-extract`
 unpacks it, `squashfs-root/AppRun` starts it).
 
 - Starting the file is the installation. Every start sets the link `~/.local/share/ahl.AppImage` to the file and writes AHL's menu entry (also for opening APK
@@ -109,11 +109,11 @@ marks as by exception only, each with the reason why AHL may hand it on. A new o
 ## Does the computer suit AHL
 
 `ahl check` (`ahl-x86_64.AppImage check`) says it point by point, also before the first start and without a desktop session; the same is in AHL Settings, Troubleshooting. The text holds no
-personal data. The points and their limits: `broker/check.sh`.
+personal data. The points and their limits: `rust/checks`.
 
 ### A graphics driver whose devices AHL does not know
 
-The process that draws for an app sees, of `/dev`, only the files of the graphics drivers in `gpu_devices` (`broker/layout.sh`). With another driver `ahl check` says "The driver finds your graphics card, but not
+The process that draws for an app sees, of `/dev`, only the files of the graphics drivers in `rust/sandbox/src/gpu.rs`. With another driver `ahl check` says "The driver finds your graphics card, but not
 in AHL's sandbox", names the file where it can, and AHL's start says the same. The way out until AHL knows the driver: `~/.config/ahl/gpu-devices` (below `$XDG_CONFIG_HOME` where that is set), a path a line.
 
 ```
@@ -133,6 +133,6 @@ Where `/proc/pressure/memory` is missing (Alpine's kernels, unless started with 
 
 ## Backup of everything
 
-AHL Settings, Storage, or `ahl backup FILE` and `ahl restore FILE`: one file (a tar; `broker/backup.sh` says what is in it), not encrypted, for the user alone (mode 0600). The apps end for it.
+AHL Settings, Storage, or `ahl backup FILE` and `ahl restore FILE`: one file (a tar; `rust/backup` says what is in it), not encrypted, for the user alone (mode 0600). The apps end for it.
 A restore replaces what is there and keeps it in `earlier-N` of the data directory. Not in the file: the files in the desktop's own folders, caches, logs. The keys of AndroidKeyStore
 are in it; Android's screen lock has its key in the desktop's keyring, so another computer asks for the recovery code (AHL Settings, Privacy).

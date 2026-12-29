@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * AHL Settings' side of the backup of everything, which the command line does outside the broker's sandbox (broker/backup.sh). A backup or a restore needs the world at rest: the file is picked here, in the desktop's
+ * AHL Settings' side of the backup of everything, which the command line does outside the broker's sandbox (rust/backup). A backup or a restore needs the world at rest: the file is picked here, in the desktop's
  * dialog; then the world restarts, and in between ahl does it.
  */
 final class Backup {
@@ -27,7 +27,7 @@ final class Backup {
 
     /**
      * x: "do" pick ("restore": a file to restore, else "name" for a new one; "title"; the answer comes to "messenger"), start ("restore" or not, "data", "path"), delete ("earlier": data kept by
-     * a restore). Without: how the last one ended (KEY VALUE as broker/backup.sh writes them) and "earliers", the data kept, with their bytes ("sizes").
+     * a restore). Without: how the last one ended (KEY VALUE as rust/backup writes them) and "earliers", the data kept, with their bytes ("sizes").
      */
     static Bundle call(Bundle x) {
         String what = x == null ? null : x.getString("do");

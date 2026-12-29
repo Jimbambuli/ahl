@@ -5,7 +5,7 @@
 
 use crate::bwrap::{exec, real, Args};
 use crate::render::app_filter;
-use crate::{is_socket, mkdir, World};
+use crate::{bus_address, bus_socket, is_socket, mkdir, World};
 use base::{env, helper, About, Failed, Result};
 use rustix::net::{socketpair, AddressFamily, SocketFlags, SocketType};
 use rustix::thread::set_no_new_privs;
@@ -127,12 +127,11 @@ fn sandbox(w: &World, helper: Helper, args: &[OsString]) -> Result<Args> {
             sound(&mut a, "AHL_PULSE", "PULSE_SERVER", "unix:")?;
         }
         Helper::Bluetooth => {
-            const NAME: &str = "DBUS_SYSTEM_BUS_ADDRESS"; // the world's filtered one (host.sh)
-            let address = env(NAME).unwrap_or("unix:path=/run/dbus/system_bus_socket".into());
+            let address = bus_address(w, "bluetooth").unwrap_or("unix:path=/run/dbus/system_bus_socket".into());
             if let Some(bus) = bus_socket(&address).filter(|b| is_socket(b)) {
                 a.rw(&bus, &bus);
             }
-            a.set(NAME, &address);
+            a.set("DBUS_SYSTEM_BUS_ADDRESS", &address);
             // the pairings this world made, the only ones an app may remove: kept there
             if !args.is_empty() {
                 let kept = w.at.sys.join("misc/ahl_bluetooth");
@@ -205,23 +204,4 @@ fn realtime(w: &World, a: &mut Args) -> Result<()> {
     let fd = outside(a, Command::new(program), "ahl_realtime")?;
     a.set("AHL_REALTIME_FD", fd);
     Ok(())
-}
-
-/// The socket of a D-Bus address: unix:path=SOCKET,...;...
-fn bus_socket(address: &OsStr) -> Option<PathBuf> {
-    let first = address.to_str()?.split(';').next()?.strip_prefix("unix:")?;
-    first.split(',').find_map(|p| p.strip_prefix("path=")).map(PathBuf::from)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn bus_addresses() {
-        let socket = |a: &str| bus_socket(OsStr::new(a));
-        assert_eq!(socket("unix:path=/run/bus"), Some("/run/bus".into()));
-        assert_eq!(socket("unix:guid=1,path=/run/bus,x=y;unix:path=/other"), Some("/run/bus".into()));
-        assert_eq!((socket("unix:abstract=/x"), socket("tcp:host=a,path=/x"), socket("")), (None, None, None));
-    }
 }

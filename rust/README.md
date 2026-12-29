@@ -1,6 +1,6 @@
 # AHL's own programs of the desktop's side
 
-`base` is what they share, `ahl` the start, `sandbox` its part for the sandboxes. A helper of a HAL is a crate and a process of its own (`ahl_NAME`); those that link no library of the desktop are one program,
+`base` is what they share, `ahl` the start, `host`, `sandbox`, `world`, `backup`, `update` and `checks` its parts. A helper of a HAL is a crate and a process of its own (`ahl_NAME`); those that link no library of the desktop are one program,
 `helpers`, by the name it is called by: their code is on the disk and in the memory once. Parts share code, not rights,
 and a library of the desktop is loaded where it is needed alone.
 
@@ -17,6 +17,21 @@ and a library of the desktop is loaded where it is needed alone.
 | `location`, `ahl_location` | the GNSS HAL | the location portal, or the place set by hand |
 | `fprint`, `ahl_fprint` | the fingerprint HAL | fprintd |
 
+## The command `ahl` and its parts
+`ahl` is one ELF without a shell or another program in between: the user's commands (`ahl/src/main.rs`) and its own parts, each a process of its own with the rights of its place:
+
+| `ahl ...` | is | crate |
+|---|---|---|
+| `broker`, `broker-next` | beside the world as long as it runs: holds `broker.lock`, makes the world's sandbox, starts the next world | `ahl`, `host` |
+| `world` | init's part in that sandbox | `world` |
+| `sandbox ROLE ...` | a process of the world in its own sandbox | `sandbox` |
+| `update serve`, `update-job ...` | beside the world: AHL's updates; one look or one load of it | `update` |
+| `check`, `check serve` | the user's command; beside the world: the answers for AHL Settings (`run/check.fifo`) | `checks` |
+| `backup [--without-data] FILE`, `restore FILE`, `backup-box ...` | the user's commands; what they do with the apps' files, in a sandbox | `backup` |
+
+The parts are libraries that `ahl/src/parts.rs` calls, the one place that puts `host` and them together. `host::Install` says which AHL this is (tree, version, data directory by `at`, AppImage or package,
+`menu`); what the system lacks is asked in `host::need`, by the start and by `checks::Host`.
+
 ## One way to run
 One thread waits in `base::wait::any` for every descriptor the program serves (the HAL's socket, a library's descriptor, a pidfd, an inbox) and owns all state. No async runtime:
 Wayland, PipeWire's loop, FUSE and AHL's own sockets are descriptors already, a runtime would be a second loop around them and far more code than AHL's. A library with a loop of its
@@ -31,6 +46,14 @@ own (D-Bus) runs in a thread that hands values to an inbox (`base::inbox`) and n
 - `unsafe` only at the border to a C library, or for a call of the kernel that has no safe form in `rustix`, in one module of the helper that needs it (`#![allow(unsafe_code)]` there); everywhere else `#![forbid(unsafe_code)]`.
 - What is another's to change is reached by `base::dir`, never by a path that was checked before.
 
+## backup, update, checks
+Libraries that `ahl` calls; none needs a program of the desktop but bwrap, and the update tool the system's gpg.
+- `backup::Backup`: `make`, `fits` and `restore` for the command line, `asked` between two worlds, `settle` at every start, `delete`. Its `stop` is a descriptor (`base::signals::arrive`). An error's status is `ahl`'s: 130 is
+  cancelled. What touches the apps' files or somebody's file is `ahl backup-box`, in a sandbox with that one directory. `restore` calls back with the packages that are in it, for the menu entries of the others.
+- `update::serve` runs in a process of its own beside the broker, until SIGTERM or the end of the process above; `job` is this program and `update-job`. `update::replaced`: the old AppImage. `update::settled`: a package's files are.
+- `checks::Checks`: `print` for the terminal, `serve` beside the broker, `closed` when no world comes up. `checks::Host` is what the start itself asks.
+- Each alone, for tests: `cargo build --examples`, `tests/backup.sh`, `tests/updates.sh`.
+
 ## Libraries
 | For | Crate | |
 |---|---|---|
@@ -38,6 +61,8 @@ own (D-Bus) runs in a thread that hands values to an inbox (`base::inbox`) and n
 | D-Bus | `zbus` 5 with `async-io` | in a thread (`base::bus`); no GLib |
 | Wayland | `wayland-client`, `wayland-protocols` | its Rust backend, no libwayland |
 | GTK 3, Vulkan's loader | none; `ash` | loaded, not linked: AHL is built and starts without them. GTK for `splash` alone: the desktop's fonts, theme, X11, keyboard and screen reader in Rust are almost 90 crates and up to 0.7 s for the first look at the fonts |
+| the local date | `tz-rs` | no dependencies, no `unsafe`; the rules of the time zone's file are longer than all that needs them |
+| tar | none | the crate `tar` has no sparse files of the pax format, which every backup has, and unpacks by paths |
 | FUSE | none | `storage` is the kernel to MediaProvider and the file system to the kernel, and passes most messages on as they are; `fuser` mounts for itself and has the second half alone |
 | PipeWire | none; `pw`, on `dl` | a binding of what is used, the library loaded at run time: a program starts without it, the build needs no headers. The crate `pipewire` links it, needs libclang and 47 crates more, and has no filters (MIDI) |
 | PulseAudio, PC/SC | none; `audio_pulse/src/pulse.rs`, `nfc/src/pcsc.rs` | as PipeWire |

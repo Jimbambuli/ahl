@@ -2,10 +2,10 @@
 # build.sh TREE WORK SRC: AHL as an AppImage from a build tree (parts may be links into build's store): WORK/ahl-ARCH.AppImage and its .zsync
 #   SRC: the sources and the AppImage runtime (sources.sh, fetched by make-ahl). What links the desktop's libraries, and what a desktop may lack or has with
 #   another soname, is built in or taken from org.freedesktop.Sdk (AI_SDK), whose programs run from glibc 2.39 on (checked below); the rest is the system's:
-#   glibc, the Vulkan driver, libva, PipeWire's, PulseAudio's and GLib's libraries, bash, coreutils, unzip.
+#   glibc, the Vulkan driver, libva, PipeWire's, PulseAudio's and GLib's libraries.
 #   env AI_ARCH: the tree's architecture (default: this machine's); another one's SDK runs with qemu-user (binfmt_misc)
 #   AI_STARTER: AHL Settings' APK (default: the tree's starter/, if any); AI_TRACES=stop|warn, AI_TRACE_PATHS: paths and names of this machine looked for (tools/buildpaths.py)
-#   AI_SIGN_HOME, AI_SIGN_KEY: a GnuPG home and its key the AppImage is signed with, in itself (sign.sh); only a signed one with an address gets updates (broker/update.sh)
+#   AI_SIGN_HOME, AI_SIGN_KEY: a GnuPG home and its key the AppImage is signed with, in itself (sign.sh); only a signed one with an address gets updates (rust/update)
 #   AI_UPDATE: the update address in the AppImage (empty: none), AI_FILE_URL: where the file itself will be, for its .zsync (default: beside it), AI_LEVEL: zstd's level (default 19), AI_GLIBC: the oldest glibc (default 2.39)
 set -e
 T=$(readlink -f $1) WK=$(mkdir -p $2 && readlink -f $2) SRC=$(readlink -f $3) H=$(cd $(dirname $0) && pwd -P); ARCH=${AI_ARCH:-$(uname -m)}; R=$H/..
@@ -21,7 +21,7 @@ ID=io.github.Jimbambuli.AHL
 cp $R/data/desktop/$ID.desktop $R/data/desktop/$ID.svg $A/; ln -s $ID.svg $A/.DirIcon
 install -Dm644 $R/data/desktop/$ID.metainfo.xml $A/usr/share/metainfo/$ID.appdata.xml
 sed -i "s|@VERSION@|$(cat $T/data/version)|" $A/usr/share/metainfo/$ID.appdata.xml
-install -m755 $H/AppRun $A/AppRun
+ln -s ahl/own/bin/ahl $A/AppRun   # AHL's command is a program: no shell
 
 # in the SDK: AHL's own programs (components/linux.sh: the desktop's libraries are the SDK's there instead of this machine's, with other sonames), bwrap (a program of the AppImage's own, which AppArmor's profile of AHL covers), the D-Bus filter, an FFmpeg of only what the VA-API helper uses, pcsc-lite's client library, zsyncmake, AppImageUpdate's tool
 key=$(cd $R && { cat appimage/{sdk,sources,updatetool}.sh; find components/linux.sh appimage/*.diff rust native broker/jni aosp/vendor/ahl/hal -type f | LC_ALL=C sort | xargs sha256sum; } | sha256sum | cut -c1-16)
@@ -35,7 +35,7 @@ fi
 cp -P $S/files/own/bin/* $A/ahl/own/bin/
 cp $S/files/own/bwrap $S/files/bin/xdg-dbus-proxy $A/ahl/bin/
 cp $S/files/lib/libturbojpeg.so.0 $S/files/lib/libpcsclite.so.1 $S/files/lib/libpcsclite_real.so.1 $A/ahl/own/lib/; cp $S/files/lib/libepoxy.so.0 $A/ahl/venus/lib/
-# AppImageUpdate's tool (broker/update.sh); update/key: updates are possible
+# AppImageUpdate's tool (rust/update); update/key: updates are possible
 mkdir $A/ahl/update; cp $S/files/bin/appimageupdatetool $A/ahl/update/
 [ -z "$AI_UPDATE" ] || [ -z "$AI_SIGN_KEY" ] || echo "$AI_SIGN_KEY" > $A/ahl/update/key
 flatpak build --unshare=network --filesystem=$WK $S bash -c 'find "$@" -type f -exec sh -c '\''[ "$(head -c4 "$1" | tail -c3)" != ELF ] || strip --strip-unneeded "$1"'\'' - {} \;' - $A/ahl/{broker,own,venus,update}
@@ -57,7 +57,7 @@ if [ -n "$AI_TRACES" ]; then
   python3 -I $R/tools/buildpaths.py $A $(printf ' --path %s' $AI_TRACE_PATHS) || [ $AI_TRACES = warn ] || { echo "appimage: traces of the build machine: not a release" >&2; exit 1; }
 fi
 
-# which build it is (broker/ahl version): the same in every mount of this file, another in the next build's
+# which build it is (rust/host/src/lib.rs: build): the same in every mount of this file, another in the next build's
 (cd $A/ahl && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | sed 's/ .*//; s/^/appimage /') > $WK/components.txt; mv $WK/components.txt $A/ahl/
 
 # the image behind the runtime, the update address in its section of the runtime

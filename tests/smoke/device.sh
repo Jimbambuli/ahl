@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test "device": the device-ART path as ahl starts it (ahl world), in a sandbox like the world's (broker/host.sh) (writable tmpfs root and /dev, read-only /usr, no capabilities, tree at /app/ahl): symlink world, property service, logd, derive_classpath and the broker in the device ART up to "broker: serving".
+# Smoke test "device": the device-ART path as ahl starts it (ahl world), in a sandbox like the world's (rust/host) (writable tmpfs root and /dev, read-only /usr, no capabilities, tree at /app/ahl): symlink world, property service, logd, derive_classpath and the broker in the device ART up to "broker: serving".
 # Checks the device boot image is mapped (ART silently runs without one if it rejects it), no linker refusal, and under nice 19 a priority the kernel refuses (RLIMIT_NICE 0) succeeds without effect (libahl_d_prio).
 # usage: device.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; H=$O/home; mkdir -p $H

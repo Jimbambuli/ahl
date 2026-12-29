@@ -1,4 +1,4 @@
-# updatetool.sh: (sdk.sh, in the SDK, the sources in /app/src) AppImageUpdate's appimageupdatetool (broker/update.sh) into /app/bin, one program with all its libraries in it.
+# updatetool.sh: (sdk.sh, in the SDK, the sources in /app/src) AppImageUpdate's appimageupdatetool (rust/update) into /app/bin, one program with all its libraries in it.
 # The project's own release has a curl and an OpenSSL without maintenance; the SDK's libraries need a newer glibc than AHL. Only glibc, zlib and gpg are the system's
 set -e
 cd /app/src; U=/app/u L=/app/licenses/appimageupdate; mkdir -p $U $L

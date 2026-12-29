@@ -1,5 +1,6 @@
-# The desktop's services the Android world may talk to over D-Bus, beside the desktop portals: "session NAME" or "system NAME". The filter in front of
-# both buses lets nothing else through (broker/host.sh). One line gives every process of the world beside the broker this right; no app reaches a bus.
+# The desktop's services the Android world may talk to over D-Bus, beside the desktop portals: "session NAME" or "system NAME" for the broker and what
+# it starts, "HELPER NAME" for a service of the system bus that this helper alone talks to, by a socket of its own. The filter in front of the buses
+# lets nothing else through (rust/host/src/buses.rs). No app reaches a bus.
 # notifications (ahl.DesktopNotifications)
 session org.freedesktop.Notifications
 # the session's idle inhibitor (ahl.DesktopIdle)
@@ -14,14 +15,14 @@ system org.freedesktop.timedate1
 # the idle and lock state, which Android's display follows (ahl.DesktopIdle), and the machine's shutdown (ahl.SessionEnd)
 system org.freedesktop.login1
 # light, proximity and orientation sensors (rust/sensors), and SensorFW's magnetometer where that runs
-system net.hadess.SensorProxy
-system com.nokia.SensorService
-# the modem (rust/modem, the only process that talks to it)
-system org.freedesktop.ModemManager1
-# the fingerprint reader: the fingers enrolled at the desktop, the device claimed while Android verifies (rust/fprint, the only process that talks to it)
-system net.reactivated.Fprint
-# the Bluetooth adapter and devices (rust/bluetooth, the only process that talks to it; no process opens a Bluetooth socket)
-system org.bluez
+sensors net.hadess.SensorProxy
+sensors com.nokia.SensorService
+# the modem (rust/modem)
+modem org.freedesktop.ModemManager1
+# the fingerprint reader: the fingers enrolled at the desktop, the device claimed while Android verifies (rust/fprint)
+fprint net.reactivated.Fprint
+# the Bluetooth adapter and devices (rust/bluetooth; no process opens a Bluetooth socket)
+bluetooth org.bluez
 # the user's password confirms a key bound to Android's screen lock where there is no fingerprint reader (ahl.DesktopKey: polkit's CheckAuthorization of
 # AHL's action, asked each time; the action file: ahl --setup-auth)
 system org.freedesktop.PolicyKit1

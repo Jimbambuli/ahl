@@ -11,9 +11,9 @@ mod status;
 mod texts;
 mod window;
 
-use base::{ended, About, Failed, Result};
+use base::helper::with_parent;
+use base::{ended, Failed, Result};
 use gtk::{Gtk, Timer};
-use rustix::process::{getppid, set_parent_process_death_signal, Signal};
 use screen::{Screen, Then};
 use status::{Status, StatusFile};
 use std::cell::Cell;
@@ -41,7 +41,7 @@ fn run() -> Result<Pressed> {
     let mut args = std::env::args_os().skip(2); // (STATUS is for who looks at the processes)
     let version = args.next().ok_or_else(|| Failed { status: 2, text: "usage: ahl_splash STATUS VERSION [ICON]".into() })?;
     let icon = args.next().map(Into::into);
-    end_with_parent()?;
+    with_parent()?;
     // the launcher's activation token is the app window's (ahl passes it to the broker), not this one's
     std::env::remove_var("XDG_ACTIVATION_TOKEN");
     std::env::remove_var("DESKTOP_STARTUP_ID");
@@ -98,13 +98,4 @@ fn closes_after(gtk: Gtk, time: Duration) -> Timer {
         gtk.quit();
         false
     })
-}
-
-fn end_with_parent() -> Result<()> {
-    let parent = getppid();
-    set_parent_process_death_signal(Some(Signal::TERM)).about("the end with the parent")?;
-    if getppid() != parent {
-        return Err(Failed::new("the parent has ended")); // before the signal was set
-    }
-    Ok(())
 }

@@ -187,6 +187,11 @@ fn helper(w: &World) -> Result<Option<Command>> {
             let mut c = w.command(&program);
             // (libraries of the world's, which are the device's)
             c.arg("9").env_remove("LD_PRELOAD").env_remove("LD_LIBRARY_PATH");
+            // the system bus: its own services, for one that has none the bus is not there
+            c.env_remove("DBUS_SYSTEM_BUS_ADDRESS");
+            if ["ahl_sensors", "ahl_modem", "ahl_fprint"].contains(&name) {
+                c.envs(crate::bus_address(w, &name[4..]).map(|a| ("DBUS_SYSTEM_BUS_ADDRESS", a)));
+            }
             c
         })
     };

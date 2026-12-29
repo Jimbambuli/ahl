@@ -75,6 +75,16 @@ pub fn beside(Place(mut place): Place, mut helper: Command) -> Result<()> {
     Ok(())
 }
 
+/// This process ends (SIGTERM) with the one that started it.
+pub fn with_parent() -> Result<()> {
+    let parent = getppid();
+    set_parent_process_death_signal(Some(Signal::TERM)).about("the end with the parent")?;
+    if getppid() != parent {
+        return Err(Failed::new("the parent has ended")); // before the signal was set
+    }
+    Ok(())
+}
+
 /// In a helper that beside() started: its end of the socket pair.
 pub fn socket() -> Result<OwnedFd> {
     std::io::stdin().as_fd().try_clone_to_owned().about("the socket")

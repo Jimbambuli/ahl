@@ -14,8 +14,9 @@
 #![forbid(unsafe_code)]
 
 mod app;
-mod bwrap;
+pub mod bwrap;
 mod connect;
+pub mod gpu;
 mod hal;
 mod helper;
 mod reader;
@@ -97,7 +98,7 @@ impl World {
             broker: part(broker, "broker")?,
             native: part(native, "own")?,
             device: bwrap::real(&tree.join("device"))?,
-            // (check.sh asks the driver where it is not to be seen)
+            // (ahl check asks the driver where it is not to be seen)
             real: real.unwrap_or_else(|| bwrap::real(&at.home).unwrap_or_else(|_| at.home.clone())),
             made: at.run.join("device"),
             tree,
@@ -158,7 +159,7 @@ impl World {
     }
 }
 
-fn same(a: &Path, b: &Path) -> bool {
+pub fn same(a: &Path, b: &Path) -> bool {
     matches!((a.metadata(), b.metadata()), (Ok(a), Ok(b)) if (a.dev(), a.ino()) == (b.dev(), b.ino()))
 }
 
@@ -178,11 +179,41 @@ fn pair(s: &OsStr) -> (OsString, OsString) {
     (OsString::from_vec(name.to_vec()), OsString::from_vec(value.to_vec()))
 }
 
-fn is_socket(path: &Path) -> bool {
+pub fn is_socket(path: &Path) -> bool {
     use std::os::unix::fs::FileTypeExt;
     path.metadata().is_ok_and(|m| m.file_type().is_socket())
 }
 
 fn mkdir(path: &Path) -> Result<()> {
     std::fs::create_dir_all(path).about(path.display())
+}
+
+/// The socket of a D-Bus address: unix:path=SOCKET,...;...
+pub fn bus_socket(address: &OsStr) -> Option<PathBuf> {
+    let first = address.to_str()?.split(';').next()?.strip_prefix("unix:")?;
+    first.split(',').find_map(|p| p.strip_prefix("path=")).map(PathBuf::from)
+}
+
+/// The system bus for HELPER: the filter with its services alone (host/src/buses.rs), where the world has one; a test's world has the environment's.
+pub fn bus_address(w: &World, helper: &str) -> Option<OsString> {
+    let own = w.at.run.join("bus").join(helper);
+    if is_socket(&own) {
+        let mut address = OsString::from("unix:path=");
+        address.push(own);
+        return Some(address);
+    }
+    env("DBUS_SYSTEM_BUS_ADDRESS")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bus_addresses() {
+        let socket = |a: &str| bus_socket(OsStr::new(a));
+        assert_eq!(socket("unix:path=/run/bus"), Some("/run/bus".into()));
+        assert_eq!(socket("unix:guid=1,path=/run/bus,x=y;unix:path=/other"), Some("/run/bus".into()));
+        assert_eq!((socket("unix:abstract=/x"), socket("tcp:host=a,path=/x"), socket("")), (None, None, None));
+    }
 }

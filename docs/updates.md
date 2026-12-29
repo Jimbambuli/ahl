@@ -9,7 +9,7 @@ when the user says so, and it runs from AHL's next start on. The old file stays 
 
 ## How it works
 
-`broker/update.sh` does it with AppImageUpdate's `appimageupdatetool`, which is part of the AppImage; GnuPG's `gpg` has to be installed. The tool asks the update site for
+`rust/update` does it with AppImageUpdate's `appimageupdatetool`, which is part of the AppImage; GnuPG's `gpg` has to be installed. The tool asks the update site for
 `ahl-ARCH.AppImage.zsync`, which names the file of the newest release, and loads only the parts that differ.
 
 - It takes a file only with a signature of the key the running one is signed with.

@@ -2,7 +2,7 @@
 //! client of the sound server per process and one more per app whose stream is on an app bus. In a sandbox of its own (ahl sandbox helper), whose
 //! one way out is the server's socket. Only the server PULSE_SERVER names is used (the launcher's, never guessed) and none is started.
 //!
-//! ahl_audio_pulse --server: what the sound server calls itself (broker/host.sh: PipeWire has PulseAudio's socket, too).
+//! ahl_audio_pulse --server: what the sound server calls itself (host/src/sound.rs: PipeWire has PulseAudio's socket, too).
 
 mod nodes;
 mod pulse;

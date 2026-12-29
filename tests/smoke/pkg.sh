@@ -24,7 +24,7 @@ KP=\$!; for i in \$(seq 50); do [ -S $XDG_RUNTIME_DIR/ahl ] && break; sleep 0.2;
 export WAYLAND_DISPLAY=ahl
 python3 -I $T/broker/notifyd.py $O/notify.log > $O/notifyd.log 2>&1 &
 NP=\$!
-T=$T CLI=${AHL_TEST_CLI:-$T/broker/ahl} O=$O APPS=$RUN/ahl/apps APPSLOG=$RUN/ahl/log DATA=$XDG_DATA_HOME
+T=$T CLI=${AHL_TEST_CLI:-$T/own/bin/ahl} O=$O APPS=$RUN/ahl/apps APPSLOG=$RUN/ahl/log DATA=$XDG_DATA_HOME
 drive() { local p=\$1; shift; python3 -I $T/broker/appdrive.py $O $RUN/ahl/log/\$p.log $O/hooks $(readlink -f $T/own)/bin/fakein \$p "\$@" > $O/drive-\$p.txt 2>&1; local r=\$?; cat $O/drive-\$p.txt; [ \$r = 0 ] && ! grep -q '^FAIL' $O/drive-\$p.txt; }
 waitlog() { for i in \$(seq \$(( \${3:-60} * 10 ))); do grep -qaE "\$2" "\$1" 2>/dev/null && return 0; sleep 0.1; done; echo "timeout: \$2 in \$1"; return 1; }
 desktop_exec() { local e=$XDG_DATA_HOME/applications/io.github.Jimbambuli.AHL.\$1.desktop; [ -f \$e ] || { echo "no desktop entry \$e"; return 1; }
@@ -36,7 +36,7 @@ exit \$RC
 IN
 # the session, the world and the bus end with this script, whatever its end (dbus-run-session's bus outlives one that is killed; dbus-daemon may lose a parent-death signal when
 # it starts): a process of its own, whose command line does not name the test, waits for that end
-export CLI=${AHL_TEST_CLI:-$T/broker/ahl}
+export CLI=${AHL_TEST_CLI:-$T/own/bin/ahl}
 exec 3< <(exec dbus-daemon --nofork --print-address --config-file=$T/data/bus.conf); BUS=$!
 setsid bash -c 'tail --pid=$1 -f /dev/null; timeout 60 "$CLI" stop; kill $2' - $$ $BUS 3<&- > /dev/null 2>&1 < /dev/null & END=$!
 read -r DBUS_SESSION_BUS_ADDRESS <&3 || { echo "pkg.sh: no session bus"; exit 1; }; export DBUS_SESSION_BUS_ADDRESS

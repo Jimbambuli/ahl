@@ -36,14 +36,7 @@ aosp    flock                util-linux            util-linux                -  
 aosp    findmnt              util-linux            util-linux                -                                   -                     -
 aosp    flatpak              flatpak               flatpak                   -                                   -                     -
 aosp    mksquashfs           squashfs-tools        squashfs-tools            -                                   -                     -
-run     bash                 bash                  bash                      bash                                bash                  bash
-run     sha512sum            coreutils             coreutils                 coreutils                           coreutils             coreutils
-run     unzip                unzip                 unzip                     unzip                               unzip                 unzip
-run     flock                util-linux            util-linux                util-linux                          flock                 util-linux
-run     getent               libc-bin              glibc-common              glibc                               musl-utils            glibc
 run     xdg-dbus-proxy       xdg-dbus-proxy        xdg-dbus-proxy            xdg-dbus-proxy                      xdg-dbus-proxy        xdg-dbus-proxy
-run     find                 findutils             findutils                 findutils                           findutils             findutils
-run     awk                  awk                   gawk                      gawk                                busybox               gawk
 run     lib:libvulkan.so.1   libvulkan1            vulkan-loader             vulkan-icd-loader                   vulkan-loader         libvulkan1
 run     lib:libgtk-3.so.0    libgtk-3-0t64|libgtk-3-0 gtk3                   gtk3                                gtk+3.0               libgtk-3-0
 wants   vulkan-driver        mesa-vulkan-drivers|vulkan-icd mesa-vulkan-drivers       vulkan-driver                       -                     -

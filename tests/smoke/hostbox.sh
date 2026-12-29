@@ -1,4 +1,4 @@
-# Smoke test "hostbox" (sourced by pkg.sh): what the world, started by the command line, sees of the desktop (broker/host.sh): AHL's data, the folders
+# Smoke test "hostbox" (sourced by pkg.sh): what the world, started by the command line, sees of the desktop (rust/host): AHL's data, the folders
 # switched on, its menu entries and sockets, no other file of the home, no other socket, only the names of data/dbus-names.txt on the buses; the desktop's portals
 # treat it as a Flatpak (documents, thread numbers). The desktop's files are the test's own markers, seen through the root of the broker's process.
 # env HOSTBOX_LOOK=1: only the list of what is there (view.txt), no checks (to compare with another tree)

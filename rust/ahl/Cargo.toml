@@ -9,7 +9,12 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-base.workspace = true
+base = { workspace = true, features = ["signals"] }
 sandbox.workspace = true
+host.workspace = true
 world.workspace = true
+backup.workspace = true
+update.workspace = true
+checks.workspace = true
 rustix.workspace = true
+miniz_oxide = "=0.8.9"   # deflate: the members of an app's bundle

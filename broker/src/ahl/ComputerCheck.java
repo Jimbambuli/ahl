@@ -5,7 +5,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
-/** Does this computer suit AHL? Asked beside the broker's sandbox, which does not see the machine (broker/check.sh: checks_serve). */
+/** Does this computer suit AHL? Asked beside the broker's sandbox, which does not see the machine (rust/checks). */
 final class ComputerCheck {
     private ComputerCheck() {}
 

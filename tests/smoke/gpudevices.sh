@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test "gpudevices": a graphics driver whose device files AHL does not know. A copy of the broker's scripts that knows no /dev/dri stands for it, on a machine with a real card:
+# Smoke test "gpudevices": a graphics driver whose device files AHL does not know. AHL's program with another name in the place of /dev/dri stands for it, on a machine with a real card:
 # what ahl check and the start say, then the user's file gpu-devices, with which the same AHL draws on the card; and that the world has no way to that file.
 # usage: gpudevices.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); P=io.github.jimbambuli.ahl.gesturetest
@@ -13,9 +13,16 @@ trap 'ahl stop > /dev/null 2>&1; cp -r $H/ahl/log $O/ 2> /dev/null; findmnt -rn 
 $T/own/bin/ahl_check vulkan 2> /dev/null | grep -q '^gpu ' || { echo "ok   no graphics card here: not tested" | tee $O/summary.txt; exit 0; }
 # (the card's driver alone, else Mesa's for the processor draws in its place)
 for f in /usr/share/vulkan/icd.d/*.json; do ! VK_DRIVER_FILES=$f timeout 10 $T/own/bin/ahl_check vulkan 2> /dev/null | grep -q '^gpu ' || export VK_DRIVER_FILES=$f; done
-for f in $T/*; do [ ${f##*/} = broker ] || ln -s $(readlink -f $f) $H/tree/${f##*/}; done
-cp -rL $T/broker $H/tree/broker; sed -i 's|local d l="/dev/dri$|local d l="|' $H/tree/broker/layout.sh
-unset AHL_TREE AHL_B AHL_N; ahl() { timeout 200 $H/tree/broker/ahl "$@"; }
+for f in $T/*; do [ ${f##*/} = own ] || ln -s $(readlink -f $f) $H/tree/${f##*/}; done
+cp -r $(readlink -f $T/own) $H/tree/own; chmod -R u+w $H/tree/own
+# (the list of sandbox/src/gpu.rs: its first name, of the same length)
+python3 -I - $H/tree/own/bin/ahl <<'E' || exit 1
+import sys
+all = open(sys.argv[1], "rb").read()
+assert b"/dev/dri" in all, "no /dev/dri in the program"
+open(sys.argv[1], "wb").write(all.replace(b"/dev/dri", b"/dev/dr_"))
+E
+unset AHL_TREE AHL_B AHL_N; ahl() { timeout 200 $H/tree/own/bin/ahl "$@"; }
 ahl check > $O/check.txt 2>&1
 AHL_GPU_DEVICES=$(ls /dev/dri/render* | head -1) ahl check > $O/checkenv.txt 2>&1
 t=$SECONDS; ahl headless > $O/closed.txt 2>&1; r1=$? t=$((SECONDS - t))
