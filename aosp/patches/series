@@ -46,7 +46,6 @@ frameworks/base frameworks-base-0028-thermal-listener-outlives-its-manager.diff 
 frameworks/base frameworks-base-0029-window-transaction-within-an-action.diff windows
 frameworks/base frameworks-base-0030-caller-of-an-rpc-transaction.diff rpc-binder
 frameworks/base frameworks-base-0031-fs-verity-of-the-apps-file-system.diff desktop-kernel
-frameworks/base frameworks-base-0032-rank-of-a-task-that-hides.diff windows
 frameworks/base frameworks-base-0033-background-starts-of-a-hidden-window.diff windows
 frameworks/base frameworks-base-0034-rotation-without-a-remote.diff windows
 frameworks/base frameworks-base-0035-window-transactions-of-the-system.diff windows
