@@ -4,6 +4,7 @@ filegroup {
     name: "ahl_hwc3_wayland_srcs",
     srcs: [
         "BufferReader.cpp",
+        "DataDevice.cpp",
         "TextInput.cpp",
         "WaylandFrameComposer.cpp",
     ],
