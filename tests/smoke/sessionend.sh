@@ -20,6 +20,7 @@ chk "... as a device shuts down: AOSP's ShutdownThread to its low-level shutdown
   "grep -q 'session end: the machine shuts down' $O/broker.log && grep -q 'ShutdownThread: Performing low-level shutdown' $L && grep -q 'sys.powerctl: the broker ends\|the broker ended' $O/broker.log"
 chk "... logind's delay inhibitor released with it" "for i in \$(seq 50); do grep -q '^released shutdown delay' $O/deskfake.log && break; sleep 0.1; done; grep -q '^released shutdown delay' $O/deskfake.log"
 chk "... no sandbox started after the session's end" "! sed -n '/session end: /,\$p' $O/broker.log | grep -q 'hals: started\|zygote of .*: its socket'"
+chk "... the app ended before the broker and its render server: no crash of it" "grep -q 'system zygote: the apps ended with the world in ' $O/broker.log && ! grep -aq 'Fatal signal' $L"
 world_stop
 exec 7>&-; wait $DF
 world_end
