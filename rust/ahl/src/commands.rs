@@ -173,6 +173,11 @@ fn is_size(size: &str, digits: usize) -> bool {
 }
 
 fn headless(c: &mut Command, size: &str) -> Done<()> {
+    // (one that has just ended leaves processes for a moment)
+    let until = Instant::now() + Duration::from_secs(2);
+    while c.ahl.running() && !c.ahl.serving() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
     if c.ahl.running() {
         return failed(1, "AHL runs already, end it first: ahl stop");
     }
