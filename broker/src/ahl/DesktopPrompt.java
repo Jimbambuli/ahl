@@ -59,6 +59,7 @@ final class DesktopPrompt extends IBiometricSysuiEvents.Stub {
             catch (android.content.pm.PackageManager.NameNotFoundException e) { }
             // the dialog the app asked for: its window is activated as the app's own start would be
             DesktopTasks.systemStartFor(AppConfig.DESKTOP_FILES, appUid);
+            DesktopTasks.dialogFor(PROMPT, opPackageName);
             try {
                 ctx.startActivityAsUser(i, UserHandle.CURRENT);
                 D.log("broker: biometric prompt of " + opPackageName + " (request " + requestId + "): the dialog started");

@@ -233,7 +233,8 @@ Named deviations and limits:
   (`DesktopPrompt`) starts for BiometricService. It has AOSP's texts (the app's title, subtitle, description and negative
   button, else Cancel; "Touch the fingerprint sensor", "Not recognized", the fingerprint service's errors) and starts the
   sensor when it shows, as AuthController; its negative button, Cancel, Back, a tap outside and the desktop closing its
-  window end the prompt as on a device. With a screen lock it has the device credential's view (PIN, password or pattern,
+  window end the prompt as on a device. It is the child of the window of the app that asked and modal to it (xdg-dialog), so the
+  desktop gives it the focus as Android does. With a screen lock it has the device credential's view (PIN, password or pattern,
   below). Not there: the app's logo and content view, the animations.
 
 ## No HAL at all: Bluetooth (a named exception)

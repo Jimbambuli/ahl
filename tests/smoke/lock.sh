@@ -39,6 +39,12 @@ ended() {   # NAME
 since_wait() { local i; for i in $(seq 150); do since | grep -q "$1" && return 0; sleep 0.1; done; return 1; }
 # the keyguard's prompt once the user is unlocked: Settings' ConfirmDeviceCredentialActivity asks with BiometricPrompt
 reprompt() { focus BiometricPrompt 60; }
+# raise CAPTION: the desktop activates the window with that title, as a click in its task bar does (KWin's scripting)
+raise() {
+  printf 'for (const w of workspace.windowList()) if (w.caption.startsWith("%s")) workspace.activeWindow = w;\n' "$1" > $O/raise.js
+  local i=$(gdbus call --session -d org.kde.KWin -o /Scripting -m org.kde.kwin.Scripting.loadScript $O/raise.js raise$RANDOM | grep -oE '[0-9]+')
+  gdbus call --session -d org.kde.KWin -o /Scripting/Script$i -m org.kde.kwin.Script.run >> $O/drive.txt 2>&1
+}
 prompt() { await 60 eval "dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*ConfirmLockPassword'"; }
 
 WORLD_MAX_S=260 world_start
@@ -94,6 +100,10 @@ text 0005; key ENTER; prompt && echo "b-five-prompt ok" >> $O/steps.txt; kg > $O
 await 10 eval "dlg | grep -q 'Too many incorrect attempts'" && echo "b-wrong-0005 ok" >> $O/steps.txt; dlg > $O/b-timeout.txt; await 90 eval "! dlg | grep -q 'Too many'"
 sleep 1; text 1234; key ENTER; await 20 eval "kg | grep -q 'showing false'"; kg >> $O/b-kg-five.txt; sleep 4   # (its window stays 3 s)
 reprompt && { text 1234; key ENTER; }; step b-after-timeout 'DEV bio succeeded 1'; sleep 1
+# locked by the display's sleep: the prompt's dialog has the window that asked for it below it; whichever of the two the desktop maps last or activates, the dialog has the focus
+key SLEEP; await 20 eval "kg | grep -q 'showing true.*relocked true'"; key WAKEUP; reprompt && echo "b-wake-prompt ok" >> $O/steps.txt; sleep 1
+raise 'Screen lock'; sleep 1; dumpsys activity activities 2>/dev/null | grep -a 'mCurrentFocus=' > $O/b-raised.txt; raise 'Verify it'; sleep 1
+text 1234; key ENTER; await 20 eval "kg | grep -q 'showing false'"; sleep 4   # (its window stays 3 s)
 ended pin
 # the dialog's process ends while it shows: the app hears that it is cancelled
 bprompt credential; app_kill $DF; step b-dialog-died 'DEV bio error 10 '; sleep 3
@@ -294,6 +304,8 @@ chk "world 2: a wrong PIN in the dialog: told, counted, the process lives (shot-
 chk "world 2: ... five of them: a timeout counted down (shot-timeout.png), then the right PIN" "stepped b-wrong-0004 && stepped b-five-prompt && stepped b-wrong-0005 && stepped b-after-timeout"
 chk "world 2: ... Android locked by them, as a device (lockNow), and the keyguard's prompt there at once" "grep -q 'showing true.*prompting true relocked true' $O/b-kg-five.txt && tail -1 $O/b-kg-five.txt | grep -q 'showing false'"
 chk "world 2: the dialog's process ended while it showed: the app gets a cancel" "stepped b-dialog-died"
+chk "world 2: locked by the display's sleep: Android's prompt has the focus" "stepped b-wake-prompt"
+chk "world 2: ... it keeps it when the desktop activates the window below it" "grep -q BiometricPrompt $O/b-raised.txt"
 chk "world 2: locked by the display's sleep, the process ended: still locked, Android's prompt, the PIN unlocks" \
   "grep -q 'showing true.*relocked true' $O/b-kg-relocked.txt && stepped b-relocked-prompt && grep -q 'showing false' $O/b-kg-confirmed.txt"
 chk "world 2: ... the process ended right after the PIN: no second prompt, unlocked" "grep -q ResumedActivity $O/b-after-confirmed.txt && ! grep -q 'DesktopKeyguardPrompt\|ConfirmLockPassword\|ConfirmDeviceCredential\|DesktopBiometricPrompt' $O/b-after-confirmed.txt && [ \$(grep -c 'showing false' $O/b-kg-confirmed.txt) = 2 ]"
