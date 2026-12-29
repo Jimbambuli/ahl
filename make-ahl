@@ -100,7 +100,7 @@ distribution() {
     *" debian "*|*" ubuntu "*) DCOL=0 DGET="sudo apt install";;
     *" fedora "*|*" rhel "*) DCOL=1 DGET="sudo dnf install";;
     *" arch "*) DCOL=2 DGET="sudo pacman -S --needed";;
-    *" alpine "*) DCOL=3 DGET="sudo apk add";;
+    *" alpine "*) DCOL=3 DGET="$(command -v sudo > /dev/null && echo sudo || echo doas) apk add";;
     *suse*) DCOL=4 DGET="sudo zypper install";;
   esac
 }
@@ -112,6 +112,7 @@ lacking() {
       pc:*) pkg-config --exists ${1#pc:} 2> /dev/null;;
       py:*) python3 -c "import ${1#py:}" 2> /dev/null;;
       lib:*) python3 -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1])' ${1#lib:} 2> /dev/null;;
+      coreutils) rm --version 2> /dev/null | grep -q coreutils;;   # (BusyBox' lack options)
       cargo) (. $R/components/linux.sh; linux_cargo) > /dev/null 2>&1;;   # (one that is new enough)
       *) command -v $1 > /dev/null;;
     esac

@@ -3,7 +3,7 @@
 cd ~; . in/distribution.sh; mkdir -p out log
 echo "$(. /etc/os-release; echo $PRETTY_NAME), kernel $(uname -r)"
 for V; do mkdir -p src/$V; tar -xf in/runtime.tar -C src/$V; echo $V > src/$V/VERSION; done
-bash src/$1/make-ahl packages check > log/check 2>&1; p=$(sed -n 's/.*sudo [a-z]* \(install\|-S --needed\|add\) //p' log/check)
+bash src/$1/make-ahl packages check > log/check 2>&1; p=$(sed -n 's/.*\(sudo\|doas\) [a-z]* \(install\|-S --needed\|add\) //p' log/check)
 add $TOOLS $p > log/add 2>&1; r=$?; chk "the packages it names: $p" "[ $r = 0 ]"; [ $r = 0 ] || tail -5 log/add
 bash src/$1/make-ahl packages check > log/check 2>&1; r=$?; chk "nothing is missing" "[ $r = 0 ]"; [ $r = 0 ] || tail -3 log/check
 if [ $KIND = apk ]; then $SU addgroup claude abuild > /dev/null 2>&1; abuild-keygen -a -n > log/key 2>&1; $SU cp ~/.abuild/*.rsa.pub /etc/apk/keys/; fi

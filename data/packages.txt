@@ -6,6 +6,7 @@
 # a|b: either, the first that the distribution has (Ubuntu 24.04's cargo is too old for rust/, so it has a newer one beside it)
 # USE   WHAT                 Debian/Ubuntu         Fedora                    Arch                                Alpine                openSUSE
 both    bash                 bash                  bash                      bash                                bash                  bash
+both    coreutils            coreutils             coreutils                 coreutils                           coreutils             coreutils
 both    cc                   gcc,libc6-dev         gcc                       gcc                                 build-base,linux-headers gcc
 both    cargo                cargo-1.89|cargo      cargo                     rust                                cargo                 cargo
 both    meson                meson                 meson                     meson                               meson                 meson
