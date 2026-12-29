@@ -1,6 +1,6 @@
 package io.github.jimbambuli.ahl.perftest;
 
-/** Draws a moving bar every frame (with Vulkan, as hwui; with the extra "gl" a scene of its own with GLES, "work" loops a pixel, "swap" its swap interval), with a mark in the lower left corner that a finger or click turns white or dark, and plays a quiet 440 Hz tone (AudioTrack, streaming) while it is shown. With the extra
+/** Draws a moving bar every frame (with Vulkan, as hwui; with the extra "gl" a scene of its own with GLES, "work" loops a pixel, "swap" its swap interval; the frames it drew are in the log each second), with a mark in the lower left corner that a finger or click turns white or dark, and plays a quiet 440 Hz tone (AudioTrack, streaming) while it is shown. With the extra
  *  "crash" it throws on its main thread after a second: a crash with its stack for the page Troubleshooting. */
 public final class Main extends android.app.Activity {
     private volatile boolean playing;
