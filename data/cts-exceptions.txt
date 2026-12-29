@@ -1566,3 +1566,24 @@ libcore.android.system.OsTest#test_readlink
 
 [open: the hole punched into the window above an embedded view does not show in the touchable region within the test's time (three runs of three, no regression)]
 android.view.surfacecontrol.cts.SurfaceControlViewHostTests#testEmbeddedViewReceivesInputOnBottom
+
+[the Private Compute Core of Android 17: no sandbox apart from the app's and no data of its own for it yet (tests/smoke/pcc.sh, installd destroyPccData in data/system-services.txt), so no component of it runs: "Failed to bind", a timeout, or its FileManager refuses]
+com.android.cts.pcc.service.nonpccclient.BlobStoreCommunicationTest#testCrossAppPccToPccAccessAllowed
+com.android.cts.pcc.service.nonpccclient.BlobStoreCommunicationTest#testNonPccAppCannotReadPccBlob
+com.android.cts.pcc.service.nonpccclient.BlobStoreCommunicationTest#testPccAppCanReadNonPccBlob
+com.android.cts.pcc.service.nonpccclient.PccServiceTest#bind_assertPccBinderObject
+com.android.cts.pcc.service.nonpccclient.PccServiceTest#bind_sendBinder_throws
+com.android.cts.pcc.service.nonpccclient.PccServiceTest#bind_sendCustomParcelable_throws
+com.android.cts.pcc.service.nonpccclient.PccServiceTest#bind_sendParcelableWithDepth101_throws
+com.android.cts.pcc.service.nonpccclient.PccServiceTest#bind_sendReadOnlySharedMemory_doesNotThrow
+com.android.cts.pcc.service.nonpccclient.PccServiceTest#bind_sendWritablePfd_throws
+com.android.cts.pcc.service.nonpccclient.PccServiceTest#bind_sendWritableSharedMemory_worksAsExpected
+android.os.cts.FileManagerHostTest#testCopyFileToPcc
+android.os.cts.FileManagerHostTest#testCopyFolderToPcc
+android.os.cts.FileManagerHostTest#testMoveFileOverwriteToPcc
+android.os.cts.FileManagerHostTest#testMoveFileToPcc
+android.os.cts.FileManagerHostTest#testMoveFolderToPcc
+android.voiceinteraction.cts.PccHotwordDetectionServiceTest#testHotwordDetectionService_isRunningInPcc
+android.server.wm.BackgroundActivityLaunchTest#testPcc_whenBackground_blocked
+android.server.wm.BackgroundActivityLaunchTest#testPcc_whenPip_blocked
+android.server.wm.BackgroundActivityLaunchTest#testPcc_whenVisible_allowed
