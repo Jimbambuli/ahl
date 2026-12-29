@@ -90,7 +90,7 @@ chk "Android's resolution holds from the next start ($(grep '^size' $O/steps.txt
 near() { awk -v n="$1 " -v w=$2 'index($0, n) == 1 {split(substr($0, length(n) + 1), f, " "); ok = f[1] >= w - 4 && f[1] <= w + 2 && (f[2] != "average" || f[3] <= w + 2)} END {exit !ok}' $O/steps.txt; }   # NOTE FPS
 chk "the limit's row names the desktop's rate ($(grep '^row' $O/steps.txt))" "grep -q '^row as the desktop (60 FPS)' $O/steps.txt"
 chk "«Economical» is half the desktop's rate ($(grep '^economical' $O/steps.txt))" "near economical 30"
-chk "the limit stays while the desktop changes to 100 Hz ($(grep '^live' $O/steps.txt))" "near live 30"
+chk "the limit follows the desktop's change to 100 Hz beside the running game ($(grep '^live' $O/steps.txt))" "near live 50"
 chk "a limited game's lower composition rate is not taken for the display's" "! grep -vqE ' of (60|100|99|59)[.0-9]* Hz' $O/limits.txt && [ \$(wc -l < $O/limits.txt) -lt 30 ]"
 chk "the limit follows a desktop of 100 Hz at the next start ($(grep '^at 100' $O/steps.txt))" "near 'at 100' 50"
 chk "as the desktop: a game draws at its whole rate, not at 60 ($(grep '^whole' $O/steps.txt))" "near 'whole 100' 100"

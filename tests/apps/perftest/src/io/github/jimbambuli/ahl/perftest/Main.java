@@ -7,7 +7,10 @@ public final class Main extends android.app.Activity {
     static volatile boolean mark;   // white
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
-        if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) mark = !mark;
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+            mark = !mark;
+            android.util.Log.i("perftest", "mark " + mark);
+        }
         return super.dispatchTouchEvent(e);
     }
 
