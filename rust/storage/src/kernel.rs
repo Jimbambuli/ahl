@@ -59,7 +59,8 @@ pub fn owner(namespace: impl AsFd) -> io::Result<OwnedFd> {
     Ok(unsafe { ioctl(namespace, OwnerOf) }?)
 }
 
-/// RUN in a child process, which ends with it: its number. Only for a process of one thread, which this one's programs are.
+/// RUN in a child process, which ends with it: its number. The condition, which the kernel does not check: the caller has one thread (storagemount starts none), else a lock
+/// another one holds stays held in the child.
 pub fn forked(run: impl FnOnce() -> io::Result<()>) -> io::Result<i32> {
     // SAFETY: no other thread holds a lock that the child would wait for; it leaves without the parent's clean-up
     match unsafe { fork() } {

@@ -58,11 +58,7 @@ impl App {
             Some(list) => Some(lines(Path::new(&list))?.iter().map(|p| text(p)).collect::<Result<_>>()?),
             None => None,
         };
-        let dir = match env("AHL_APP_DIR") {
-            _ if !others.is_empty() => w.at.apps.join(format!("uid-{uid}")),
-            Some(d) => d.into(),
-            None => w.at.apps.join(&package),
-        };
+        let dir = w.at.apps.join(if others.is_empty() { package.clone() } else { format!("uid-{uid}") });
         Ok(App { no_data: env("AHL_APP_NO_DATA").is_some(), package, uid, others, system, dir })
     }
 

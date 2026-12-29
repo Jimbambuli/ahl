@@ -269,8 +269,26 @@ impl Step {
     }
 }
 
-fn pair() -> io::Result<(OwnedFd, OwnedFd)> {
-    Ok(socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, SocketFlags::CLOEXEC, None)?)
+/// A process of this program's for a while, and this one's end of the socket between them. Neither has the other's end: each hears when the other ends.
+struct Beside {
+    end: OwnedFd,
+    pid: i32,
+}
+
+impl Beside {
+    fn runs(run: impl FnOnce(&OwnedFd) -> io::Result<()>) -> Result<Beside> {
+        let (end, its) = socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, SocketFlags::CLOEXEC, None).about("a socket")?;
+        let mut mine = Some(end);
+        let pid = kernel::forked(|| {
+            drop(mine.take()); // (the copy the new process has)
+            run(&its)
+        })
+        .about("a process")?;
+        mine.map(|end| Beside { end, pid }).ok_or_else(|| Failed::new("a process"))
+    }
+    fn went_well(&self) -> bool {
+        went_well(self.pid)
+    }
 }
 fn told(by: &OwnedFd) -> io::Result<Vec<OwnedFd>> {
     let got = message::receive(by, &mut [0; 1])?;
@@ -287,50 +305,46 @@ fn went_well(pid: i32) -> bool {
 /// and that one, whose uid is still to be said.
 pub fn users() -> Result<[OwnedFd; 2]> {
     let (u, g) = (geteuid().as_raw(), getegid().as_raw());
-    let (here, there) = pair().about("a socket")?;
-    let pid = kernel::forked(|| {
+    let it = Beside::runs(|there| {
         kernel::own_user_namespace()?;
         std::fs::write("/proc/self/uid_map", format!("0 {u} 1"))?;
         std::fs::write("/proc/self/gid_map", format!("0 {g} 1"))?;
         std::fs::write("/proc/sys/user/max_user_namespaces", "1")?;
-        tell(&there)?;
-        told(&there)?;
+        tell(there)?;
+        told(there)?;
         kernel::own_user_namespace()?;
-        tell(&there)?;
-        told(&there).map(drop)
-    })
-    .about("a process")?;
+        tell(there)?;
+        told(there).map(drop)
+    })?;
     let next = || {
-        told(&here).about("the sandbox' user namespaces")?;
-        let p = format!("/proc/{pid}/ns/user");
+        told(&it.end).about("the sandbox' user namespaces")?;
+        let p = format!("/proc/{}/ns/user", it.pid);
         let fd = open(&p, OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty()).about(p)?;
-        tell(&here).about("the sandbox' user namespaces")?;
+        tell(&it.end).about("the sandbox' user namespaces")?;
         Ok(fd)
     };
     let both = [next()?, next()?];
-    went_well(pid).then_some(both).ok_or_else(|| Failed::new("the sandbox' user namespaces"))
+    it.went_well().then_some(both).ok_or_else(|| Failed::new("the sandbox' user namespaces"))
 }
 
 /// The uid of the inner namespace. Its processes are not dumpable, so their maps are closed: a process of this program's goes in for a moment.
 fn identity(users: &OwnedFd, proc: &OwnedFd, owner: Owner) -> Result<()> {
     // (the system's packages: AID_SYSTEM)
     let uid = if let Owner::App(uid) = owner { uid } else { 1000 };
-    let (here, there) = pair().about("a socket")?;
-    let pid = kernel::forked(|| {
+    let it = Beside::runs(|there| {
         move_into_link_name_space(users.as_fd(), Some(LinkNameSpaceType::User))?;
         set_dumpable_behavior(DumpableBehavior::Dumpable)?;
-        tell(&there)?;
-        told(&there).map(drop)
-    })
-    .about("a process")?;
-    let written = told(&here).about("the app's uid").and_then(|_| {
+        tell(there)?;
+        told(there).map(drop)
+    })?;
+    let written = told(&it.end).about("the app's uid").and_then(|_| {
         for map in ["uid_map", "gid_map"] {
-            let fd = openat(proc, format!("{pid}/{map}"), OFlags::WRONLY | OFlags::CLOEXEC, Mode::empty()).about(map)?;
+            let fd = openat(proc, format!("{}/{map}", it.pid), OFlags::WRONLY | OFlags::CLOEXEC, Mode::empty()).about(map)?;
             Write::write_all(&mut std::fs::File::from(fd), format!("{uid} 0 1").as_bytes()).about(map)?;
         }
         Ok(())
     });
-    if let Some(p) = Pid::from_raw(pid) {
+    if let Some(p) = Pid::from_raw(it.pid) {
         let _ = kill_process(p, Signal::KILL);
         let _ = waitpid(Some(p), WaitOptions::empty());
     }
@@ -338,26 +352,22 @@ fn identity(users: &OwnedFd, proc: &OwnedFd, owner: Owner) -> Result<()> {
 }
 
 /// The process in the render server's sandbox that puts its app's cache there: that sandbox is beside the app's, neither has a right in the other.
-struct Cache {
-    to: OwnedFd,
-    pid: i32,
-}
+struct Cache(Beside);
 
 impl Cache {
     fn begin(server: OwnedFd, at: &Path) -> Result<Cache> {
         let user = kernel::owner(&server).about("the render server's sandbox")?;
-        let (to, from) = pair().about("a socket")?;
-        let pid = kernel::forked(|| {
-            let tree = told(&from)?.pop().ok_or(Errno::BADF)?;
+        let it = Beside::runs(|from| {
+            let tree = told(from)?.pop().ok_or(Errno::BADF)?;
             let done = enter(&user, &server).and_then(|()| put(&tree, at));
             done.map_err(|e| io::Error::other(e.text))
         });
-        Ok(Cache { to, pid: pid.about("a process")? })
+        it.map(Cache)
     }
     fn end(&self, tree: &OwnedFd) -> Result<()> {
         let fd: BorrowedFd = tree.as_fd();
-        message::send(&self.to, b"x", &[fd]).about("the render server's cache")?;
-        went_well(self.pid).then_some(()).ok_or_else(|| Failed::new("the render server's cache"))
+        message::send(&self.0.end, b"x", &[fd]).about("the render server's cache")?;
+        self.0.went_well().then_some(()).ok_or_else(|| Failed::new("the render server's cache"))
     }
 }
 

@@ -1,5 +1,5 @@
 // LD_PRELOAD of AOSP's app zygote and its forked app processes (bionic, device ART; ahl sandbox appzygote): the app's sandbox
-// maps one uid and gives only the zygote two capabilities (ahl sandbox; in a Flatpak none), so calls AOSP's zygote makes as root are reported as success without effect
+// maps one uid and gives only the zygote two capabilities, until its first fork a third (settle), so calls AOSP's zygote makes as root are reported as success without effect
 // (NAMED DEVIATION): unshare(NEWNS), mount MS_SLAVE, PR_CAPBSET_DROP, setgroups, setresuid/gid, setpriority,
 // PR_SET_DUMPABLE 1 of an isolated process while it is specialized, capset, chown,
 // chmod on read-only mounts.
@@ -747,7 +747,8 @@ static void ends(const char* what) {
     _exit(1);
 }
 // Out of the machine's network into one of its own with nothing but a loopback device. CLONE_NEWNET moves the calling thread alone, and a socket stays in the network it was made
-// in: with another thread or a socket that has a way out the process ends
+// in: with another thread or a socket of any family but AF_UNIX the process ends. AF_UNIX ones pass, though they still reach the machine's abstract names: the zygote's own, which
+// AOSP closes or opens anew in each process it forks (tests/smoke/reserve.sh looks in the app)
 static void leave_network(void) {
     int32_t threads = 0;
     DIR* d = opendir("/proc/self/task");
