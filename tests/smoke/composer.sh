@@ -40,9 +40,13 @@ if step refused; then echo refuse 100 30 > $O/fault.in; await 5 grep -q '^refuse
   chk "a buffer the desktop cannot read is shown all the same ($R; $(since | grep -oE 'the compositor refused a buffer.*' | head -1))" "grep -q '^refused' $O/fault.txt && seen refused-colour ee5500"
   whole "after it" refused; echo refuse 0 0 > $O/fault.in; await 5 grep -q '^refuse 0' $O/fault.txt; fi
 if step odd; then S0=$(flinger); layers odd; sleep 2
-  chk "a buffer whose rows the GPU driver does not take is refused, SurfaceFlinger goes on ($R; $(cat $L $WL/*.log | grep -oE 'AB24 100x30 with rows of.*' | head -1))" \
-    "grep -q '^odd 1' <<< '$R' && cat $L $WL/*.log | grep -q 'AB24 100x30 with rows of 404 bytes: no layout of' && [ -n '$S0' ] && [ \"\$(flinger)\" = '$S0' ]"
-  whole "after it" odd; layers small; chk "... and the next app's layer is shown" "seen odd-next ee5500"; fi
+  # AMD's driver wants rows aligned, Intel's takes these: refused with the reason told, or shown
+  G=$(cat $L $WL/*.log | grep -oE 'AB24 100x30 with rows of 404 bytes: no layout of.*' | head -1); [ -n "$G" ] || { seen odd ee5500 && G="taken by the GPU driver and shown"; }
+  chk "a buffer whose rows not every GPU driver takes is refused or shown, SurfaceFlinger goes on ($R; ${G:-neither})" "grep -q '^odd 1' <<< '$R' && [ -n '$G' ] && [ -n '$S0' ] && [ \"\$(flinger)\" = '$S0' ]"
+  whole "after it" odd
+  layers short; sleep 2; G=$(cat $L $WL/*.log | grep -oE 'AB24 100x30(: not a buffer of that size| with rows of 396 bytes: no layout of.*)' | head -1)
+  chk "a buffer whose rows are shorter than its pixels is refused everywhere, SurfaceFlinger goes on ($R; ${G:-not refused})" "grep -qE '^(short |not taken by gralloc)' <<< '$R' && [ -n '$G' ] && ! seen short ee5500 && [ \"\$(flinger)\" = '$S0' ]"
+  whole "after it" short; layers small; chk "... and the next app's layer is shown" "seen odd-next ee5500"; fi
 if step same; then layers same; chk "one memory described as a small, then as a large buffer ($R)" "grep -q '^same 2;' <<< '$R'"; whole "after it" same
   chk "... the large one is shown, not the small one stretched" "seen same-colour aa8822"; fi
 if step many; then layers many; S=$(since | grep -oE 'task [0-9]+: [0-9]+ subsurfaces' | awk '{if ($3 > m) m = $3} END {print m + 0}')

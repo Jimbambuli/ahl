@@ -18,6 +18,7 @@ public class Main extends Activity implements InputManager.InputDeviceListener {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        SystemClock.sleep(getIntent().getIntExtra("wait", 0));   // its window comes so many ms later
         TextView t = new TextView(this); t.setText("gamepad test"); setContentView(t);
         im = getSystemService(InputManager.class);
         im.registerInputDeviceListener(this, new Handler(getMainLooper()));

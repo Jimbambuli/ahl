@@ -406,8 +406,9 @@ static const char *buffers(void)
 
 /* A window's layers as the desktop's composer gets them: WHAT small (part of a buffer described as one of 100x30), same
    (then the whole of it as well), slow (frames whose GPU work takes 200 ms each, as fences; 3 s), quick (10 ms each;
-   from its end to SurfaceFlinger's word that the frame is done, in us), many (40 layers), manyblue (in another colour), odd (as
-   small, with rows of 404 bytes, which no GPU driver may take) */
+   from its end to SurfaceFlinger's word that the frame is done, in us), many (40 layers), manyblue (in another colour), manyglass (in that, transparent but for
+   their left eighth), manylater (as many, wider, in green after 16 s), odd (as
+   small, with rows of 404 bytes, which not every GPU driver takes), short (with rows of 396, less than its pixels) */
 struct rect { int32_t left, top, right, bottom; };
 static int forge(int (*recvHandle)(int, void **), const int *ints, int n, const int *fds, int nfds, void **b)
 {
@@ -451,7 +452,7 @@ static const char *layers(JNIEnv *e, const char *what, jobject surface)
 	for (int k = 0; k < 2; k++) {
 		if (AHardwareBuffer_allocate(&d, &buf[k]) || AHardwareBuffer_lock(buf[k], 3 << 4, -1, NULL, &px)) return "no buffer";
 		AHardwareBuffer_describe(buf[k], &d);
-		for (uint32_t i = 0; i < d.stride * d.height; i++) ((uint32_t *)px)[i] = !strcmp(what, "manyblue") ? 0xffee5500 : i % d.stride < 128 ? 0xff0055ee : 0xff2288aa;
+		for (uint32_t i = 0; i < d.stride * d.height; i++) ((uint32_t *)px)[i] = !strcmp(what, "manyblue") ? 0xffee5500 : !strcmp(what, "manyglass") ? (i % d.stride < 32 ? 0xffee5500 : 0) : !strcmp(what, "manylater") && k ? 0xff33cc22 : i % d.stride < 128 ? 0xff0055ee : 0xff2288aa;
 		AHardwareBuffer_unlock(buf[k], NULL);
 	}
 	void *w = ANativeWindow_fromSurface(e, surface);
@@ -459,15 +460,23 @@ static const char *layers(JNIEnv *e, const char *what, jobject surface)
 	void *t = ASurfaceTransaction_create();
 	int shown = 0;
 	if (!strncmp(what, "many", 4)) {
+		void *many[40];
 		for (int k = 0; k < 40; k++) {
 			void *c = ASurfaceControl_createFromWindow(w, "many");
-			const struct rect to = {(k % 8) * 32, k / 8 * 32, (k % 8) * 32 + 32, k / 8 * 32 + 32};
+			const int wide = !strcmp(what, "manylater") ? 50 : 32;
+			const struct rect to = {(k % 8) * wide, k / 8 * 32, (k % 8) * wide + wide, k / 8 * 32 + 32};
 			ASurfaceTransaction_setBuffer(t, c, buf[0], -1);
 			ASurfaceTransaction_setGeometry(t, c, &all, &to, 0);
 			ASurfaceTransaction_setZOrder(t, c, k + 1);
+			many[k] = c;
 			shown++;
 		}
 		ASurfaceTransaction_apply(t);
+		if (!strcmp(what, "manylater")) {
+			sleep(16);
+			for (int k = 0; k < 40; k++) ASurfaceTransaction_setBuffer(t, many[k], buf[1], -1);
+			ASurfaceTransaction_apply(t);
+		}
 	} else if (!strcmp(what, "slow") || !strcmp(what, "quick")) {
 		const int quick = *what == 'q';
 		void *c = ASurfaceControl_createFromWindow(w, "slow");
@@ -501,6 +510,7 @@ static const char *layers(JNIEnv *e, const char *what, jobject surface)
 		msg[8] ^= 0x10000;   /* GraphicBuffer's id: another buffer for SurfaceFlinger's caches */
 		msg[G_WIDTH] = msg[H_WIDTH] = 100; msg[G_HEIGHT] = msg[H_HEIGHT] = 30;
 		if (!strcmp(what, "odd")) msg[H_STRIDE0] = 404, msg[G_STRIDE] = msg[H_PIXEL_STRIDE] = 101;
+		if (!strcmp(what, "short")) msg[H_STRIDE0] = 396, msg[G_STRIDE] = msg[H_PIXEL_STRIDE] = 99;
 		if (forge(AHardwareBuffer_recvHandleFromUnixSocket, msg, n, fds, nfds, &made) || !made) return "not taken by gralloc";
 		ASurfaceTransaction_setBuffer(t, c, made, -1);
 		ASurfaceTransaction_setGeometry(t, c, &small, &at, 0);
