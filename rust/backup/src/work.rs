@@ -180,7 +180,7 @@ impl<R: Read> ReadSome for std::io::Take<R> {
     }
 }
 
-/// How far it is: at the terminal, else in a window (rust/splash) that reads the file run/work.
+/// How far it is: at the terminal, else in a window (rust/splash) that reads the file outside/work.
 struct Shown {
     terminal: bool,
     window: Option<Child>,
@@ -195,7 +195,7 @@ impl Shown {
         if !shown || s.terminal {
             return s;
         }
-        let path = b.at.run.join("work");
+        let path = b.at.outside.join("work");
         let Some(window) = &b.window else { return s };
         if std::fs::write(&path, format!("{what}\n")).is_ok() {
             if let (Ok(to), Ok(from)) = (File::options().append(true).open(&path), File::open(&path)) {

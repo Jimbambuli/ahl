@@ -155,7 +155,8 @@ fn left_out(done: &backup::Done) {
 
 /// What AHL Settings asked for between two worlds.
 pub fn asked(ahl: &Install, stop: BorrowedFd) -> Result<()> {
-    let done = backup_of(ahl, Some(stop)).asked(&mut |packages| entries(ahl, packages))?;
+    let Some(request) = ahl.asked("backup") else { return Ok(()) };
+    let done = backup_of(ahl, Some(stop)).asked(&request, &|id, write| document(ahl, id, write), &mut |packages| entries(ahl, packages))?;
     done.iter().for_each(left_out);
     Ok(())
 }

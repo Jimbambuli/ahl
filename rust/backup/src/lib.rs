@@ -8,8 +8,9 @@
 //! A restore unpacks beside the data (restore/) and takes only what AHL itself writes (unpack.rs), then the parts change places: what was there stays in earlier-N
 //! until the user deletes it.
 //!
-//! In the data directory `backup`: the outcome for AHL Settings (ahl.AppConfig: backup), KEY VALUE a line: what backup|restore, state done|cancelled|failed,
-//! why space|write|fat|file|newer|format|arch, file, size, earlier, time. run/backup: its request, a line each: backup|restore, data yes|no, the file.
+//! In outside/ `backup`: the outcome for AHL Settings (ahl.AppConfig: backup), KEY VALUE a line: what backup|restore, state done|cancelled|failed,
+//! why space|write|fat|file|newer|format|arch, file, size, earlier, time. Its request, the world's file run/backup, a line each: backup|restore, data yes|no, the document (the desktop's
+//! portal has the file the user picked, and says whether it is AHL's).
 
 #![forbid(unsafe_code)]
 
@@ -22,15 +23,18 @@ mod tests;
 mod unpack;
 mod work;
 
+use base::dir::Dir;
 use base::layout::Layout;
 use base::{About, Failed, Result};
+use rustix::fs::FileType;
+use rustix::io::Errno;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::{BufReader, ErrorKind};
 use std::os::fd::BorrowedFd;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::UNIX_EPOCH;
@@ -108,6 +112,10 @@ pub fn file_of(named: &Path) -> Result<PathBuf> {
 }
 
 impl Backup<'_> {
+    fn home(&self) -> Result<Dir> {
+        Dir::top(&self.at.home)
+    }
+
     fn real(&self) -> Result<PathBuf> {
         self.at.home.canonicalize().about(self.at.home.display())
     }
@@ -120,7 +128,7 @@ impl Backup<'_> {
             let _ = writeln!(text, "{k} {v}");
         }
         let _ = writeln!(text, "time {}", now());
-        let (new, at) = (self.at.home.join("backup.new"), self.at.home.join("backup"));
+        let (new, at) = (self.at.outside.join("backup.new"), self.at.outside.join("backup"));
         let _ = std::fs::write(&new, text).and_then(|()| std::fs::rename(new, at));
     }
 
@@ -140,23 +148,28 @@ impl Backup<'_> {
 
     /// Is Android's screen lock's key in this desktop's keyring (ahl.DesktopKey)? On another computer the recovery code opens it.
     pub fn locked(&self) -> bool {
-        self.at.sys.join("system/ahl_desktop_key").is_file()
+        matches!(self.home().and_then(|h| h.kind("broker/system/ahl_desktop_key")), Ok(Some(FileType::RegularFile)))
     }
 
     /// Into the file F, an absolute path; data: the apps' too.
     pub fn make(&self, f: &Path, data: bool) -> Result<Done> {
-        let size = self.outcome("backup", f, self.write(f, data))?;
+        self.make_(f, data, false)
+    }
+
+    fn make_(&self, f: &Path, data: bool, replace: bool) -> Result<Done> {
+        let size = self.outcome("backup", f, self.write(f, data, replace))?;
         self.ended("backup", "done", f, &[("size", &size.to_string())]);
         Ok(Done { size, earlier: None, left: None })
     }
 
-    fn write(&self, f: &Path, data: bool) -> std::result::Result<u64, Stopped> {
+    fn write(&self, f: &Path, data: bool, replace: bool) -> std::result::Result<u64, Stopped> {
         let real = self.real()?;
         let mut parts: Vec<String> = rules::BASE.iter().chain(rules::DATA.iter().filter(|_| data)).map(|p| (*p).into()).collect();
         if !data {
             parts.push(format!("apps/{}", self.starter));
         }
-        parts.retain(|p| real.join(p).is_dir());
+        let home = self.home()?;
+        parts.retain(|p| matches!(home.kind(p), Ok(Some(FileType::Directory))));
         let about = |size: u64| {
             let (arch, data) = (std::env::consts::ARCH, if data { "yes" } else { "no" });
             let (version, layout, date) = (self.version, self.layout, now());
@@ -171,6 +184,11 @@ impl Backup<'_> {
             Ok(r) => r.size,
             Err(r) => return Err(no("write", format!("the data of AHL cannot be read: {}", r.why())).into()),
         };
+        // what is there and is no backup is somebody's: it is not replaced. (By the portal the user has said so in the dialog)
+        let there = there(f);
+        if there && !replace && self.about(f).is_none() {
+            return Err(no("write", format!("{} is there and is no backup of AHL: it is not replaced", f.display())).into());
+        }
         let dir = f.parent().unwrap_or(Path::new("/"));
         let cannot = || no("write", format!("{} cannot be written", f.display()));
         if free(dir).ok_or_else(cannot)? <= size + MB {
@@ -181,15 +199,24 @@ impl Backup<'_> {
             return Err(no("fat", "this drive (FAT) takes no file of 4 GB or more").into());
         }
         // private data: for this user alone; the file takes its name only once it is whole
-        let mut part = f.as_os_str().to_owned();
-        part.push(".part");
-        let part = PathBuf::from(part);
-        let _ = std::fs::remove_file(&part);
-        let to = File::options().write(true).create_new(true).mode(0o600).open(&part).map_err(|_| cannot())?;
+        let part_of = |n: u32| {
+            let mut part = f.as_os_str().to_owned();
+            part.push(if n == 0 { ".part".into() } else { format!(".part-{n}") });
+            PathBuf::from(part)
+        };
+        let open = |n| (part_of(n), File::options().write(true).create_new(true).mode(0o600).open(part_of(n)));
+        // (one that is there is another backup's, or somebody's)
+        let opened = (0..100).map(open).find(|(_, o)| !o.as_ref().is_err_and(|e| e.kind() == ErrorKind::AlreadyExists));
+        let (part, to) = opened.and_then(|(p, o)| Some((p, o.ok()?))).ok_or_else(cannot)?;
         let written = || -> std::result::Result<u64, Stopped> {
             let failed = |why: &str| no("write", format!("the backup was not written: {why}"));
             run("pack", &about(size), Of::Output(&to), size)?.map_err(|r| failed(r.why()))?;
-            let done = to.sync_all().and_then(|()| std::fs::rename(&part, f)).and_then(|()| to.metadata());
+            // (a file that came meanwhile stays)
+            let named = || match there {
+                true => std::fs::rename(&part, f),
+                false => name_new(&part, f),
+            };
+            let done = to.sync_all().and_then(|()| named()).and_then(|()| to.metadata());
             let size = done.map_err(|e| failed(&e.to_string()))?.len();
             let _ = File::open(dir).and_then(|d| d.sync_all());
             Ok(size)
@@ -224,7 +251,7 @@ impl Backup<'_> {
 
     /// The file's first entry.
     fn about(&self, f: &Path) -> Option<About_> {
-        let mut from = tar::Reader::new(BufReader::new(File::open(f).ok()?));
+        let mut from = tar::Reader::new(BufReader::new(plain(f)?));
         let e = from.entry().ok()??;
         let tar::Kind::File(c) = &e.kind else { return None };
         if e.path != ABOUT.as_bytes() || c.size > 4096 || *c != tar::Content::whole(c.size) {
@@ -240,7 +267,7 @@ impl Backup<'_> {
         let (about, earlier, left) = self.outcome("restore", f, self.take(f, gone))?;
         let size = about.size;
         self.ended("restore", "done", f, &[("size", &size.to_string()), ("data", &about.data), ("earlier", &earlier)]);
-        let log = self.at.log.join("restore.log");
+        let log = self.at.said.join("restore.log");
         let left = (left > 0).then(|| {
             format!(
                 "{left} entries of {} are not what AHL writes and were left out (they are named in {}): somebody may have changed this file",
@@ -255,17 +282,17 @@ impl Backup<'_> {
         let about = self.look(f)?;
         let real = self.real()?;
         self.clean()?;
-        let from = File::open(f).map_err(|_| no("file", format!("{} cannot be read", f.display())))?;
-        let d = real.join("restore");
-        std::fs::create_dir(&d).about(d.display())?;
+        let from = plain(f).ok_or_else(|| no("file", format!("{} cannot be read", f.display())))?;
+        let home = self.home()?;
+        let d = home.make("restore", 0o777)?;
         let unpacked = if ["broker", "reg"].iter().all(|p| about.parts.iter().any(|q| q == p)) {
             let mut args = vec![&b"unpack"[..], real.as_os_str().as_bytes()];
             args.extend(about.parts.iter().map(|p| p.as_bytes()));
-            self.work("restore", Shared::Write(&d), Of::Input(&from), about.size, &args)
+            self.work("restore", Shared::Write(&real.join("restore")), Of::Input(&from), about.size, &args)
         } else {
             Ok(Err(work::Report { text: vec!["a part is missing".into()], ..Default::default() }))
         };
-        let log = |text: String| std::fs::write(self.at.log.join("restore.log"), text);
+        let log = |text: String| std::fs::write(self.at.said.join("restore.log"), text);
         let report = match unpacked {
             Ok(Ok(r)) => r,
             Ok(Err(r)) => {
@@ -279,90 +306,83 @@ impl Backup<'_> {
             }
         };
         let _ = log(report.names.iter().map(|n| format!("left out: {n}\n")).collect());
-        let system = d.join("broker/system");
-        gone(&packages(&text_of(&system.join("packages.list")).unwrap_or_default()));
-        offered_anew(&system.join("app-config"))?;
-        let earlier = (1..).map(|n: u32| format!("earlier-{n}")).find(|e| !there(&real.join(e))).unwrap_or_default();
-        let new = d.join("ready.new");
-        let ready = || -> std::io::Result<()> {
-            sync(&d)?;
-            std::fs::write(&new, format!("{}\n", self.at.home.join(&earlier).display()))?;
-            File::open(&new)?.sync_all()?;
-            std::fs::rename(&new, d.join("ready"))
-        };
-        ready().about(d.display())?;
+        gone(&packages(&d.read("broker/system/packages.list", LONGEST_TEXT).unwrap_or_default()));
+        offered_anew(&d)?;
+        let earlier = (1..).map(|n: u32| format!("earlier-{n}")).find(|e| !matches!(home.kind(e), Ok(Some(_)))).unwrap_or_default();
+        d.sync()?;
+        d.put("ready.whole", format!("{}\n", self.at.home.join(&earlier).display()).as_bytes())?;
+        d.sync()?;
+        d.rename("ready.whole", &d, "ready")?;
         self.settle()?;
         Ok((about, earlier, report.left))
     }
 
     fn clean(&self) -> Result<()> {
-        if there(&self.at.home.join("restore")) {
-            self.delete("restore")
-        } else {
-            Ok(())
-        }
+        self.home()?.remove("restore")
     }
 
     /// The parts change places, by renaming; a start after an interrupted one goes on where it was. For every start: nothing where no restore is.
     pub fn settle(&self) -> Result<()> {
-        let home = &self.at.home;
-        let d = home.join("restore");
-        if !d.is_dir() {
-            return Ok(());
+        let home = self.home()?;
+        match home.kind("restore")? {
+            None => return Ok(()),
+            Some(FileType::Directory) => {}
+            Some(_) => return self.clean(),
         }
+        let d = home.make("restore", 0o777)?;
         let parts = || rules::BASE.iter().chain(&rules::DATA);
-        let change = || -> std::io::Result<()> {
-            if let Ok(text) = std::fs::read_to_string(d.join("ready")) {
-                let n = text.trim_end().rsplit_once("earlier-").map_or("", |t| t.1);
-                if n.is_empty() || !n.bytes().all(|c| c.is_ascii_digit()) {
-                    return Err(std::io::Error::other("restore/ready is damaged"));
-                }
-                let e = home.join(format!("earlier-{n}"));
-                std::fs::create_dir_all(&e)?;
-                for x in parts().filter(|x| !there(&e.join(x)) && there(&home.join(x))) {
-                    std::fs::rename(home.join(x), e.join(x))?;
-                }
-                sync(home)?;
-                std::fs::rename(d.join("ready"), d.join("moved"))?;
+        if let Some(text) = d.read("ready", 4096) {
+            let text = String::from_utf8_lossy(&text).into_owned();
+            let n = text.trim_end().rsplit_once("earlier-").map_or("", |t| t.1);
+            if n.is_empty() || !n.bytes().all(|c| c.is_ascii_digit()) {
+                return Err(Failed::new(format!("{}: restore/ready is damaged", self.at.home.display())));
             }
-            if d.join("moved").is_file() {
-                for x in parts().filter(|x| there(&d.join(x))) {
-                    std::fs::rename(d.join(x), home.join(x))?;
+            let e = home.own(&format!("earlier-{n}"), 0o777)?;
+            for x in parts() {
+                if e.kind(x)?.is_none() && home.kind(x)?.is_some() {
+                    home.rename(x, &e, x)?;
                 }
             }
-            sync(home)
-        };
-        change().about(home.display())?;
+            home.sync()?;
+            d.rename("ready", &d, "moved")?;
+        }
+        if d.read("moved", 4096).is_some() {
+            for x in parts() {
+                if d.kind(x)?.is_some() {
+                    d.rename(x, &home, x)?;
+                }
+            }
+        }
+        home.sync()?;
         self.clean() // (neither: an unfinished one, nothing was changed)
     }
 
     /// Removes the directory `restore` or `earlier-N`.
     pub fn delete(&self, name: &str) -> Result<()> {
         let number = name.strip_prefix("earlier-").is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()));
-        let at = self.at.home.join(name);
-        if !(name == "restore" || number) || !at.symlink_metadata().is_ok_and(|m| m.is_dir()) {
-            return Err(Failed::new(format!("{} is no directory of a restore", at.display())));
+        let home = self.home()?;
+        if !(name == "restore" || number) || home.kind(name)? != Some(FileType::Directory) {
+            return Err(Failed::new(format!("{} is no directory of a restore", self.at.home.join(name).display())));
         }
-        files::many_open();
-        files::remove(&files::top(&self.at.home)?, name.as_bytes()).about(at.display())
+        home.remove(name)
     }
 
-    /// Between two worlds: what AHL Settings asked for.
-    pub fn asked(&self, gone: &mut dyn FnMut(&HashSet<String>)) -> Result<Option<Done>> {
-        let request = self.at.run.join("backup");
-        let Ok(text) = std::fs::read(&request) else { return Ok(None) };
-        let mut lines = text.splitn(3, |c| *c == b'\n');
-        let mut line = || lines.next().map(|l| l.split(|c| *c == b'\n').next().unwrap_or_default()).unwrap_or_default();
-        let (what, data, file) = (line(), line(), line());
-        let file = Path::new(std::ffi::OsStr::from_bytes(file));
-        let done = match what {
-            _ if !file.is_absolute() => Ok(None),
-            b"backup" => self.make(file, data == b"yes").map(Some),
-            b"restore" => self.restore(file, gone).map(Some),
-            _ => Ok(None),
+    /// Between two worlds: what AHL Settings asked for, REQUEST. DOCUMENT: the file of one by its name, to read or (true) to write; none: the user has not picked it.
+    pub fn asked(&self, request: &str, document: &dyn Fn(&str, bool) -> Option<PathBuf>, gone: &mut dyn FnMut(&HashSet<String>)) -> Result<Option<Done>> {
+        let lines: Vec<&str> = request.lines().collect();
+        let (what, data, id) = match lines[..] {
+            [what @ ("backup" | "restore"), data, id] => (what, data == "yes", id),
+            _ => return Ok(None),
         };
-        let _ = std::fs::remove_file(request);
-        done
+        let writes = what == "backup";
+        let Some(file) = document(id, writes).filter(|f| f.is_absolute()) else {
+            let why = no(if writes { "write" } else { "file" }, "the file is none that the user has picked");
+            return self.outcome(what, Path::new(""), Err(why.into()));
+        };
+        match writes {
+            true => self.make_(&file, data, true).map(Some),
+            false => self.restore(&file, gone).map(Some),
+        }
     }
 }
 
@@ -422,18 +442,20 @@ fn there(path: &Path) -> bool {
     path.symlink_metadata().is_ok()
 }
 
-fn sync(dir: &Path) -> std::io::Result<()> {
-    Ok(rustix::fs::syncfs(File::open(dir)?)?)
+/// FILE to read, where it is a plain one.
+fn plain(file: &Path) -> Option<File> {
+    let f = File::options().read(true).custom_flags(rustix::fs::OFlags::NONBLOCK.bits() as i32).open(file).ok()?;
+    f.metadata().ok()?.is_file().then_some(f)
 }
 
-fn text_of(file: &Path) -> Option<Vec<u8>> {
-    let mut text = Vec::new();
-    let m = file.symlink_metadata().ok()?;
-    if !m.is_file() || m.len() > LONGEST_TEXT {
-        return None;
+/// PART gets the name FILE, which nothing has. A file system that cannot do it at once (the document portal's) is asked before.
+fn name_new(part: &Path, file: &Path) -> std::io::Result<()> {
+    use rustix::fs::{renameat_with, RenameFlags, CWD};
+    match renameat_with(CWD, part, CWD, file, RenameFlags::NOREPLACE) {
+        Err(Errno::INVAL | Errno::NOSYS | Errno::OPNOTSUPP) if there(file) => Err(Errno::EXIST.into()),
+        Err(Errno::INVAL | Errno::NOSYS | Errno::OPNOTSUPP) => std::fs::rename(part, file),
+        done => Ok(done?),
     }
-    File::open(file).ok()?.take(LONGEST_TEXT).read_to_end(&mut text).ok()?;
-    Some(text)
 }
 
 /// The first word of each line of Android's packages.list.
@@ -441,17 +463,12 @@ fn packages(list: &[u8]) -> HashSet<String> {
     String::from_utf8_lossy(list).lines().filter_map(|l| l.split(' ').next()).map(String::from).collect()
 }
 
-/// The menu entries are offered again: which were, app-config says.
-fn offered_anew(config: &Path) -> Result<()> {
-    let Some(text) = text_of(config) else { return Ok(()) };
+/// The menu entries are offered again, in the restored data D: which were, app-config says.
+fn offered_anew(d: &Dir) -> Result<()> {
+    let Some(text) = d.read("broker/system/app-config", LONGEST_TEXT) else { return Ok(()) };
     let kept: Vec<&[u8]> = text.split_inclusive(|c| *c == b'\n').filter(|l| l.split(|c| *c == b' ').nth(1) != Some(b"offered")).collect();
-    let new = config.with_extension("new");
-    let write = || -> std::io::Result<()> {
-        let mode = config.metadata()?.permissions().mode();
-        let _ = std::fs::remove_file(&new);
-        std::fs::write(&new, kept.concat())?;
-        std::fs::set_permissions(&new, std::fs::Permissions::from_mode(mode))?;
-        std::fs::rename(&new, config)
-    };
-    write().about(config.display())
+    match d.below("broker/system")? {
+        Some(system) => system.put("app-config", &kept.concat()),
+        None => Ok(()),
+    }
 }
