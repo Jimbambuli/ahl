@@ -1671,3 +1671,11 @@ android.os.storage.cts.StorageManagerTest#testMountAndUnmountTwoObbs
 
 [no calendar app of the product (data/device-modules.txt: system/product/app/Calendar); the user installs one]
 android.content.cts.AvailableIntentsTest#testCalendarAddAppointment
+
+[an app is compiled whole at its installation (pm.dexopt.install=speed, vendor/ahl/product/ahl.mk): its status is speed, where the test wants speed-profile or verify]
+android.compilation.cts.CompilationTest#testEmbeddedProfileConfigDisabledByConfig
+android.compilation.cts.CompilationTest#testEmbeddedProfileEmptyConfig
+android.compilation.cts.CompilationTest#testEmbeddedProfileOk
+android.compilation.cts.CompilationTest#testIgnoreDexoptProfile
+android.compilation.cts.CompilationTest#testIgnoreDexoptProfileNoValidation
+android.compilation.cts.CompilationTest#testSdmOk
