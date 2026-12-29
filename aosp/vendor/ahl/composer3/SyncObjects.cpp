@@ -3,10 +3,14 @@
 #include <android-base/properties.h>
 #include <errno.h>
 #include <log/log.h>
+#include <poll.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <time.h>
 #include <unistd.h>
+
+#include <algorithm>
 
 namespace aidl::android::hardware::graphics::composer3::impl {
 
@@ -23,7 +27,8 @@ enum : uint32_t {
     kSyncTimelineWait = 35,
     kSyncTransfer = 37,
 };
-constexpr uint32_t kWaitAll = 1 << 0, kWaitAvailable = 1 << 2;   // DRM_SYNCOBJ_WAIT_FLAGS_*
+constexpr uint32_t kWaitAll = 1 << 0, kWaitAvailable = 1 << 2, kWaitDescriptor = 1u << 31;   // DRM_SYNCOBJ_WAIT_FLAGS_*, the last vtest's own
+constexpr int32_t kLateMs = 100;
 constexpr timeval kAnswer{.tv_sec = 1, .tv_usec = 0};   // a server that does not answer does not stop the display
 
 uint32_t low(uint64_t v) { return static_cast<uint32_t>(v); }
@@ -111,14 +116,25 @@ bool SyncObjects::signal(Point p) {
 }
 
 bool SyncObjects::wait(const std::vector<Point>& points, int64_t until) {
-    std::scoped_lock l(mMu);
     const auto n = static_cast<uint32_t>(points.size()), words = 4 + 3 * n;
     const auto at = static_cast<uint64_t>(until);
-    std::vector<uint32_t> ask{words, kSyncTimelineWait, n, low(at), high(at), kWaitAll | kWaitAvailable};
+    std::vector<uint32_t> ask{words, kSyncTimelineWait, n, low(at), high(at), kWaitAll | kWaitAvailable | kWaitDescriptor};
     for (const Point& p : points) ask.insert(ask.end(), {low(p.point), high(p.point)});
     for (const Point& p : points) ask.push_back(p.handle);
-    uint32_t answer[4];   // the first one signaled, 0 or -errno
-    return put(ask.data(), ask.size() * sizeof(uint32_t)) && get(answer, sizeof(answer)) && answer[3] == 0;
+    // The answer comes on a descriptor of its own. Whoever makes a window's next frame meanwhile needs the connection, and the
+    // compositor may give a buffer back only after that frame: a window that is resized
+    ::android::base::unique_fd done;
+    {
+        std::scoped_lock l(mMu);
+        if (!put(ask.data(), ask.size() * sizeof(uint32_t)) || !descriptor(&done)) return false;
+    }
+    timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    const int64_t left = until - (static_cast<int64_t>(now.tv_sec) * 1000000000 + now.tv_nsec);
+    pollfd p{done.get(), POLLIN, 0};
+    int32_t answer[2];   // the first one signaled, 0 or -errno; the server keeps the bound, this one is for a server that does not
+    return poll(&p, 1, static_cast<int32_t>(std::max<int64_t>(left, 0) / 1000000) + kLateMs) == 1 &&
+           read(done.get(), answer, sizeof(answer)) == sizeof(answer) && answer[1] == 0;
 }
 
 bool SyncObjects::fences(const std::vector<Point>& points, std::vector<::android::base::unique_fd>* out) {

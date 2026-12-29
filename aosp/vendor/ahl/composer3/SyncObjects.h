@@ -24,7 +24,7 @@ class SyncObjects {
     bool make(uint32_t* handle, ::android::base::unique_fd* fd);
     void drop(uint32_t handle);
     bool signal(Point p);
-    // until every point has its fence, at most to `until` (CLOCK_MONOTONIC, ns; 0: a look)
+    // until every point has its fence, at most to `until` (CLOCK_MONOTONIC, ns; 0: a look); others use the connection meanwhile
     bool wait(const std::vector<Point>& points, int64_t until);
     // the fences of points that have one
     bool fences(const std::vector<Point>& points, std::vector<::android::base::unique_fd>* out);
