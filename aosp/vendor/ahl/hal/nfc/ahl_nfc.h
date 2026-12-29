@@ -2,7 +2,7 @@
  * The protocol between AHL's NFC HAL (aosp/vendor/ahl/hal/nfc: bionic, a sandbox of its own) and its NFC helper (rust/nfc, glibc:
  * the desktop's contactless smart card reader, PC/SC).
  *
- * The helper starts the HAL (box.sh hal: `ahl_nfc FD PROGRAM ARG...`) and hands it one end of a socket pair at fd AHL_NFC_FD; it ends
+ * The helper starts the HAL (ahl sandbox hal: `ahl_nfc FD PROGRAM ARG...`) and hands it one end of a socket pair at fd AHL_NFC_FD; it ends
  * with the HAL. The socket is SOCK_SEQPACKET: one ahl_nfc_msg per message, its data as long as the message.
  */
 #pragma once

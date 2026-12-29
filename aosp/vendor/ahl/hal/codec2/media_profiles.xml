@@ -5,7 +5,7 @@
      encoders), which every machine has; the GPU's encoders (c2.ahl.*, media_codecs.xml) take more where there are any.
      MediaProfiles takes a file only with camcorder profiles of at least one camera id (it aborts without). The profiles of
      the camera ids 0 and 1, the desktop's first camera on the back and on the front (hal/camera), are what the software
-     encoders record; the world takes of them those in a size the camera has (broker/device-world.sh); further cameras are external ones, which have no profiles (an app takes their sizes from the stream
+     encoders record; the world takes of them those in a size the camera has (ahl world); further cameras are external ones, which have no profiles (an app takes their sizes from the stream
      configurations). -->
 <MediaSettings>
     <CamcorderProfiles cameraId="0">

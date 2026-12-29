@@ -16,11 +16,11 @@ AB_OTA_UPDATER := true
 AB_OTA_PARTITIONS ?= system
 MODULE_BUILD_FROM_SOURCE ?= true
 $(call inherit-product, $(SRC_TARGET_DIR)/product/gsi_release.mk)
-# The device's first API level (ro.product.first_api_level; init's ro.vendor.api_level 202404 of it: broker/device-world.sh):
+# The device's first API level (ro.product.first_api_level; init's ro.vendor.api_level 202404 of it: ahl world):
 # 35, not the GSI's 34. From vendor API level 2024Q2 a device declares what of telephony
 # it has by its features alone (calling, messaging, data: Build.VENDOR_API_2024_Q2), and TelephonyManager's
 # isDeviceSmsCapable, isDeviceVoiceCapable and isDataCapable are those features, which the world has as its modem has them
-# (device-world.sh); below it they are the framework's resources config_sms_capable, config_voice_capable and
+# (ahl world); below it they are the framework's resources config_sms_capable, config_voice_capable and
 # config_mobile_data_capable (true), also on a world without a modem. Telephony's services then refuse the calls of an app
 # that need a feature the world does not have (UnsupportedOperationException for apps of target SDK 35 and above:
 # TelephonyManager.enforceTelephonyFeatureWithException), as on any device of that level; the VSR checks of CTS at 2024Q2
@@ -100,7 +100,7 @@ PRODUCT_COPY_FILES += \
 # Cameras: the desktop's, which come and go as external cameras do (AOSP's external camera HAL). A device that
 # takes external cameras declares it so, with or without one connected (android.hardware.camera.external.xml: the features
 # camera.external and camera.any). camera and camera.front only with a camera of the desktop when the world starts
-# (broker/device-world.sh): a desktop without one is a device without a camera
+# (ahl world): a desktop without one is a device without a camera
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.camera.external.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.external.xml
 
@@ -130,12 +130,12 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.software.companion_device_setup.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.companion_device_setup.xml \
     frameworks/native/data/etc/android.software.credentials.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.credentials.xml
 
-# AHL's device: fixed values that init's property loading reads from build.prop (broker/device-world.sh), as a device's
+# AHL's device: fixed values that init's property loading reads from build.prop (ahl world), as a device's
 # product sets them. Vendor side: no kernel binder, no HIDL, ashmem over memfd, logd without kernel log and audit readers
 # (no CAP_SYSLOG/AUDIT_CONTROL, logd main.cpp:91-106); graphics: buffers from minigbm (vendor/ahl/gralloc;
 # Mesa finds them through its gralloc0 module), GLES over ANGLE, Vulkan from Mesa's Venus over vtest to the process's own
 # render server at /dev/socket/venus (HWUI draws with Vulkan itself, TARGET_USES_VULKAN; Mesa reads VN_DEBUG and VTEST_SOCKET_NAME from debug.mesa.*, os_misc.c, in every process
-# that draws: an app's domain reads debug_prop, not vendor_default_prop's vendor.mesa.*; broker/box.sh hal), composer3 (ranchu)
+# that draws: an app's domain reads debug_prop, not vendor_default_prop's vendor.mesa.*; ahl sandbox hal), composer3 (ranchu)
 # with the Wayland bridge as its frame composer (every task a window of the desktop) on
 # a display as large as the desktop's output (the bridge's display finder); the bridge's sockets to the broker in
 # /dev/socket/desktop: the seat's input to the input reader on AHL's event source (vendor/ahl/input; a touch screen with
@@ -211,7 +211,7 @@ PRODUCT_PRODUCT_PROPERTIES += \
 # running world (ahl.AppCode), and the apps of the read-only partitions have the build's code
 PRODUCT_PRODUCT_PROPERTIES += \
     pm.dexopt.boot-after-ota=skip
-# Product side (the desktop): the apps' zygotes (AOSP's, one in each app's sandbox, box.sh appzygote): no GL preload (each app
+# Product side (the desktop): the apps' zygotes (AOSP's, one in each app's sandbox, ahl sandbox appzygote): no GL preload (each app
 # process has a render server of its own), no app data isolation by mounts (the sandbox shows the app only its own data);
 # PinnerService keeps the WebView provider out of locked memory (the sandbox's RLIMIT_MEMLOCK is the desktop's: mlock of its
 # 20 MB fails, SystemImpl.pinWebviewIfRequired then ends the provider's preparation)

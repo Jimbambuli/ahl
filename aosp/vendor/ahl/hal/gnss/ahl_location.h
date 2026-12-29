@@ -3,7 +3,7 @@
  * (rust/location, glibc: the place set by hand in AHL Settings with the switch "also as GPS", or the desktop's satellite
  * receiver through GeoClue's location portal).
  *
- * The helper starts the HAL (box.sh hal: `ahl_location FD PROGRAM ARG...`) and hands it one end of a socket pair at fd
+ * The helper starts the HAL (ahl sandbox hal: `ahl_location FD PROGRAM ARG...`) and hands it one end of a socket pair at fd
  * AHL_LOCATION_FD; it ends with the HAL. The socket is SOCK_SEQPACKET: one ahl_location_msg per message.
  */
 #pragma once

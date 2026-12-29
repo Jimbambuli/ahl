@@ -499,7 +499,7 @@ void followGate(Controller& c) {
 int main() {
     ABinderProcess_setThreadPoolMaxThreadCount(1);
     ABinderProcess_startThreadPool();
-    // the helper's socket, if the helper started the HAL (box.sh hal)
+    // the helper's socket, if the helper started the HAL (ahl sandbox hal)
     int32_t type = 0;
     socklen_t len = sizeof type;
     const bool helper = getsockopt(AHL_NFC_FD, SOL_SOCKET, SO_TYPE, &type, &len) == 0 && type == SOCK_SEQPACKET;

@@ -1,5 +1,5 @@
 // ahl_proc_view POLICY OUTDIR DOMAIN...: what AOSP's compiled policy lets an app of DOMAIN read of /proc beside the processes, as the
-// mounts of its sandbox (broker/box.sh appzygote). OUTDIR/DOMAIN/args has bwrap's arguments, one per line: over every file of /proc the
+// mounts of its sandbox (ahl sandbox appzygote). OUTDIR/DOMAIN/args has bwrap's arguments, one per line: over every file of /proc the
 // domain may not read one that nobody may open (EACCES, for libc and for system calls alike), over a directory of only such files a copy
 // of its names. What the domain may read stays the sandbox' own procfs, no other's is mounted. A name the policy does not know has the
 // label of the nearest directory above it, which no app reads: what a newer kernel adds is refused as well.

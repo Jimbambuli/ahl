@@ -1,5 +1,5 @@
 # AHL's GNSS HAL (Android.bp): started by the broker on the first lookup of IGnss/default (ahl.Hals, as servicemanager's
-# lazy start), through the location helper (box.sh hal: ahl_location, the side of the desktop's location).
+# lazy start), through the location helper (ahl sandbox hal: ahl_location, the side of the desktop's location).
 service vendor.gnss-ahl /vendor/bin/hw/android.hardware.gnss-service.ahl
     interface aidl android.hardware.gnss.IGnss/default
     class hal

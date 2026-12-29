@@ -14,11 +14,11 @@ PipeWire ...), that is a HAL implementation of its own; the services above it do
 
 | On a device | In AHL |
 |---|---|
-| init starts `class hal` services of `/vendor/etc/init/*.rc` at boot | `ahl.Hals` starts them on the first lookup of a declared instance (as servicemanager's `tryStartService`), each with `broker/box.sh hal` in a sandbox of its own: `/system` and `/vendor` of the device build, no network, nothing of the user, uid of the rc file's `user` |
+| init starts `class hal` services of `/vendor/etc/init/*.rc` at boot | `ahl.Hals` starts them on the first lookup of a declared instance (as servicemanager's `tryStartService`), each with `ahl sandbox hal` in a sandbox of its own: `/system` and `/vendor` of the device build, no network, nothing of the user, uid of the rc file's `user` |
 | VINTF manifest: `isDeclared` | `ahl.Hals.declared`: the AIDL instances of `/vendor/etc/vintf/manifest/*.xml` |
 | servicemanager on `/dev/binder` | the broker's service manager (`Broker.Sm`) on a socket of its own per HAL process, at `/dev/socket/rpc_servicemanager` in its sandbox (libbinder's UDS service manager, RPC binder); every call carries the HAL's uid |
 | SELinux `add` check of servicemanager | only declared instances, only from a HAL process with that uid (`Hals.add`) |
-| init's property area | `ahl_property_area` (this directory) makes it once from the device build's build.prop files: `box.sh properties` |
+| init's property area | `ahl_property_area` (this directory) makes it once from the device build's build.prop files: `ahl world` |
 | property files owned by root (init) | patches `bionic properties-owned-by-the-own-uid`, `system/core property-info-of-the-own-uid`: the property area and `property_info` may also belong to the reading process's own uid (an unprivileged user namespace maps one uid, nobody is root) |
 | each process has its Android uid (system_server 1000, a service its rc file's user) | the desktop user's uid may be any number, also one Android gives an app. A user namespace maps it to the Android uid for each service; elsewhere `libahl_d_ids` (`broker/jni/ids_device.c`, `AHL_UID`) lets the process see its Android uid instead of the kernel's: the broker and what starts before it. Not translated: `fstat`, `/proc` (the broker's record of the starts answers `Process.getUidForPid`), the uid of a socket in the kernel's socket diagnosis. No security boundary: a caller is who its RPC session was made for |
 | one libbinder of the system partition on both ends | patch `frameworks/native rpc-parcel-header`: the host build's Parcel header is the system's (`SYST`), as the device build's processes write it (`UNKN` before: every call of a HAL was refused as "Mixing copies of libbinder") |
@@ -36,8 +36,8 @@ of the device world.
    of the subsystem.
 
 A HAL that needs Linux libraries (glibc: PipeWire, D-Bus) has two parts: a program or library of the device build (bionic)
-in the HAL's sandbox, and a small helper (glibc, `native/`) outside it, which has the desktop's side, starts the HAL and hands it
-a socket (`box.sh hal`). The parts below are of this kind.
+in the HAL's sandbox, and a small helper (glibc, `rust/`) outside it, which has the desktop's side, starts the HAL and hands it
+a socket (`ahl sandbox hal`). The parts below are of this kind.
 
 A helper that ends takes its HAL with it, and the broker starts both again, as init does a service that ends: 5 s from start to
 start, doubled up to 60 s for one that ends again and again (`ahl.Hals`). The codec helper's decoding process, which reads what
@@ -59,8 +59,8 @@ The sound server ends: the HAL plays to nothing in real time (or records silence
 ends: the HAL ends with it and init's rule for its service starts it again, with audioserver.
 
 Named limit: the HAL's stream threads keep the desktop's normal priority. They are in the HAL's own pid namespace, whose
-threads the Realtime portal does not take. PipeWire's data thread in the helper asks for itself (module-rt, through the
-Realtime portal); the helper logs the answer ("real time for the sound: granted" or "refused")
+threads the Realtime portal does not take. PipeWire's data thread in the helper gets it: the helper's sandbox is in the world's
+pid namespace, and `ahl_realtime` beside it asks the portal; the helper logs the answer ("real time for the sound: granted" or "refused")
 and asks again when a sound starts, at most every 10 minutes.
 
 Named limit: on a desktop that grants no real time (no rtkit), the sound has audible gaps while the CPUs are overloaded.
@@ -73,7 +73,7 @@ camera portal), so AHL provides those devices instead of the kernel (`hal/camera
 
 | On a device | In AHL |
 |---|---|
-| the kernel's driver of a USB camera: `/dev/videoN`, the V4L2 calls, Motion-JPEG frames in memory-mapped buffers | `libahl_v4l2` in the HAL's process (`LD_PRELOAD`, `box.sh hal`): a file `/dev/videoN` per camera in the HAL's own `/dev`, `ioctl()` on it answered as a capture driver does, the buffers parts of that file |
+| the kernel's driver of a USB camera: `/dev/videoN`, the V4L2 calls, Motion-JPEG frames in memory-mapped buffers | `libahl_v4l2` in the HAL's process (`LD_PRELOAD`, `ahl sandbox hal`): a file `/dev/videoN` per camera in the HAL's own `/dev`, `ioctl()` on it answered as a capture driver does, the buffers parts of that file |
 | the camera itself | the camera helper `ahl_camera` (`rust/camera`) beside the HAL, at the other end of a socket and in a sandbox of its own: the desktop's PipeWire nodes with `media.role` Camera (WirePlumber makes them of the cameras of V4L2 and of libcamera alike; a camera's raw frames are encoded here), their frames as Motion-JPEG |
 | where a built-in camera faces: the driver's control `V4L2_CID_CAMERA_ORIENTATION` (patch `hardware/interfaces external-camera-facing`: the HAL reads it, without it every camera is `LENS_FACING_EXTERNAL`; and it names capture devices of one piece of hardware, V4L2's `bus_info`, as conflicting devices) | the desktop's default camera (PipeWire's metadata `default`, `default.video.source`; without one the camera that came first) is two devices of one camera, `/dev/video0` on the back and `/dev/video1` on the front (camera ids 0 and 1, `CameraIdOffset` 0): apps ask for a camera by its facing, and CameraX and the old camera API find none among external cameras only. A named deviation: a device has two sensors there. They conflict: cameraserver has one of the two open at a time (an app's own second one is refused, `CAMERA_IN_USE`), and one streams at a time (the other's `VIDIOC_STREAMON`: `EBUSY`). Further cameras are external ones |
 | a camera plugged in and out (the HAL's inotify on `/dev`) | the node's file made and removed as PipeWire's registry names the camera; when the desktop's PipeWire restarts, its cameras go and come again as the helper connects anew |
@@ -105,7 +105,7 @@ on the system bus, and SensorFW's magnetometer where SensorFW runs), so AHL's pa
 |---|---|
 | the vendor's sub-HAL on its sensor hub or kernel drivers | `libahl_sensors_subhal`: a light, a proximity and a device orientation sensor, as far as the desktop has them; no sensor made up from another |
 | the sensors themselves | the sensors helper `ahl_sensors` (glibc, `rust/sensors`) outside the HAL's sandbox, which starts the HAL with a socket: the service's properties, a sensor claimed while it is active; a claim the desktop refuses (polkit) fails the sensor's activation, as a sensor that cannot be enabled (an app's `registerListener` is false) |
-| the sensors of a device are fixed, its features with them | the sensors the desktop has when the world starts are the HAL's list and the world's features (`device-world.sh`); a sensor that comes later is a dynamic sensor (the meta sensor, `SensorNotificationService`) |
+| the sensors of a device are fixed, its features with them | the sensors the desktop has when the world starts are the HAL's list and the world's features (`ahl world`); a sensor that comes later is a dynamic sensor (the meta sensor, `SensorNotificationService`) |
 | the magnetometer and its driver | SensorFW's (sensord, `com.nokia.SensorService` on the system bus and its data socket `/run/sensord.sock`, as waydroid-sensors reads it; Linux phones run it, a PC desktop rarely): the magnetic field sensor (calibrated, the level of SensorFW's calibration as the accuracy) and the uncalibrated one (raw, the bias between the two), continuous, in µT (SensorFW's nT / 1000); their periods, range and resolution SensorFW's (`getAvailableIntervals`, `getAvailableDataRanges`), the time of a sample SensorFW's (CLOCK_MONOTONIC, as `elapsedRealtimeNanos`); one session of SensorFW while one of them is active, at the shorter period; a session SensorFW refuses fails the activation. With it the feature `android.hardware.sensor.compass`. iio-sensor-proxy has no raw field (its compass is a heading alone): no magnetometer from it. Without SensorFW nothing changes |
 
 ## A HAL of AHL's own on AOSP's interface: the location (a deliberate deviation from a device)
@@ -156,7 +156,7 @@ the SIM's files from values, the slot); AHL's radio HAL is its own service on it
 | the SIM card and its files | the card's state from ModemManager (present, absent, waiting for the PIN or PUK); the files the framework reads (ICCID, MSISDN, the MNC's length in EF_AD, the service provider's name in EF_SPN) made by libminradio's SIM file system from what ModemManager read of the card; the IMSI as ModemManager has it |
 | the network | the registration, the operator's code and name and the radio technology as ModemManager has them; the cell's identity as far as ModemManager names it (the operator, no cell number); the signal as ModemManager measures it (`Modem.Signal`: GSM, UMTS, LTE, NR); where it measures nothing (its measurements are the desktop's to switch on), its signal quality, which is its percentage of the RSSI's ASU, as the ASU of a GSM signal |
 | SMS | the modem's PDUs: an SMS-SUBMIT read into number, text and status report request (`hal/radio/Pdu.cpp`, 3GPP TS 23.040, GSM 7 bit and UCS-2), sent by ModemManager (`Messaging.Create`, `Sms.Send`); a received message (ModemManager's text, or data, of all its parts) made into SMS-DELIVER PDUs for Android (the default alphabet where it has every character, else UCS-2; long ones as concatenated parts), one at a time, each acknowledged; a status report (the sent SMS's `DeliveryState`) as an SMS-STATUS-REPORT |
-| a device has a modem: the features | `android.hardware.telephony`, `.radio.access`, `.subscription` and `.messaging` when ModemManager has a modem at the world's start (`device-world.sh`); without one none, and the phone process has no modem. The device's abilities (`TelephonyManager.isDeviceSmsCapable`, `isDeviceVoiceCapable`, `isDataCapable`) are these features: the product's first API level is 35 (vendor API level 2024Q2) |
+| a device has a modem: the features | `android.hardware.telephony`, `.radio.access`, `.subscription` and `.messaging` when ModemManager has a modem at the world's start (`ahl world`); without one none, and the phone process has no modem. The device's abilities (`TelephonyManager.isDeviceSmsCapable`, `isDeviceVoiceCapable`, `isDataCapable`) are these features: the product's first API level is 35 (vendor API level 2024Q2) |
 
 Named deviations and limits (SIM and messages first, calls with their sound later):
 
@@ -200,7 +200,7 @@ of the interface (`hal/fingerprint`, bionic, a sandbox of its own):
 | the vendor's HAL on its sensor | `android.hardware.biometrics.fingerprint-service.ahl` (`IFingerprint` V4): one sensor (REAR: a reader of its own, WEAK, up to 10 fingers), `authenticate`, `enumerateEnrollments`, the lockout, the authenticator id |
 | the sensor itself | the fingerprint helper `ahl_fprint` (glibc, `rust/fprint`) outside the HAL's sandbox, which starts the HAL with a socket (`ahl_fprint.h`): fprintd's default device, its fingers of the desktop's user (fprintd's finger number is the enrollment id), a verification of any enrolled finger with the device claimed (`Device.Claim`, `VerifyStart any`) until a match, a cancel or the lockout, then released |
 | the user enrolls in Settings, Android keeps the list (FingerprintUtils) | the fingers are enrolled at the desktop: the framework takes the HAL's enrollments (frameworks/base fingerprints-enrolled-by-the-host, `config_fingerprintHalOwnsEnrollments` in the product's overlay), at the sensor's registration and at each internal cleanup; `enroll` is refused with the product's vendor message (`fingerprint_error_vendor`: set up at the desktop); `removeEnrollments` is answered, nothing is removed at fprintd |
-| a device has a sensor: the feature | `android.hardware.fingerprint` when fprintd has a device at the world's start (`device-world.sh`; the bus starts fprintd); without fprintd, or a device none, and FingerprintService does not start |
+| a device has a sensor: the feature | `android.hardware.fingerprint` when fprintd has a device at the world's start (`ahl world`; the bus starts fprintd); without fprintd, or a device none, and FingerprintService does not start |
 
 Named deviations and limits:
 
@@ -405,7 +405,7 @@ formatting of every tag type anew, which AOSP's stack does over a HAL.
 
 | On a device | In AHL |
 |---|---|
-| the features `android.hardware.nfc` and `nfc.any`, the persistent NFC app | with a contactless reader of pcscd's at the world's start (`ahl_nfc` without arguments, `device-world.sh`); without one neither (the app hidden, the HAL not declared, `NfcAdapter` null). A reader that comes later is there with the next start; one that was there may go and come |
+| the features `android.hardware.nfc` and `nfc.any`, the persistent NFC app | with a contactless reader of pcscd's at the world's start (`ahl_nfc` without arguments, `ahl world`); without one neither (the app hidden, the HAL not declared, `NfcAdapter` null). A reader that comes later is there with the next start; one that was there may go and come |
 | the NFC controller | the NFC HAL and its helper `ahl_nfc` (glibc, `rust/nfc`: PC/SC through pcsc-lite's client library) outside the HAL's sandbox, the only process that talks to pcscd. No app's sandbox has the socket |
 | the controller polls while the screen is on and unlocked | also only while an app's window is shown (`ahl.HostNfc`, property `ahl.nfc.poll`): the reader is the desktop's too. Otherwise no connection to pcscd at all; with one, cards are shared (`SCARD_SHARE_SHARED`), and one another program holds alone is tried again |
 | which readers are NFC | PC/SC does not tell. By the card on it (the ATR's form for contactless cards, PC/SC part 3), else by the reader's name; a reader with another card in it is none (security keys) |
@@ -426,7 +426,7 @@ has its devices from a `UsbHostManager.Portal`, the broker's `ahl.HostUsb` on th
 
 | A device | Here |
 |---|---|
-| USB host is a feature of the device | `android.hardware.usb.host` and `UsbService` when the portal had a device at the world's start (`device-world.sh`) |
+| USB host is a feature of the device | `android.hardware.usb.host` and `UsbService` when the portal had a device at the world's start (`ahl world`) |
 | the system reads every device's descriptors at once | before the user's yes the portal tells vendor, product, names, version and serial number, no class and no configurations: the app's list has the device without them; with the yes it has its descriptors |
 | AOSP leaves hubs and HID boot devices (keyboard, mouse) out by their class | hubs: the devices the portal names as another's parent and those without a parent (root hubs; every device is enumerable: below); an empty external hub and a HID boot device only once their descriptors are known: after the user's yes the device is refused, detached and released at the portal |
 | `requestPermission`: the system's dialog (`UsbPermissionActivity`) | the desktop's dialog (the portal's `AcquireDevices`), its answer the app's permission; `openDevice` of a device the app has Android's permission for but the user has not given yet asks the desktop first |
@@ -467,8 +467,8 @@ screen" comes with it (part touchmutter).
 ## The machine's name
 
 init sets the host name `localhost` (`init.rc`), and SELinux closes `/proc/sys/kernel/hostname` to apps. Every sandbox of
-the world has a UTS namespace with that name (`host.sh`, `box.sh`), the apps' with Android's domain name too (`storagemount.c`); in the native
-services libc's `uname` and `getdomainname` answer with it (`broker/jni/hostname_device.c`), and the kernel's files of the names are ones nobody may read (`box.sh`).
+the world has a UTS namespace with that name (`host.sh`, `ahl sandbox`), the apps' with Android's domain name too (`rust/storage`); in the native
+services libc's `uname` and `getdomainname` answer with it (`broker/jni/hostname_device.c`), and the kernel's files of the names are ones nobody may read (`ahl sandbox`).
 
 The apps' sandboxes show of `/proc`, beside the processes, what AOSP's compiled policy lets the app's domain read (`ahl_proc_view`); the
 rest is there by name and refuses to open (EACCES), for libc and system calls alike. **Named deviation**: `/proc/PID/net` (`/proc/net`) stays
@@ -481,7 +481,7 @@ readable, as nothing can be mounted on a process that is not there yet; an app w
 
 | A device | Here |
 |---|---|
-| a read-only descriptor of another app's file (MediaStore `"r"`, a FileProvider, SAF) cannot be opened again for writing by `/proc/self/fd/N`, nor its mode, times or xattrs changed: the file is another uid's (DAC, SELinux), or FUSE asks MediaProvider again | every process of the world has the desktop user's uid, so the file is the receiver's own to the kernel. The broker hands such a descriptor to an app of another uid group only as the **reader's** descriptor of the same file (`box.sh reader`, `broker/jni/reader.c`: a sub-sandbox whose views of the shared storage, the desktop's folders in it, the apps' data, the registry and the device world are read only; no network, no app code), whose mount refuses every change (EROFS); or, where the reader has no view (a file of the broker's `/data`, a deleted file), as a private copy sealed for writing (a memfd up to 64 MiB, above a file of the copies' directory the reader opens). Never the original: where neither works, the transaction or reply fails |
+| a read-only descriptor of another app's file (MediaStore `"r"`, a FileProvider, SAF) cannot be opened again for writing by `/proc/self/fd/N`, nor its mode, times or xattrs changed: the file is another uid's (DAC, SELinux), or FUSE asks MediaProvider again | every process of the world has the desktop user's uid, so the file is the receiver's own to the kernel. The broker hands such a descriptor to an app of another uid group only as the **reader's** descriptor of the same file (`ahl sandbox reader`, `rust/storage/src/reader.rs`: a sub-sandbox whose views of the shared storage, the desktop's folders in it, the apps' data, the registry and the device world are read only; no network, no app code), whose mount refuses every change (EROFS); or, where the reader has no view (a file of the broker's `/data`, a deleted file), as a private copy sealed for writing (a memfd up to 64 MiB, above a file of the copies' directory the reader opens). Never the original: where neither works, the transaction or reply fails |
 
 The rule is at the one place where the broker writes descriptors for a session (`frameworks/native rpc-descriptor-filter`, the filter in
 `aosp/vendor/ahl/rpc/RpcLoader.cpp`): a regular file opened read only (or `O_PATH`) for a process of an app sandbox, whose sender
@@ -502,7 +502,7 @@ there on `seal_sys_view` keeps an app's connections to abstract sockets in its s
 
 | A device | Here |
 |---|---|
-| vold mounts the emulated volume with FUSE (`/dev/fuse`) and hands the device descriptor to StorageManagerService (`IVoldMountCallback.onVolumeChecking`), which starts MediaProvider's FUSE daemon on it; the kernel speaks FUSE on the other end | the mounts are the sandboxes' (below), not the volume's: the vold stand-in (`ahl.StandIns.Vold`) hands over one end of a SEQPACKET socket pair; the daemon serves it with libfuse's custom I/O (`packages/providers/MediaProvider fuse-over-a-socket`: read and writev, no splice, the passthrough descriptor with the OPEN or CREATE reply as SCM_RIGHTS). The other end is the storage program's (`ahl.StorageProgram`, `broker/jni/storage.c`), which sends INIT as a mount does and keeps the session until the broker's connection ends (the unmount). The system's packages' sandbox shows the volume's lower file system at `/data/media` too (a bind), where the daemon and MediaProvider's database backup (xattrs of `/data/media/USER`, `.transforms/recovery`) use it. MediaProvider's decisions and file operations are unchanged |
+| vold mounts the emulated volume with FUSE (`/dev/fuse`) and hands the device descriptor to StorageManagerService (`IVoldMountCallback.onVolumeChecking`), which starts MediaProvider's FUSE daemon on it; the kernel speaks FUSE on the other end | the mounts are the sandboxes' (below), not the volume's: the vold stand-in (`ahl.StandIns.Vold`) hands over one end of a SEQPACKET socket pair; the daemon serves it with libfuse's custom I/O (`packages/providers/MediaProvider fuse-over-a-socket`: read and writev, no splice, the passthrough descriptor with the OPEN or CREATE reply as SCM_RIGHTS). The other end is the storage program's (`ahl.StorageProgram`, `rust/storage`), which sends INIT as a mount does and keeps the session until the broker's connection ends (the unmount). The system's packages' sandbox shows the volume's lower file system at `/data/media` too (a bind), where the daemon and MediaProvider's database backup (xattrs of `/data/media/USER`, `.transforms/recovery`) use it. MediaProvider's decisions and file operations are unchanged |
 
 Since the volume is mounted with a session, StorageManagerService tells MediaProvider its states and MediaProvider scans
 the volume once it is mounted, as on a device. The program's INIT offers Android's passthrough and the
@@ -513,7 +513,7 @@ daemon agrees (`persist.sys.fuse.passthrough.enable`); MediaProvider then opens 
 
 | A device | Here |
 |---|---|
-| one FUSE mount of the volume, bind-mounted into every app's mount namespace; the kernel names the caller's uid | one FUSE mount per app sandbox, made before the sandbox in a user and mount namespace of its own (`box.sh`, `broker/jni/storagemount.c`), at `/storage/emulated/0`. `/dev/fuse` is open to no app. Every process has the desktop user's uid, so whose a request is comes from the mount it was made at. The other end of all mounts is one program (`broker/jni/storage.c`, started and watched by `ahl.StorageProgram`), which puts the app's uid into each request and hands it to MediaProvider's daemon. Every decision and every directory operation is MediaProvider's; the program knows only where the apps' own directories are |
+| one FUSE mount of the volume, bind-mounted into every app's mount namespace; the kernel names the caller's uid | one FUSE mount per app sandbox, made before the sandbox in a user and mount namespace of its own (`ahl sandbox`, `rust/storage`), at `/storage/emulated/0`. `/dev/fuse` is open to no app. Every process has the desktop user's uid, so whose a request is comes from the mount it was made at. The other end of all mounts is one program (`rust/storage`, started and watched by `ahl.StorageProgram`), which puts the app's uid into each request and hands it to MediaProvider's daemon. Every decision and every directory operation is MediaProvider's; the program knows only where the apps' own directories are |
 | vold binds an app's own `Android/data/PKG` and `Android/obb/PKG` over the mount | the sandbox binds them likewise. Another app's `Android/data/PKG`, `Android/obb/PKG` (but for an app that installs packages) and `Android/.uid-UID`, where the volume keeps a uid's own directories, are ENOENT; `Android` and its `data`, `obb` and `media` are moved, replaced and removed by nobody (EBUSY, as a mount) |
 | the shell's `Android` directories are the volume's | the same (a bind); the rest of the shell's storage is a mount with uid 2000 |
 | the mount `/mnt/user/USER/emulated`, by which MediaProvider opens a file it redacts or transcodes (`openWithFuse`; its daemon finds the open it waits for by the thread's id) | a mount there in the sandbox of the system's packages. They share it, so the program answers one process alone: MediaProvider's, which the broker names by its pid (held by a pidfd, its number in its own pid namespace checked); any other gets EACCES. The volume itself these packages have as the lower file system at `/storage/emulated` and `/data/media` |
