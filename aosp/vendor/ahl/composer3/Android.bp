@@ -6,6 +6,7 @@ filegroup {
         "BufferReader.cpp",
         "DataDevice.cpp",
         "Gestures.cpp",
+        "Keyboard.cpp",
         "TextInput.cpp",
         "Touch.cpp",
         "WaylandFrameComposer.cpp",
