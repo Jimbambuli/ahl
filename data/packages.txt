@@ -3,11 +3,12 @@
 #      run (AHL runs with it: a package depends on it; the libraries its programs link are not here, the package tools find them),
 #      wants (a package recommends it: AHL starts without, or another one does it too). Beside these: the kernel's FUSE
 # WHAT: a command, pc:MODULE of pkg-config, py:MODULE of Python, lib:LIBRARY that is loaded by its name alone (Venus' render server); of wants only what it is for
-# a|b: either
+# a|b: either, the first that the distribution has (Ubuntu 24.04's cargo is too old for rust/, so it has a newer one beside it)
 # USE   WHAT                 Debian/Ubuntu         Fedora                    Arch                                Alpine                openSUSE
 both    bash                 bash                  bash                      bash                                bash                  bash
+both    coreutils            coreutils             coreutils                 coreutils                           coreutils             coreutils
 both    cc                   gcc,libc6-dev         gcc                       gcc                                 build-base,linux-headers gcc
-both    cargo                cargo                 cargo                     rust                                cargo                 cargo
+both    cargo                cargo-1.89|cargo      cargo                     rust                                cargo                 cargo
 both    meson                meson                 meson                     meson                               meson                 meson
 both    ninja                ninja-build           ninja-build               ninja                               samurai               ninja
 both    pkg-config           pkgconf               pkgconf-pkg-config        pkgconf                             pkgconf               pkgconf-pkg-config

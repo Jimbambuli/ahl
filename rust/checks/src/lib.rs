@@ -30,7 +30,7 @@ const LANDLOCK_SCOPES: u32 = 6;
 
 /// What the start asks too: what is missing, in its words, or that nothing is.
 pub trait Host {
-    /// the C library's version
+    /// the C library, with its version
     fn libc(&self) -> std::result::Result<String, String>;
     fn programs(&self) -> std::result::Result<(), String>;
     fn user_namespaces(&self) -> std::result::Result<(), String>;
@@ -236,7 +236,7 @@ impl Checks<'_> {
     }
 
     fn libc(&self, _: &mut Known) -> Option<Case> {
-        Some(self.host.libc().map_or_else(|m| none(&m), |v| case(Good, "good", format!("glibc {v}"), format!("glibc {v}."))))
+        Some(self.host.libc().map_or_else(|m| none(&m), |v| case(Good, "good", v.clone(), format!("{v}."))))
     }
 
     fn installed(&self, known: &mut Known) -> Option<Case> {

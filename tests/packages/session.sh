@@ -7,6 +7,7 @@ H=io.github.jimbambuli.ahl.hello
 run() { local t=$(date +%s%3N) r; timeout 170 ahl "$@" > $O/out 2>&1 < /dev/null; r=$?; echo "  ahl $*: rc $r, $(( $(date +%s%3N) - t )) ms $(grep -vE '^$|^(TotalTime|Complete)' $O/out | tail -3 | tr '\n' ' ' | cut -c1-600)"; return $r; }
 front() { local f i w=$1; for i in $(seq 15); do sleep 1; f=$(timeout 30 ahl shell dumpsys activity activities < /dev/null 2> /dev/null | grep -m1 topResumed | grep -oE 'u0 [^ ]+'); [[ $f != *$w* ]] || break; done; chk "in front: $f" '[[ $f = *$w* ]]'; }
 left() { sleep 1; n=$(pgrep -f 'ahl.D broker|app_process64' | wc -l); chk "ended, processes left: $n" '[ $n = 0 ]'; }
+timeout 60 ahl check > $O/ahl-check 2>&1 < /dev/null; echo "  ahl check: rc $?"; sed 's/^/    /' $O/ahl-check | cut -c1-200   # (what it finds depends on the VM)
 run || bad=1; front ahl.settings
 run --install $IN/hello.apk || bad=1; run $H || bad=1; front ahl.hello
 n=$(timeout 30 ahl shell dumpsys gfxinfo $H < /dev/null 2> /dev/null | grep -m1 'Total frames'); chk "$n" '[[ $n = *[1-9]* ]]'

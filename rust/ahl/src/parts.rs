@@ -52,7 +52,7 @@ fn said(lack: std::result::Result<(), Lack>) -> std::result::Result<(), String> 
 
 impl Host for Machine<'_> {
     fn libc(&self) -> std::result::Result<String, String> {
-        said(need::libc(self.0)).map(|_| need::glibc().unwrap_or_default())
+        said(need::libc(self.0)).map(|_| need::glibc().map_or("not glibc".into(), |v| format!("glibc {v}")))
     }
     fn programs(&self) -> std::result::Result<(), String> {
         said(need::programs(self.0))
