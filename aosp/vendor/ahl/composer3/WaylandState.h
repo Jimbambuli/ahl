@@ -181,6 +181,12 @@ struct WaylandFrameComposer::State {
         int32_t w = 0, h = 0, scale = 0;   // the window's logical size they are placed for, the pieces' scale
         bool focused = false;
     };
+    struct Meter {   // the overlay of measured values over a window (Meter.cpp); no surface: none
+        wl_surface* surface = nullptr;
+        wl_subsurface* sub = nullptr;
+        wp_viewport* viewport = nullptr;
+        int32_t y = 0;
+    };
     // a layer of a task that the desktop composes (Composition DEVICE or SOLID_COLOR, validateDisplay): a wl_subsurface of
     // its task's toplevel, below the toplevel's own surface, showing the layer's buffer (the app's dma-buf, no copy) or its
     // colour. What SurfaceFlinger gave last is kept here, so a window configured after its app's only frame shows it
@@ -293,6 +299,10 @@ struct WaylandFrameComposer::State {
         std::string framesShown, framesLatency;
         uint32_t framesCount = 0, framesDiscarded = 0;
         int64_t framesToldAt = 0;
+        // whether it draws all the time (timesNow): its frames since pacedAt
+        bool lively = false;
+        int64_t pacedAt = 0;
+        uint32_t paced = 0;
         bool client = false;        // layers of it are in the client target (validateDisplay): its target surface shows its part of it
         bool dirty = true;          // its window has something to commit (commit)
         std::vector<int64_t> order;   // its planes as they are stacked, bottom to top
@@ -318,6 +328,7 @@ struct WaylandFrameComposer::State {
         bool unmaximized = false;   // asked to open floating, for the size chosen in AHL Settings
         int32_t keptW = 0, keptH = 0;   // the floating size told to the broker last ("size", pixels)
         Shadow shadow;
+        Meter meter;
         int32_t margin = 0;      // the window's place in its surface as committed last (logical): the shadow's margin, or 0
         int32_t inset() const;   // the window's place in its surface (logical): the shadow's margin while it has one
     };
@@ -637,6 +648,7 @@ struct WaylandFrameComposer::State {
     uint32_t relButtons = 0;      // the relative mouse's buttons held (index: code - BTN_MOUSE)
     bool escapeTaken = false;     // the Escape key that ended a capture is down: its release is not Android's either
     bool f11Taken = false;   // F11 went to the desktop (its window fullscreen or not): its release too
+    bool f12Taken = false;   // Shift+F12 went to the broker (the overlay of measured values): its release too
     void capture(bool on);
     void captureEnd(const char* why, bool desktops);
     int32_t keyboardTask = 0;   // the task whose window has the keyboard (wl_keyboard.enter)
@@ -775,10 +787,20 @@ struct WaylandFrameComposer::State {
     struct wp_presentation_feedback* feedback = nullptr;   // the one asked for (presentDisplay, mu); the event thread ends it
     int64_t feedbackAt = 0;   // ... when: one of a window no longer shown may never be answered
     Output* feedbackOutput = nullptr;               // its sync_output
+    // the display's mode has the output's rate, or `times` it while an app that asked for it (fast) draws in the active window:
+    // it draws and SurfaceFlinger composes so much more often, the desktop shows the newest frame at each of its vsyncs (mu)
+    int64_t outputPeriod = 0, newPeriod = 0;   // the output's vsync period the display follows; the one it is to follow (presentDisplay), 0: it stays
+    int32_t times = 1;
+    std::set<int32_t> fast;  // the tasks ("vsync ID fast")
+    int32_t timesNow(int64_t now);
+    void meterLine(int32_t id, int32_t w, int32_t h, int32_t y, const ::android::base::unique_fd& fd);
+    void placeMeter(Task* t);
+    void dropMeter(Task* t);
+    void tellRate();
     struct Grid {
         int64_t phase = 0, lastPresented = 0;           // the grid's vsync (CLOCK_MONOTONIC); the previous presentation
         uint64_t lastSeq = 0;
-        int64_t offRate = 0;   // the output period that differs from the display's (logged once per value)
+        int64_t offRate = 0, offSince = 0;   // the output period that differs from the display's, the first presentation with it
         uint64_t presented = 0, discarded = 0, anchored = 0;
         int64_t measured = 0;   // the period between the last two presentations, from their times and MSC
         int64_t meanFrom = 0;   // the presentation at the last line "vsync: presented", for the mean period since (its MSC: meanSeq)
@@ -1013,6 +1035,7 @@ struct FrameFeedback {
     int64_t input;
 };
 int64_t periodOfMhz(int32_t mhz);
+std::vector<DisplayConfig> displayConfigs(int32_t w, int32_t h, int64_t period);
 extern const wp_presentation_listener kPresentation;
 extern const wp_presentation_feedback_listener kFeedback;
 extern const wp_presentation_feedback_listener kFrameFeedback;

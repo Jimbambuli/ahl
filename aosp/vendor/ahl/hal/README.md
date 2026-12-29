@@ -585,6 +585,12 @@ the file picker (DocumentsUI), its answer handed to the app as MediaStore's audi
   untrusted touches). Unlike on a device, a place an app takes from absolute screen coordinates (`getLocationOnScreen`,
   `getRawX`) is off by the window's place on Android's display, an overlay that is touch modal takes the touches on itself
   alone, and one that made its touchable region smaller than its window lets none through beside that region.
+- Frame rate: the display has the rate of the output the active window is on and follows a move to another output or a new mode of it
+  (composer3: the display's modes anew, as of a display connected again). It is one display: apps in windows on outputs of other rates
+  draw at the active window's.
+- VSync Fast (AppConfig `vsync`): while that app's window is active and draws, the display has several vsyncs in one of the desktop, at least
+  `ro.vendor.ahl.vsync_fast_hz` a second; the desktop shows the newest frame. Every other app is held to the desktop's rate meanwhile.
+- Overlay of measured values: Shift+F12 in a window (the key is not the app's), AppConfig `overlay` and `overlayshows`.
 - Fullscreen: F11 in a window (the key is the desktop's) and the desktop's own (KWin's window menu). Android's immersive
   mode stays the app's.
 - Per app (AHL Settings, App details "Window"): a phone's or a tablet's screen, upright or across (412 x 732 or

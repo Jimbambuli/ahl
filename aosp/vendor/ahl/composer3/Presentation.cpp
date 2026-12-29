@@ -1,13 +1,18 @@
 // When frames were shown (wp_presentation), and the display's vsyncs from it.
 #include "WaylandState.h"
 
+#include <android-base/properties.h>
 #include <inttypes.h>
 
 namespace aidl::android::hardware::graphics::composer3::impl {
 
 namespace {
 
-// ---- presentation: the display's vsyncs on the grid of the output the window is shown on
+// ---- presentation: the display's vsyncs on the grid of the output the window is shown on, and its rate
+
+constexpr int64_t kRateStandsNs = 300000000;
+constexpr int64_t kPacedNs = 500000000;   // a window's frames are counted over it
+constexpr int64_t kLivelyFps = 20, kStillFps = 5;   // from so many on it draws all the time, below so few no longer
 
 }  // namespace
 
@@ -52,15 +57,16 @@ void feedbackPresented(void* data, struct wp_presentation_feedback* f, uint32_t 
     if (st->grid.lastPresented != 0 && seq > st->grid.lastSeq && shownAt > st->grid.lastPresented)
         st->grid.measured = (shownAt - st->grid.lastPresented) / static_cast<int64_t>(seq - st->grid.lastSeq);
     st->grid.lastPresented = shownAt, st->grid.lastSeq = seq;
-    const int32_t displayPeriod = st->displayPeriod;
+    const int64_t displayPeriod = st->outputPeriod;
     if (period <= 0 || st->display == nullptr || displayPeriod <= 0) return;
     if (std::llabs(period - displayPeriod) > displayPeriod / 200) {
-        // another rate than the display's mode (a window on another output, the output's mode changed): the display's
-        // vsyncs stay as they are; changing the display's mode is not built
-        if (st->grid.offRate != period)
-            ALOGW("hwc3-wayland: vsync: the window's output refreshes every %" PRId64 " ns, the display's mode every %d ns:"
-                  " the display's vsyncs keep its mode", period, displayPeriod);
-        st->grid.offRate = period;
+        // another rate than the display's mode: the window is on another output, or the output's mode changed. A window moved
+        // across two outputs is on either for a moment: the display follows (presentDisplay) once the rate stands
+        if (std::llabs(period - st->grid.offRate) > period / 200) st->grid.offRate = period, st->grid.offSince = shownAt;
+        if (shownAt - st->grid.offSince >= kRateStandsNs && st->newPeriod != period) {
+            st->newPeriod = period;
+            st->display->refresh();
+        }
         return;
     }
     st->grid.offRate = 0;
@@ -73,7 +79,7 @@ void feedbackPresented(void* data, struct wp_presentation_feedback* f, uint32_t 
     } else {
         st->grid.phase = shownAt - error + error / 8;
     }
-    if (st->display->setVsyncTimeline(st->grid.phase, period) == HWC3::Error::None) st->grid.anchored++;
+    if (st->display->setVsyncTimeline(st->grid.phase, period / st->times) == HWC3::Error::None) st->grid.anchored++;
     if (st->grid.anchored == 1)
         ALOGI("hwc3-wayland: vsync from the desktop: presentation clock %u, refresh %u ns (output mode %d mHz), flags 0x%x:"
               " the display's vsyncs every %" PRId64 " ns on the output's grid",
@@ -123,6 +129,25 @@ void frameDiscarded(void* data, struct wp_presentation_feedback* f) {
 }  // namespace
 
 const wp_presentation_feedback_listener kFrameFeedback = {frameSyncOutput, framePresented, frameDiscarded};
+
+// (mu held) how many vsyncs the display has in one of the output: more than one only while the active window's app wants it and
+// draws all the time, as each costs SurfaceFlinger and the broker work
+int32_t State::timesNow(int64_t now) {
+    auto it = tasks.find(activeTask);
+    if (it == tasks.end() || fast.count(activeTask) == 0 || it->second->covered()) return 1;
+    Task* t = it->second.get();
+    if (const int64_t span = now - t->pacedAt; span >= kPacedNs) {
+        const int64_t fps = int64_t{t->paced} * 1000000000 / span;
+        t->lively = fps >= (t->lively ? kStillFps : kLivelyFps);
+        t->pacedAt = now, t->paced = 0;
+    }
+    static const int64_t enough = ::android::base::GetIntProperty("ro.vendor.ahl.vsync_fast_hz", 0);
+    // so many that the display has at least that rate (59.99 Hz: as 60); a desktop that has it already gains nothing
+    return t->lively ? static_cast<int32_t>(std::max<int64_t>(1, (enough * outputPeriod + 990000000) / 1000000000)) : 1;
+}
+
+// the desktop's rate and how many vsyncs of the display are in one of it, for the apps' limits (ahl.GameModes)
+void State::tellRate() { tell("rate %" PRId64 " %d", outputPeriod, times); }
 
 // (the event thread) told in batches: at most every 250 ms or 40 frames
 void State::frameShown(int32_t task, int64_t shownAt, int64_t input) {

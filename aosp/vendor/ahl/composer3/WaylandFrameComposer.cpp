@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <thread>
+#include <utility>
 
 #ifndef DMA_BUF_IOCTL_EXPORT_SYNC_FILE   // Linux 6.0 uapi, if the headers are older
 struct dma_buf_export_sync_file {
@@ -80,7 +81,7 @@ void WaylandFrameComposer::run() {
         {
             std::scoped_lock l(mStateLock, old->mu);
             next->display = display = old->display;
-            next->displayPeriod = old->displayPeriod;
+            next->displayPeriod = old->displayPeriod, next->outputPeriod = old->outputPeriod, next->times = old->times;
             // the display stays as Android has it; the broker hears of another output ("display")
             next->displayWidth = old->displayWidth, next->displayHeight = old->displayHeight;
             next->turnedAt = old->turnedAt;
@@ -109,13 +110,23 @@ HWC3::Error WaylandFrameComposer::init() {
     return HWC3::Error::None;
 }
 
+// the display's configs at a vsync period: as large as the output, and with the sides swapped, for the output turned. The first
+// is the one of w x h; no two calls give the same ids, so SurfaceFlinger never takes a config for one it had
+std::vector<DisplayConfig> displayConfigs(int32_t w, int32_t h, int64_t period) {
+    static std::atomic<int32_t> next{0};
+    const int32_t id = next.fetch_add(2);
+    std::vector<DisplayConfig> configs = {DisplayConfig(id, w, h, displayDpi(), displayDpi(), static_cast<int32_t>(period))};
+    if (w != h) configs.emplace_back(id + 1, h, w, displayDpi(), displayDpi(), static_cast<int32_t>(period));
+    DisplayConfig::addConfigGroups(&configs);
+    return configs;
+}
+
 HWC3::Error findWaylandDisplays(std::vector<DisplayMultiConfigs>* outDisplays) {
     const int32_t w = gOutputWidth > 0 ? gOutputWidth.load() : kNoOpWidth, h = gOutputHeight > 0 ? gOutputHeight.load() : kNoOpHeight;
     // the vsync period of the output's mode; without a desktop (or a rate of its output) the no-op display's
     const int64_t period = gOutputPeriod > 0 ? gOutputPeriod.load() : HertzToPeriodNanos(kNoOpHz);
-    std::vector<DisplayConfig> configs = {DisplayConfig(0, w, h, displayDpi(), displayDpi(), static_cast<int32_t>(period))};
-    if (w != h) configs.emplace_back(1, h, w, displayDpi(), displayDpi(), static_cast<int32_t>(period));   // the output turned
-    outDisplays->push_back(DisplayMultiConfigs{.displayId = 0, .activeConfigId = 0, .configs = std::move(configs)});
+    std::vector<DisplayConfig> configs = displayConfigs(w, h, period);
+    outDisplays->push_back(DisplayMultiConfigs{.displayId = 0, .activeConfigId = configs.front().getId(), .configs = std::move(configs)});
     ALOGI("hwc3-wayland: display %dx%d, vsync period %" PRId64 " ns (%s)", w, h, period,
           gOutputPeriod > 0 ? "the output's mode" : "no rate of an output: the no-op display's");
     return HWC3::Error::None;
@@ -130,7 +141,7 @@ HWC3::Error WaylandFrameComposer::onDisplayCreate(Display* display) {
     std::scoped_lock k(mStateLock);
     std::scoped_lock l(mState->mu);
     mState->display = display;
-    mState->displayPeriod = period;
+    mState->displayPeriod = period, mState->outputPeriod = period;
     return HWC3::Error::None;
 }
 HWC3::Error WaylandFrameComposer::onDisplayDestroy(Display* display) {
@@ -307,6 +318,7 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
             t->inputWaiting = 0;
         }
         s.commit(t.get());
+        t->paced++;
         shown++;
     }
     wl_display_flush(s.dpy);
@@ -334,7 +346,17 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
               PRIu64 ", tasks %zu, committed %u",
               s.frames, s.clientFrames, s.planes.size(), s.acquireFences, s.acquireSignaled, s.presentFences,
               s.releasedInTime, s.tasks.size(), shown);
-    return HWC3::Error::None;
+    const int32_t times = s.timesNow(nowNs());
+    if (s.newPeriod == 0 && times == s.times) return HWC3::Error::None;
+    // the display at the desktop's rate, as a device's display that is connected with other modes (here SurfaceFlinger holds the display)
+    if (s.newPeriod != 0) s.outputPeriod = std::exchange(s.newPeriod, 0);
+    const int64_t period = s.outputPeriod / times;
+    const auto configs = displayConfigs(s.displayWidth, s.displayHeight, period);
+    ALOGI("hwc3-wayland: the display's vsync period %d -> %" PRId64 " ns: %d in one of the active window's output", s.displayPeriod, period, times);
+    s.displayPeriod = static_cast<int32_t>(period), s.times = times;
+    s.tellRate();
+    l.unlock();   // (onActiveConfigChange takes it)
+    return display->setConfigs(configs, configs.front().getId());
 }
 
 }  // namespace aidl::android::hardware::graphics::composer3::impl

@@ -1,7 +1,7 @@
 # world.sh: the smoke parts' driver on the device world, sourced by a part's script: the world in a sandbox as ahl's, with or without a test desktop session, driven by AOSP's own means (cmd package/activity/input/window, dumpsys gfxinfo), no hooks in apps.
 # env AHL_TEST_COMPOSITOR=mutter (desktop): GNOME's compositor instead of KWin (parts with input and screenshot below).
 #   =phoc: the phones' one (Phosh), its screenshots by grim; it has no input of its own here: for parts that tap through Android (tap, text)
-# env WORLD_SCALE, WORLD_OUTPUT (desktop): scale and WxH (default 1600x1400) of KWin's virtual output.
+# env WORLD_SCALE, WORLD_OUTPUT (desktop): scale and WxH (default 1600x1400) of KWin's virtual output; WORLD_OUTPUTS: so many of them.
 # usage: . $(dirname $0)/world.sh; world_init TREE OUTDIR [desktop] -- "$@"; then world_start [BWRAP-ARGS...], steps, world_stop, chk ..., world_end.
 # Views carry no text (WindowManager's dump omits it, no accessibility service); a view is named by resource id (id/NAME, PACKAGE:id/NAME) or class#number (Button#2).
 
@@ -73,7 +73,7 @@ world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin);
       WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1 GSETTINGS_BACKEND=memory phoc -C $O/phoc.ini > $O/kwin.log 2>&1 & KP=$!
       for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/wayland-0 ] && break; sleep 0.2; done; ln -sfn wayland-0 $XDG_RUNTIME_DIR/ahlworld
     else
-    world_prio; QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 "${WP[@]}" kwin_wayland --virtual --no-lockscreen --socket ahlworld --width ${WORLD_OUTPUT%x*} --height ${WORLD_OUTPUT#*x} > $O/kwin.log 2>&1 & KP=$!
+    world_prio; QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 "${WP[@]}" kwin_wayland --virtual --no-lockscreen --socket ahlworld --width ${WORLD_OUTPUT%x*} --height ${WORLD_OUTPUT#*x} --output-count ${WORLD_OUTPUTS:-1} > $O/kwin.log 2>&1 & KP=$!
     fi
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlworld ] && break; sleep 0.2; done
     export WAYLAND_DISPLAY=ahlworld

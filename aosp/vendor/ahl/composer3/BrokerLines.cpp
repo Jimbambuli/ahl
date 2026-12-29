@@ -68,6 +68,7 @@ void State::taskLine(const std::string& line) {
         aspects.erase(id);
         sessionOf.erase(id);
         ownSizes.erase(id);
+        fast.erase(id);
         auto it = tasks.find(id);
         if (!removed.insert(id).second && it == tasks.end()) return;   // told twice (the desktop's close, onTaskRemoved)
         if (it == tasks.end()) {
@@ -219,6 +220,25 @@ void State::taskLine(const std::string& line) {
     }
     if (sscanf(line.c_str(), "pointer %d %15s", &id, how) == 2) {   // the app's left button: "touch" (a finger) or "mouse"
         if (!strcmp(how, "touch")) fingers.insert(id); else fingers.erase(id);
+        return;
+    }
+    if (line.rfind("meter ", 0) == 0) {   // the overlay of measured values (Meter.cpp)
+        ::android::base::unique_fd fd;
+        int32_t w = 0, h = 0, y = 0;
+        if (sscanf(line.c_str(), "meter %d %d %d %d", &id, &w, &h, &y) == 4) {
+            if (received.empty()) {
+                ALOGE("hwc3-wayland: %s without its memfd", line.c_str());
+                return;
+            }
+            fd = std::move(received.front());
+            received.pop_front();
+        }
+        meterLine(id, w, h, y, fd);
+        return;
+    }
+    if (sscanf(line.c_str(), "vsync %d %15s", &id, how) == 2) {   // the app draws as fast as it can ("fast") or with the desktop ("on")
+        std::scoped_lock l(mu);
+        if (strcmp(how, "fast") == 0) fast.insert(id); else fast.erase(id);
         return;
     }
     if (sscanf(line.c_str(), "frames %d %15s", &id, how) == 2) {   // a window's frames told ("on") or not ("off")

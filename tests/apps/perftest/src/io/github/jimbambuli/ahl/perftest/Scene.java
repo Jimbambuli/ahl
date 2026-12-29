@@ -13,11 +13,12 @@ final class Scene extends android.opengl.GLSurfaceView implements android.opengl
         + "  float d = abs(length(q - 0.6 * vec2(cos(a), sin(1.3 * a))) - 0.25 - 0.1 * sin(t + 9.0 * f));"
         + "  c += (0.8 / float(WORK)) * vec3(0.3 + f, 0.9 - 0.5 * f, 0.7) * 0.25 / (d + 0.02); }"
         + " gl_FragColor = vec4(c, 1.0); }";
-    private final int work;
+    private final int work, swap;
     private int program;
 
-    Scene(android.content.Context c, int work) {
+    Scene(android.content.Context c, int work, int swap) {
         super(c);
+        this.swap = swap;
         this.work = work;
         setEGLContextClientVersion(2);
         setRenderer(this);
@@ -45,6 +46,7 @@ final class Scene extends android.opengl.GLSurfaceView implements android.opengl
     }
 
     @Override public void onSurfaceChanged(GL10 g, int w, int h) {
+        android.opengl.EGL14.eglSwapInterval(android.opengl.EGL14.eglGetCurrentDisplay(), swap);
         android.util.Log.i("perftest", "size " + w + "x" + h);
         GLES20.glViewport(0, 0, w, h);
         GLES20.glUniform2f(GLES20.glGetUniformLocation(program, "size"), w, h);
@@ -53,5 +55,11 @@ final class Scene extends android.opengl.GLSurfaceView implements android.opengl
     @Override public void onDrawFrame(GL10 g) {
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "t"), android.os.SystemClock.uptimeMillis() % 1000000 / 1000f);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+        float c = Main.mark ? 1 : 0;
+        GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
+        GLES20.glScissor(0, 0, 64, 64);
+        GLES20.glClearColor(c, c, c, 1);
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
+        GLES20.glDisable(GLES20.GL_SCISSOR_TEST);
     }
 }

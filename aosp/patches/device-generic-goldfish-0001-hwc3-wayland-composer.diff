@@ -63,7 +63,7 @@ diff --git a/hals/hwc3/Device.cpp b/hals/hwc3/Device.cpp
 diff --git a/hals/hwc3/Display.cpp b/hals/hwc3/Display.cpp
 --- a/hals/hwc3/Display.cpp
 +++ b/hals/hwc3/Display.cpp
-@@ -723,6 +723,17 @@ HWC3::Error Display::setReadbackBuffer(const buffer_handle_t buffer,
+@@ -723,6 +723,36 @@ HWC3::Error Display::setReadbackBuffer(const buffer_handle_t buffer,
      return HWC3::Error::Unsupported;
  }
  
@@ -78,13 +78,32 @@ diff --git a/hals/hwc3/Display.cpp b/hals/hwc3/Display.cpp
 +    mVsyncThread.refresh();
 +}
 +
++HWC3::Error Display::setConfigs(const std::vector<DisplayConfig>& configs, int32_t activeConfigId) {
++    std::unique_lock<std::recursive_mutex> lock(mStateMutex);
++
++    std::unordered_map<int32_t, DisplayConfig> byId;
++    for (const DisplayConfig& config : configs) {
++        byId.emplace(config.getId(), config);
++    }
++    const auto active = byId.find(activeConfigId);
++    if (active == byId.end()) {
++        return HWC3::Error::BadConfig;
++    }
++    const int32_t vsyncPeriod = active->second.getVsyncPeriod();
++    mConfigs = std::move(byId);
++    mActiveConfigId = activeConfigId;
++    mVsyncThread.reconnect(Nanoseconds(vsyncPeriod));
++
++    return mComposer->onActiveConfigChange(this);
++}
++
  HWC3::Error Display::setVsyncEnabled(bool enabled) {
      DEBUG_LOG("%s: display:%" PRId64 " setting vsync %s", __FUNCTION__, mId,
                (enabled ? "on" : "off"));
 diff --git a/hals/hwc3/Display.h b/hals/hwc3/Display.h
 --- a/hals/hwc3/Display.h
 +++ b/hals/hwc3/Display.h
-@@ -118,6 +118,11 @@ class Display {
+@@ -118,6 +118,13 @@ class Display {
      HWC3::Error setReadbackBuffer(const buffer_handle_t buffer,
                                    const ndk::ScopedFileDescriptor& releaseFence);
      HWC3::Error setVsyncEnabled(bool enabled);
@@ -93,6 +112,8 @@ diff --git a/hals/hwc3/Display.h b/hals/hwc3/Display.h
 +    HWC3::Error setVsyncTimeline(int64_t vsyncNanos, int64_t periodNanos);
 +    // SurfaceFlinger composes a frame, also when nothing changed (IComposerCallback::onRefresh).
 +    void refresh();
++    // The display has these configs now, told to SurfaceFlinger as a connected display's hotplug.
++    HWC3::Error setConfigs(const std::vector<DisplayConfig>& configs, int32_t activeConfigId);
      HWC3::Error setIdleTimerEnabled(int32_t timeoutMs);
      HWC3::Error setColorTransform(const std::vector<float>& transform);
      HWC3::Error setBrightness(float brightness);
@@ -205,7 +226,15 @@ diff --git a/hals/hwc3/Layer.h b/hals/hwc3/Layer.h
 diff --git a/hals/hwc3/VsyncThread.cpp b/hals/hwc3/VsyncThread.cpp
 --- a/hals/hwc3/VsyncThread.cpp
 +++ b/hals/hwc3/VsyncThread.cpp
-@@ -122,6 +122,22 @@ HWC3::Error VsyncThread::scheduleVsyncUpdate(int32_t newVsyncPeriod,
+@@ -19,6 +19,7 @@
+ #include <utils/ThreadDefs.h>
+ 
+ #include <thread>
++#include <utility>
+ 
+ #include "Time.h"
+ 
+@@ -122,6 +123,29 @@ HWC3::Error VsyncThread::scheduleVsyncUpdate(int32_t newVsyncPeriod,
      return HWC3::Error::None;
  }
  
@@ -225,17 +254,26 @@ diff --git a/hals/hwc3/VsyncThread.cpp b/hals/hwc3/VsyncThread.cpp
 +    }
 +}
 +
++void VsyncThread::reconnect(Nanoseconds period) {
++    std::unique_lock<std::mutex> lock(mStateMutex);
++    mPendingUpdate.reset();
++    mTimeline = Timeline{mPreviousVsync, period};
++    mReconnected = true;
++}
++
  Nanoseconds VsyncThread::updateVsyncPeriodLocked(TimePoint now) {
      if (mPendingUpdate && now > mPendingUpdate->updateAfter) {
          mVsyncPeriod = mPendingUpdate->period;
-@@ -141,7 +157,21 @@ void VsyncThread::threadLoop() {
+@@ -141,7 +165,27 @@ void VsyncThread::threadLoop() {
  
      while (!mShuttingDown.load()) {
          TimePoint now = std::chrono::steady_clock::now();
 -        TimePoint nextVsync = GetNextVsyncInPhase(vsyncPeriod, mPreviousVsync, now);
 +        TimePoint nextVsync;
++        bool reconnected;
 +        {
 +            std::unique_lock<std::mutex> lock(mStateMutex);
++            reconnected = std::exchange(mReconnected, false);
 +            if (mTimeline) {
 +                // never a vsync closer than half a period to the previous one
 +                vsyncPeriod = mVsyncPeriod = mTimeline->period;
@@ -248,13 +286,17 @@ diff --git a/hals/hwc3/VsyncThread.cpp b/hals/hwc3/VsyncThread.cpp
 +                nextVsync = GetNextVsyncInPhase(vsyncPeriod, mPreviousVsync, now);
 +            }
 +        }
++
++        if (reconnected && mCallbacks) {
++            mCallbacks->onHotplug(mDisplayId, /*connected=*/true);
++        }
  
          std::this_thread::sleep_until(nextVsync);
          {
 diff --git a/hals/hwc3/VsyncThread.h b/hals/hwc3/VsyncThread.h
 --- a/hals/hwc3/VsyncThread.h
 +++ b/hals/hwc3/VsyncThread.h
-@@ -52,6 +52,12 @@ class VsyncThread {
+@@ -52,6 +52,15 @@ class VsyncThread {
          int32_t newVsyncPeriod, const VsyncPeriodChangeConstraints& newVsyncPeriodChangeConstraints,
          VsyncPeriodChangeTimeline* timeline);
  
@@ -264,10 +306,13 @@ diff --git a/hals/hwc3/VsyncThread.h b/hals/hwc3/VsyncThread.h
 +
 +    void refresh();
 +
++    // The vsyncs have this period from now on; before the next one SurfaceFlinger is told that the display is connected.
++    void reconnect(std::chrono::nanoseconds period);
++
     private:
      HWC3::Error stop();
  
-@@ -79,6 +85,12 @@ class VsyncThread {
+@@ -79,6 +88,13 @@ class VsyncThread {
          std::chrono::time_point<std::chrono::steady_clock> updateAfter;
      };
      std::optional<PendingUpdate> mPendingUpdate;
@@ -277,6 +322,7 @@ diff --git a/hals/hwc3/VsyncThread.h b/hals/hwc3/VsyncThread.h
 +        std::chrono::nanoseconds period;
 +    };
 +    std::optional<Timeline> mTimeline;
++    bool mReconnected = false;
  };
  
  }  // namespace aidl::android::hardware::graphics::composer3::impl

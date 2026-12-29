@@ -13,6 +13,8 @@ final class Performance {
         final long[] shown = new long[KEEP], input = new long[KEEP_INPUT];
         int shownN, inputN;
         long discarded, until;
+        boolean held;   // by the overlay (Meter)
+        final java.util.ArrayDeque<long[]> drops = new java.util.ArrayDeque<>();   // held: when told (us), how many
         void add(long[] ring, boolean shownRing, long v) {
             int n = shownRing ? shownN++ : inputN++;
             ring[n % ring.length] = v;
@@ -25,7 +27,7 @@ final class Performance {
         }
     }
     private static final Map<Integer, Watched> WATCHED = new HashMap<>();
-    private static final java.util.concurrent.ScheduledExecutorService LEASES =
+    static final java.util.concurrent.ScheduledExecutorService LEASES =
             java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "performance"); t.setDaemon(true); return t; });
 
     static synchronized void frames(String line) {
@@ -34,12 +36,66 @@ final class Performance {
         Watched t = WATCHED.get(Integer.parseInt(w[1]));
         if (t == null) return;
         t.discarded += Long.parseLong(w[2]);
+        if (t.held) {
+            long now = System.nanoTime() / 1000;
+            t.drops.add(new long[] {now, Long.parseLong(w[2])});
+            while (now - t.drops.peek()[0] > SECOND) t.drops.poll();
+        }
         boolean latency = false;
         for (int i = 3; i < w.length; i++) {
             if (w[i].equals("|")) latency = true;
             else if (latency) t.add(t.input, false, Long.parseLong(w[i]));
             else t.add(t.shown, true, Long.parseLong(w[i]));
         }
+    }
+
+    private static final long SECOND = 1000000;   // us
+
+    /** The overlay of the task (Meter) needs its frames, or no longer */
+    static void hold(int id, boolean on) {
+        boolean ends;
+        synchronized (Performance.class) {
+            Watched t = WATCHED.get(id);
+            if (on && t == null) WATCHED.put(id, t = new Watched());
+            else if (t == null) return;
+            t.held = on;
+            t.drops.clear();
+            ends = !on && t.until < System.nanoTime() / 1000;   // (else its lease ends it)
+            if (ends) WATCHED.remove(id);
+        }
+        if (on || ends) DesktopTasks.frames(id, on);
+    }
+
+    static synchronized long[] shown(int id) {
+        Watched t = WATCHED.get(id);
+        return t == null ? new long[0] : Watched.last(t.shown, t.shownN);
+    }
+
+    /** The frames a second the app draws, also those the desktop did not show for a newer one: over the last second, 0 if it drew none in it */
+    static synchronized double drawn(int id) {
+        Watched t = WATCHED.get(id);
+        long now = System.nanoTime() / 1000;
+        if (t == null || t.shownN < 2) return 0;
+        long last = t.shown[(t.shownN - 1) % KEEP], first = last;
+        if (now - last > SECOND) return 0;
+        int n = 0;
+        for (int i = t.shownN - 2; i >= 0 && i >= t.shownN - KEEP && last - t.shown[i % KEEP] <= SECOND; i--, n++) first = t.shown[i % KEEP];
+        long dropped = 0;
+        for (long[] d : t.drops) if (now - d[0] <= SECOND) dropped += d[1];
+        return n == 0 ? 0 : (double) n * SECOND / (last - first) + dropped;
+    }
+
+    /** kB (PSS) of the app's processes */
+    static long memory(String pkg) {
+        long kb = 0;
+        for (android.app.ActivityManager.RunningAppProcessInfo p : processes(SystemServices.ctx.getSystemService(android.app.ActivityManager.class), pkg)) kb += pss(p.pid);
+        return kb;
+    }
+
+    private static java.util.List<android.app.ActivityManager.RunningAppProcessInfo> processes(android.app.ActivityManager am, String pkg) {
+        java.util.List<android.app.ActivityManager.RunningAppProcessInfo> all = am.getRunningAppProcesses(), r = new java.util.ArrayList<>();
+        if (all != null) for (android.app.ActivityManager.RunningAppProcessInfo p : all) if (p.pkgList != null && java.util.Arrays.asList(p.pkgList).contains(pkg)) r.add(p);
+        return r;
     }
 
     /** The processes' memory as last counted: the kernel walks all their pages for it, so not at each call. */
@@ -71,9 +127,12 @@ final class Performance {
             for (int i = 0; i < tasks.length; i++) {
                 int id = tasks[i] = ids.get(i);
                 Watched t = WATCHED.get(id);
+                boolean leased = t != null && t.until > now;
                 if (t == null) {
                     WATCHED.put(id, t = new Watched());
                     DesktopTasks.frames(id, true);
+                }
+                if (!leased) {
                     LEASES.schedule(() -> expire(id), LEASE_MS + 100, java.util.concurrent.TimeUnit.MILLISECONDS);
                 }
                 t.until = now + LEASE_MS * 1000;
@@ -85,12 +144,10 @@ final class Performance {
             r.putIntArray("tasks", tasks);
         }
         r.putLong("now", now);
-        java.util.List<android.app.ActivityManager.RunningAppProcessInfo> ps = am.getRunningAppProcesses();
         java.util.ArrayList<String> names = new java.util.ArrayList<>();
         java.util.List<long[]> values = new java.util.ArrayList<>();
         long first = Long.MAX_VALUE;
-        if (ps != null) for (android.app.ActivityManager.RunningAppProcessInfo p : ps) {
-            if (p.pkgList == null || !java.util.Arrays.asList(p.pkgList).contains(pkg)) continue;
+        for (android.app.ActivityManager.RunningAppProcessInfo p : processes(am, pkg)) {
             names.add(p.processName);
             String[] f = stat(p.pid);
             values.add(new long[] {p.pid, pss(p.pid), f == null ? -1 : Long.parseLong(f[11]) + Long.parseLong(f[12])});   // utime, stime
@@ -140,6 +197,7 @@ final class Performance {
                 LEASES.schedule(() -> expire(id), (t.until - now) / 1000 + 100, java.util.concurrent.TimeUnit.MILLISECONDS);
                 return;
             }
+            if (t.held) return;
             WATCHED.remove(id);
         }
         DesktopTasks.frames(id, false);

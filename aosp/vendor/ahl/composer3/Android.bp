@@ -11,6 +11,7 @@ filegroup {
         "Gestures.cpp",
         "Keyboard.cpp",
         "Layers.cpp",
+        "Meter.cpp",
         "Outputs.cpp",
         "Pointer.cpp",
         "Presentation.cpp",

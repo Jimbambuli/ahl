@@ -57,7 +57,8 @@ void State::askDisplay() {
 // the display keeps its pixels. The density follows ("scale"); each window keeps its logical size: its task is resized to
 // the pixels of that size at the new scale (resize, as the desktop's configure would ask), a system dialog's keeps Android's
 // size (its minimal and maximal size anew). A turned output turns the display: the broker chooses the display's mode of that
-// size ("display"). A new mode of the output (its pixels, its rate) is not followed: the display has the modes init found
+// size ("display"). Other pixels of the output are not followed: the display keeps the size init found. Its rate is
+// (Presentation.cpp)
 void State::outputDone(Output* o) {
     std::scoped_lock l(mu);
     if (display != nullptr && std::any_of(tasks.begin(), tasks.end(), [](const auto& t) { return t.second->surface == nullptr; }))

@@ -25,6 +25,7 @@ constexpr int64_t kGoneAfterNs = 500000000;
 // window until it comes. The bridge connects every 500 ms (loop), the broker tells within milliseconds; one second covers a
 // connection made after the task's first frame and a broker busy at boot
 constexpr int64_t kToldWithinNs = 1000000000;
+constexpr int64_t kFastLookNs = 500000000;   // while the display has more vsyncs than the desktop: whether it still needs them
 constexpr int64_t kHangLookNs = 50000000;   // while the compositor does not read: whether it does again
 
 int32_t connectUnix(const std::string& path, int32_t type) {
@@ -197,6 +198,7 @@ void State::loop() {
                     if (outputPixels.first > 0) askDisplay();
                     toldDesktop.clear();
                     tellDesktop();
+                    if (outputPeriod > 0) tellRate();
                 }
                 outsideTold = true;   // (as if told: the broker's focus is Android's own at its connection)
                 if (activeTask != 0) tell("focus %d", activeTask);
@@ -289,6 +291,10 @@ void State::loop() {
                 commitWaiting();
             }
             if (hangs) timeout = std::min(timeout, kHangLookNs);
+            if (times > 1) {   // the app may have stopped drawing: then no frame of it brings the display back to the desktop's rate
+                if (timesNow(nowNs()) != times && display != nullptr) display->refresh();
+                timeout = std::min(timeout, kFastLookNs);
+            }
         }
         bool behind;
         {

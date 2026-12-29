@@ -511,6 +511,7 @@ void State::commit(Task* t) {
     if (moved)
         ALOGI("hwc3-wayland: task %d: %s", t->id, m > 0 ? "decorates itself: a shadow and a resize band around it" : "no shadow");
     t->margin = m;
+    if (moved) placeMeter(t);
     const bool within = t->sub == nullptr || t->cutW > 0 && t->cutH > 0;   // of an overlay: something of it is on the window
     std::vector<std::pair<int64_t, Plane*>> order;
     for (auto& [id, p] : planes)
