@@ -61,10 +61,10 @@ The Android world runs in a sandbox (`rust/host`), and in it every app in one of
 
 - AHL's data in `~/.local/share/ahl`, and the folders Download, Documents, Pictures, Music and Videos, each with a switch in AHL Settings: only the system's
   packages see them, apps through them with Android's permissions. No other file of the home
-- the directories of the menu entries; of the session's autostart nothing: `ahl` writes its own entry there when the world asks for it
+- of the desktop's menu and the session's autostart nothing: `ahl` writes AHL's entries there when the world asks for one, with a command of its own (`rust/host/src/entries.rs`, `autostart.rs`)
 - the sockets of Wayland, PipeWire (or PulseAudio), `pcscd` (NFC readers) and SensorFW
 - the GPU for the render servers of the processes that draw, the game controllers in `/dev/input` (other input devices stay the desktop's), the network
-- on D-Bus, through a filter, the services in `data/dbus-names.txt`, which says what each is for (a HAL's helper reaches its own service alone), and the desktop portals: documents, files, links, e-mail,
+- on D-Bus, through a filter, the services in `data/dbus-names.txt`, which says what each is for (the helpers for Bluetooth, modem, fingerprint, sensors and location are in sandboxes of their own and reach their own service alone), and the desktop portals: documents, files, links, e-mail,
   the Secret for the screen lock's key, location, screen cast, printing and USB devices, each opened after the desktop's dialog
 
 No app reaches the desktop's buses or sockets itself; apps without INTERNET have no network. Those with it share the desktop's network, 127.0.0.1 too.
