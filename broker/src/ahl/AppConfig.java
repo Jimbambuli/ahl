@@ -161,7 +161,7 @@ final class AppConfig {
                     && android.view.KeyEvent.keyCodeFromString("KEYCODE_" + v.replaceAll(".*\\+", "")) != android.view.KeyEvent.KEYCODE_UNKNOWN; break;
             case "background": ok = BACKGROUND.contains(v) && pkg.equals(STARTER); break;
             case "boot": ok = v.matches("[01]") && pkg.equals(STARTER); break;
-            case "downloads": case "documents": case "pictures": case "music": case "videos": case "splash": ok = v.equals("off") && pkg.equals(STARTER); break;
+            case "downloads": case "documents": case "pictures": case "music": case "videos": case "splash": case "reserve": ok = v.equals("off") && pkg.equals(STARTER); break;
             case "tray": ok = v.equals("off") && pkg.equals(STARTER); break;
             case "updates": ok = v.matches("daily|weekly|monthly") && pkg.equals(STARTER); break;
             case "logs": ok = v.equals("verbose") && pkg.equals(STARTER); break;
@@ -324,7 +324,7 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "vsync", "overlay", "overlayshows", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "updates", "logs", "tray"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "vsync", "overlay", "overlayshows", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "updates", "logs", "tray", "reserve"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     r.putBoolean("mouse_touch", mouseAsTouch(pkg));   // ("mouse": the user's choice)
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
@@ -356,6 +356,7 @@ final class AppConfig {
                     if (x.containsKey("logs")) { logs(false); return null; }
                     if (x.containsKey("tray")) { DesktopTray.settings(); return null; }
                     if (x.containsKey("updates")) { update("due"); return null; }
+                    if (x.containsKey("reserve")) { Reserve.later(); return null; }
                     // the app's next window takes them
                     if (x.containsKey("fullscreen") || x.containsKey("remember") || x.containsKey("place")) {
                         if ("off".equals(x.getString("place"))) put(pkg, "session", null);

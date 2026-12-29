@@ -385,11 +385,53 @@ final class SystemZygote {
         int sandbox;
         String uids;
         private final java.util.Set<Integer> served = new java.util.HashSet<>();
-        String packages;
-        String code;
+        private What what;   // null: the shared sandbox
+        private String packages;
         final java.util.Map<Integer, int[]> forked = new java.util.concurrent.ConcurrentHashMap<>();
         final java.util.Map<Integer, Runnable> childEnds = new java.util.concurrent.ConcurrentHashMap<>();
         android.net.LocalSocket exits;
+
+        /** All that a sandbox gives its app, from PackageManagerService: a process is forked only in one that gives what the app may have now. */
+        private static final class What {
+            final String code, packages, domain; final boolean inet, noData, debuggable;
+            What(int uid, String code, String packages, boolean inet) {
+                this.code = code; this.packages = packages; this.inet = inet;
+                domain = Broker.appDomain(uid); noData = noData(packages); debuggable = debuggable(packages);
+            }
+            /** null: the same; else why the sandbox is not the app's any more */
+            String differs(What w) {
+                return inet != w.inet || noData != w.noData || debuggable != w.debuggable || !java.util.Objects.equals(domain, w.domain) ? "its app has other rights"
+                        : !code.equals(w.code) || !packages.equals(w.packages) ? "its app has other code" : null;
+            }
+        }
+
+        private int starts;        // so far
+        private boolean reserve;   // kept without a process (ahl.Reserve)
+        private long system;       // the pid of the system's sandbox it was started beside
+
+        /** The caller's start is the first in this sandbox: it stays until its app starts. */
+        boolean reserve() {
+            synchronized (AppZygote.class) { return reserve = !ended && starts == 1; }
+        }
+        boolean reserved() {
+            synchronized (AppZygote.class) { return reserve && !ended && process.isAlive(); }
+        }
+        /** Its app has started in it */
+        boolean taken() {
+            synchronized (AppZygote.class) { return starts > 1; }
+        }
+        void endReserve(String why) {
+            synchronized (AppZygote.class) { if (reserve) end(why); }
+        }
+        /** Whether uid has a sandbox that is no reserve */
+        static synchronized boolean used(int uid) {
+            AppZygote z = BY_UID.get(uid);
+            return z != null && !z.reserve;
+        }
+        private static long systemPid() {
+            AppZygote sys = BY_UID.get(SYSTEM);
+            return sys == null ? 0 : sys.pid;
+        }
 
         /** The sandbox of uid, null: none. One whose storage mount has ended takes no process any more: a start waits until it has ended (storageLost, 7 s at most), with the class' lock given up */
         private static AppZygote present(int uid) throws InterruptedException {
@@ -402,18 +444,20 @@ final class SystemZygote {
         /** inet: the app's processes are in init's group inet (AMS's --setgroups has AID_INET for an app with INTERNET) */
         static synchronized AppZygote of(String pkg, int uid, String code, String packages, boolean inet) throws Exception {
             AppZygote z = present(uid);
+            What what = new What(uid, code, packages, inet);
             // it shows the code it was started with: an update's is at another place
-            if (z != null && z.process.isAlive() && java.util.Objects.equals(z.code, code)) return z.starting();
+            String why = z == null ? null : !z.process.isAlive() ? "its process had ended" : z.reserve && z.system != systemPid() ? "the system's packages have another sandbox" : z.what.differs(what);
+            if (z != null && why == null) return z.starting();
             removals();
-            if (z != null) { z.end(z.process.isAlive() ? "its app has other code" : "its process had ended"); z.process.waitFor(); }
+            if (z != null) { z.end(why); z.process.waitFor(); }
             z = new AppZygote();
-            z.code = code;
+            z.what = what;
             z.sandbox = uid;
             // the sandbox's sockets serve only the processes forked for their uid (Rpc.forked)
             Rpc.checked(uid);
             Broker.serveUid(uid);
             z.packages = packages;
-            z.launch(pkg, uid, inet, null);
+            z.launch(pkg, uid, null);
             BY_UID.put(uid, z);
             return z.starting();
         }
@@ -458,6 +502,7 @@ final class SystemZygote {
             synchronized (AppZygote.class) {
                 if (ended) return;
                 ended = true;
+                if (!reserve) Reserve.later();
                 BY_UID.remove(sandbox, this);
                 process.destroyForcibly();
                 if (exits != null) Server.end(exits);
@@ -486,16 +531,22 @@ final class SystemZygote {
         /** a start under way: the zygote stays until started() */
         private AppZygote starting() {
             starting++;
+            starts++;
+            reserve = false;
             lastActive = android.os.SystemClock.uptimeMillis();
             return this;
         }
 
-        void started() {
+        void started() { started(true); }
+
+        /** app: of a start for the app, not of the reserve's */
+        void started(boolean app) {
             synchronized (AppZygote.class) {
                 starting--;
                 lastActive = android.os.SystemClock.uptimeMillis();
             }
             idleLater();
+            if (app) Reserve.later();
         }
 
         /** a process ended (reportExits): the zygote's end is considered after the grace period */
@@ -507,7 +558,7 @@ final class SystemZygote {
         /** Ends when no start is under way, the grace period passed and the zygote has no child left. What the app's processes started themselves ends with the sandbox: on a device ActivityManager kills a process with its cgroup, which has them. */
         private void idle() {
             synchronized (AppZygote.class) {
-                if (ended || starting > 0 || BY_UID.get(sandbox) != this) return;
+                if (ended || reserve || starting > 0 || BY_UID.get(sandbox) != this) return;
                 if (android.os.SystemClock.uptimeMillis() - lastActive < GRACE_MS) return;
                 for (int[] f : forked.values()) if (StorageProgram.runs(f[0])) return;   // (the native zygote's too, which are no children of the app's zygote)
                 int[] left = appProcesses(zygote);
@@ -550,7 +601,7 @@ final class SystemZygote {
                     android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS | android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES))
                 if (ai.sourceDir != null && !ai.sourceDir.startsWith("/data/app/")) names.append(ai.packageName).append('\n');
             java.nio.file.Files.write(list.toPath(), names.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            z.launch(SYSTEM_NAME, SYSTEM, true, list.getPath());
+            z.launch(SYSTEM_NAME, SYSTEM, list.getPath());
             BY_UID.put(SYSTEM, z);
             return z.starting();
         }
@@ -576,9 +627,10 @@ final class SystemZygote {
         }
 
         /** starts the sandbox with the zygote (ahl sandbox appzygote NAME UID SOCK), whose socket await() waits for; shared: the packages list file, null for an app's own */
-        private void launch(String pkg, int uid, boolean inet, String shared) throws Exception {
+        private void launch(String pkg, int uid, String shared) throws Exception {
             if (!SessionEnd.mayStart()) throw new java.io.IOException("the session ends: no sandbox for " + pkg);
             AppZygote z = this;
+            boolean inet = shared != null || what.inet;
             reportExits(pkg, z);
             z.isolated = Broker.sockDir + "/" + (shared != null ? pkg : String.valueOf(uid)) + ".iso";
             new java.io.File(z.isolated).mkdirs();
@@ -587,7 +639,7 @@ final class SystemZygote {
             ProcessBuilder pb = new ProcessBuilder(System.getenv("AHL_N") + "/bin/ahl", "sandbox", "appzygote", pkg, String.valueOf(uid),
                     shared != null ? z.uids : Broker.sockDir + "/" + uid + ".sock");
             if (packages != null) pb.environment().put("AHL_APP_PACKAGES", packages); else pb.environment().remove("AHL_APP_PACKAGES");
-            if (shared == null && noData(packages)) pb.environment().put("AHL_APP_NO_DATA", "1"); else pb.environment().remove("AHL_APP_NO_DATA");
+            if (shared == null && what.noData) pb.environment().put("AHL_APP_NO_DATA", "1"); else pb.environment().remove("AHL_APP_NO_DATA");
             if (inet) pb.environment().put("AHL_APP_NET", "1"); else pb.environment().remove("AHL_APP_NET");
             if (z.smaps != null) pb.environment().put("AHL_APP_SMAPS", z.smaps); else pb.environment().remove("AHL_APP_SMAPS");
             z.dns = Broker.sockDir + "/" + (shared != null ? pkg : String.valueOf(uid)) + ".dns";
@@ -597,15 +649,15 @@ final class SystemZygote {
             if (z.logdr != null) pb.environment().put("AHL_APP_LOGDR", z.logdr); else pb.environment().remove("AHL_APP_LOGDR");
             // the debug way (Jdwp) exists only in the sandbox of an app with android:debuggable
             Jdwp.stop(z.jdwp);
-            z.jdwp = shared == null && debuggable(packages) ? Jdwp.serve(String.valueOf(uid)) : null;
+            z.jdwp = shared == null && what.debuggable ? Jdwp.serve(String.valueOf(uid)) : null;
             if (z.jdwp != null) pb.environment().put("AHL_APP_JDWP", z.jdwp); else pb.environment().remove("AHL_APP_JDWP");
             if (shared != null) pb.environment().put("AHL_APP_SHARED", shared); else pb.environment().remove("AHL_APP_SHARED");
             // the SELinux domain of the app (Broker.appDomain): its view of the property area (ahl sandbox)
-            String domain = shared != null ? null : Broker.appDomain(uid);
+            String domain = shared != null ? null : what.domain;
             if (domain != null) pb.environment().put("AHL_APP_DOMAIN", domain); else pb.environment().remove("AHL_APP_DOMAIN");
             // the mount of the system's packages, whose files MediaProvider hands out (storagemount); this one ends with that one's program
-            AppZygote sys = shared != null ? null : BY_UID.get(SYSTEM);
-            if (sys != null) pb.environment().put("AHL_STORAGE_SYSTEM", "/proc/" + sys.pid + "/root" + System.getenv("AHL_STORAGE").replaceFirst("fuse/sock$", "mnt-" + SYSTEM));
+            z.system = shared != null ? 0 : systemPid();
+            if (z.system != 0) pb.environment().put("AHL_STORAGE_SYSTEM", "/proc/" + z.system + "/root" + System.getenv("AHL_STORAGE").replaceFirst("fuse/sock$", "mnt-" + SYSTEM));
             else pb.environment().remove("AHL_STORAGE_SYSTEM");
             pb.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(D.logFile(pkg)));
             z.launched = z.since = System.nanoTime();

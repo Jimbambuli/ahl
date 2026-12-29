@@ -229,7 +229,7 @@ perftest() {
   java_app perftest perftest 29 $W/perftest.zip
 }
 # isolated processes, direct system calls (iso.sh), for arm64 through the native bridge too (--abi arm64-v8a). With the same code: isoapp, isoapp2, isoshare,
-# isoshare2, isopcc (isolation between apps, pidns.sh) and isophone, isobluetooth, isonfc, isosystem with the uid of that part of the system (keyctx.sh)
+# isoshare2, isopcc (isolation between apps, pidns.sh), isoaside (reserve.sh) and isophone, isobluetooth, isonfc, isosystem with the uid of that part of the system (keyctx.sh)
 isotest() {
   local a t n
   app_dex isotest 29 $APPS/isotest/src $APPS/rofd/RoFd.java
@@ -241,12 +241,12 @@ isotest() {
     app_library isotest $a 29 isosh -O2 -nostdlibinc $APPS/isotest/jni/sh.c -lc   # bionic's popen
   done
   apk isotest $APPS/isotest/AndroidManifest.xml
-  for n in isoapp isoapp2 isoshare isoshare2 isopcc; do apk $n $APPS/isotest/$n/AndroidManifest.xml; done
+  for n in isoapp isoapp2 isoshare isoshare2 isoaside isopcc; do apk $n $APPS/isotest/$n/AndroidManifest.xml; done
   for n in phone bluetooth nfc system; do
     sed -e "s/ahl\.isoshare\"/ahl.iso$n\"/; s/sharedUserId=\"[^\"]*\"/sharedUserId=\"android.uid.$n\"/" $APPS/isotest/isoshare/AndroidManifest.xml > $W/iso$n.xml
     apk iso$n $W/iso$n.xml
   done
-  for n in isotest isoapp isoapp2 isoshare isoshare2 isopcc isophone isobluetooth isonfc isosystem; do with_dex isotest $n; with_libs isotest $n; done
+  for n in isotest isoapp isoapp2 isoshare isoshare2 isoaside isopcc isophone isobluetooth isonfc isosystem; do with_dex isotest $n; with_libs isotest $n; done
 }
 # the app sandbox' preload as on a kernel with an older Landlock (ABI 5, 1) or none (0), for isoprot.sh only
 landlock_preloads() {
