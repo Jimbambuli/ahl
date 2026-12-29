@@ -1,5 +1,5 @@
 #!/bin/bash
-# Packages through the command line on an assembled tree: a private headless KWin session (Mutter with AHL_TEST_COMPOSITOR=mutter; own HOME/XDG dirs, private D-Bus, test notification service) in which SCRIPT (bash, sourced) runs with:
+# Packages through the command line on an assembled tree: a private headless KWin session (Mutter with AHL_TEST_COMPOSITOR=mutter, Phosh's with phoc; own HOME/XDG dirs, private D-Bus, test notification service) in which SCRIPT (bash, sourced) runs with:
 #   CLI the tree's ahl, or AHL_TEST_CLI: an AppImage (AHL_HOME=OUTDIR/run/ahl); O OUTDIR; APPS, APPSLOG, DATA (session's XDG_DATA_HOME)
 #   drive PACKAGE ACTION...  appdrive.py on that app's windows (returns 1 on a FAIL)
 #   waitlog FILE REGEX [S]  wait until REGEX is in FILE (default 60 s)
@@ -20,6 +20,8 @@ export AHL_LOGS=${AHL_LOGS-verbose}   # as build sets it: a part started alone r
 export AHL_SPLASH=${AHL_SPLASH-0}   # ahl's splash screen only where a test asks for it (part splash)
 cat > $RUN/inner.sh <<IN
 if [ "${AHL_TEST_COMPOSITOR:-kwin}" = mutter ]; then mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings; GSETTINGS_BACKEND=keyfile mutter --headless --wayland --no-x11 --wayland-display ahl --virtual-monitor ${W}x${H}@60 > $O/kwin.log 2>&1 &
+elif [ "${AHL_TEST_COMPOSITOR:-kwin}" = phoc ]; then printf '[output:HEADLESS-1]\\nmode = ${W}x$H\\nscale = 1\\n' > $O/phoc.ini   # wlroots names its socket wayland-0 itself
+  ln -s wayland-0 $XDG_RUNTIME_DIR/ahl; WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1 GSETTINGS_BACKEND=memory phoc -C $O/phoc.ini > $O/kwin.log 2>&1 &
 else KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahl --width $W --height $H > $O/kwin.log 2>&1 & fi
 KP=\$!; for i in \$(seq 50); do [ -S $XDG_RUNTIME_DIR/ahl ] && break; sleep 0.2; done
 export WAYLAND_DISPLAY=ahl
