@@ -267,6 +267,10 @@ PRODUCT_PRODUCT_PROPERTIES += \
     ro.ahl.rpc.sessions_isolated=8 \
     ro.ahl.copies.memory_mb=256 \
     ro.ahl.copies.total_mb=4096
+# The sandbox kept ahead for the app used most (ahl.Reserve): from how much memory of the machine on, and after how many launches in 7 days
+PRODUCT_PRODUCT_PROPERTIES += \
+    ro.ahl.reserve.memory_mb=11000 \
+    ro.ahl.reserve.launches=3
 # Android's media volume starts at its full level (bus volume = AOSP's behaviour plus the
 # desktop's mixer): an app's stream reaches its PipeWire node unchanged and the desktop's mixer sets how loud it is, as for
 # every other program of the desktop. AOSP's default is a phone's, a third of the steps (AudioService: 5 of 15, the volume

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Of the shared user id of isoshare (tests/smoke/reserve.sh), itself without INTERNET: its uid has it only while isoshare is
+     installed. Dex of isotest -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.isoaside"
+    android:sharedUserId="io.github.jimbambuli.ahl.isoshared" android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
+    <application android:label="IsoAside" android:hasCode="true">
+        <activity android:name="io.github.jimbambuli.ahl.isotest.NsProbe" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity>
+    </application>
+</manifest>
