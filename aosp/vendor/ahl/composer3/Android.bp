@@ -5,6 +5,7 @@ filegroup {
     srcs: [
         "BufferReader.cpp",
         "DataDevice.cpp",
+        "Gestures.cpp",
         "TextInput.cpp",
         "WaylandFrameComposer.cpp",
     ],
