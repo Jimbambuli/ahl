@@ -30,7 +30,7 @@ pub struct Layout {
     /// the shell's /data (ahl sandbox am)
     pub shell: PathBuf,
     /// HOME.outside, which the world sees read only: the locks, `version`, `update`, the state of the updates and the last backup, the filtered buses
-    /// (bus/), requests' pipes. Not in the data directory: whoever may write there puts another directory in its place, a mount point of his or not
+    /// (bus/), requests' pipes. (On NFS the world cannot lock cmd.lock, which it has for reading alone: there it does not end by itself.) Not in the data directory: whoever may write there puts another directory in its place, a mount point of his or not
     pub outside: PathBuf,
     /// outside/log: broker.log, message.log, shell-CMD.log and the other logs written there
     pub said: PathBuf,

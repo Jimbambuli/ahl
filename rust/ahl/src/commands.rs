@@ -61,13 +61,15 @@ pub fn prepare(ahl: &Install) -> Result<bool> {
     let dir = File::open(up).about(up.display())?;
     data::locked(&dir, FlockOperation::LockExclusive).about(up.display())?;
     Dir::top(home)?.chmod(0o700)?; // (what an app leaves there is no other user's to run or read)
-    let before = ahl.at.outside.symlink_metadata().is_err();
     Dir::top(&ahl.at.said)?;
     Dir::top(&ahl.at.outside)?.chmod(0o700)?;
     if !ahl.running() {
         let aside = data::settle(&ahl.at)?;
-        if before {
+        // (once, not while an earlier AHL still runs: so by a mark, not by whether outside/ is new)
+        let removed = ahl.at.outside.join("earlier-removed");
+        if !removed.exists() {
             data::earlier_files(&ahl.at)?;
+            std::fs::write(&removed, "").about(removed.display())?;
         }
         if Dir::top(home)?.kind("restore")?.is_some() {
             parts::settle(ahl)?;

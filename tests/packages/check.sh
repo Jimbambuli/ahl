@@ -25,11 +25,11 @@ T=$HOME/user; mkdir -p $T/xdg $T/home; chmod 700 $T/xdg
 export O HOME=$T/home XDG_RUNTIME_DIR=$T/xdg XDG_DATA_HOME=$T/home/.local/share XDG_CONFIG_HOME=$T/home/.config XDG_CACHE_HOME=$T/home/.cache AHL_SPLASH=0 V1 V2 IN=$OLDPWD/in
 unset DBUS_SESSION_BUS_ADDRESS DISPLAY
 timeout 900 dbus-run-session -- bash $IN/session.sh 2> $O/session || bad=1
-grep -hE '^(bwrap|error|device-world|render server|ahl:)|denied' $XDG_DATA_HOME/ahl/log/broker.log 2> /dev/null | head -6 | cut -c1-250
+grep -hE '^(bwrap|error|device-world|render server|ahl:)|denied' $XDG_DATA_HOME/ahl.outside/log/broker.log 2> /dev/null | head -6 | cut -c1-250
 $SU ausearch -m avc -ts boot 2> /dev/null | grep -i ahl | head -3 | cut -c1-250; $SU dmesg 2> /dev/null | grep -i 'apparmor="DENIED"' | grep -i -E 'ahl|bwrap' | head -3 | cut -c1-250
 drop ahl ahl-android > $O/remove 2>&1; r=$?; chk "removed" "[ $r = 0 ]"; [ $r = 0 ] || tail $O/remove
 installed > $O/p2; echo "  left of ours: $(grep '^ahl' $O/p2 | tr '\n' ' ')"
 n=$($SU find / -xdev ! -path "/home/*" ! -path "/proc/*" ! -path "/sys/*" ! -path "/tmp/*" '(' -name 'ahl*' -o -name '*ahl.rules' -o -iname '*jimbambuli*' ')' ! -path '*/dpkg/info/*' | grep -vxFf $O/before); chk "no file of it is left" '[ -z "$n" ]'; echo "$n" | head
 chk "the user's data are left" '[ -d $XDG_DATA_HOME/ahl/apps ]'
-mkdir -p $O/keep; cp $XDG_DATA_HOME/ahl/log/*.log* $O/keep/ 2> /dev/null
+mkdir -p $O/keep; cp $XDG_DATA_HOME/ahl/log/*.log* $XDG_DATA_HOME/ahl.outside/log/*.log* $O/keep/ 2> /dev/null
 echo "check: bad=$bad"; exit $bad
