@@ -8,6 +8,7 @@ filegroup {
         "DataDevice.cpp",
         "Gestures.cpp",
         "Keyboard.cpp",
+        "Layers.cpp",
         "Outputs.cpp",
         "Pointer.cpp",
         "Presentation.cpp",
