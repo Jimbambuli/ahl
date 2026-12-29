@@ -1,5 +1,5 @@
 #!/bin/bash
-# case.sh CASE [quiet]: in the sandbox of sandbox-args.sh: a tree of stand-ins (stub.sh) and a desktop, then broker/ahl as AHL runs it.
+# case.sh CASE [quiet]: in the sandbox of sandbox-args.sh: a tree of stand-ins (stub.sh) and a desktop, then `ahl broker` as a command starts it.
 # The stand-in of the broker goes on with roles.sh. Paths are the same in every run.
 # quiet: nothing is recorded but how many processes it takes.
 set -e
@@ -72,4 +72,5 @@ fi
 export VK_ICD_FILENAMES=/usr/bin/env:/home/u/none.json SECRET_TOKEN=x
 [ $CASE != package ] || { mkdir $XDG_RUNTIME_DIR/pulse; ln /sock $XDG_RUNTIME_DIR/pulse/native; }   # with a PulseAudio that has the sound
 
-exec bash $T/broker/ahl broker
+if [ -e $T/broker/ahl ]; then exec bash $T/broker/ahl broker; fi   # (a source before the command was a program)
+exec $T/own/bin/ahl broker

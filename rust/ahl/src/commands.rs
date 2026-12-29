@@ -42,7 +42,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
 }
 
 /// The menu entry and the data directory as this AHL has them. true: it is AHL's first start.
-fn prepare(ahl: &Install) -> Result<bool> {
+pub fn prepare(ahl: &Install) -> Result<bool> {
     let home = &ahl.at.home;
     let up = home.parent().unwrap_or(Path::new("/"));
     std::fs::create_dir_all(up).about(up.display())?;

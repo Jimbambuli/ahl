@@ -37,7 +37,7 @@ fn server_sandbox(w: &World, cache: &Path) -> Result<(Args, PathBuf)> {
     for v in ["vk_require_etc2", "vk_require_astc"] {
         a.set(v, env(v).unwrap_or("true".into()));
     }
-    // the driver the session names (host.sh)
+    // the driver the session names (host/src/world.rs)
     if let Some(driver) = env("VK_DRIVER_FILES") {
         a.set("VK_DRIVER_FILES", driver);
     }

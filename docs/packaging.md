@@ -113,7 +113,7 @@ personal data. The points and their limits: `broker/check.sh`.
 
 ### A graphics driver whose devices AHL does not know
 
-The process that draws for an app sees, of `/dev`, only the files of the graphics drivers in `gpu_devices` (`broker/layout.sh`). With another driver `ahl check` says "The driver finds your graphics card, but not
+The process that draws for an app sees, of `/dev`, only the files of the graphics drivers in `rust/sandbox/src/gpu.rs`. With another driver `ahl check` says "The driver finds your graphics card, but not
 in AHL's sandbox", names the file where it can, and AHL's start says the same. The way out until AHL knows the driver: `~/.config/ahl/gpu-devices` (below `$XDG_CONFIG_HOME` where that is set), a path a line.
 
 ```

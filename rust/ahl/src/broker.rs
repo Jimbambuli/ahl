@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 pub fn run(next: bool) -> Result<()> {
     let _ = rustix::process::setsid(); // (it is one already where it was not started by a command)
     let ahl = crate::find()?;
+    crate::commands::prepare(&ahl)?;
     let run = &ahl.at.run;
     let lock = match next {
         false => first_lock(&ahl)?,

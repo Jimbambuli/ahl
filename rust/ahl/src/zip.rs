@@ -284,7 +284,7 @@ mod tests {
 
     #[test]
     fn a_bundle() {
-        let big: Vec<u8> = (0..300_000u32).flat_map(|i| (i * i).to_le_bytes()).collect();
+        let big: Vec<u8> = (0..300_000u32).flat_map(|i| i.wrapping_mul(i).to_le_bytes()).collect();
         let zip = archive(&[("info.json", b"{}", true), ("base.apk", &big, true), ("splits/de.apk", b"small", false), ("empty.apk", b"", true)]);
         let a = Archive::open(file(&zip)).unwrap();
         assert!(a.has("info.json") && !a.has("AndroidManifest.xml"));

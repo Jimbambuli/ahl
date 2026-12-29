@@ -1,11 +1,11 @@
 #!/bin/bash
-# sandbox-args.sh: every sandbox that broker/'s scripts and AHL's program (rust/) make, as the arguments bwrap gets, with stand-ins for bwrap and all programs around them:
+# sandbox-args.sh: every sandbox that AHL's program (rust/) makes, as the arguments bwrap gets, with stand-ins for bwrap and all programs around them:
 # no device tree, no desktop, no network; some seconds. For a change that is to change nothing, or to see what one changes.
 #   sandbox-args.sh compare [REV]   the working tree's against those of REV (default: HEAD); 0: the same, 1: the differences are printed
 #   sandbox-args.sh show DIR        writes the working tree's to DIR: CASE/calls and CASE/files (compared), CASE/forks (processes, printed by compare;
 #                                   the world's vary by a few)
 # The cases: a native tree, an AppImage, a package, another architecture, a desktop that has nothing AHL could use, and a graphics driver whose devices the user names.
-# Each runs broker/ahl, host.sh, the world's init and the sandboxes' roles whole (sandbox-args/case.sh) in a sandbox of its own.
+# Each runs `ahl broker`, the world's init and the sandboxes' roles whole (sandbox-args/case.sh) in a sandbox of its own.
 set -e
 R=$(cd "$(dirname "$0")/.." && pwd -P)
 CASES="${AHL_CASES:-native appimage package aarch64 bare gpu}"

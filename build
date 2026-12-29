@@ -242,7 +242,7 @@ done
 mkdir -p $TREE/data
 link() { ln -sfn $1 $TREE/$2; }
 link $STORE/native-$ARCH/${KEY[native]} own
-link $STORE/native-$ARCH/${KEY[native]}/bwrap bin   # its own bubblewrap (broker/ahl)
+link $STORE/native-$ARCH/${KEY[native]}/bwrap bin   # its own bubblewrap (rust/host)
 link $STORE/device-$ARCH/${KEY[device]} device   # the device world (ahl world)
 link $STORE/venus-$ARCH/${KEY[venus]} venus       # its render server (ahl sandbox hal)
 link $STORE/broker-$ARCH/${KEY[broker]} broker

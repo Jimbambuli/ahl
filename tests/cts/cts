@@ -301,7 +301,7 @@ def run(a):
     global TREE
     lists = module_list(); resume = a.resume is not None; lock(fcntl.LOCK_SH)
     if a.tree: TREE = a.tree.resolve()
-    os.environ['AHL_TREE'] = str(TREE)   # broker/ahl in the worlds takes it before its own place
+    os.environ['AHL_TREE'] = str(TREE)   # ahl in the worlds takes it before its own place
     stages = {}; ended = threading.Event()
 
     def end(*_):

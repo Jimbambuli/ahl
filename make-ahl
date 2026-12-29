@@ -349,11 +349,13 @@ install_ahl() {
   if [ "$v $a" != "$LV $ARCH" ]; then chmod -R u+w $t; rm -rf --one-file-system $t; die "install: the Android half is $v for $a, the Linux half $LV for $ARCH: both have to be the same"; fi
   cat $LX/out/components.txt $t/components.txt > $t/components.new; mv $t/components.new $t/components.txt
   cp -r $LX/out/{own,bin,venus} $t/
-  mkdir -p $d/bin; printf '#!/bin/sh\n# AHL of a package: where it is, and that the system updates it\nexport AHL_TREE=%s AHL_COMMAND=%s\nexec bash %s/broker/ahl "$@"\n' $P/lib/ahl $P/bin/ahl $P/lib/ahl > $d/bin/ahl; chmod 755 $d/bin/ahl
+  # own/command: that the system updates it, and what menu entries call (rust/host/src/lib.rs)
+  mkdir -p $d/bin; ln -s ../lib/ahl/own/bin/ahl $d/bin/ahl; echo $P/bin/ahl > $t/own/command
   install -Dm644 -t $d/share/applications $R/data/desktop/$ID.desktop
   install -Dm644 -t $d/share/icons/hicolor/scalable/apps $R/data/desktop/$ID.svg; install -Dm644 -t $d/share/icons/hicolor/symbolic/apps $R/data/desktop/$ID-symbolic.svg
   sed "s|@VERSION@|$v|" $R/data/desktop/$ID.metainfo.xml | install -Dm644 /dev/stdin $d/share/metainfo/$ID.metainfo.xml
-  . $R/broker/host.sh; [ "${APPARMOR:-}" != 1 ] || apparmor_profile ahl-package $P/lib/ahl/bin/bwrap | install -Dm644 /dev/stdin $DESTDIR/etc/apparmor.d/ahl-package
+  # (as rust/host/src/root.rs makes it for an AppImage)
+  [ "${APPARMOR:-}" != 1 ] || printf 'abi <abi/4.0>,\nprofile ahl-package "%s/{bin/bwrap,own/bin/storagemount}" flags=(unconfined) {\n  userns,\n}\n' $P/lib/ahl | install -Dm644 /dev/stdin $DESTDIR/etc/apparmor.d/ahl-package
 }
 
 # --- clean
