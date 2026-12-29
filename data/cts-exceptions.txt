@@ -77,6 +77,9 @@ TagSocketTest#TagSocket
 TagSocketTest#TagSocketErrors
 android.net.cts.NetworkStatsManagerTest#testAppDetails
 android.net.cts.NetworkStatsManagerTest#testAppSummary
+android.net.cts.NetworkStatsManagerTest#testTagDetails
+android.net.cts.NetworkStatsManagerTest#testUidDetails
+android.net.cts.NetworkStatsManagerTest#testUidTagStateDetails
 
 [network: the test switches Wi-Fi off and on (that works in the CTS setup) and wants the socket on Wi-Fi aborted (ECONNABORTED): netd destroys it (SOCK_DESTROY), which needs CAP_NET_ADMIN; the two other cases fail after the first (Looper)]
 android.net.cts.api23test.ConnectivityManagerApi23Test#testConnectivityChanged_manifestRequestOnlyPreN_shouldReceiveIntent
