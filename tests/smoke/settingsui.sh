@@ -42,6 +42,7 @@ link() {   # VIEW PACKAGE-REGEX: the row's page starts and draws, Back returns
   # the next tap only once AHL Settings' window has the focus again (Android's page's window may still be closing)
   for i in $(seq 50); do focused | grep -q "$P/" && break; sleep 0.2; done
   tail -n +$((n + 1)) <(grep -a 'ActivityTaskManager: Displayed ' $L) | grep -qE "Displayed $2/" && t="$t drawn"
+  [ "$b" = $P ] || { dumpsys input > $O/stays-$1-input.txt; dumpsys window > $O/stays-$1-window.txt; dumpsys activity activities > $O/stays-$1-activities.txt; }
   echo "$1: started $t, back $b" >> $O/links.txt
   [ "$b" = $P ] || { key 4; sleep 1; }
 }
@@ -158,7 +159,7 @@ window restart 1200x900; open_page troubleshooting   # (perftest's window lay ov
 # the world restarts from the page (same data directory, as ahl does), then clears its cache
 taprow world_restart && waitany button1 10 && tap id/button1
 for i in $(seq 600); do [ -e $H/run/restart ] && break; sleep 0.1; done; cat $H/run/restart > $O/restart1.txt 2> /dev/null; rm -f $H/run/restart   # (as ahl takes it)
-cp $O/broker.log $O/broker-world1.log 2> /dev/null
+cp $O/broker.log $O/broker-world1.log; cp $L $O/logcat-world1.txt 2> /dev/null
 WKEEP=1 world_stop
 world_pipewire; testbus; world_start "${SB_ARGS[@]}"
 start again $P/.MainActivity && echo "restarted" >> $O/steps.txt
@@ -166,7 +167,7 @@ ls $H/apps/$PF > /dev/null 2>&1 && echo "data kept" >> $O/steps.txt
 open_page troubleshooting
 taprow world_clear_cache && waitany button1 10 && tap id/button1
 for i in $(seq 600); do [ -e $H/run/restart ] && break; sleep 0.1; done; cat $H/run/restart > $O/restart2.txt 2> /dev/null; rm -f $H/run/restart
-cp $O/broker.log $O/broker-world2.log 2> /dev/null
+cp $O/broker.log $O/broker-world2.log; cp $L $O/logcat-world2.txt 2> /dev/null
 WKEEP=1 world_stop
 echo "dalvik-cache before $(find $H/dalvik-cache -type f | wc -l) files" >> $O/steps.txt
 ahl_layout $H; ahl_clear_caches   # (layout.sh: what ahl does between the worlds)

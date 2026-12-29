@@ -232,7 +232,9 @@ ls = [l for l in open(sys.argv[1], errors="replace") if re.match(r"\d\d-\d\d \d"
 asked = [(i, m.group(1)) for i, l in enumerate(ls) for m in [re.search(r"hwc3-wayland: -> broker: resize %s (\d+ \d+)" % sys.argv[2], l)] if m][int(sys.argv[3]):]
 if not asked: print("sizes 0"); sys.exit(1)
 last, size = asked[-1]; w, h = size.split()
-at = next((l for l in ls[last:] if re.search(r"hwc3-wayland: task %s at \d+,\d+ %sx%s" % (sys.argv[2], w, h), l)), None)
+shown = [(i, m.group(1)) for i, l in enumerate(ls) for m in [re.search(r"hwc3-wayland: task %s at \d+,\d+ (\d+x\d+)" % sys.argv[2], l)] if m]
+at = next((ls[i] for i, z in shown if i > last and z == w + "x" + h), None)
+if at is None and [z for i, z in shown if i < last][-1:] == [w + "x" + h] and not [i for i, z in shown if i > last]: at = ls[last]   # it had that size still
 # each size the bridge told: the time until the window showed it (the frame of the app at that size), the sizes shown per
 # second while dragging
 lat = sorted(t(s) - t(ls[i]) for i, z in asked for s in [next((l for l in ls[i:] if re.search(r"hwc3-wayland: task %s at \d+,\d+ %s\b" % (sys.argv[2], z.replace(" ", "x")), l)), None)] if s)
