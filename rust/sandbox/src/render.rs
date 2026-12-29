@@ -149,7 +149,16 @@ fn driver_variable(name: &str) -> bool {
 
 /// The system calls of an app's sandbox (ahl world).
 pub fn app_filter(w: &World) -> Result<File> {
-    let f = w.made.join("app-seccomp.bpf");
+    filter(w, "app")
+}
+
+/// All calls, but malloc() leaves errno alone on every kernel (ahl world): the sandboxes of the device's other programs.
+pub fn other_filter(w: &World) -> Result<File> {
+    filter(w, "other")
+}
+
+fn filter(w: &World, name: &str) -> Result<File> {
+    let f = w.made.join(format!("{name}-seccomp.bpf"));
     File::open(&f).about(f.display())
 }
 

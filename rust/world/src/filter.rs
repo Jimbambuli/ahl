@@ -73,6 +73,14 @@ impl Program {
     fn unless(&mut self, test: u16, value: u32, count: u8) {
         self.0.push((test, 0, count, value));
     }
+    /// prctl(PR_SET_VMA), with the call's number loaded.
+    fn naming(&mut self, prctl: u32, names: bool) {
+        self.unless(EQUAL, prctl, 4);
+        self.load(arg(0));
+        self.unless(EQUAL, 0x5356_4d41, 1);
+        self.result(if names { ALLOW } else { errno(0) });
+        self.result(ALLOW);
+    }
     fn bytes(&self) -> Vec<u8> {
         self.0.iter().flat_map(|(code, yes, no, k)| [&code.to_ne_bytes()[..], &[*yes, *no], &k.to_ne_bytes()].concat()).collect()
     }
@@ -95,6 +103,22 @@ pub fn apps(names: bool) -> Vec<u8> {
         p.0.extend(part.0);
     }
     p.result(errno(ENOSYS));
+    p.bytes()
+}
+
+/// For the device's programs that are no app's, the shell and the services: every call as it is, but names of anonymous mappings as in apps().
+pub fn others(names: bool) -> Vec<u8> {
+    let mut p = Program::default();
+    for c in [&X86_64, &AARCH64] {
+        let mut part = Program::default();
+        part.load(NUMBER);
+        part.naming(c.prctl, names);
+        part.result(ALLOW);
+        p.load(ARCH);
+        p.unless(EQUAL, c.arch, part.0.len() as u8);
+        p.0.extend(part.0);
+    }
+    p.result(ALLOW);
     p.bytes()
 }
 
@@ -167,12 +191,7 @@ fn calls(c: &Calls, names: bool) -> Program {
         p.unless(EQUAL, n, 1);
         p.result(errno(ENOSYS));
     }
-    // prctl(PR_SET_VMA)
-    p.unless(EQUAL, c.prctl, 4);
-    p.load(arg(0));
-    p.unless(EQUAL, 0x5356_4d41, 1);
-    p.result(if names { ALLOW } else { errno(0) });
-    p.result(ALLOW);
+    p.naming(c.prctl, names);
     // clone with a CLONE_NEW* flag
     p.unless(EQUAL, c.clone, 4);
     p.load(arg(0));
@@ -248,6 +267,18 @@ mod tests {
             assert_eq!((run(&p, arch, 0, &[]), run(&p, arch, 63, &[])), (ALLOW, ALLOW));
         }
         assert_eq!(run(&p, 0x4000_0003, 37, &[]), errno(ENOSYS));
+    }
+
+    #[test]
+    fn only_names() {
+        let (x, a) = (X86_64.arch, AARCH64.arch);
+        for (arch, prctl, other) in [(x, 157, 167), (a, 167, 157)] {
+            let p = others(false);
+            assert_eq!((run(&p, arch, prctl, &[0x5356_4d41]), run(&p, arch, prctl, &[15])), (errno(0), ALLOW));
+            assert_eq!((run(&p, arch, other, &[0x5356_4d41]), run(&p, arch, 0, &[])), (ALLOW, ALLOW));
+            assert_eq!(run(&others(true), arch, prctl, &[0x5356_4d41]), ALLOW);
+        }
+        assert_eq!(run(&others(false), 0x4000_0003, 157, &[0x5356_4d41]), ALLOW);
     }
 
     #[test]

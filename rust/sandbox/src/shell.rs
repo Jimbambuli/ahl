@@ -7,6 +7,7 @@
 //! tree's test part (tests/cts/adbd), which the package does not have.
 
 use crate::bwrap::{exec, Args, DEVICE_PATH};
+use crate::render::other_filter;
 use crate::{lines, mkdir, pair, World};
 use base::wait::until_there;
 use base::{env, About, Failed, Result};
@@ -42,6 +43,8 @@ pub fn run(w: &World, command: &[OsString], adbd: bool) -> Result<()> {
         false => "--unshare-all --hostname localhost",
     });
     a.options("--cap-drop ALL --unshare-user --uid 2000 --gid 2000");
+    let filter = a.inherit(other_filter(w)?)?;
+    a.add(&[&"--seccomp", &filter]);
     // the partitions
     for p in ["system", "vendor", "apex"] {
         a.ro(w.device.join(p), format!("/{p}"));

@@ -4,7 +4,7 @@
 
 use crate::bwrap::{exec, Args, DEVICE_PATH};
 use crate::helper::{beside, Helper, FD};
-use crate::render::Server;
+use crate::render::{other_filter, Server};
 use crate::{is_socket, lines, mkdir, pair, World};
 use base::{env, About, Failed, Result};
 use std::ffi::{OsStr, OsString};
@@ -76,6 +76,8 @@ pub fn run(w: &World, sock: &Path, uid: &OsStr, program: &[OsString]) -> Result<
         a.options("--share-net");
     }
     a.options("--cap-drop ALL");
+    let filter = a.inherit(other_filter(w)?)?;
+    a.add(&[&"--seccomp", &filter]);
     // the partitions
     a.ro(w.device.join("system"), "/system");
     a.ro(w.device.join("vendor"), "/vendor");
