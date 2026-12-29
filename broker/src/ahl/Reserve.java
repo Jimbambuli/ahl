@@ -7,7 +7,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 /** One sandbox with its zygote ahead of any app's start, as a device's zygote waits since boot (SystemZygote.AppZygote.neutral): nothing of an app is in it, and the next app that starts
- *  gets it. None on a machine with little memory, none while memory is short. */
+ *  gets it. The user may switch it off or, on a machine with little memory, on; none while memory is short. */
 final class Reserve {
     private static final long QUIET_MS = 3_000, LOOK_MS = 30_000;
     private static final ScheduledExecutorService TIMER = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -30,9 +30,14 @@ final class Reserve {
         } catch (Throwable e) { D.warn("reserve: " + android.util.Log.getStackTraceString(e)); }   // the next start or end looks again
     }
 
+    /** The user's choice; without one, by the machine's memory. */
+    static boolean on() {
+        String v = AppConfig.get(AppConfig.STARTER, "reserve");
+        return v != null ? v.equals("on") : android.os.Process.getTotalMemory() >> 20 >= SystemProperties.getInt("ro.ahl.reserve.memory_mb", 11_000);
+    }
+
     private static boolean wanted() throws android.os.RemoteException {
-        return !"off".equals(AppConfig.get(AppConfig.STARTER, "reserve"))
-                && android.os.Process.getTotalMemory() >> 20 >= SystemProperties.getInt("ro.ahl.reserve.memory_mb", 11_000)
+        return on()
                 && SystemServices.ams.getMemoryTrimLevel() == com.android.internal.app.procstats.ProcessStats.ADJ_MEM_FACTOR_NORMAL;
     }
 }

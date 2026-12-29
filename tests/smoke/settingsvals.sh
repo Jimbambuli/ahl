@@ -143,6 +143,8 @@ boot() { echo "$(cfg $P boot) $(cfg $P background) $(txt start_boot | tr '\n' '|
 note "boot at first $(boot)"; taprow start_boot; awaitv "cfg $P boot" 1 20; sleep 1; note "boot on $(boot)"; shot start-boot
 slide 6; awaitv "cfg $P boot" 0 20; sleep 1; note "boot with a time $(boot)"
 timeout 60 $T/own/bin/ahl sandbox am config put $P background 300 >> $O/drive.txt 2>&1
+was=$(cfg $P reserve); case $was in on) other=off;; *) other=on;; esac; note "reserve at first $was"   # (by the machine's memory)
+taprow reserve; awaitv "cfg $P reserve" $other 20 && note "reserve switched"; taprow reserve; awaitv "cfg $P reserve" $was 20 && note "reserve back"
 for w in SHORTCUT APPWIDGET; do note "pin $w $(dumpsys package $P 2> /dev/null | grep -c "^ *android.content.pm.action.CONFIRM_PIN_$w:")"; done
 
 # --- Location: the modes, accuracy, altitude, removing the place, a click on the map, the search
@@ -248,6 +250,8 @@ chk "Desktop: how long AHL goes on without an open app: 5 minutes, then the slid
   "st 'background at first 300 5 minutes' && grep -q '^background middle 30 minutes|.*After that, no messages' $O/steps.txt && grep -q '^background right Always|AHL keeps running' $O/steps.txt && grep -qE '^background left 0 seconds\|.+' $O/steps.txt"
 chk "Desktop: «Start AHL when you log in» is off at first, switched on it sets «Always», a shorter time switches it off" \
   "grep -qE '^boot at first 0 0 .* 0 seconds' $O/steps.txt && grep -qE '^boot on 1 always .* Always' $O/steps.txt && grep -qE '^boot with a time 0 1800 .* 30 minutes' $O/steps.txt"
+chk "a sandbox kept ready for the next app: switched and back, whatever the machine's memory chose" \
+  "grep -qE '^reserve at first (on|off)$' $O/steps.txt && grep -q '^reserve switched' $O/steps.txt && grep -q '^reserve back' $O/steps.txt"
 chk "it confirms pinned shortcuts, not widgets" "st 'pin SHORTCUT 1' && st 'pin APPWIDGET 0'"
 chk "Desktop: the menu entries need the desktop's portal (none in the test: the page says so)" "grep -q \"The desktop's application menu is not reachable\" $O/texts-desktop.txt"
 chk "Location: the three modes (the place's mode)" "st 'mode manual' && st 'mode gps' && st 'mode desktop'"
