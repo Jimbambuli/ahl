@@ -31,7 +31,15 @@ world_init() {   # TREE OUTDIR [desktop] -- ARGS (the script's, for its new star
   trap world_reap EXIT
 }
 # at the script's end, whatever the end: the test's own buses end with it
-world_reap() { pkill -f -- "--address=unix:path=$O/" 2>/dev/null; return 0; }
+world_reap() { kill $(mine "[-]-address=unix:path=$O/") 2>/dev/null; return 0; }
+# mine REGEX: the pids of this test's processes whose command line matches, never another test's or the user's: by their environment, or
+# (an app's, a service's) by the world's data directory among their mounts
+mine() {
+  local p; for p in $(pgrep -u $(id -u) -f -- "$1"); do
+    if grep -qszxF -e "HOME=$HOME" -e "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" /proc/$p/environ || { [ -n "$H" ] && grep -qsF "/${H##*/}/" /proc/$p/mountinfo; }; then echo $p; fi
+  done
+}
+none() { [ -z "$(mine "$1")" ]; }   # REGEX: no such process
 
 # world_prio: WP, a command prefix giving the desktop's stand-ins their CPU share first, as window.sh
 world_prio() {

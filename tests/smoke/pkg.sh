@@ -30,7 +30,7 @@ drive() { local p=\$1; shift; python3 -I $T/broker/appdrive.py $O $RUN/ahl/log/\
 waitlog() { for i in \$(seq \$(( \${3:-60} * 10 ))); do grep -qaE "\$2" "\$1" 2>/dev/null && return 0; sleep 0.1; done; echo "timeout: \$2 in \$1"; return 1; }
 # this test's processes of a program (its sandboxes show this directory's files, in mountinfo by their path in the file system)
 read -r FSR FST < <(findmnt -nro FSROOT,TARGET -T \$O); FSR=\${FSR%/}/\${O#\${FST%/}/}
-mine() { local p; for p in \$(pgrep -u \$(id -u) -f "\$1"); do grep -qF -e "\$FSR/run/ahl/" -e "\$O/run/ahl/" /proc/\$p/mountinfo /proc/\$p/environ 2> /dev/null && echo \$p; done; }
+mine() { local p; for p in \$(pgrep -u \$(id -u) -f "\$1"); do grep -qF -e "\$FSR/run/ahl/" -e "\$O/run/ahl/" /proc/\$p/mountinfo 2> /dev/null || grep -qF "\$O/run/" /proc/\$p/environ 2> /dev/null || continue; echo \$p; done; }
 desktop_exec() { local e=$XDG_DATA_HOME/applications/io.github.Jimbambuli.AHL.\$1.desktop; [ -f \$e ] || { echo "no desktop entry \$e"; return 1; }
   eval "\$(sed -n 's/^Exec=//p' \$e)"; }
 . $S; RC=\$?

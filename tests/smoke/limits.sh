@@ -35,10 +35,10 @@ if [ -n "$Q" ]; then
 fi
 alive; A=$?
 step title; sleep 2
-step orphan; pgrep -f '^/system/bin/sleep 9871$' > $O/orphan.txt; sh activity force-stop $P
-await 25 bash -c "! pgrep -f '^/system/bin/sleep 9871$' > /dev/null"; pgrep -f '^/system/bin/sleep 9871$' > $O/orphan-left.txt
+step orphan; mine '^/system/bin/sleep 9871$' > $O/orphan.txt; sh activity force-stop $P
+await 25 none '^/system/bin/sleep 9871$'; mine '^/system/bin/sleep 9871$' > $O/orphan-left.txt
 bwait "system zygote: AOSP's zygote of uid $(uidof $P) ended: no process of its app left" 5
-world_stop; pkill -f '^/system/bin/sleep 9871$'
+world_stop; kill $(mine '^/system/bin/sleep 9871$') 2> /dev/null
 chk "a title of 60000 bytes: the desktop's connection stands" "grep -q 'HELLO limits title' $L $WL/*.log && ! grep -q \"compositor's connection broke\|Data too big\" $L"
 chk "service names no service can have are not noted, others at most 4096 times ($(grep -c 'may not find limits.name' $O/broker.log))" \
   "grep -q 'HELLO limits names done' $L $WL/*.log && ! grep -q 'may not find long' $O/broker.log && [ \$(grep -c 'may not find limits.name' $O/broker.log) -lt 4097 ] && grep -q 'may not find limits.name1\$' $O/broker.log"

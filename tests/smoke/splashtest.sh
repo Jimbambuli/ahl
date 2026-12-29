@@ -65,12 +65,12 @@ question() {   # the notification's number in ID, the program that asks in QP
 question; notify Action $ID do; wait $QP; r1=$?; question; notify Dismiss $ID; wait $QP; r2=$?; question; kill $QP; wait $QP; r3=$?
 chk "a question: its button ($r1), closed ($r2), who asked ends ($r3) and it goes; its text is no markup" "[ $r1.$r2.$r3 = 10.0.0 ] && grep -qx 'CLOSE $ID' $O/notify.log && grep -q '|a &amp; &lt;b&gt;?|' $O/notify.log"
 # a desktop without notifications: the mark, until it is closed
-pkill -f "notifyd.py $O/notify.log"; sleep 0.5
+kill $(mine "notifyd.py $O/notify.log"); sleep 0.5
 timeout 60 $CLI io.github.jimbambuli.ahl.hello > $O/start5.txt 2>&1 & CP=$!
 for i in $(seq 300); do pgrep -f "ahl_splash $AHL_HOME/window-" > $O/mark.txt && break; sleep 0.1; done; sleep 1
 spectacle -b -n -f -o $O/shot-failed.png > /dev/null 2>&1; kill -0 $CP 2> /dev/null && echo "waits" > $O/failed-wait.txt
 $T/own/bin/fakein sleep 300 key 1 1 sleep 50 key 1 0 > $O/fakein.txt 2>&1; for i in $(seq 30); do kill -0 $CP 2> /dev/null || { echo closed >> $O/failed-wait.txt; break; }; sleep 0.1; done
-pkill -f "ahl_splash $AHL_HOME/window-"; wait $CP; rmdir $AHL_HOME/run/version; cp $AHL_HOME/log/broker.log $O/broker-failed.log 2> /dev/null
+kill $(mine "ahl_splash $AHL_HOME/window-") 2> /dev/null; wait $CP; rmdir $AHL_HOME/run/version; cp $AHL_HOME/log/broker.log $O/broker-failed.log 2> /dev/null
 chk "... without a notification service a mark is there until Escape closes it" "[ -s $O/mark.txt ] && [ \"\$(tr '\\n' ' ' < $O/failed-wait.txt)\" = 'waits closed ' ] && [ \$(differs $O/shot-empty.png $O/shot-failed.png) -gt 5000 ]"
 # 5. the logo moves (waves, sway, blink) and stands still: with animations switched off in the desktop, and as a mark; a bar where it takes long; dark by the portal
 SP=$T/own/bin/ahl_splash; SS=$O/logo.status
