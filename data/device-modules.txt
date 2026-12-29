@@ -370,6 +370,8 @@ without com.android.ondevicepersonalization priv-app/*,app/*,lib64/* advertising
 without com.android.rkpd priv-app/* attestation keys from the maker's server: the software KeyMint has none
 without com.android.os.statsd bin/statsd,etc/*.rc statistics for the maker: the daemon does not run
 without com.android.uwb lib64/libuwb_uci_jni_rust.so no ultra wideband chip
+without com.android.uprobestats bin/*,etc/init.rc,etc/bpf,lib64/libbpf_trimmed_uprobestats.so statistics through eBPF programs, which no unprivileged world loads
+without com.android.wifi bin/wpa_supplicant_mainline,etc/mainline_supplicant.rc,etc/wpa_supplicant_mainline.conf,lib64/libnl.so,lib64/android.hardware.wifi.supplicant-V6-ndk.so,lib64/android.system.wifi.mainline_supplicant-ndk.so the desktop's NetworkManager runs the radio
 without com.android.hardware.audio etc/models/*,lib64/soundfx/liberaser.so,lib64/libtflite.so,bin/hw/android.hardware.audio.service-aidl.example the audio eraser's models (40 MB), an example effect of the reference HAL, and that HAL itself: AHL's has its place
 # --- open: AOSP's part would serve apps, a round of its own decides
 absent system/system_ext/framework/androidx.window.* Jetpack WindowManager's part of the device: activities side by side in one window (activity embedding), which ahl.DesktopTasks does not know yet; apps without it show one activity
