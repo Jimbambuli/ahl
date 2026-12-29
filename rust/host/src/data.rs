@@ -144,6 +144,38 @@ pub fn clear_caches(at: &Layout) -> Result<()> {
     Ok(())
 }
 
+/// The directories in which the way to PATH looks up a name: whoever may write in one of them leads the way elsewhere.
+fn way(path: &Path) -> Vec<PathBuf> {
+    let (mut at, mut looked, mut links) = (PathBuf::from("/"), vec![], 0u32);
+    let mut rest: Vec<_> = path.components().rev().map(|c| c.as_os_str().to_owned()).collect();
+    while let Some(name) = rest.pop() {
+        match Path::new(&name).components().next() {
+            Some(Component::RootDir) => at = "/".into(),
+            Some(Component::ParentDir) => drop(at.pop()),
+            Some(Component::Normal(_)) => {
+                looked.push(at.clone());
+                match at.join(&name).read_link() {
+                    Ok(to) if links < 40 => {
+                        links += 1;
+                        rest.extend(to.components().rev().map(|c| c.as_os_str().to_owned()));
+                    }
+                    _ => at.push(name),
+                }
+            }
+            _ => {}
+        }
+    }
+    looked
+}
+
+/// May the world not have FOLDER, for writing as it has the desktop's folders? One that is above the home, AHL's data or outside/, or in the latter, or has a link on
+/// the way to one of them, is a way to what the world only reads. OTHERS: where else AHL leaves files that are run or read outside.
+pub fn is_above(folder: &Path, at: &Layout, others: &[PathBuf]) -> bool {
+    let home = env("HOME").map(PathBuf::from);
+    let own = [&at.home, &at.outside].into_iter().chain(&home).chain(others);
+    own.flat_map(|p| way(p)).any(|d| d.starts_with(folder)) || at.outside.canonicalize().is_ok_and(|o| folder.starts_with(o))
+}
+
 /// A folder of the desktop's user: XDG_KEY_DIR of the environment, else of user-dirs.dirs, as xdg-user-dir names it. None: it is not there, or the home itself.
 pub fn folder(key: &str) -> Option<PathBuf> {
     let name = format!("XDG_{key}_DIR");
@@ -155,7 +187,7 @@ pub fn folder(key: &str) -> Option<PathBuf> {
     let named = env(&name).map(|v| v.to_string_lossy().into_owned()).or_else(written)?;
     let named = named.strip_prefix("$HOME").map_or_else(|| named.clone(), |rest| format!("{}{rest}", home.display()));
     let real = Path::new(&named).is_absolute().then(|| Path::new(&named).canonicalize().ok())??;
-    let is = real.is_dir() && Some(&real) != home.canonicalize().ok().as_ref() && real != Path::new("/");
+    let is = real.is_dir() && Some(&real) != home.canonicalize().ok().as_ref();
     // (the world has them in lists)
     (is && !real.to_string_lossy().contains([':', '\n'])).then_some(real)
 }
@@ -340,6 +372,22 @@ mod tests {
         std::os::unix::fs::symlink(d.join("broker.log"), at.home.join("updates")).unwrap();
         earlier_files(&at).unwrap();
         assert!(d.join("broker.log").exists() && at.home.join("updates").symlink_metadata().is_err() && !at.home.join("run/bus").exists());
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn folders_above_what_is_ahls() {
+        let d = dir("folders").canonicalize().unwrap();
+        for p in ["share/docs", "real/deep/data", "links"] {
+            std::fs::create_dir_all(d.join(p)).unwrap();
+        }
+        // AHL_HOME by a link, whose directory has nothing else to do with the data
+        std::os::unix::fs::symlink("../real/deep", d.join("links/to")).unwrap();
+        let at = Layout::at(d.join("links/to/data"), None);
+        std::fs::create_dir_all(at.outside.join("bus")).unwrap();
+        let no = |p: &str| is_above(&d.join(p), &at, &[d.join("menu/applications")]);
+        assert!(["", "real", "real/deep", "links", "menu", "real/deep/data.outside", "real/deep/data.outside/bus"].iter().all(|p| no(p)));
+        assert!(is_above(Path::new("/"), &at, &[]) && !no("share") && !no("share/docs") && !no("real/deep/data/storage"));
         std::fs::remove_dir_all(d).unwrap();
     }
 

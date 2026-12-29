@@ -43,6 +43,11 @@ final class DesktopFolders {
     static Map<String, String> shown() { return folders("AHL_FOLDERS", VOLUME); }
     /** The desktop's folders there were at the world's start, shown or not: name -> desktop path. */
     static Map<String, String> desktop() { return folders("AHL_DESKTOP_DIRS", ""); }
+    /** Those ahl does not share, by AHL Settings' names (downloads, ...): AHL's data or the home are in them (rust/host). */
+    static java.util.List<String> refused() {
+        String all = System.getenv("AHL_FOLDERS_REFUSED");
+        return all == null ? java.util.List.of() : java.util.List.of(all.split(":"));
+    }
     private static Map<String, String> folders(String env, String prefix) {
         Map<String, String> m = new HashMap<>();
         String f = System.getenv(env);
