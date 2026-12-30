@@ -230,8 +230,9 @@ final class ScanBinder extends IBluetoothScan.Stub {
             if (!ok && mClients.get(c.id) == c) {
                 try { if (c.callback != null) c.callback.onError(ScanCallback.SCAN_FAILED_INTERNAL_ERROR); }
                 catch (RemoteException e) { Log.w(TAG, "startScan: " + e); }
-                c.started = false;
+                c.started = false;   // it did not scan: nothing for the quota
                 mService.cancelOnMain(c.timeout);
+                remove(c);   // kept, it would refuse the same PendingIntent's next scan as one that runs
                 return;
             }
             for (Protocol.Device d : mService.devices()) {   // in range already
