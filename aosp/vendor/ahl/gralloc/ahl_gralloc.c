@@ -412,7 +412,7 @@ static int ahl_bo_create(struct bo *bo, uint32_t width, uint32_t height, uint32_
 	enum ahl_memory memory;
 	int32_t fd = -1, ret;
 
-	ahl_vk_allocates();
+	ahl_vk_serves_apps();
 	memory = ahl_choose_memory(format, height, use_flags);
 
 	if (memory == AHL_MEMORY_GPU) {
@@ -501,6 +501,7 @@ static int ahl_check_gpu(const struct drv_import_fd_data *data)
 
 	if (!check || strcmp(check, "1"))
 		return 0;
+	ahl_vk_serves_apps();
 	if (linear && ahl_is_blob(data->format, data->height))
 		return 0;
 	/* Without a dma-buf's file system it is a memfd: a GPU takes the one, the CPU's driver the other. */
