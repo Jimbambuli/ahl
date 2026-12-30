@@ -23,14 +23,13 @@ final class Dbus {
     interface Signal { void on(String path, String itf, String member, Object[] args) throws Exception; }
     interface Name { void changed(boolean present) throws Exception; }
     interface Method { Object[] call(String path, String itf, String method, Object[] args) throws Exception; }
-    interface Deferred { void call(long inv, String path, String itf, String method, Object[] args) throws Exception; }
 
     static final String PROPS = "org.freedesktop.DBus.Properties";
     static final java.util.concurrent.ThreadPoolExecutor EXEC = new java.util.concurrent.ThreadPoolExecutor(1, 1, 10, java.util.concurrent.TimeUnit.SECONDS,
             new java.util.concurrent.LinkedBlockingQueue<>(), r -> { Thread t = new Thread(r, "dbus"); t.setDaemon(true); return t; });
     static { EXEC.allowCoreThreadTimeOut(true); }
     static final Map<Integer, Object> HANDLERS = new ConcurrentHashMap<>();
-        static final AtomicInteger ids = new AtomicInteger();
+    static final AtomicInteger ids = new AtomicInteger();
     static boolean loaded;
 
     final long c;
@@ -43,7 +42,7 @@ final class Dbus {
         return new Dbus(nConnect(system));
     }
     void close() {
-        for (int id : mine) { HANDLERS.remove(id); SUBTREES.remove(id); }
+        for (int id : mine) HANDLERS.remove(id);
         DesktopBridge.forgetConnection(c);
         nClose(c);
     }
@@ -93,28 +92,17 @@ final class Dbus {
         HANDLERS.put(id, h);
         nWatch(c, id, name, start);
     }
-    int export(String path, String xml, Method h) throws Error { return exported(path, xml, h); }
-    int exportDeferred(String path, String xml, Deferred h) throws Error { return exported(path, xml, h); }
-    private int exported(String path, String xml, Object h) throws Error {
+    int export(String path, String xml, Method h) throws Error {
         int id = ids.incrementAndGet();
         mine.add(id);
         HANDLERS.put(id, h);
         nExport(DesktopBridge.EXPORT, c, id, path, xml);
         return id;
     }
-    int exportSubtree(String path, String xml, Method h) throws Error {
-        int id = ids.incrementAndGet();
-        mine.add(id);
-        HANDLERS.put(id, h);
-        nExport(DesktopBridge.EXPORT_SUBTREE, c, id, path, xml);
-        SUBTREES.add(id);
-        return id;
-    }
-    private static final java.util.Set<Integer> SUBTREES = ConcurrentHashMap.newKeySet();
     private final Map<String, Integer> names = new ConcurrentHashMap<>();
     void unexport(int id) {
         if (!mine.contains(id)) return;
-        nUnregister(SUBTREES.remove(id) ? DesktopBridge.UNEXPORT_SUBTREE : DesktopBridge.UNEXPORT, c, id);
+        nUnregister(DesktopBridge.UNEXPORT, c, id);
         HANDLERS.remove(id);
         mine.remove(id);
     }
@@ -156,10 +144,9 @@ final class Dbus {
     static void onCall(int id, long inv, String path, String itf, String member, Object args) {
         EXEC.execute(() -> {
             try {
-                Object o = HANDLERS.get(id);
-                if (o == null) return;
-                if (o instanceof Deferred) { ((Deferred) o).call(inv, path, itf, member, (Object[]) args); return; }
-                Object[] r = ((Method) o).call(path, itf, member, (Object[]) args);
+                Method h = (Method) HANDLERS.get(id);
+                if (h == null) return;
+                Object[] r = h.call(path, itf, member, (Object[]) args);
                 nReply(inv, (String) r[0], java.util.Arrays.copyOfRange(r, 1, r.length));
             } catch (Error e) { nError(inv, e.name, String.valueOf(e.getMessage())); }
             catch (Throwable e) { D.warn("broker: dbus call " + itf + "." + member + ": " + e); nError(inv, "org.freedesktop.DBus.Error.Failed", String.valueOf(e)); }

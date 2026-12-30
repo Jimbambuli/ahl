@@ -86,6 +86,8 @@ public class Main extends Activity {
         catch (Exception x) { return x.getClass().getSimpleName(); }
     }
 
+    private android.view.DragAndDropPermissions dropped;
+
     boolean drag(View v, android.view.DragEvent e) {
         String n = getClass().getSimpleName();
         switch (e.getAction()) {
@@ -100,6 +102,8 @@ public class Main extends Activity {
                 log("drop " + n + " file " + e.getClipDescription().getMimeType(0) + " before take " + read(u));
                 android.view.DragAndDropPermissions p = requestDragAndDropPermissions(e);
                 log("drop " + n + " file permissions " + (p != null) + " read " + read(u));
+                if (dropped != null) dropped.release();   // of the file before: this app may not read it any more
+                dropped = p;
                 return true;
             }
             case android.view.DragEvent.ACTION_DRAG_ENDED: log("drag ended " + n + " result " + e.getResult()); return true;

@@ -45,7 +45,6 @@ import java.util.concurrent.ConcurrentHashMap;
 final class GattServers {
     private static final String TAG = StackService.TAG;
     private static final UUID CONFIGURATION = new UUID(0x2902L << 32 | 0x1000, 0x800000805F9B34FBL);
-    private static final int NOTIFIES = BluetoothGattCharacteristic.PROPERTY_NOTIFY | BluetoothGattCharacteristic.PROPERTY_INDICATE;
 
     private final StackService mService;
 

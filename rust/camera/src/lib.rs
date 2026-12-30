@@ -225,6 +225,10 @@ impl Helper {
             Event::Done { core, seq } if core == c.key => {
                 self.known |= seq == c.first;
                 self.cameras.done(seq);
+                // (the HAL waits for a frame without an end)
+                for (slot, _) in self.streams.iter().filter(|(_, s)| s.state == State::Failed(seq)) {
+                    self.cameras.anew(*slot);
+                }
                 self.news();
                 self.settle();
             }
@@ -277,8 +281,10 @@ impl Helper {
             }
             (pw::State::Ended, _) => {
                 eprintln!("ahl_camera: {name}: stream: {}", error.as_deref().unwrap_or("ended"));
-                if let State::Starting { .. } = s.state {
-                    self.stop(i, Errno::IO);
+                match (s.state, &self.desktop) {
+                    (State::Starting { .. }, _) => self.stop(i, Errno::IO),
+                    (State::Running, Desktop::There(c)) => s.state = State::Failed(c.core.sync()),
+                    _ => {}
                 }
             }
             _ => {}

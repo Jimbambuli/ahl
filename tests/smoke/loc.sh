@@ -102,6 +102,9 @@ sleep 1.5; mark; c gpsfix 43.1 4.1 6 380; step w3-receiver-gps 'LOC location gps
 step w3-receiver-network 'LOC location network 43.1000 4.1000 acc 6' 20
 put mode manual; sleep 3; mark; c gpsfix 43.2 4.2 6; none w3-manual-no-gps 'LOC location gps' 4
 step w3-manual-network 'LOC location network 55.6760 12.5683 acc 1000' 10; none w3-manual-no-desktop 'LOC location network 43\.2' 1
+# asked for every ten minutes first, then every second: the portal's session is made anew, with that threshold
+app --es do stop; put mode desktop; sleep 1; app --es do slow; fstep w3-slow '^set TimeThreshold 600$' 1 20
+NT=$(grep -cE '^set TimeThreshold [01]$' $FL); app --es do listen; fstep w3-faster '^set TimeThreshold [01]$' $((NT + 1)) 20
 wstop w3; portal_down
 
 place "mode gps"; wstart w4   # the session bus of world 3 ended with it: no portal
@@ -124,7 +127,7 @@ chk "world 3 (mode desktop, the desktop's receiver noted): the GPS feature and p
 chk "world 4 (no portal, mode gps): the GPS feature and provider" "grep -q 'LOC feature location true gps true' $O/w4-list.txt && grep -q 'LOC providers .*gps' $O/w4-list.txt"
 for s in w1-listening w1-nogps w1-geoclue-started w1-desktop w1-helper-session w1-helper-place w1-receiver-network w1-manual-session-ends w1-manual-place w1-manual-no-desktop w1-gps-place w1-gps-no-gps \
          w2-listening w2-gps w2-network w2-no-desktop w2-still-gps w2-still-network w2-manual-no-gps w2-manual-network \
-         w3-listening w3-geoclue-started w3-wifi-network w3-wifi-no-gps w3-receiver-gps w3-receiver-network w3-manual-no-gps w3-manual-network w3-manual-no-desktop \
+         w3-listening w3-geoclue-started w3-wifi-network w3-wifi-no-gps w3-receiver-gps w3-receiver-network w3-manual-no-gps w3-manual-network w3-manual-no-desktop w3-slow w3-faster \
          w4-listening w4-gps w4-network w4-desktop-network w4-desktop-no-gps w4-cleared; do chk "step $s" "stepped $s"; done
 chk "world 1: a receiver's location noted (gnss 1), not before" "grep -qx 'gnss 1' $O/w1-gnss-file.txt && grep -q 'gnss=false' $O/w1-get0.txt"
 chk "world 1: mode gps without a restart: no GPS yet (gps_world false), mode gps kept" "grep -q 'mode=gps' $O/w1-get-gps.txt && grep -q 'gps_world=false' $O/w1-get-gps.txt"

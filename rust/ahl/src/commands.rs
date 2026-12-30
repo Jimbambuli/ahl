@@ -179,7 +179,7 @@ fn config(c: &mut Command, words: &[&str]) -> Done<()> {
 /// No world runs from here on until the returned lock goes.
 fn end(ahl: &Install) -> Result<Lock> {
     stop(ahl)?;
-    ahl.lock_broker(FlockOperation::NonBlockingLockExclusive)?.ok_or_else(|| base::Failed::new("the broker still runs"))
+    crate::broker::free_lock(ahl)?.ok_or_else(|| base::Failed::new("the broker still runs"))
 }
 
 /// WxH, each with DIGITS to four digits, the first none 0.
@@ -259,7 +259,7 @@ fn debug(ahl: &Install, package: Option<&OsString>) -> Done<()> {
         names.sort();
         names
     };
-    all += &format!("recordings (Debug in the starter app's settings of the app): {log}/debug\n");
+    all += &format!("recordings (Debug in AHL Settings, on the app's page): {log}/debug\n");
     names("log/debug").iter().for_each(|n| all += &format!("{n}\n"));
     all += "JDWP sockets of the processes of debuggable apps (process -> socket; ahl --debug PACKAGE):\n";
     for n in names("run/jdwp") {
@@ -404,7 +404,7 @@ fn options(c: &mut Command, args: &[OsString]) -> Done<()> {
         "--uninstall" => uninstall(c.ahl, o.purge),
         app => {
             c.start()?;
-            // the starter app downloads and installs it; the last line is its outcome
+            // AHL Settings downloads and installs it; the last line is its outcome
             let mut out = vec![];
             let code = c.run(&words(&["setup", app.trim_start_matches("--setup-")]), &mut Input::Nothing, Some(&mut out))?;
             let said = String::from_utf8_lossy(&out).trim_end_matches('\n').to_string();
@@ -420,7 +420,7 @@ fn options(c: &mut Command, args: &[OsString]) -> Done<()> {
 fn uninstall(ahl: &Install, purge: bool) -> Done<()> {
     let data = ahl.at.home.display();
     let purge = purge || yes(&format!("also delete the apps and all their data in {data}? This cannot be undone."));
-    stop(ahl)?;
+    let _lock = end(ahl)?;
     let file = root::uninstall(ahl, purge, parts::replaced(ahl))?;
     let mut text = "ahl: AHL is removed.".to_string();
     if !purge {

@@ -137,6 +137,7 @@ fn requests(u: &Updates, link: &Path, fifo: &Path, stop: &UnixStream, above: &Ow
         }
         if ready.get(3).is_some_and(|r| r.input) && s.job.as_mut().is_some_and(|j| j.ended().is_some()) {
             s.job = None;
+            s.given_up();
         }
         if ready[2].input {
             let mut buffer = [0; 512];
@@ -171,13 +172,10 @@ impl Service<'_> {
             "due" if due(&told(), often(self.u)) => self.start("quiet"),
             "cancel" if told().is(State::Loading) => {
                 self.end_job();
-                let mut told = Told::read(&self.u.at.outside);
-                if told.is(State::Loading) {
+                if self.given_up() {
                     if let Ok(file) = self.link.canonicalize() {
                         let _ = std::fs::remove_dir_all(beside(&file));
                     }
-                    told.no_amounts();
-                    told.write(State::Found);
                 }
             }
             _ => {}
@@ -197,6 +195,17 @@ impl Service<'_> {
             Ok(j) => self.job = Some(j),
             Err(e) => println!("{e}"),
         }
+    }
+
+    /// A job that ended without an outcome (cancelled, killed, an error of its own) is not going on any more. true: it was a load.
+    fn given_up(&self) -> bool {
+        let mut told = Told::read(&self.u.at.outside);
+        let loaded = told.is(State::Loading);
+        if loaded || told.is(State::Checking) {
+            told.no_amounts();
+            told.write(if loaded { State::Found } else { State::Idle });
+        }
+        loaded
     }
 
     fn end_job(&mut self) {
@@ -268,6 +277,38 @@ mod tests {
         told.write(State::Failed(state::Why::Older));
         let again = Told::read(&at);
         assert_eq!((again.get("state"), again.get("why"), again.get("odd")), (Some("failed"), Some("older"), None));
+        std::fs::remove_dir_all(at).unwrap();
+    }
+
+    /// A job that ends without a word, as one that is killed: AHL Settings does not show it as going on for ever.
+    #[test]
+    fn a_job_that_dies() {
+        let at = std::env::temp_dir().join(format!("ahl-update-job-{}", std::process::id()));
+        std::fs::create_dir_all(at.join("w.outside")).unwrap();
+        let layout = Layout::at(at.join("w"), None);
+        for (begins, ends) in [(State::Checking, "idle"), (State::Loading, "found")] {
+            let mut told = Told::read(&layout.outside);
+            told.put("loaded", 5);
+            told.write(begins);
+            let u = Updates { at: &layout, tree: &at, kind: Kind::None, starter: "s", job: vec!["false".into()], still: 1 };
+            let fifo = at.join("fifo");
+            let _ = std::fs::remove_file(&fifo);
+            mknodat(CWD, &fifo, FileType::Fifo, Mode::from_raw_mode(0o600), 0).unwrap();
+            let (stop, end) = UnixStream::pair().unwrap();
+            let above = pidfd_open(rustix::process::getpid(), PidfdFlags::empty()).unwrap();
+            let state = || Told::read(&layout.outside);
+            std::thread::scope(|s| {
+                let service = s.spawn(|| requests(&u, &at, &fifo, &stop, &above));
+                std::fs::write(&fifo, "check\n").unwrap();
+                let until = Instant::now() + Duration::from_secs(5);
+                while state().get("state") != Some(ends) && Instant::now() < until {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                drop(end);
+                service.join().unwrap().unwrap();
+            });
+            assert_eq!((state().get("state"), state().get("loaded")), (Some(ends), None));
+        }
         std::fs::remove_dir_all(at).unwrap();
     }
 

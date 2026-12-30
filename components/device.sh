@@ -3,7 +3,7 @@
 # configuration with the world's real paths, as the linker checks namespaces at the realpath), composer3, the broker's natives.
 DEPS="aosp"
 LUNCH=$(source $R/components/aosp.sh; echo $LUNCH)   # the product of the tree $X: every m in the tree has the same environment (aosp_env)
-WORLD_ROOT=/app/ahl/device   # where the world's sandbox has this (broker/host.sh)
+WORLD_ROOT=/app/ahl/device   # where the world's sandbox has this (rust/host/src/world.rs)
 HWC3=$A_OUT/soong/.intermediates/device/generic/goldfish/hals/hwc3/android.hardware.graphics.composer3-service.ranchu/android_vendor_$A_VARIANT/android.hardware.graphics.composer3-service.ranchu
 keytext() {
   echo "lunch $LUNCH"; echo "root $WORLD_ROOT"

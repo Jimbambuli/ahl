@@ -468,7 +468,7 @@ screen" comes with it (part touchmutter).
 ## The machine's name
 
 init sets the host name `localhost` (`init.rc`), and SELinux closes `/proc/sys/kernel/hostname` to apps. Every sandbox of
-the world has a UTS namespace with that name (`host.sh`, `ahl sandbox`), the apps' with Android's domain name too (`rust/storage`); in the native
+the world has a UTS namespace with that name (`rust/host/src/world.rs`, `ahl sandbox`), the apps' with Android's domain name too (`rust/storage`); in the native
 services libc's `uname` and `getdomainname` answer with it (`broker/jni/hostname_device.c`), and the kernel's files of the names are ones nobody may read (`ahl sandbox`).
 
 The apps' sandboxes show of `/proc`, beside the processes, what AOSP's compiled policy lets the app's domain read (`ahl_proc_view`); the

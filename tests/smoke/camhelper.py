@@ -2,7 +2,7 @@
 """The camera HAL's side of its helper's socket (ahl_camera.h): camhelper.py OUTDIR COMMAND..., COMMAND's standard input is the helper's end
 (tests/smoke/camhelper.sh). Prints "NAME: RESULT" per step; a frame of each camera in OUTDIR/NAME.jpg.
 --none in OUTDIR's place: whether the helper names no device within 3 s (tests/smoke/cam.sh, without PipeWire)."""
-import os, select, socket, struct, subprocess, sys, time
+import json, os, select, socket, struct, subprocess, sys, time
 
 M = struct.Struct('<IiIIIIIIIIQ32s')   # ahl_camera_msg
 ADDED, MODE, READY, REMOVED, FRAME, DONE, START, QUEUE, STOP = 1, 2, 3, 4, 5, 6, 16, 17, 18
@@ -138,6 +138,24 @@ def wrong():
     return 'goes on' if stream(0, 2)[0] else 'no frames'
 
 
+def failed():
+    """a stream that fails while its camera stays: the helper's node is destroyed from outside, the device goes and comes and streams again"""
+    start(0)
+    if answer(0):
+        return 'not started'
+    request(QUEUE, 0, 0)
+    if not until(lambda: frames[0], 5):
+        return 'no frame'
+    props = lambda o: (o.get('info') or {}).get('props') or {}
+    nodes = [o['id'] for o in json.loads(subprocess.check_output(['pw-dump'])) if props(o).get('media.class') == 'Stream/Input/Video']
+    if len(nodes) != 1:
+        return f'{len(nodes)} streams'
+    subprocess.check_call(['pw-cli', 'destroy', str(nodes[0])], stdout=subprocess.DEVNULL)
+    gone = until(lambda: 0 not in devices, 10)
+    come = until(lambda: 0 in devices and devices[0]['ready'], 10)
+    return f"{'gone' if gone else 'stays'}, {'come' if come else 'not come'}, {'streams' if come and stream(0, 3)[0] else 'no frames'}"
+
+
 def again():
     before = len(devices)
     open(f'{out}/again', 'w').close()
@@ -159,7 +177,7 @@ for device in [d for d in sorted(devices) if d != 1]:
     if jpeg:
         with open(f'{out}/{name}.jpg', 'wb') as f:
             f.write(jpeg)
-for step in sees, refused, busy, stopped, wrong, again:
+for step in sees, refused, busy, stopped, wrong, failed, again:
     try:
         say(step.__name__, step())
     except (OSError, EOFError, StopIteration, KeyError) as e:

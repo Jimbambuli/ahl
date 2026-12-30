@@ -22,6 +22,8 @@ pub enum State {
         until: Instant,
     },
     Running,
+    /// it failed: whether its camera went too is known after this sync
+    Failed(i32),
 }
 
 /// What the program tells the stream's cycles.

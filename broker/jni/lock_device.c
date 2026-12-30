@@ -1,12 +1,36 @@
-/* The broker's end: SIGTERM (ahl.SessionEnd), and its command lock (libahl_d_lock, components/device.sh; ahl.DeviceLife): a shell command holds cmd.lock shared
+/* Processes held by a pidfd (ahl.Pid). The broker's end: SIGTERM (ahl.SessionEnd), and its command lock (libahl_d_lock, components/device.sh; ahl.DeviceLife): a shell command holds cmd.lock shared
  * while it runs (ahl sandbox am, flock), the broker ends only when it gets the lock exclusively. */
 #include <errno.h>
 #include <fcntl.h>
 #include <jni.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdint.h>
 #include <sys/file.h>
+#include <sys/syscall.h>
 #include <unistd.h>
+
+/* the process' pidfd (close-on-exec), or -1 */
+JNIEXPORT jint JNICALL Java_ahl_Pid_nOpen(JNIEnv* env, jclass c, jint pid) {
+    (void)env; (void)c;
+    return (jint)syscall(SYS_pidfd_open, pid, 0);
+}
+/* a pidfd is readable once its process has ended, a zombie too */
+JNIEXPORT jboolean JNICALL Java_ahl_Pid_nRuns(JNIEnv* env, jclass c, jint fd) {
+    (void)env; (void)c;
+    struct pollfd p = {.fd = fd, .events = POLLIN};
+    int32_t n;
+    do n = poll(&p, 1, 0); while (n < 0 && errno == EINTR);
+    return n == 0;
+}
+JNIEXPORT void JNICALL Java_ahl_Pid_nKill(JNIEnv* env, jclass c, jint fd) {
+    (void)env; (void)c;
+    syscall(SYS_pidfd_send_signal, fd, SIGKILL, NULL, 0);
+}
+JNIEXPORT void JNICALL Java_ahl_Pid_nClose(JNIEnv* env, jclass c, jint fd) {
+    (void)env; (void)c;
+    close(fd);
+}
 
 /* flock(LOCK_EX | LOCK_NB) on the file, which ahl has made and the world only reads: its descriptor, or -1 */
 JNIEXPORT jint JNICALL Java_ahl_DeviceLife_nLock(JNIEnv* env, jclass c, jstring path) {

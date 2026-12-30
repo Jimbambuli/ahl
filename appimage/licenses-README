@@ -19,7 +19,7 @@ as archives with AHL's changes applied (ahl-VERSION-source-*.tar.xz, SOURCES.txt
 Where it all comes from:
 AHL:                          https://github.com/Jimbambuli/ahl, with everything the build needs and does (runtime/README.md);
                               the commit is ro.ahl.build.runtime in ahl/data/build.prop
-Android (AOSP 16):            every project at the commit in runtime/aosp/manifest.xml, from https://android.googlesource.com,
+Android (AOSP 17):            every project at the commit in runtime/aosp/manifest.xml, from https://android.googlesource.com,
                               with AHL's changes in runtime/aosp/patches
 The arm64 translation:        runtime/aosp/local_manifests/ahl.xml
 virglrenderer:                https://gitlab.freedesktop.org/virgl/virglrenderer, tag and changes in runtime/components/venus*
