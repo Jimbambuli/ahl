@@ -47,6 +47,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "appnet.h"
 #include "seal.h"
 
 static uint32_t told;   // one bit per deviation already reported
@@ -129,7 +130,7 @@ static int32_t own_gid = -1;
 static int32_t is_isolated(uid_t u) { return u % 100000 >= 90000 && u % 100000 <= 99999; }   // AID_ISOLATED_START..END (app zygotes' and others)
 static int32_t unassigned;       // the zygote of a sandbox that is no app's yet
 static void assigned(int32_t fd);
-static struct assignment { char is[4]; uint32_t net, properties, size; char own[4000]; } app;   // the head of what an assigner says (rust/storage/src/join.rs), then SIZE bytes of names
+static struct assignment { char is[4]; uint32_t net /* 0: none, 1: the machine's, 2: by rust/appnet */, properties, size; char own[4000]; } app;   // the head of what an assigner says (rust/storage/src/join.rs), then SIZE bytes of names
 #define ASSIGNMENT_HEAD offsetof(struct assignment, own)
 static int32_t for_native[2] = {-1, -1};   // a pipe: the assignment goes on to the process that waits for the native zygote's start
 static int32_t settled;          // the zygote has the network its app may have
@@ -790,9 +791,12 @@ static void close_calls(void) {
     if (syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0, &p) != 0) ends("the filter");
     closed = 1;
 }
-// Before the first fork, so before anything of the app runs: the network taken from an app without INTERNET (LEAVE), then for every app CAP_NET_ADMIN, which the loopback device takes
-static void settle(int32_t leave) {
-    if (leave) leave_network();
+// Before the first fork, so before anything of the app runs: the network taken from an app without INTERNET, and from one whose sockets the program outside makes (rust/appnet);
+// then for every app CAP_NET_ADMIN, which the loopback device takes
+static void settle(void) {
+    if (app.net != 1) leave_network();
+    const char* const failed = app.net == 2 ? appnet_give("/dev/socket/appnet") : NULL;
+    if (failed != NULL) { fprintf(stderr, "ahl-appzygote: the network: %s: %s\n", failed, strerror(errno)); ends("the network's program"); }
     struct __user_cap_header_struct h = {_LINUX_CAPABILITY_VERSION_3, 0};
     struct __user_cap_data_struct c[2] = {{0}};
     const uint32_t net = 1u << CAP_NET_ADMIN;
@@ -805,7 +809,7 @@ static void settle(int32_t leave) {
 pid_t fork(void) {
     if (zygote_process && !native_zygote && !settled) {
         if (unassigned) { errno = EPERM; ends("a fork before the sandbox is an app's"); }
-        settle(!app.net);
+        settle();
     }
     const pid_t p = NEXT(fork)();
     if (p == 0 && zygote_process && !native_zygote && !specialized) close_calls();
@@ -837,7 +841,7 @@ static void app_view(char* own) {
         if (r > 1 && reg[0] == '/') { reg[r] = '\0'; rp = reg; }
         close(af);
     }
-    const int32_t view = seal_sys_view(parts != NULL ? parts : "", store, handed, rp, own);
+    const int32_t view = seal_sys_view(parts != NULL ? parts : "", store, handed, rp, own, app.net == 2);
     if (store >= 0) close(store);
     if (handed >= 0) close(handed);
     unsetenv("AHL_SYS"); unsetenv("AHL_STORE_FD"); unsetenv("AHL_HANDED_FD");
@@ -883,7 +887,7 @@ static void native_zygote_service(void) {
     do n = read(for_native[0], &app, sizeof(app)); while (n < 0 && errno == EINTR);
     if (n < (ssize_t)ASSIGNMENT_HEAD) _exit(1);
     close(for_native[0]);
-    settle(!app.net);
+    settle();
     close_calls();
     // all that comes from here is isolated: no_new_privs, with which the filters need no capability of the app's zygote
     for (int32_t i = 0, b; (b = NEXT(prctl)(PR_CAPBSET_READ, i, 0, 0, 0)) >= 0; i++) if (b > 0) NEXT(prctl)(PR_CAPBSET_DROP, i, 0, 0, 0);

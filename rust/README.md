@@ -17,6 +17,11 @@ and a library of the desktop is loaded where it is needed alone.
 | `location`, `ahl_location` | the GNSS HAL | the location portal, or the place set by hand |
 | `fprint`, `ahl_fprint` | the fingerprint HAL | fprintd |
 
+## The apps' network
+`appnet` makes the apps' sockets of the internet and connects them, outside their sandboxes: an app reaches everything but what the computer keeps to itself at its loopback
+addresses. `appnet/src/program/main.rs` says how, `broker/jni/appnet.h` is the zygote's part, `tests/appnet.sh` the proof without a world. Off unless AHL is started with
+`AHL_OWN_NETWORK=1`: then every app has a network namespace of its own.
+
 ## The command `ahl` and its parts
 `ahl` is one ELF without a shell or another program in between: the user's commands (`ahl/src/main.rs`) and its own parts, each a process of its own with the rights of its place:
 

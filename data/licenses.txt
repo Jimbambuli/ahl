@@ -57,6 +57,7 @@ file ahl/own/bin/ahl_sensors         ahl
 file ahl/own/bin/ahl_splash         ahl rust-std rust-bitflags rust-downcast-rs rust-linux-raw-sys rust-memchr rust-proc-macro2 rust-quick-xml rust-quote rust-rustix rust-smallvec rust-unicode-ident rust-wayland-backend rust-wayland-client rust-wayland-protocols rust-wayland-scanner rust-wayland-sys
 file ahl/own/bin/ahl_seat           ahl rust-std rust-bitflags rust-downcast-rs rust-linux-raw-sys rust-memchr rust-proc-macro2 rust-quick-xml rust-quote rust-rustix rust-smallvec rust-unicode-ident rust-wayland-backend rust-wayland-client rust-wayland-protocols rust-wayland-scanner rust-wayland-sys
 file ahl/own/bin/ahl_check          ahl rust-std rust-ash rust-cfg-if rust-libc rust-libloading rust-bitflags rust-downcast-rs rust-linux-raw-sys rust-memchr rust-proc-macro2 rust-quick-xml rust-quote rust-rustix rust-smallvec rust-unicode-ident rust-wayland-backend rust-wayland-client rust-wayland-scanner rust-wayland-sys
+file ahl/own/bin/appnet             ahl rust-std rust-rustix rust-bitflags rust-linux-raw-sys
 file ahl/own/bin/storage            ahl rust-std rust-rustix rust-bitflags rust-linux-raw-sys
 file ahl/own/bin/storagemount       ahl rust-std rust-rustix rust-bitflags rust-linux-raw-sys
 file ahl/own/bin/reader             ahl rust-std rust-rustix rust-bitflags rust-linux-raw-sys

@@ -8,14 +8,15 @@
 #            update    the AppImage's own updates
 #            checks    does this computer suit AHL?
 #   storage   the shared storage: storage (the sandboxes' FUSE mounts before MediaProvider's session), storagemount (one of them), reader (read-only views)
+#   appnet    the apps' sockets of the internet, and the door to it that a sandbox gets
 #   dl        a library of the desktop's, loaded while a program runs; pw: PipeWire's
 # Programs and parts share code, not rights: each role is a process of its own. A helper that needs a library of the desktop is a program of its own (ahl_NAME),
 # so that the library is loaded in that one alone; the others are crates that helpers makes one program, a process each. A crate more: Cargo.lock names it, appimage/sources.sh fetches it from there; its
 # licence is a line of data/licenses.txt. testtools: the tests' programs, never delivered.
 [workspace]
-members = ["base", "sandbox", "host", "world", "backup", "update", "checks", "ahl", "nfc", "bluetooth", "storage", "modem", "sensors", "location", "fprint", "desktop", "helpers", "splash", "seat", "check", "testtools", "dl", "pw", "audio", "audio_pipewire", "audio_pulse", "midi", "realtime", "vaapi", "vaapi_codec", "camera"]
+members = ["base", "appnet", "sandbox", "host", "world", "backup", "update", "checks", "ahl", "nfc", "bluetooth", "storage", "modem", "sensors", "location", "fprint", "desktop", "helpers", "splash", "seat", "check", "testtools", "dl", "pw", "audio", "audio_pipewire", "audio_pulse", "midi", "realtime", "vaapi", "vaapi_codec", "camera"]
 # what a desktop gets; the tests' programs are built with --workspace
-default-members = ["ahl", "storage", "helpers", "splash", "seat", "check", "vaapi"]
+default-members = ["ahl", "appnet", "storage", "helpers", "splash", "seat", "check", "vaapi"]
 resolver = "2"
 
 [workspace.package]
@@ -25,6 +26,7 @@ rust-version = "1.85"
 license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
+appnet = { path = "appnet" }
 audio = { path = "audio" }
 base = { path = "base" }
 dl = { path = "dl" }
