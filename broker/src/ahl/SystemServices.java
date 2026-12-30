@@ -626,8 +626,15 @@ final class SystemServices {
         int i = 0;
         for (; i < 7000 && waiting.getBoolean(transitions); i++) Thread.sleep(5);
         if (!displayOn) D.log("system services: " + (i < 7000 ? "the display is on" : "the display is not on") + " after " + D.ms(t0) + " ms");
+        if (!displayOn) reportWindows(t0);
         displayOn = true;
         DesktopIdle.displayOn();   // before the first command starts an app
+    }
+
+    /** SurfaceFlinger tells the input dispatcher of windows only since its boot finished, with a next frame: an app that drew its only one before would get no focus, key or click. This brings that frame */
+    private static void reportWindows(long since) {
+        new android.view.SurfaceControl.Transaction()
+                .addWindowInfosReportedListener(() -> D.log("system services: the input dispatcher has the windows after " + D.ms(since) + " ms")).apply();
     }
 
     /** The packages' data directories are made (PackageManagerService does it on its own thread from its constructor on) */
