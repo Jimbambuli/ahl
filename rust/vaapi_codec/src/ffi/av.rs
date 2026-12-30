@@ -373,6 +373,12 @@ impl<'a> Decoder<'a> {
         Err(Errno::IO)
     }
 
+    /// The pictures it holds back at most to put them in order, as the stream says or, where it does not, as they came; none before the first one.
+    pub fn reorders(&self) -> Option<u32> {
+        let begun = i64::from(self.context.get(AVCodecContext::PIX_FMT)) != AV_PIX_FMT_NONE;
+        begun.then(|| self.context.get(AVCodecContext::HAS_B_FRAMES).max(0) as u32)
+    }
+
     /// Ready for another stream; pictures that are not out are dropped.
     pub fn flush(&mut self) {
         // SAFETY: a live decoder.
