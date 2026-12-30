@@ -453,7 +453,9 @@ public class Main extends Activity {
     }
     /** Another app's server: answers and notifies for a second under numbers that are not its own */
     void serverOther() throws Exception {
-        BluetoothGattServer o = bm.openGattServer(this, new BluetoothGattServerCallback() {});
+        BluetoothGattServer o = bm.openGattServer(this, new BluetoothGattServerCallback() {
+            @Override public void onConnectionStateChange(BluetoothDevice d, int status, int state) { log("other server state " + d.getAddress() + " " + state); }
+        });
         BluetoothDevice d = ad.getRemoteDevice(LE);
         BluetoothGattService s = new BluetoothGattService(OWN, BluetoothGattService.SERVICE_TYPE_PRIMARY);
         BluetoothGattCharacteristic c = new BluetoothGattCharacteristic(OWN_CHAR, BluetoothGattCharacteristic.PROPERTY_NOTIFY, 0);
