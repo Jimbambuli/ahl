@@ -43,6 +43,7 @@ done
 chk "a file shorter than the HAL says, and a size the camera has not, are refused ($(v refused))" "[ '$(v refused)' = '-22 -22' ]"
 chk "a second device of a camera that streams is busy ($(v busy))" "[ '$(v busy)' = -16 ]"
 chk "a start that is stopped at once: both are answered ($(v stopped))" "[ '$(v stopped)' = '-19 0' ] || [ '$(v stopped)' = '0 0' ]"
+chk "a stream that fails while its camera stays: the device goes and comes, so that nobody waits for its next frame, and streams again ($(v failed))" "[ '$(v failed)' = 'gone, come, streams' ]"
 chk "a message of another size, a buffer and a device that are not there: it goes on ($(v wrong))" "[ '$(v wrong)' = 'goes on' ]"
 chk "its sandbox: no file of the user's, no socket of PipeWire's, no network, no camera ($(v sees))" "[ '$(v sees)' = 'home no, runtime no, net lo, video no, NoNewPrivs 1, Seccomp 2, CapBnd 0' ]"
 chk "PipeWire starts anew with another socket: its cameras go, the one that comes then streams ($(v again))" "[ '$(v again)' = 'gone 12, come 2, streams' ]"

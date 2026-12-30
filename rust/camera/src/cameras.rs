@@ -138,6 +138,14 @@ impl Cameras {
         eprintln!("ahl_camera: the desktop's default camera {} is the first", self.slots[want].as_ref().map_or("", |c| &c.name));
     }
 
+    /// The camera's stream has failed, the camera is still there: for the HAL it goes and comes, as one that is plugged in anew.
+    pub fn anew(&mut self, slot: usize) {
+        if self.announced(slot) {
+            self.withdraw(slot);
+            self.announce(slot);
+        }
+    }
+
     /// The node ID has gone.
     pub fn remove(&mut self, id: u32) {
         let Some(slot) = (0..MOST).find(|i| self.get(*i).is_some_and(|c| c.id == id)) else { return };
@@ -255,6 +263,19 @@ mod tests {
         assert_eq!(add(&mut c, 13, 3), a);
         c.clear();
         assert_eq!((told(&mut c), c.first().is_none()), ("-0 -1".into(), true));
+    }
+
+    #[test]
+    fn one_whose_stream_failed() {
+        let mut c = Cameras::default();
+        let (a, b) = (add(&mut c, 10, 1), add(&mut c, 11, 1));
+        c.anew(a); // (the HAL does not know of it yet)
+        c.done(1);
+        assert_eq!(told(&mut c), "+0:0 +1:0 +3:1");
+        c.anew(a);
+        assert_eq!((c.gone.clone(), told(&mut c), c.of_device(0)), (vec![a], "-0 -1 +0:0 +1:0".into(), Some(a)));
+        c.anew(b);
+        assert_eq!((c.gone.clone(), told(&mut c), c.of_device(3)), (vec![b], "-3 +3:1".into(), Some(b)));
     }
 
     #[test]
