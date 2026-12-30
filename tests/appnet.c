@@ -62,7 +62,7 @@ static void rules(void) {
         snprintf(what, sizeof(what), "tcp %s %d", to[i].ip, to[i].port);
         const int32_t s = tcp(to[i].ip, to[i].port); line(what, s < 0); if (s >= 0) close(s);
     }
-    static const struct { const char* ip; uint16_t port; const char* how; } sent[] = {{"127.0.0.1", 7001, "ctumd"}, {"::ffff:127.0.0.1", 7001, "ctm"}, {"127.0.0.1", 7101, "ctum"}, {"192.0.2.9", 7010, "ctm"}, {"192.0.2.1", 7002, "ctm"}};
+    static const struct { const char* ip; uint16_t port; const char* how; } sent[] = {{"127.0.0.1", 7001, "ctumd"}, {"::ffff:127.0.0.1", 7001, "ctm"}, {"127.0.0.1", 7101, "ctum"}, {"192.0.2.9", 7010, "ctm"}, {"192.0.2.1", 7002, "ctum"}};
     for (size_t i = 0; i < sizeof(sent) / sizeof(sent[0]); i++) for (const char* h = sent[i].how; *h; h++) {
         snprintf(what, sizeof(what), "udp %c %s %d", *h, sent[i].ip, sent[i].port); line(what, udp(sent[i].ip, sent[i].port, *h));
     }
@@ -83,6 +83,35 @@ static void rules(void) {
     struct ifaddrs *all, *x; char ip[99];
     if (getifaddrs(&all) == 0) for (x = all; x != NULL; x = x->ifa_next) if (x->ifa_addr != NULL && x->ifa_addr->sa_family == AF_INET) printf("interface %s %s\n", x->ifa_name, inet_ntop(AF_INET, &((struct sockaddr_in*)x->ifa_addr)->sin_addr, ip, sizeof(ip)));
     fflush(stdout);
+}
+
+// Where nobody listens (and an address of the other family): the same lines for an app as for a program of the computer
+static void tried(const char* what, const char* ip, uint16_t port, int32_t family) {
+    socklen_t n; struct sockaddr_storage a = address(ip, port, &n); int32_t so = -1; socklen_t m = sizeof(so);
+    int32_t s = socket(family, SOCK_STREAM | SOCK_NONBLOCK, 0), r = connect(s, (void*)&a, n); printf("%s: tcp %s", what, r ? strerror(errno) : "reached");
+    struct pollfd p = {s, POLLOUT, 0}; poll(&p, 1, 1000); getsockopt(s, SOL_SOCKET, SO_ERROR, &so, &m); printf(", events %x, then %s", p.revents, strerror(so));
+    r = connect(s, (void*)&a, n); printf(", again %s", r ? strerror(errno) : "reached"); poll(&p, 1, 1000); getsockopt(s, SOL_SOCKET, SO_ERROR, &so, &m);
+    const int32_t l = port ? listens("::", port, SOCK_STREAM) : -1; r = connect(s, (void*)&a, n); printf(", with a server %s", r ? strerror(errno) : "reached"); poll(&p, 1, 1000); getsockopt(s, SOL_SOCKET, SO_ERROR, &so, &m);
+    printf(", then %s\n", strerror(so)); close(s); if (l >= 0) close(l);
+    s = socket(family, SOCK_DGRAM | SOCK_NONBLOCK, 0); r = connect(s, (void*)&a, n); printf("%s: udp %s", what, r ? strerror(errno) : "connected");
+    r = send(s, "x", 1, 0); printf(", sent %s", r < 0 ? strerror(errno) : "well"); r = send(s, "x", 1, 0); printf(", again %s", r < 0 ? strerror(errno) : "well"); close(s);
+    s = socket(family, SOCK_DGRAM, 0); r = sendto(s, "x", 1, 0, (void*)&a, n); printf(", to it %s\n", r < 0 ? strerror(errno) : "well"); close(s);
+}
+static void nobody(void) {
+    tried("IPv4", "127.0.0.1", 7999, AF_INET); tried("another of 127", "127.0.0.9", 7999, AF_INET); tried("all", "0.0.0.0", 7999, AF_INET); tried("IPv6", "::1", 7999, AF_INET6);
+    tried("IPv4 in IPv6", "::ffff:127.0.0.1", 7999, AF_INET6); tried("port 0", "127.0.0.1", 0, AF_INET); tried("IPv6 on IPv4", "::1", 7999, AF_INET); tried("IPv4 on IPv6", "127.0.0.1", 7999, AF_INET6);
+    fflush(stdout);
+}
+static void udp1(void) {
+    line("udp c 127.0.0.1 999", udp("127.0.0.1", 999, 'c')); line("udp t 127.0.0.1 999", udp("127.0.0.1", 999, 't'));
+    socklen_t n; struct sockaddr_storage a = address("127.0.0.1", 7001, &n); const int32_t s = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0), r = connect(s, (void*)&a, n), e = errno;
+    struct pollfd p = {s, POLLOUT, 0}; poll(&p, 1, 1000); int32_t so = -1; n = sizeof(so); getsockopt(s, SOL_SOCKET, SO_ERROR, &so, &n); printf("does not wait: %s, then %s\n", r ? strerror(e) : "reached", strerror(so)); fflush(stdout);
+}
+// For 4 s connections to a port where a service of the computer comes and goes
+static void comes(void) {
+    socklen_t n; struct sockaddr_storage a = address("127.0.0.1", 7998, &n); int32_t tries = 0, in = 0;
+    for (const double end = now() + 4e6; now() < end; tries++) { const int32_t s = socket(AF_INET, SOCK_STREAM, 0); in += connect(s, (void*)&a, n) == 0; close(s); }
+    printf("tried: %s\nreached: %d\n", tries > 1000 ? "often" : "seldom", in); fflush(stdout);
 }
 
 // Another thread changes the address, or the socket that a number means, while the call is on its way
@@ -233,7 +262,7 @@ int main(int c, char** v) {
         const char* failed = appnet_give(door); if (failed != NULL) { printf("%s: %s\n", failed, strerror(errno)); return 3; }
         prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
     }
-    if (!strcmp(what, "rules")) rules(); else if (!strcmp(what, "races")) races(); else if (!strcmp(what, "waits")) waits(); else if (!strcmp(what, "many")) many();
+    if (!strcmp(what, "rules")) rules(); else if (!strcmp(what, "nobody")) nobody(); else if (!strcmp(what, "comes")) comes(); else if (!strcmp(what, "udp1")) udp1(); else if (!strcmp(what, "races")) races(); else if (!strcmp(what, "waits")) waits(); else if (!strcmp(what, "many")) many();
     else if (!strcmp(what, "server")) server(); else if (!strcmp(what, "end")) end(); else if (!strcmp(what, "later")) later(); else if (!strcmp(what, "speed")) speed("192.0.2.9");
     else if (!strcmp(what, "groups")) { group("mDNS, answered to the group", "224.0.0.251", 5353, 1); group("SSDP, answered to the asker", "239.255.255.250", 1900, 0); }
     else if (!strcmp(what, "quic")) quic(); else if (!strcmp(what, "download")) download(); else if (!strcmp(what, "nothing")) puts("lives"); else return 2;

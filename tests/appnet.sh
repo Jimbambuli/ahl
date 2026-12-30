@@ -45,7 +45,7 @@ for a in "192.0.2.9 7010" "2001:db8::9 7010"; do is "another computer: tcp $a" '
 is "another app at localhost, its own server too: tcp" 'r "tcp 127.0.0.1 7101: reached" && r "own server: reached"'
 for h in "c 127.0.0.1" "t 127.0.0.1" "u 127.0.0.1" "m 127.0.0.1" "c ::ffff:127.0.0.1" "t ::ffff:127.0.0.1" "m ::ffff:127.0.0.1"; do is "a service of the computer: udp $h refused" 'r "udp $h 7001: $refused"'; done
 is "another app at localhost: udp" 'r "udp c 127.0.0.1 7101: reached" && r "udp t 127.0.0.1 7101: reached" && r "udp m 127.0.0.1 7101: reached"'
-is "... an address of no family: as the kernel has it" 'r "$( (plain $D/app - rules) 2>&1 | grep "^udp u 127.0.0.1 7101")"'
+U=$( (plain $D/app - rules) 2>&1 | sed -n "s/^udp u 192.0.2.1 7002: //p"); is "... an address of no family: as the kernel has it ($U)" 'r "udp u 192.0.2.1 7002: $U" && r "udp u 127.0.0.1 7101: $U"'
 is "the computer's address and another computer: udp" 'for h in c t m; do r "udp $h 192.0.2.9 7010: reached" && r "udp $h 192.0.2.1 7002: reached" || break; done'
 A=$($D/app - nothing > /dev/null; python3 -I -c 'import ctypes; print(ctypes.CDLL(None).syscall(444, None, 0, 1))'); echo "     (Landlock $A)"
 if [ $A -ge 10 ]; then is "udp by sendmsg past the preloaded library: refused by the kernel" 'r "udp d 127.0.0.1 7001: Permission denied"'; else echo "     udp by sendmsg past the library: $(grep "^udp d" $D/rules)"; fi
@@ -56,6 +56,13 @@ is "raw: not permitted; protocols Landlock does not know: not supported" 'r "raw
 is "/proc/net: nothing of the computer" 'for l in tcp tcp6 udp udp6 unix; do r "/proc/net/$l: 0" || break; done'
 is "its list of interfaces is the computer's" 'r "interface v0 192.0.2.1" && r "interface lo 127.0.0.1"'
 is "the log names what was refused, once" '[ $(grep -c "rules: refused uid 10001 a service of this computer, Tcp 127.0.0.1 7001$" $D/log) = 1 ]'
+
+(plain $D/app - nobody) > $D/nobody.computer 2>&1; app nobody nobody > $D/nobody 2>&1
+is "where nobody listens, and an address of the other family: as the kernel has it, tcp that does not wait and udp" '[ $(wc -l < $D/nobody) = 16 ] && diff $D/nobody.computer $D/nobody'
+app low udp1 > $D/low 2>&1; is "... udp to a port that no app can take: refused" 'grep -qx "udp c 127.0.0.1 999: $refused" $D/low && grep -qx "udp t 127.0.0.1 999: $refused" $D/low'
+is "a service of the computer, tcp that does not wait: refused as if nobody listened" 'grep -qx "does not wait: Operation now in progress, then $refused" $D/low'
+app comes comes > $D/comes 2>&1 & J=$!; timeout 10 python3 -I $R/tests/appnet-services.py comes > $D/came; wait $J
+is "a service of the computer that comes and goes ($(cat $D/came)): never reached, it hears of no one" 'grep -qx "tried: often" $D/comes && grep -qx "reached: 0" $D/comes && grep -qE "^listened [0-9]{3,} times, 0 came$" $D/came'
 
 app races races > $D/races 2>&1
 is "a thread changes the address meanwhile: 20000 times never at the service ($(sed -n "s/.*other app: //p" $D/races) at the other app)" 'grep -qx "race of the address: 0" $D/races && ! grep -qx "race of the address, the other app: 0" $D/races'
