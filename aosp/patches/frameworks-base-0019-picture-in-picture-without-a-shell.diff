@@ -5,9 +5,13 @@ the parameters, to WMShell. AHL has no shell: enterPictureInPictureMode()
 returned true and nothing happened.
 
 The fallback transition player moves the activity into a pinned task at its
-current bounds, and a pinned task without an organizer reports changed
-parameters as a changed task description. A task stack listener then places
-the window. With a shell nothing changes.
+current bounds. As the shell's PipTransition it holds the new configuration
+back until the transition ends, and tells the activity its state before, so
+onPictureInPictureModeChanged comes last.
+
+A pinned task without an organizer reports changed parameters as a changed
+task description. A task stack listener then places the window. With a shell
+nothing changes.
 
 diff --git a/services/core/java/com/android/server/wm/Task.java b/services/core/java/com/android/server/wm/Task.java
 --- a/services/core/java/com/android/server/wm/Task.java
@@ -27,7 +31,43 @@ diff --git a/services/core/java/com/android/server/wm/Task.java b/services/core/
 diff --git a/services/core/java/com/android/server/wm/TransitionController.java b/services/core/java/com/android/server/wm/TransitionController.java
 --- a/services/core/java/com/android/server/wm/TransitionController.java
 +++ b/services/core/java/com/android/server/wm/TransitionController.java
-@@ -2240,8 +2240,18 @@ class TransitionController {
+@@ -36,6 +36,7 @@ import android.annotation.NonNull;
+ import android.annotation.Nullable;
+ import android.app.ActivityManager;
+ import android.app.IApplicationThread;
++import android.app.PictureInPictureUiState;
+ import android.app.WindowConfiguration;
+ import android.graphics.Point;
+ import android.graphics.Rect;
+@@ -2201,6 +2202,7 @@ class TransitionController {
+             finishT.apply();
+             mHandler.post(() -> {
+                 try {
++                    tellPipEntered(info);
+                     ProtoLog.v(WM_DEBUG_WINDOW_TRANSITIONS_MIN, "Transition animation [FALLBACK] "
+                             + "finished #%d @%d", info.getDebugId(), info.getTrack());
+                     mAtm.getWindowOrganizerController().finishTransition(transitionToken,
+@@ -2211,6 +2213,19 @@ class TransitionController {
+             });
+         }
+ 
++        /** What the shell's PipUiStateChangeController tells an activity on its way to a pinned task */
++        private void tellPipEntered(TransitionInfo info) {
++            for (TransitionInfo.Change change : info.getChanges()) {
++                if (!change.hasFlags(TransitionInfo.FLAG_CONFIG_AT_END)) continue;
++                for (boolean transitioning : new boolean[] {true, false}) {
++                    mAtm.onPictureInPictureUiStateChanged(new PictureInPictureUiState.Builder()
++                            .setTransitioningToPip(transitioning).build(),
++                            change.getEndDisplayId());
++                }
++                return;
++            }
++        }
++
+         /**
+          * Pretend the token is a remote binder so that the log mirrors what we'd see
+          * out-of-process and so we avoid accessing mutable internals via virtual dispatch.
+@@ -2240,8 +2255,20 @@ class TransitionController {
                      ProtoLog.v(WM_DEBUG_WINDOW_TRANSITIONS_MIN,
                              "Starting transition [FALLBACK] (#%d): %s %s", request.getDebugId(),
                              tokenToString(transitionToken), request);
@@ -43,6 +83,8 @@ diff --git a/services/core/java/com/android/server/wm/TransitionController.java 
 +                        wct = new WindowContainerTransaction();
 +                        wct.movePipActivityToPinnedRootTask(pip.getTaskFragmentToken(),
 +                                pip.getTaskInfo().configuration.windowConfiguration.getBounds());
++                        // the activity hears of the pinned mode last, as from PipTransition
++                        wct.deferConfigToTransitionEnd(pip.getTaskFragmentToken());
 +                    }
 +                    mAtm.getWindowOrganizerController().startTransition(transitionToken, wct);
                  } catch (Exception e) {

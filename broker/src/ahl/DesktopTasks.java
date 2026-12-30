@@ -1245,16 +1245,8 @@ final class DesktopTasks {
             return;
         }
         pinned.add(id);
-        entering(atm, true);
         placePip(atm, me);
         send("pip " + id + " on");
-        entering(atm, false);
-    }
-
-    /** Activity.onPictureInPictureUiStateChanged at the way into picture-in-picture, as WMShell's PipUiStateChangeController tells it */
-    private static void entering(com.android.server.wm.ActivityTaskManagerService atm, boolean on) {
-        atm.onPictureInPictureUiStateChanged(new android.app.PictureInPictureUiState.Builder().setTransitioningToPip(on).build(),
-                android.view.Display.DEFAULT_DISPLAY);
     }
 
     /** the pinned task's bounds and controls by its activity's parameters */
