@@ -23,6 +23,10 @@ kill -STOP $h; ask 500; await 20 eval "[ \$(log 'biometric prompt of $P .*: the 
 await 10 eval "[ \$(log 'biometric prompt: dialog for $P') -gt $d ]" && new=yes; shown; say second; pin pin-second
 ask 4000; sleep 1; js 'w.minimized = true'; shown; say minimized; js 'w.minimized = false; workspace.activeWindow = w'; sleep 1; say restored; pin pin-restored
 ask 500; shown; js 'w.closeWindow()'; await 10 eval "[ \"\$(python3 -I $B/windowplace.py $O family $D)\" = none ]"; say closed
+# two requests before the broker's thread that tells the desktop of a dialog has seen the first one
+ask 0; shown; key ESC; sleep 1; HB=$(grep -c 'the dialog started' $O/broker.log)
+python3 -I $B/holdthread.py $BW desktop-tasks-t $O/broker.log 'biometric prompt of .*: the dialog started' 2 > $O/hold.txt 2>&1 & HP=$!
+await 5 grep -q '^held' $O/hold.txt; ask 0; await 10 eval "[ \$(grep -c 'the dialog started' $O/broker.log) -gt $HB ]"; ask 0; wait $HP; shown; say both
 world_stop
 has() { grep "^$1: " $O/windows.txt | grep -qE "$2"; }
 own="dialog parent=$P modal=true minimized=false active=true .*BiometricPrompt"
@@ -33,5 +37,6 @@ chk "the app on the second output: the dialog comes there" "has output 'app .*ou
 chk "the app asks again and the dialog before ends only after the new one's start (${held:-not held}): the new one shows and takes the PIN" "[ '$held$new' = yesyes ] && has second '$own' && grep -qx 'pin-second ok' $O/windows.txt"
 chk "the app minimized as it asks: the dialog has the focus, also once the app is back, and takes the PIN" "has minimized 'app .*minimized=true.*$own' && has restored '$own' && grep -qx 'pin-restored ok' $O/windows.txt"
 chk "the app's window closed: the dialog goes with it" "has closed 'app none; dialog none'"
+chk "two requests at once ($(tr '\n' ' ' < $O/hold.txt)$(($(grep -c 'the dialog started' $O/broker.log) - HB)) dialogs started): the one that shows is the child of the app's window" "grep -q '^released' $O/hold.txt && has both '$own'"
 chk "the desktop's connection lives on (no protocol error)" "! grep -aq 'compositor.s connection broke' $L"
 world_end

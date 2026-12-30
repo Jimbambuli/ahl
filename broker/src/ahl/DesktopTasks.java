@@ -62,10 +62,10 @@ final class DesktopTasks {
     }
 
     private static void tellParent(int id, ComponentName activity) {
-        Integer of = asking.remove(activity);
-        if (of != null && of != id) parents.put(id, of);
-        of = parents.get(id);
-        if (of != null) send("parent " + id + " " + of);
+        // (one known already keeps its parent: what is expected now is another start's)
+        Integer of = parents.get(id);
+        if (of == null && (of = asking.remove(activity)) != null) parents.put(id, of);
+        if (of != null && of != id) send("parent " + id + " " + of);
     }
 
     // the activation token of the user's click on a notification while its PendingIntent is sent: the start runs on this thread
@@ -206,11 +206,14 @@ final class DesktopTasks {
                 final String pkg = a.packageName, clicked = clickToken.get();
                 final boolean home = task.configuration.windowConfiguration.getActivityType() == WindowConfiguration.ACTIVITY_TYPE_HOME;
                 if (!home) placeFirst(atm, id);   // (a new task that did not come to the front)
+                // now, on the thread of the start: the next one of the same dialog may be expected before the lines are made
+                final Integer of = asking.remove(started), forApp = caller == android.os.Process.SYSTEM_UID ? startsFor.remove(pkg) : null;
+                if (of != null) parents.put(id, of);
                 // now: the app may end the active task right after its start
                 final ActivityManager.RunningTaskInfo by = home ? null : activeTask(atm);
                 final boolean front = (info.getIntent().getFlags() & android.content.Intent.FLAG_ACTIVITY_NEW_TASK) != 0;
                 final boolean up = raised.remove(id);
-                TASKS.execute(() -> { if (asking.containsKey(started)) tellParent(id, started); if (home) home(id); else launched(atm, ctx, id, pkg, caller, by, clicked, front, up); });
+                TASKS.execute(() -> { if (of != null) tellParent(id, started); if (home) home(id); else launched(atm, ctx, id, pkg, forApp != null ? forApp : caller, by, clicked, front, up); });
             }
         });
         D.thread("desktop-tasks", () -> {
@@ -759,8 +762,6 @@ final class DesktopTasks {
         final int id = full != null ? full : started;
         // the keyguard's prompt takes the token of the shell's start it holds up (Shell.unlocked)
         String token = caller == android.os.Process.SHELL_UID || pkg.equals(AppConfig.DESKTOP_FILES) && caller == uid(ctx, pkg) ? launcherTokens.remove(pkg) : null;
-        Integer forApp = caller == android.os.Process.SYSTEM_UID ? startsFor.remove(pkg) : null;
-        if (forApp != null) caller = forApp;
         if (token == null) token = clicked;
         if (token != null) {
             D.log("desktop tasks: task " + id + " started from " + (clicked == null ? "the launcher" : "a notification") + " (its activation token)");
@@ -783,9 +784,10 @@ final class DesktopTasks {
                 && b.baseActivity.flattenToString().equals(AppConfig.DESKTOP_FILES + "/" + AppConfig.DESKTOP_FILES + ".DesktopKeyguardPrompt");
         if (uid == caller || prompt) { send("launched " + id + " " + by); homeFirst.remove(id); wanted = id; return; }
         // nothing shows the user wants it: the focus stays with the desktop's active window
-        D.log("desktop tasks: task " + id + " started without the user: the focus stays with task " + by);
-        kept = by;
-        atm.setFocusedTask(by);
+        if (focus.keep(by)) {
+            D.log("desktop tasks: task " + id + " started without the user: the focus stays with task " + by);
+            kept = by;
+        }
         if (unseen) attention(id, up);
     }
 

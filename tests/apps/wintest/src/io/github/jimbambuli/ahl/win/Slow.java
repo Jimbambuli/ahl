@@ -1,5 +1,5 @@
 package io.github.jimbambuli.ahl.win;
-/** Takes "ms" before its first frame; with "end" it ends then without a window. */
+/** Takes "ms" before its first frame; with "end" it ends then without a window. In a process of its own, so that the window before is shown meanwhile. */
 public class Slow extends android.app.Activity {
     @Override protected void onCreate(android.os.Bundle b) {
         super.onCreate(b);
