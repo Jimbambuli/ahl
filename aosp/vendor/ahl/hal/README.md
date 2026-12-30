@@ -625,6 +625,9 @@ the file picker (DocumentsUI), its answer handed to the app as MediaStore's audi
   (application.name: its desktop entry's name, application.id: its windows' app id, its icon's name), so the desktop's mixer
   lists and mutes it per app and Plasma's task manager puts it on the app's window (by the name; the portal app id and the pid
   do not tell the world's apps apart). Android's own volume stays.
+  Named limit: an app that sends its own playback elsewhere with an audio policy (`AudioPolicy`, `MODIFY_AUDIO_ROUTING`) does
+  not get it. The app's stream is an output bus of its own, a policy by its uid as in a car (`ahl.AppAudio`), there before the
+  app's, and AudioPolicyManager takes the first that matches. What an app feeds into a recording goes into the recording.
 
 ## Protected media: AOSP's ClearKey alone
 
@@ -657,8 +660,10 @@ bound to the lock and passkeys): when user 0 has no screen lock at a world's sta
 a password nobody types: the HMAC-SHA256 of a random salt of the world (`/data/system/ahl_desktop_key`) under the secret the
 desktop's keyring keeps for AHL, which xdg-desktop-portal's Secret portal hands out (KDE: ksecretd, GNOME: gnome-keyring). At each start the broker verifies it without a prompt (CE storage, keystore's keys, gatekeeper's token
 for keys with a time). The keyguard locks as Android's display sleeps (the desktop locked or idle, `ahl.DesktopIdle`; as
-KeyguardViewMediator locks when a device sleeps); when the display wakes and the desktop is not locked the broker verifies
-the key again and tells the keyguard; while the desktop is locked nothing is verified. The keyguard asks the broker before it
+KeyguardViewMediator locks when a device sleeps); when the desktop is active again the broker verifies the key and tells the
+keyguard, and only then wakes the display: no app goes on in a locked Android. While the desktop is locked nothing is verified,
+and no key, controller or touch wakes the display (AOSP's input wake-up delegate, `ahl.DesktopIdle`). ACTION_USER_PRESENT comes once the keyguard is
+gone, as on a device. The keyguard asks the broker before it
 would show a prompt; BiometricPrompt's view of the device credential asks the user's fingerprint at the desktop's reader
 (FingerprintManager, fprintd) and the broker then gives gatekeeper's token for the operation. A lock the user set (before,
 or later with the shell's `cmd lock_settings`: LockSettingsService's protector changed) stays the user's: Android's prompt,
@@ -704,14 +709,18 @@ Named deviations and limits:
   (AOSP's path without it), no file-based encryption: CE storage is locked and unlocked as AOSP's state, its files are not
   encrypted.
 - ActivityTaskManager's lock screen is not set: the prompt is a window of the desktop, no lock screen over Android's tasks;
-  while locked, the windows of running apps stay as they are (keys bound to the unlocked device refuse).
+  while locked, the windows of running apps stay as they are (keys bound to the unlocked device refuse). With the desktop's
+  key the display is off meanwhile. With a PIN of the user's own Android asks for it with the display on, at an unlocked
+  desktop: until it is entered, also after the prompt was cancelled, running apps show and take input, where a device stops
+  them behind its lock screen.
 - The desktop's key is only as strong as the desktop's lock and keyring. Without the keyring's secret and without the
   recovery code a world locked with it stays locked. The recovery code opens the world to whoever has it and the world's
   files (as a PIN would, without gatekeeper's attempts: guessing 120 bits with PBKDF2 is out of reach).
 - Without the keyring the code unlocks once; the key stays the old one, so the code is asked again after the desktop's lock
   until the keyring is back.
 - A world whose user set a PIN of the user's own before keeps it: changing it to the desktop's key needs that
-  PIN, which only Settings' prompt sees (not converted; such worlds are test worlds). Apps may still open Settings' choice of
-  the lock (`DevicePolicyManager.ACTION_SET_NEW_PASSWORD`): it asks for the current lock, which nobody can type there.
+  PIN, which only Settings' prompt sees (not converted). Apps may still open Settings' choice of the lock
+  (`DevicePolicyManager.ACTION_SET_NEW_PASSWORD`): with the desktop's key it asks for the current lock, which nobody can type
+  there; on a desktop without a keyring (no Secret portal, so no screen lock) the user can set a PIN there.
 - The desktop's password needs the action on the host (`ahl --setup-auth`, sudo, once); polkit's agent shows the action's
   message, not the app's name.
