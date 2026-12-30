@@ -3,7 +3,7 @@
 # virtual machine). A timer of the clock app is no alarm clock. Not on battery with the lid closed; the switch; what stays when the world ends; off at first on a computer with a lid.
 # usage: wake.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" -- "$@"
-P=io.github.jimbambuli.ahl.clock S=io.github.jimbambuli.ahl.settings A=$O/alarm; export TZ=UTC; rm -rf $A; mkdir -p $A
+P=io.github.jimbambuli.ahl.clock S=io.github.jimbambuli.ahl.settings A=$O/alarm; rm -rf $A; mkdir -p $A
 desktop() {   # LID: whether the computer has one (true, false)
   rm -f $O/desk.ctl $O/bus*; mkfifo $O/desk.ctl; python3 -I $B/deskfake.py gnome $O/bus $1 < $O/desk.ctl > $O/deskfake-$1.log 2>&1 & DF=$!
   exec 7> $O/desk.ctl; await 5 grep -q '^session ' $O/deskfake-$1.log
@@ -16,7 +16,7 @@ config() { timeout 60 $T/own/bin/ahl sandbox am config "$@" 2>&1; }
 do_() { local n=$(applog $P | grep -cF "CLOCK done $1"); sh activity start-activity -W -n $P/.Main --es do "$1" >> $O/drive.txt 2>&1; await 10 eval "[ \$(applog $P | grep -cF 'CLOCK done $1') -gt $n ]"; }
 is() { [ "$(cat $A/at 2> /dev/null || echo none)" = "$1" ]; }
 held() { grep -c '^released sleep delay' $O/deskfake-false.log; }
-desktop false; WORLD_MAX_S=300 world_start --setenv AHL_ALARM $A; install_apks $B/clocktest.apk; sh alarm set-timezone UTC > /dev/null 2>&1; config get $S > $O/config1.txt
+desktop false; WORLD_MAX_S=300 world_start --setenv AHL_ALARM $A; install_apks $B/clocktest.apk; config get $S > $O/config1.txt
 do_ "SET_TIMER,android.intent.extra.alarm.LENGTH=3000,android.intent.extra.alarm.SKIP_UI=true"; sleep 3; is none && timer=no
 AT=$(( ($(date +%s) / 3600 + 2) * 3600 )); do_ "SET_ALARM,android.intent.extra.alarm.HOUR=$(date -d @$AT +%-H),android.intent.extra.alarm.MINUTES=0,android.intent.extra.alarm.SKIP_UI=true"
 await 10 is $((AT * 1000)) && alarm=yes; cat $A/at > $O/at.txt
@@ -36,5 +36,5 @@ chk "... on battery: it is gone before the computer sleeps, and back after" "[ '
 chk "the switch: off, on" "[ '$off' = none ] && [ '$on' = there ]"
 chk "the world ends: the alarm still wakes the computer; the next world keeps it" "[ '$kept' = yes ] && [ '$again' = yes.same ]"
 chk "a computer with a lid: off without a choice" "[ '$lid' = none ] && grep -q 'wake=off' $O/config2.txt"
-chk "the alarm is dismissed: nothing wakes the computer" "[ '$dismissed' = none ]"
+chk "the alarm is dismissed, soon after the start: nothing wakes the computer" "[ '$dismissed' = none ]"
 world_end

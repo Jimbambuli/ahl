@@ -121,8 +121,9 @@ loop = GLib.MainLoop()
 def changed(d):
     OBJ[(SESSION, LG + '.Session')].update(d)
     sysc.emit_signal(None, SESSION, 'org.freedesktop.DBus.Properties', 'PropertiesChanged', GLib.Variant('(sa{sv}as)', (LG + '.Session', d, [])))
+commands = open(sys.stdin.fileno(), 'rb', buffering=0, closefd=False)
 def cmd():
-    l = sys.stdin.readline()
+    l = commands.readline().decode()   # (unbuffered: a line left in a buffer would wait for the next one)
     if not l: loop.quit(); return False
     a = l.split(); v = a[1] == 'true'
     if a[0] == 'secret': secret[0] = None if a[1] == '-' else l.split(None, 1)[1].strip().encode()

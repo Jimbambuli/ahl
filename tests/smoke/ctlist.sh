@@ -15,7 +15,8 @@ if [ "$3" = world ]; then   # the worlds, without the capabilities of the namesp
   sleep 60; N3=$(asked); dumpsys jobscheduler > $O/jobs.txt 2>&1   # (DownloadManager tries again after 30 s)
   WKEEP=1 world_stop; WH=$H; cp $O/broker.log $O/broker-1.log
   world_start; sleep 90; N4=$(asked); daily || D3=gone; config get $S > $O/config2.txt
-  config put $S ctlist > /dev/null; await 60 eval "[ \$(asked) -gt $N4 ]" && AGAIN=yes; daily && D4=there
+  config put $S ctlist > /dev/null; await 10 daily && D4=there; dumpsys alarm > $O/alarm.txt 2>&1
+  await 60 eval "[ \$(asked) -gt $N4 ]" && AGAIN=yes
   world_stop
   chk "on at first: the list is asked for ($N1 times by then), and will be each day" "[ $N1 -ge 1 ] && [ '$D1' = there ] && grep -qx 'ctlist=null' $O/config1.txt"
   chk "off: the list that is there goes at once, so nothing is checked with an old one" "[ '$LIST' = gone ]"
