@@ -117,20 +117,29 @@ final class DesktopBridge {
         }
     }
 
-    /** the helper is gone: another one a little later, so that signals come again without a call */
+    /** the helper is gone: another one a little later, so that signals come again without a call; again and again until one is there */
     private static synchronized void ended(Link l, IOException why) {
         if (link != l) return;
         link = null;
         if (ending) return;
         if (android.os.SystemClock.elapsedRealtime() - l.since > 60000) failures = 0;
-        long delay = 1000L << Math.min(failures++, 6);
-        D.warn("broker: the desktop helper ended (" + why + "), the next one in " + delay + " ms");
+        D.warn("broker: the desktop helper ended (" + why + ")");
         Thread t = new Thread(() -> {
-            android.os.SystemClock.sleep(delay);
-            try { start(); } catch (Dbus.Error e) { D.warn("broker: " + e.getMessage()); }
+            for (long delay; (delay = pause()) >= 0; ) {
+                android.os.SystemClock.sleep(delay);
+                try { start(); return; } catch (Dbus.Error e) { D.warn("broker: " + e.getMessage()); }
+            }
         }, "desktop-again");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** Before the next try, 1 to 64 s; -1: none, the world ends */
+    private static synchronized long pause() {
+        if (ending) return -1;
+        long delay = 1000L << Math.min(failures++, 6);
+        D.warn("broker: the next desktop helper in " + delay + " ms");
+        return delay;
     }
 
     /** the world ends */
