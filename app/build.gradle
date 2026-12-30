@@ -13,12 +13,11 @@ String buildCommit(File dir) {
     }
 }
 
-// versionCode = MAJOR MINOR PATCH STAGE of AHL_VERSION, two digits each. STAGE: beta.N is N, rc.N is 50+N, the final version 99; a development build (-dev+COMMIT) has its version's
+// versionCode: YYMMDD and three digits of the day's NUMBER of AHL_VERSION, YYYY.MM.DD-NUMBER; a development build (-dev+COMMIT) has its version's
 String ahlVersion = System.getenv("AHL_VERSION")
-def ahlParts = ahlVersion =~ /^([0-9]+)\.([0-9]{1,2})\.([0-9]{1,2})(?:-(beta|rc)\.([1-9]|[1-4][0-9]))?(?:-dev\+.*)?$/
-if (!ahlVersion || !ahlParts.find()) throw new GradleException("AHL_VERSION (the runtime tree's data/version) is missing or no version: " + ahlVersion)
-int ahlStage = ahlParts.group(4) == null ? 99 : (ahlParts.group(4) == "rc" ? 50 : 0) + ahlParts.group(5).toInteger()
-int ahlVersionCode = ((ahlParts.group(1).toInteger() * 100 + ahlParts.group(2).toInteger()) * 100 + ahlParts.group(3).toInteger()) * 100 + ahlStage
+def ahlParts = ahlVersion =~ /^20([0-9]{2})\.(0[1-9]|1[0-2])\.(0[1-9]|[12][0-9]|3[01])-0([0-9]{3})(?:-dev\+.*)?$/
+if (!ahlVersion || !ahlParts.find()) throw new GradleException("AHL_VERSION (the runtime tree's data/version) is missing or not YEAR.MONTH.DAY-NUMBER with a number up to 0999: " + ahlVersion)
+int ahlVersionCode = (1..4).collect { ahlParts.group(it) }.join().toInteger()
 
 // signing key from AHL_SETTINGS_KEYSTORE/_KEY_ALIAS/_KEY_PASSWORD_FILE, else Gradle's debug key
 String keyStore = System.getenv("AHL_SETTINGS_KEYSTORE")
