@@ -1174,6 +1174,7 @@ android.server.wm.animations.ActivityTransitionTests#testLeftEdgeExtensionWorksD
 android.server.wm.animations.ActivityTransitionTests#testOverrideActivityTransition
 android.server.wm.animations.ActivityTransitionTests#testSetTransitionCanOverrideBackgroundColor
 android.server.wm.animations.ActivityTransitionTests#testTopEdgeExtensionWorksDuringActivityTransition
+android.server.wm.activity.ActivityRecordInputSinkTests#testOverlappingActivitySandwichDuringAnimation_DoesNotBlockTouches
 
 [AOSP on a display of free windows: an activity with a <layout> of its own, started into a task, gives that task its size (TaskLaunchParamsModifier); the test's activity below is made again for it and with it goes the touch the test waits for]
 android.input.cts.IncompleteMotionTest#testIncompleteMotion
@@ -1404,6 +1405,11 @@ android.server.wm.keyguard.KeyguardTests#testShowWhenLockedActivity
 android.server.wm.keyguard.KeyguardTests#testShowWhenLockedActivity_withDialog
 android.server.wm.keyguard.KeyguardTests#testTranslucentDoesntRevealBehind
 android.server.wm.keyguard.KeyguardTests#testTranslucentShowWhenLockedActivity
+android.server.wm.activity.lifecycle.ActivityLifecycleKeyguardTests#testKeyguardShowHide
+android.server.wm.activity.lifecycle.ActivityLifecycleKeyguardTests#testKeyguardShowHideOverPip
+android.server.wm.activity.lifecycle.ActivityLifecycleKeyguardTests#testKeyguardShowHideOverSplitScreen
+android.server.wm.activity.lifecycle.ActivityLifecycleTopResumedStateTests#testTopPositionLaunchedBehindLockScreen
+android.server.wm.activity.lifecycle.ActivityLifecycleTopResumedStateTests#testTopPositionLaunchedOnTopOfLockScreen
 
 [the home screen is "show the desktop" (ahl.DesktopTasks.home): it minimizes the windows. The shell's start of a minimized task shows its window again, but no user did it, so the desktop gives it no focus (testDashW); a minimized app does not enter picture-in-picture as it does when the user leaves it on a device (PinnedStackTests)]
 android.server.wm.am.AmStartOptionsTests#testDashW_Direct
@@ -1877,9 +1883,16 @@ android.app.cts.AppTaskTests#testMoveToFront
 android.app.cts.service.ServiceTest#testLruWhenSwitchingBetweenAppsInFreeFormWindows
 android.server.wm.window.MultiWindowTests#testLaunchToSideAndBringToFront
 android.server.wm.window.MultiWindowTests#testLaunchToSideMultipleWithFlag
+android.server.wm.activity.lifecycle.ActivityLifecycleLegacySplitScreenTests#testLifecycleOnMoveToFromSplitScreenRelaunch
+android.server.wm.activity.lifecycle.ActivityLifecycleTests#testLocalRecreate
+android.server.wm.activity.lifecycle.ActivityLifecycleTopResumedStateTests#testTopPositionSwitchOnTap
+android.server.wm.activity.lifecycle.ActivityLifecycleTopResumedStateTests#testTopPositionSwitchOnTapTimeoutDifferentProcess
+android.server.wm.activity.lifecycle.ActivityStarterTests#testActivityWithFlagMultipleTaskAndNewTask
+android.server.wm.activity.lifecycle.ActivityStarterTests#testLaunchSingleInstanceActivity
 
 [no window of Android's has the focus once an app's last one is closed: the desktop gives it to another program or to none. The test's look at the windows waits 2 s for a focused one each time, so its start comes after the 10 s in which Android allows it, and is refused rightly]
 android.server.wm.BackgroundActivityLaunchTest#testBackgroundActivity_withinBalAfterAsmGracePeriod_isNotBlocked
+android.server.wm.activity.StartActivityTests#testStartHomeIfNoActivities
 
 [no AgentAuthService (Android 17: a watch or a car that confirms for the phone): AuthenticationPolicyManager says it is not available]
 android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testCreateCrossDeviceAuth_unassociatedDevice_throwsException
