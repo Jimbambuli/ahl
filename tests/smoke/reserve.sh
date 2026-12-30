@@ -36,7 +36,6 @@ kill $S1 $S2; sleep 1; for p in $(pgrep -x storagemount); do [ "$(readlink /proc
 threshold() { sed "s/^ro.ahl.reserve.memory_mb=.*/ro.ahl.reserve.memory_mb=$1/" $T/device/system/product/etc/build.prop > $2; }
 threshold 1 $O/any.prop   # one is kept here whatever memory the machine has, a phone's too
 WORLD_MAX_S=500 world_start --ro-bind $O/any.prop /app/ahl/device/system/product/etc/build.prop; T0=$(date +%s%3N)
-install_apks $B/hello.apk $B/isoapp.apk $B/isoapp2.apk $B/isoshare.apk $B/isoaside.apk
 BL=$O/broker.log; said() { [ $(grep -cE "$1" $BL) -gt ${2:-0} ]; }; count() { grep -cE "$1" $BL; }
 MADE="its zygote's socket"; ENDED="the neutral sandbox n[0-9]+ ended"
 # the kept one's zygote: the only one with no uid, by the machine's numbers
@@ -51,6 +50,7 @@ BP=$(here $(sed -n 's/.*broker: serving .* broker pid \([0-9]*\) .*/\1/p' $BL | 
 run() { local p=$1; shift; sh activity start-activity -W --activity-single-top -n $p/$N "$@"; }
 # --- one is made as the world serves, though Android's own processes still start (n1 is the system packages' sandbox); how long after, without the time it takes itself
 await 60 said "$MADE" 1 && AT=$(( $(date +%s%3N) - T0 - $(grep -E "$MADE" $BL | sed -n '2s/.*socket \([0-9]*\) ms.*/\1/p') ))
+install_apks $B/hello.apk $B/isoapp.apk $B/isoapp2.apk $B/isoshare.apk $B/isoaside.apk
 # in the world, as the broker: its environment, its namespaces
 as_broker() { local e=(); mapfile -d '' e < <(grep -zv '^LD_' /proc/$BP/environ); nsenter -t $BP -U --preserve-credentials -m -p -- env -i "${e[@]}" "$@"; }
 
