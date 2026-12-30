@@ -1722,3 +1722,24 @@ android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDevice
 android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testParseCrossDeviceAuth_simulatedPc_success
 android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testParseCrossDeviceAuth_simulatedUnsupportedDevice_failure
 android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testParseCrossDeviceAuth_simulatedWatch_failure_locked
+
+[the adb shell of the CTS setup, in which bionic's tests run: no /sys/devices/system/cpu and /sys/class/net, /proc read only (another thread's name: EROFS), /dev/ptmx a link into /dev/pts, core files of size 0 at most, no run-as]
+SysResourceTest#RLIMIT_CORE_rlim_max_not_zero
+SysResourceTest#setrlimit
+SysResourceTest#setrlimit64_smoke
+ifaddrs#getifaddrs_interfaces
+pthread#pthread_setname_np__pthread_getname_np__other
+pthread#pthread_setname_np__pthread_getname_np__other_PR_SET_DUMPABLE
+stdlib#ttyname
+stdlib#ttyname_r
+unistd#exec_argv0_null
+unistd#sysconf
+unistd#sysconf_SC_NPROCESSORS_ONLN
+unistd_nofortify#exec_argv0_null
+unistd_nofortify#sysconf
+unistd_nofortify#sysconf_SC_NPROCESSORS_ONLN
+
+[the desktop's kernel gives anonymous mappings no names (CONFIG_ANON_VMA_NAME), by which the test finds the allocator's in /proc/self/maps]
+malloc_iterate#invalid_pointers
+malloc_iterate#large_allocs
+malloc_iterate#small_allocs
