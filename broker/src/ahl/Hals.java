@@ -8,7 +8,7 @@ import java.nio.file.Files;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** The Android world's native HAL processes: unchanged AOSP HALs of the x86_64 device build (bionic), started as init and servicemanager start them on a device; the device world's files are /system, /vendor, /apex. Declared instances come from the VINTF manifest fragments, started services from the class early_hal and hal rc files. */
+/** The Android world's native HAL processes: unchanged AOSP HALs of the device build (bionic), started as init and servicemanager start them on a device; the device world's files are /system, /vendor, /apex. Declared instances come from the VINTF manifest fragments, started services from the class early_hal and hal rc files. */
 final class Hals {
     /** uids of the rc files' users (android_filesystem_config.h) */
     private static final Map<String, Integer> AID = Map.ofEntries(Map.entry("system", 1000), Map.entry("media", 1013), Map.entry("keystore", 1017),
