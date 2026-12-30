@@ -156,8 +156,10 @@ final class Machine {
         return l;
     }
 
-    /** The card at a PCI slot; "": the first with a render node. */
+    /** The card at a PCI slot; "": the world's (Cards), on a machine with one the first with a render node. */
     private static Card card(String slot) {
+        String world = System.getenv(Cards.CARD);
+        if (slot.isEmpty() && world != null && world.indexOf('@') > 0) slot = world.substring(world.indexOf('@') + 1);
         Card c = new Card();
         if (!slot.isEmpty()) c.device = "/sys/bus/pci/devices/" + slot;
         else for (File d : files("/sys/class/drm"))
