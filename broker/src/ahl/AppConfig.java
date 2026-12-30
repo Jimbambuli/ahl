@@ -153,6 +153,10 @@ final class AppConfig {
             else SystemServices.call("android.provider.DeviceConfig", "deleteProperty", new Class<?>[] {String.class, String.class}, space, flag);
         } catch (Throwable e) { throw new IllegalStateException("DeviceConfig: " + e, e); }
     }
+    /** ... on again, it is asked for now, as by the service's alarm: that one is inexact, and with no other such alarm it comes up to 18 hours later */
+    private static void certificateListNow() {
+        SystemServices.ctx.sendBroadcastAsUser(new android.content.Intent(android.os.ConfigUpdate.ACTION_UPDATE_CT_LOGS).setPackage(SystemServices.ctx.getPackageName()), android.os.UserHandle.SYSTEM);
+    }
     /** ... what it had asked DownloadManager for is not tried again */
     private static void noCertificateList() {
         android.app.DownloadManager d = SystemServices.ctx.getSystemService(android.app.DownloadManager.class);
@@ -404,7 +408,8 @@ final class AppConfig {
                     if (x.containsKey("updates")) { update("due"); return null; }
                     if (x.containsKey("ctlist")) {
                         certificateList();
-                        if (x.getString("ctlist") != null) com.android.internal.os.BackgroundThread.getHandler().postDelayed(AppConfig::noCertificateList, 2_000);
+                        // (the service follows its flag on a thread of its own)
+                        com.android.internal.os.BackgroundThread.getHandler().postDelayed(x.getString("ctlist") != null ? AppConfig::noCertificateList : AppConfig::certificateListNow, 2_000);
                         return null;
                     }
                     if (x.containsKey("wake")) { DesktopAlarm.later(); return null; }
