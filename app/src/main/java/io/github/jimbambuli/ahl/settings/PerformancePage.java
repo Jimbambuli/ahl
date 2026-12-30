@@ -349,7 +349,6 @@ final class PerformancePage extends Page {
     /** The head's parts beside each other, or one below the other. */
     private void arrange(boolean wide) {
         hero.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        hero.setMinimumHeight(Ui.dp(a, pkg == null ? 120 : wide ? 188 : 0));
         for (int i = 0; i < hero.getChildCount(); i++) {
             boolean last = i > 0 && i == hero.getChildCount() - 1;
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
