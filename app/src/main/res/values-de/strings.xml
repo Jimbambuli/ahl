@@ -277,6 +277,9 @@
     <string name="privacy_desktop_text">Der Desktop verwaltet diese Entscheidungen. Ändern lassen sie sich in den Einstellungen des Desktops für Anwendungen und ihre Berechtigungen.</string>
     <string name="privacy_android">Datenschutz</string>
     <string name="privacy_android_hint">Die Datenschutzseite von Android: das Datenschutz-Dashboard mit den letzten Zugriffen von Apps, die Berechtigungsverwaltung</string>
+    <string name="internet">Internet</string>
+    <string name="certificate_list">Gefälschte Server erkennen</string>
+    <string name="certificate_list_hint">Hilft Apps zu merken, wenn sich ein Server nur als der echte ausgibt. Dafür wird täglich eine kleine Liste von Google geladen. Aus: Es wird keine Liste geladen, und Apps verbinden sich ohne diese Prüfung.</string>
     <string name="screen_lock">Bildschirmsperre</string>
     <string name="screen_lock_hint">Die Bildschirmsperre von Android ist der Schlüssel des Desktops: Das Entsperren des Desktops entsperrt Android. Sie schützt Passkeys und die Schlüssel, die Apps an sie binden</string>
     <!-- Google services -->

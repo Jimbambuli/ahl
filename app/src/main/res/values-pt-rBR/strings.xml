@@ -279,6 +279,9 @@
     <string name="privacy_desktop_text">A área de trabalho guarda essas decisões. Elas são alteradas nas configurações da área de trabalho para aplicativos e suas permissões.</string>
     <string name="privacy_android">Privacidade</string>
     <string name="privacy_android_hint">A página de privacidade do Android: o painel de privacidade com os acessos recentes dos apps, o gerenciador de permissões</string>
+    <string name="internet">Internet</string>
+    <string name="certificate_list">Reconhecer servidores falsos</string>
+    <string name="certificate_list_hint">Ajuda os apps a perceber quando um servidor apenas se passa pelo verdadeiro. Para isso, uma pequena lista é baixada do Google todos os dias. Desativado: nenhuma lista é baixada e os apps se conectam sem essa verificação.</string>
     <string name="screen_lock">Bloqueio de tela</string>
     <string name="screen_lock_hint">O bloqueio de tela do Android é a chave da área de trabalho: desbloquear a área de trabalho desbloqueia o Android. Ele protege as chaves de acesso e as chaves que os apps vinculam a ele</string>
     <!-- Google services -->

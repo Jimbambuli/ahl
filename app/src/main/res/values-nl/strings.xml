@@ -277,6 +277,9 @@
     <string name="privacy_desktop_text">Het bureaublad bewaart deze beslissingen. Ze worden gewijzigd in de instellingen van het bureaublad voor toepassingen en hun rechten.</string>
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">De privacypagina van Android: het privacydashboard met de recente toegang van apps, de rechtenbeheerder</string>
+    <string name="internet">Internet</string>
+    <string name="certificate_list">Valse servers herkennen</string>
+    <string name="certificate_list_hint">Helpt apps te merken wanneer een server zich alleen maar voordoet als de echte. Daarvoor wordt elke dag een kleine lijst van Google geladen. Uit: er wordt geen lijst geladen en apps maken verbinding zonder deze controle.</string>
     <string name="screen_lock">Schermvergrendeling</string>
     <string name="screen_lock_hint">De schermvergrendeling van Android is de sleutel van het bureaublad: het bureaublad ontgrendelen ontgrendelt Android. Ze beschermt toegangssleutels en de sleutels die apps eraan koppelen</string>
     <!-- Google services -->

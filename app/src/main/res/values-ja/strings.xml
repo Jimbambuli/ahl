@@ -275,6 +275,9 @@
     <string name="privacy_desktop_text">これらの決定はデスクトップが保持します。変更は、デスクトップのアプリケーションと権限の設定で行います。</string>
     <string name="privacy_android">プライバシー</string>
     <string name="privacy_android_hint">Android のプライバシー ページ: アプリの最近のアクセスを表示するプライバシー ダッシュボード、権限マネージャー</string>
+    <string name="internet">インターネット</string>
+    <string name="certificate_list">偽のサーバーを見分ける</string>
+    <string name="certificate_list_hint">サーバーが本物になりすましている場合に、アプリが気付きやすくなります。そのために毎日、小さなリストを Google から読み込みます。オフにすると、リストは読み込まれず、アプリはこの確認なしで接続します。</string>
     <string name="screen_lock">画面ロック</string>
     <string name="screen_lock_hint">Android の画面ロックはデスクトップの鍵です: デスクトップのロックを解除すると Android も解除されます。パスキーとアプリが画面ロックに関連付けた鍵を保護します</string>
     <!-- Google services -->

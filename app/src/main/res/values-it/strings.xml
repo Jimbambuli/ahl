@@ -279,6 +279,9 @@
     <string name="privacy_desktop_text">Il desktop conserva queste decisioni. Si modificano nelle impostazioni del desktop per le applicazioni e le relative autorizzazioni.</string>
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">La pagina della privacy di Android: la dashboard della privacy con gli accessi recenti delle app, la gestione delle autorizzazioni</string>
+    <string name="internet">Internet</string>
+    <string name="certificate_list">Riconosci i server falsi</string>
+    <string name="certificate_list_hint">Aiuta le app a notare quando un server si spaccia per quello vero. Per questo ogni giorno viene scaricato un piccolo elenco da Google. Disattivato: nessun elenco viene scaricato e le app si collegano senza questo controllo.</string>
     <string name="screen_lock">Blocco schermo</string>
     <string name="screen_lock_hint">Il blocco schermo di Android è la chiave del desktop: sbloccare il desktop sblocca Android. Protegge le passkey e le chiavi che le app vi associano</string>
     <!-- Google services -->

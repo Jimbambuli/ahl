@@ -279,6 +279,9 @@
     <string name="privacy_desktop_text">El escritorio guarda estas decisiones. Se cambian en los ajustes del escritorio para las aplicaciones y sus permisos.</string>
     <string name="privacy_android">Privacidad</string>
     <string name="privacy_android_hint">La página de privacidad de Android: el panel de privacidad con los accesos recientes de las apps y el administrador de permisos</string>
+    <string name="internet">Internet</string>
+    <string name="certificate_list">Detectar servidores falsos</string>
+    <string name="certificate_list_hint">Ayuda a las aplicaciones a notar cuándo un servidor solo se hace pasar por el auténtico. Para ello se descarga cada día una pequeña lista de Google. Desactivado: no se descarga ninguna lista y las aplicaciones se conectan sin esta comprobación.</string>
     <string name="screen_lock">Bloqueo de pantalla</string>
     <string name="screen_lock_hint">El bloqueo de pantalla de Android es la clave del escritorio: desbloquear el escritorio desbloquea Android. Protege las llaves de acceso y las claves que las apps vinculan a él</string>
     <!-- Google services -->

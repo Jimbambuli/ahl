@@ -281,6 +281,9 @@
     <string name="privacy_desktop_text">Tato rozhodnutí uchovává pracovní plocha. Mění se v nastavení pracovní plochy pro aplikace a jejich oprávnění.</string>
     <string name="privacy_android">Soukromí</string>
     <string name="privacy_android_hint">Stránka Androidu o soukromí: panel soukromí s nedávnými přístupy aplikací, správce oprávnění</string>
+    <string name="internet">Internet</string>
+    <string name="certificate_list">Rozpoznávat podvržené servery</string>
+    <string name="certificate_list_hint">Pomáhá aplikacím poznat, když se server jen vydává za pravý. K tomu se každý den načte malý seznam od Googlu. Vypnuto: žádný seznam se nenačítá a aplikace se připojují bez této kontroly.</string>
     <string name="screen_lock">Zámek obrazovky</string>
     <string name="screen_lock_hint">Zámek obrazovky Androidu je klíč plochy: odemknutí plochy odemkne Android. Chrání přístupové klíče a klíče, které k němu aplikace vážou</string>
     <!-- Google services -->

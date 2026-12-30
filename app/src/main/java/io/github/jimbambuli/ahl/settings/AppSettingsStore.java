@@ -332,6 +332,16 @@ final class AppSettingsStore {
         put(starter, "tray", on ? null : "off");
     }
 
+    /** Android's daily list of certificate logs from Google (Certificate Transparency); null: not known (an older runtime). */
+    Boolean certificateList(String starter) {
+        Bundle b = call("get", starter, null);
+        return b == null || !b.containsKey("ctlist") ? null : (Boolean) !"off".equals(b.getString("ctlist"));
+    }
+
+    void certificateList(String starter, boolean on) {
+        put(starter, "ctlist", on ? null : "off");
+    }
+
     /** The computer wakes for an alarm clock; null: nothing here can wake it. */
     Boolean wake(String starter) {
         Bundle b = call("get", starter, null);

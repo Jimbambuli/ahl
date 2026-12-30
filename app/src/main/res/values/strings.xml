@@ -280,6 +280,9 @@
     <string name="privacy_desktop_text">The desktop keeps these decisions. They are changed in the desktop\'s settings for applications and their permissions.</string>
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">Android\'s privacy page: the privacy dashboard with the recent accesses of apps, the permission manager</string>
+    <string name="internet">Internet</string>
+    <string name="certificate_list">Spot forged servers</string>
+    <string name="certificate_list_hint">Helps apps notice when a server only pretends to be the real one. For this a small list is loaded from Google every day. Off: no list is loaded, and apps connect without this check.</string>
     <string name="screen_lock">Screen lock</string>
     <string name="screen_lock_hint">Android\'s screen lock is the desktop\'s key: unlocking the desktop unlocks Android. It protects passkeys and the keys apps bind to it</string>
     <!-- Google services -->

@@ -281,6 +281,9 @@
     <string name="privacy_desktop_text">Te decyzje przechowuje pulpit. Zmienia się je w ustawieniach pulpitu dla aplikacji i ich uprawnień.</string>
     <string name="privacy_android">Prywatność</string>
     <string name="privacy_android_hint">Strona prywatności Androida: panel prywatności z ostatnimi dostępami aplikacji, menedżer uprawnień</string>
+    <string name="internet">Internet</string>
+    <string name="certificate_list">Rozpoznawaj fałszywe serwery</string>
+    <string name="certificate_list_hint">Pomaga aplikacjom zauważyć, że serwer tylko podszywa się pod prawdziwy. W tym celu codziennie pobierana jest mała lista od Google. Wyłączone: żadna lista nie jest pobierana, a aplikacje łączą się bez tego sprawdzenia.</string>
     <string name="screen_lock">Blokada ekranu</string>
     <string name="screen_lock_hint">Blokada ekranu Androida to klucz pulpitu: odblokowanie pulpitu odblokowuje Androida. Chroni klucze dostępu i klucze, które aplikacje z nią wiążą</string>
     <!-- Google services -->

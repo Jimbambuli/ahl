@@ -279,6 +279,9 @@
     <string name="privacy_desktop_text">Le bureau conserve ces décisions. Elles se modifient dans les paramètres du bureau pour les applications et leurs autorisations.</string>
     <string name="privacy_android">Confidentialité</string>
     <string name="privacy_android_hint">La page de confidentialité d\'Android : le tableau de bord de la confidentialité avec les accès récents des applis, le gestionnaire d\'autorisations</string>
+    <string name="internet">Internet</string>
+    <string name="certificate_list">Repérer les faux serveurs</string>
+    <string name="certificate_list_hint">Aide les apps à remarquer qu\'un serveur se fait passer pour le vrai. Pour cela, une petite liste est chargée chaque jour depuis Google. Désactivé : aucune liste n\'est chargée et les apps se connectent sans cette vérification.</string>
     <string name="screen_lock">Verrouillage de l\'écran</string>
     <string name="screen_lock_hint">Le verrouillage de l\'écran d\'Android est la clé du bureau : déverrouiller le bureau déverrouille Android. Il protège les clés d\'accès et les clés que les applis y associent</string>
     <!-- Google services -->
