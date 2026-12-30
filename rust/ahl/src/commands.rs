@@ -74,6 +74,8 @@ pub fn prepare(ahl: &Install) -> Result<bool> {
         if Dir::top(home)?.kind("restore")?.is_some() {
             parts::settle(ahl)?;
         }
+        // (after a restore: a backup may have them)
+        data::ungroup(&ahl.at)?;
         if let Some(aside) = aside {
             let text =
                 format!("The data in {} are of another version of AHL. They are kept unchanged in {}; AHL starts empty.", home.display(), aside.display());

@@ -4,7 +4,7 @@ use crate::Install;
 use base::dir::Dir;
 use base::layout::Layout;
 use base::{env, About, Result};
-use rustix::fs::{flock, FlockOperation};
+use rustix::fs::{flock, FileType, FlockOperation};
 use std::fs::File;
 use std::os::fd::OwnedFd;
 use std::os::unix::fs::MetadataExt;
@@ -80,6 +80,53 @@ pub fn earlier_files(at: &Layout) -> Result<()> {
         for name in names.iter().filter(|_| dir.is_empty() || below.is_some()) {
             below.as_ref().unwrap_or(&home).remove(name)?;
         }
+    }
+    Ok(())
+}
+
+/// Before 1.0 Beta 1 a package of the system's partitions could have its directory in their sandbox', and its data in that one's root/: apps/PKG a link to
+/// sys/pkg/PKG, in which ce, de and prof are links to ../../root/PLACE/PKG. Now apps/PKG is a directory with its data in it. Only links with exactly these
+/// words are followed; what else is there stays, and the start of the system's sandbox judges it. While no broker runs; one that was interrupted goes on:
+/// a package's link goes last, and without it sys/pkg/PKG is still there.
+pub fn ungroup(at: &Layout) -> Result<()> {
+    const PARTS: [(&str, &str); 3] = [("ce", "data"), ("de", "user_de/0"), ("prof", "misc/profiles/cur/0")];
+    let Some(apps) = Dir::top(&at.home)?.below("apps")? else { return Ok(()) };
+    let Some(group) = apps.below("sys/pkg")? else { return Ok(()) };
+    let leads = |link: PathBuf, to: &str| std::fs::read_link(link).is_ok_and(|l| l == Path::new(to));
+    let mut moved = 0u32;
+    for (name, _) in group.names()? {
+        let Some(name) = name.to_str() else { continue };
+        let ours = match apps.kind(name)? {
+            None => true,
+            Some(FileType::Symlink) => leads(at.apps.join(name), &format!("sys/pkg/{name}")),
+            _ => false,
+        };
+        let Some(package) = group.below(name)?.filter(|_| ours) else { continue };
+        for (part, place) in PARTS {
+            let there = match package.kind(part)? {
+                None => true,
+                Some(FileType::Symlink) => leads(package.path.join(part), &format!("../../root/{place}/{name}")),
+                _ => false,
+            };
+            if !there {
+                continue;
+            }
+            package.no_link(part)?;
+            if let Some(from) = apps.below(&format!("sys/root/{place}"))?.filter(|d| matches!(d.kind(name), Ok(Some(FileType::Directory)))) {
+                from.chmod(0o700)?; // (a world that was killed left it 0111)
+                from.rename(name, &package, part)?;
+            }
+        }
+        apps.no_link(name)?;
+        group.rename(name, &apps, name)?;
+        moved += 1;
+    }
+    if group.names()?.is_empty() {
+        apps.remove("sys/pkg")?;
+    }
+    if moved > 0 {
+        apps.sync()?;
+        eprintln!("ahl: the data of {moved} system packages are in directories of their own now");
     }
     Ok(())
 }
@@ -372,6 +419,87 @@ mod tests {
         std::os::unix::fs::symlink(d.join("broker.log"), at.home.join("updates")).unwrap();
         earlier_files(&at).unwrap();
         assert!(d.join("broker.log").exists() && at.home.join("updates").symlink_metadata().is_err() && !at.home.join("run/bus").exists());
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    /// Data as AHL had them before 1.0 Beta 1: of PACKAGES, each with a file in ce, de and prof.
+    fn grouped(at: &Layout, packages: &[&str]) {
+        for p in packages {
+            let own = at.apps.join("sys/pkg").join(p);
+            std::fs::create_dir_all(&own).unwrap();
+            std::os::unix::fs::symlink(format!("sys/pkg/{p}"), at.apps.join(p)).unwrap();
+            for (part, place) in [("ce", "data"), ("de", "user_de/0"), ("prof", "misc/profiles/cur/0")] {
+                let to = at.apps.join("sys/root").join(place).join(p);
+                std::fs::create_dir_all(&to).unwrap();
+                std::fs::write(to.join("f"), format!("{p} {part}")).unwrap();
+                std::os::unix::fs::symlink(format!("../../root/{place}/{p}"), own.join(part)).unwrap();
+            }
+        }
+    }
+
+    fn has_its_own(at: &Layout, p: &str) {
+        for part in ["ce", "de", "prof"] {
+            let d = at.apps.join(p).join(part);
+            assert_eq!(d.canonicalize().unwrap(), at.apps.canonicalize().unwrap().join(p).join(part));
+            assert_eq!(std::fs::read_to_string(d.join("f")).unwrap(), format!("{p} {part}"));
+        }
+    }
+
+    #[test]
+    fn packages_leave_the_group() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = dir("group");
+        let at = Layout::at(d.join("data"), None);
+        ungroup(&at).unwrap();
+        grouped(&at, &["a.b", "c.d"]);
+        std::fs::set_permissions(at.apps.join("sys/root/data"), std::fs::Permissions::from_mode(0o111)).unwrap();
+        // one of its own already, as an app's
+        std::fs::create_dir_all(at.apps.join("e.f/root/data")).unwrap();
+        std::os::unix::fs::symlink("root/data", at.apps.join("e.f/ce")).unwrap();
+        ungroup(&at).unwrap();
+        ungroup(&at).unwrap();
+        has_its_own(&at, "a.b");
+        has_its_own(&at, "c.d");
+        assert!(!at.apps.join("sys/pkg").exists() && at.apps.join("sys/root/data").exists() && at.apps.join("e.f/ce").is_symlink());
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn an_interrupted_move_goes_on() {
+        let d = dir("group-half");
+        let at = Layout::at(d.join("data"), None);
+        // between the two steps of a part, and of the package
+        grouped(&at, &["a.b", "c.d"]);
+        std::fs::remove_file(at.apps.join("sys/pkg/a.b/de")).unwrap();
+        for (part, place) in [("ce", "data"), ("de", "user_de/0"), ("prof", "misc/profiles/cur/0")] {
+            std::fs::remove_file(at.apps.join("sys/pkg/c.d").join(part)).unwrap();
+            std::fs::rename(at.apps.join("sys/root").join(place).join("c.d"), at.apps.join("sys/pkg/c.d").join(part)).unwrap();
+        }
+        std::fs::remove_file(at.apps.join("c.d")).unwrap();
+        ungroup(&at).unwrap();
+        has_its_own(&at, "a.b");
+        has_its_own(&at, "c.d");
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn only_the_groups_own_links() {
+        let d = dir("group-other");
+        let at = Layout::at(d.join("data"), None);
+        std::fs::create_dir_all(d.join("mine/ce")).unwrap();
+        grouped(&at, &["a.b", "c.d", "e.f"]);
+        // elsewhere: the package, a part, and a directory in the package's place
+        std::fs::remove_file(at.apps.join("a.b")).unwrap();
+        std::os::unix::fs::symlink(d.join("mine"), at.apps.join("a.b")).unwrap();
+        std::fs::remove_file(at.apps.join("sys/pkg/c.d/ce")).unwrap();
+        std::os::unix::fs::symlink(d.join("mine/ce"), at.apps.join("sys/pkg/c.d/ce")).unwrap();
+        std::fs::remove_file(at.apps.join("e.f")).unwrap();
+        std::fs::create_dir_all(at.apps.join("e.f/ce")).unwrap();
+        ungroup(&at).unwrap();
+        assert_eq!(at.apps.join("a.b").read_link().unwrap(), d.join("mine"));
+        assert_eq!(at.apps.join("c.d/ce").read_link().unwrap(), d.join("mine/ce"));
+        assert!(at.apps.join("sys/root/data/c.d/f").exists() && at.apps.join("c.d/de/f").exists());
+        assert!(at.apps.join("sys/pkg/a.b").exists() && at.apps.join("sys/pkg/e.f/ce/f").exists() && !at.apps.join("e.f/ce/f").exists());
         std::fs::remove_dir_all(d).unwrap();
     }
 
