@@ -332,6 +332,16 @@ final class AppSettingsStore {
         put(starter, "tray", on ? null : "off");
     }
 
+    /** The computer wakes for an alarm clock; null: nothing here can wake it. */
+    Boolean wake(String starter) {
+        Bundle b = call("get", starter, null);
+        return b == null || !b.containsKey("wake") ? null : (Boolean) "on".equals(b.getString("wake"));
+    }
+
+    void wake(String starter, boolean on) {
+        put(starter, "wake", on ? "on" : "off");
+    }
+
     /** A sandbox kept ready for the next app's start; null: not here. */
     Boolean reserve(String starter) {
         Bundle b = call("get", starter, null);

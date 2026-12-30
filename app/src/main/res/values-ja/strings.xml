@@ -18,6 +18,8 @@
     <string name="background_hint_always">AHL は動作し続けます。常に少しメモリを使用します。</string>
     <string name="start_boot">ログイン時に AHL を起動</string>
     <string name="start_boot_hint">AHL はバックグラウンドで起動し、開いているアプリがなくても動作し続けます（上の設定は「常に」になります）。常にメモリを使用します。</string>
+    <string name="wake">アラームのためにコンピューターを起こす</string>
+    <string name="wake_hint">Android アプリのアラームの時刻に、コンピューターがスリープから復帰し、AHL が動作していなければ起動します。電源が切れている場合や、ふたを閉じてバッテリー駆動でスリープした場合は復帰しません。スリープ後にふたを閉じたり電源を外したりしたノートパソコンは復帰します。</string>
     <string name="about">AHL について</string>
     <string name="self_test">セルフテスト</string>
     <string name="self_test_none">報告された値はありません</string>

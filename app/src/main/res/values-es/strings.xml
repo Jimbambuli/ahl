@@ -18,6 +18,8 @@
     <string name="background_hint_always">AHL sigue en marcha. Usa siempre algo de memoria.</string>
     <string name="start_boot">Iniciar AHL al iniciar sesión</string>
     <string name="start_boot_hint">AHL se inicia en segundo plano y sigue en marcha, también sin aplicaciones abiertas (arriba: «Siempre»). Ocupa memoria de forma permanente.</string>
+    <string name="wake">Despertar el equipo para las alarmas</string>
+    <string name="wake_hint">Para una alarma de una aplicación de Android, el equipo sale de la suspensión y AHL se inicia si no está en marcha. No si el equipo está apagado o se suspendió con la tapa cerrada y con batería. Un portátil que se cierra o se desenchufa después se despierta igualmente.</string>
     <string name="about">Acerca de AHL</string>
     <string name="self_test">Autoprueba</string>
     <string name="self_test_none">no se ha informado ningún valor</string>

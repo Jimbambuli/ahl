@@ -18,6 +18,8 @@
     <string name="background_hint_always">AHL resta attivo. Richiede sempre un po\' di memoria.</string>
     <string name="start_boot">Avvia AHL all\'accesso</string>
     <string name="start_boot_hint">AHL si avvia in background e resta attivo, anche senza app aperte (sopra: «Sempre»). Occupa sempre memoria.</string>
+    <string name="wake">Riattiva il computer per le sveglie</string>
+    <string name="wake_hint">Per la sveglia di un\'app Android il computer esce dalla sospensione e AHL si avvia se non è attivo. Non se il computer è spento o è andato in sospensione con il coperchio chiuso e a batteria. Un portatile chiuso o scollegato solo dopo si riattiva comunque.</string>
     <string name="about">Informazioni su AHL</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">nessun valore segnalato</string>

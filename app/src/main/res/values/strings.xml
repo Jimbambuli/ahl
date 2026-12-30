@@ -18,6 +18,8 @@
     <string name="background_hint_always">AHL keeps running. This always needs some memory.</string>
     <string name="start_boot">Start AHL when you log in</string>
     <string name="start_boot_hint">AHL starts in the background and keeps running, also without an open app (above: “Always”). This always takes memory.</string>
+    <string name="wake">Wake the computer for alarms</string>
+    <string name="wake_hint">For an alarm of an Android app the computer wakes from sleep and AHL starts if it is not running. Not when the computer is off, or went to sleep with the lid closed and on battery. A laptop that is closed or unplugged only after that wakes all the same.</string>
     <string name="about">About AHL</string>
     <string name="self_test">Self-test</string>
     <string name="self_test_none">no values reported</string>

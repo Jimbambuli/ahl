@@ -101,6 +101,7 @@
     <item name="background_hint" type="id" />
     <item name="running_why" type="id" />
     <item name="start_boot" type="id" />
+    <item name="wake" type="id" />
     <item name="reserve" type="id" />
     <item name="tray" type="id" />
     <item name="splash_screen" type="id" />

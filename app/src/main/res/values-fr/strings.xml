@@ -18,6 +18,8 @@
     <string name="background_hint_always">AHL reste actif. Cela utilise en permanence un peu de mémoire.</string>
     <string name="start_boot">Démarrer AHL à l\'ouverture de session</string>
     <string name="start_boot_hint">AHL démarre en arrière-plan et reste actif, même sans app ouverte (ci-dessus : « Toujours »). Cela occupe de la mémoire en permanence.</string>
+    <string name="wake">Réveiller l\'ordinateur pour les alarmes</string>
+    <string name="wake_hint">Pour l\'alarme d\'une app Android, l\'ordinateur sort de veille et AHL démarre s\'il n\'est pas actif. Pas si l\'ordinateur est éteint ou s\'est mis en veille capot fermé et sur batterie. Un portable fermé ou débranché seulement après se réveille quand même.</string>
     <string name="about">À propos d’AHL</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">aucune valeur signalée</string>

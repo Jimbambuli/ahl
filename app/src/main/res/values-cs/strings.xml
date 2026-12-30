@@ -18,6 +18,8 @@
     <string name="background_hint_always">AHL běží dál. Trvale to vyžaduje trochu paměti.</string>
     <string name="start_boot">Spouštět AHL při přihlášení</string>
     <string name="start_boot_hint">AHL se spustí na pozadí a běží dál i bez otevřené aplikace (nahoře: „Vždy“). Trvale to zabírá paměť.</string>
+    <string name="wake">Probouzet počítač kvůli budíkům</string>
+    <string name="wake_hint">Kvůli budíku aplikace pro Android se počítač probudí ze spánku a spustí se AHL, pokud neběží. Ne když je počítač vypnutý nebo usnul se zavřeným víkem a na baterii. Notebook, který se zavře nebo odpojí až potom, se přesto probudí.</string>
     <string name="about">O aplikaci AHL</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">nebyly hlášeny žádné hodnoty</string>

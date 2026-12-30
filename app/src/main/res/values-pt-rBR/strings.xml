@@ -18,6 +18,8 @@
     <string name="background_hint_always">O AHL continua em execução. Isso usa sempre um pouco de memória.</string>
     <string name="start_boot">Iniciar o AHL ao fazer login</string>
     <string name="start_boot_hint">O AHL inicia em segundo plano e continua em execução, mesmo sem apps abertos (acima: “Sempre”). Isso ocupa memória o tempo todo.</string>
+    <string name="wake">Despertar o computador para alarmes</string>
+    <string name="wake_hint">Para o alarme de um app Android, o computador sai da suspensão e o AHL inicia se não estiver em execução. Não se o computador estiver desligado ou tiver sido suspenso com a tampa fechada e na bateria. Um notebook fechado ou desconectado só depois disso desperta mesmo assim.</string>
     <string name="about">Sobre o AHL</string>
     <string name="self_test">Autoteste</string>
     <string name="self_test_none">nenhum valor informado</string>

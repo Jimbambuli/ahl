@@ -18,6 +18,8 @@
     <string name="background_hint_always">AHL blijft actief. Dat gebruikt voortdurend wat geheugen.</string>
     <string name="start_boot">AHL starten bij het aanmelden</string>
     <string name="start_boot_hint">AHL start op de achtergrond en blijft actief, ook zonder open app (hierboven: ‘Altijd’). Dat gebruikt voortdurend geheugen.</string>
+    <string name="wake">Computer wekken voor wekkers</string>
+    <string name="wake_hint">Voor een wekker van een Android-app komt de computer uit de slaapstand en start AHL als het niet actief is. Niet als de computer uit is, of in slaapstand ging met gesloten deksel en op de accu. Een laptop die pas daarna wordt gesloten of losgekoppeld, wordt toch wakker.</string>
     <string name="about">Over AHL</string>
     <string name="self_test">Zelftest</string>
     <string name="self_test_none">geen waarden gemeld</string>

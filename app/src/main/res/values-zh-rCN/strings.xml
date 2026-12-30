@@ -18,6 +18,8 @@
     <string name="background_hint_always">AHL 会一直运行。会持续占用一些内存。</string>
     <string name="start_boot">登录时启动 AHL</string>
     <string name="start_boot_hint">AHL 在后台启动并一直运行，即使没有打开的应用（上方设为“始终”）。会持续占用内存。</string>
+    <string name="wake">为闹钟唤醒电脑</string>
+    <string name="wake_hint">Android 应用的闹钟到时，电脑会从睡眠中唤醒；如果 AHL 未运行，则会启动。电脑已关机，或在合盖且使用电池时进入睡眠，则不会唤醒。睡眠之后才合盖或拔掉电源的笔记本电脑仍会被唤醒。</string>
     <string name="about">关于 AHL</string>
     <string name="self_test">自检</string>
     <string name="self_test_none">未报告任何值</string>
