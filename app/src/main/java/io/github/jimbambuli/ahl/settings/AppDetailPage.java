@@ -256,6 +256,12 @@ final class AppDetailPage extends Page {
             if (bar) bar(card, s);
         }
 
+        if (s.computer() != null) {
+            MaterialSwitch computer = Ui.toggle(Ui.card(own), a.getString(R.string.app_computer), a.getString(R.string.app_computer_hint), s.computer(),
+                    on -> save("computer", on ? "1" : null));
+            ((View) computer.getParent()).setId(R.id.app_computer);
+        }
+
         Ui.heading(own, R.string.app_gestures);
         LinearLayout input = Ui.card(own);
         Ui.toggle(input, a.getString(R.string.mouse_as_touch), a.getString(R.string.mouse_as_touch_hint), s.mouseAsTouch(),

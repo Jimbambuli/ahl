@@ -22,7 +22,8 @@ final class AppSettingsStore {
                 !"0".equals(b.getString("gestures")),
                 (Boolean) b.get("menu_entry"), b.getBoolean("preparing"), b.getString("bar"), b.getString("backswipe") != null,
                 b.getString("backkey"), "1".equals(b.getString("fullscreen")),
-                !"off".equals(b.getString("remember")), !"off".equals(b.getString("place")), window(b));
+                !"off".equals(b.getString("remember")), !"off".equals(b.getString("place")), window(b),
+                b.getString("computer") == null ? null : (Boolean) "1".equals(b.getString("computer")));
     }
 
     /** All of the app's values by their key; null: not here. */

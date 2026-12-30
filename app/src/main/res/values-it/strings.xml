@@ -44,6 +44,11 @@
     <string name="mouse_as_touch_hint">Il tasto sinistro del mouse è un dito. Nei giochi è attivo dall’inizio.</string>
     <string name="mouse_gestures">Scorciatoie del mouse come gesti touch</string>
     <string name="mouse_gestures_hint">Ctrl + rotellina ingrandisce con due dita, Ctrl + Maiusc + rotellina le ruota, attorno al puntatore. Disattivato: l’app riceve la rotellina.</string>
+    <string name="app_computer">Consenti i servizi di questo computer</string>
+    <string name="app_computer_hint">L’app raggiunge così anche ciò che questo computer offre solo a sé stesso, per esempio un proprio server di password.</string>
+    <string name="computer_refused">%1$s non ha potuto raggiungere un servizio di questo computer</string>
+    <string name="computer_refused_text">È destinato solo a questo computer. Dopo averlo consentito, riprova nell’app.</string>
+    <string name="computer_allow">Consenti</string>
     <string name="debug">Debug</string>
     <string name="debug_hint">Un\'app alla volta, come «Seleziona app di cui eseguire il debug» nelle opzioni sviluppatore di Android. Android chiude l\'app; dal prossimo avvio viene eseguita come app di debug.</string>
     <string name="installing">Installazione…</string>
@@ -638,6 +643,7 @@
     <string name="check_gc_none">Il kernel non offre userfaultfd: Android si avvia lentamente e usa più memoria. Usa un kernel che lo ha.</string>
     <string name="check_landlock_less">I processi isolati, come le pagine web, sono un po\' meno protetti (Landlock versione %1$s); tutto il resto funziona. Un kernel più recente porta il resto.</string>
     <string name="check_landlock_open">Con questo kernel le app con accesso a Internet sono separate meno bene dal desktop (Landlock versione %1$s); anche i processi isolati, come le pagine web, sono meno protetti. Tutto il resto funziona. Un kernel da Linux 6.12 in poi con Landlock colma la lacuna.</string>
+    <string name="check_landlock_around">Le app non raggiungono ciò che questo computer offre solo a sé stesso. Con questo kernel un’app dannosa può ancora raggiungerne una parte (Landlock versione %1$s); anche le pagine web sono un po’ meno protette. Tutto il resto funziona. Un kernel più recente chiude la falla.</string>
     <string name="check_sound_none">Non è attivo né PipeWire né PulseAudio: le app sono mute. Installa e avvia PipeWire.</string>
     <string name="check_portals_none">Il portale del desktop non risponde: niente finestra dei file, niente link al browser, niente condivisione dello schermo. Installa xdg-desktop-portal e la parte per il tuo desktop.</string>
     <string name="check_portals_less">Al portale del desktop manca %1$s; le app ne fanno a meno. La parte di xdg-desktop-portal per il tuo desktop può aggiungerlo.</string>

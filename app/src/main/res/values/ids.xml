@@ -60,6 +60,7 @@
     <item name="app_locale" type="id" />
     <item name="app_storage_values" type="id" />
     <item name="clear_cache" type="id" />
+    <item name="app_computer" type="id" />
     <item name="uninstall" type="id" />
     <item name="app_start" type="id" />
     <item name="window_width" type="id" />

@@ -44,6 +44,11 @@
     <string name="mouse_as_touch_hint">Die linke Maustaste ist ein Finger. Bei Spielen von Anfang an ein.</string>
     <string name="mouse_gestures">Maus-Kürzel als Touch-Gesten</string>
     <string name="mouse_gestures_hint">Strg + Mausrad zoomt mit zwei Fingern, Strg + Umschalt + Mausrad dreht sie, um den Mauszeiger herum. Aus: Die App erhält das Mausrad.</string>
+    <string name="app_computer">Dienste dieses Computers erlauben</string>
+    <string name="app_computer_hint">Die App erreicht dann auch, was dieser Computer nur für sich selbst bereithält, etwa einen eigenen Passwortserver.</string>
+    <string name="computer_refused">%1$s hat einen Dienst dieses Computers nicht erreicht</string>
+    <string name="computer_refused_text">Der Dienst ist nur für diesen Computer selbst gedacht. Nach dem Erlauben in der App noch einmal versuchen.</string>
+    <string name="computer_allow">Erlauben</string>
     <string name="debug">Debug</string>
     <string name="debug_hint">Jeweils eine App, wie „Debug-App auswählen“ in den Entwickleroptionen von Android. Android beendet die App; ab ihrem nächsten Start läuft sie als Debug-App.</string>
     <string name="installing">Wird installiert…</string>
@@ -636,6 +641,7 @@
     <string name="check_gc_none">Der Kernel bietet kein userfaultfd: Android startet langsam und braucht mehr Speicher. Abhilfe: ein Kernel, der es hat.</string>
     <string name="check_landlock_less">Isolierte Prozesse, etwa Webseiten, sind etwas weniger geschützt (Landlock Version %1$s); alles andere geht. Ein neuerer Kernel bringt den Rest.</string>
     <string name="check_landlock_open">Auf diesem Kernel sind Apps mit Internetzugriff weniger gut vom Desktop getrennt (Landlock Version %1$s); auch isolierte Prozesse, etwa Webseiten, sind weniger geschützt. Alles andere geht. Ein Kernel ab Linux 6.12 mit Landlock schließt die Lücke.</string>
+    <string name="check_landlock_around">Apps kommen nicht an das heran, was dieser Computer nur für sich selbst bereithält. Auf diesem Kernel kann eine schädliche App einen Teil davon trotzdem erreichen (Landlock Version %1$s); auch Webseiten sind etwas weniger geschützt. Alles andere geht. Ein neuerer Kernel schließt die Lücke.</string>
     <string name="check_sound_none">Weder PipeWire noch PulseAudio läuft: Apps bleiben stumm. Bitte PipeWire installieren und starten.</string>
     <string name="check_portals_none">Das Portal des Desktops antwortet nicht: kein Dateidialog, keine Links in den Browser, keine Bildschirmfreigabe. Bitte xdg-desktop-portal und den Teil für diesen Desktop installieren.</string>
     <string name="check_portals_less">Dem Portal des Desktops fehlt %1$s; Apps müssen darauf verzichten. Der Teil von xdg-desktop-portal für diesen Desktop kann es ergänzen.</string>

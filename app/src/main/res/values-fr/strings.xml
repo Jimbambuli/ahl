@@ -44,6 +44,11 @@
     <string name="mouse_as_touch_hint">Le bouton gauche de la souris est un doigt. Activé d’emblée pour les jeux.</string>
     <string name="mouse_gestures">Raccourcis de la souris comme gestes tactiles</string>
     <string name="mouse_gestures_hint">Ctrl + molette zoome à deux doigts, Ctrl + Maj + molette les fait pivoter, autour du pointeur. Désactivé : l’app reçoit la molette.</string>
+    <string name="app_computer">Autoriser les services de cet ordinateur</string>
+    <string name="app_computer_hint">L’application atteint alors aussi ce que cet ordinateur n’offre qu’à lui-même, par exemple un serveur de mots de passe personnel.</string>
+    <string name="computer_refused">%1$s n’a pas pu atteindre un service de cet ordinateur</string>
+    <string name="computer_refused_text">Il n’est prévu que pour cet ordinateur. Une fois l’accès autorisé, réessayez dans l’application.</string>
+    <string name="computer_allow">Autoriser</string>
     <string name="debug">Débogage</string>
     <string name="debug_hint">Une application à la fois, comme « Sélectionner l\'application à déboguer » dans les options pour les développeurs d\'Android. Android arrête l\'application ; dès son prochain lancement, elle s\'exécute comme application à déboguer.</string>
     <string name="installing">Installation…</string>
@@ -638,6 +643,7 @@
     <string name="check_gc_none">Le noyau n\'offre pas userfaultfd : Android démarre lentement et prend plus de mémoire. Utilisez un noyau qui l\'a.</string>
     <string name="check_landlock_less">Les processus isolés, comme les pages web, sont un peu moins protégés (Landlock version %1$s) ; tout le reste fonctionne. Un noyau plus récent apporte le reste.</string>
     <string name="check_landlock_open">Avec ce noyau, les applis ayant accès à Internet sont moins bien séparées du bureau (Landlock version %1$s) ; les processus isolés, comme les pages web, sont aussi moins protégés. Tout le reste fonctionne. Un noyau à partir de Linux 6.12 avec Landlock comble cette lacune.</string>
+    <string name="check_landlock_around">Les applications n’atteignent pas ce que cet ordinateur n’offre qu’à lui-même. Avec ce noyau, une application malveillante peut encore en atteindre une partie (Landlock version %1$s) ; les pages web sont aussi un peu moins protégées. Tout le reste fonctionne. Un noyau plus récent comble cette lacune.</string>
     <string name="check_sound_none">Ni PipeWire ni PulseAudio ne tourne : les applis sont muettes. Installez et démarrez PipeWire.</string>
     <string name="check_portals_none">Le portail du bureau ne répond pas : pas de dialogue de fichiers, pas de liens vers le navigateur, pas de partage d\'écran. Installez xdg-desktop-portal et la partie pour votre bureau.</string>
     <string name="check_portals_less">Il manque au portail du bureau %1$s ; les applis s\'en passent. La partie de xdg-desktop-portal pour votre bureau peut l\'ajouter.</string>

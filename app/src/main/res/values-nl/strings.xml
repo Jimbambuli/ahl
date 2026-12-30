@@ -44,6 +44,11 @@
     <string name="mouse_as_touch_hint">De linkermuisknop is een vinger. Bij games vanaf het begin aan.</string>
     <string name="mouse_gestures">Muissneltoetsen als aanraakgebaren</string>
     <string name="mouse_gestures_hint">Ctrl + scrollwiel zoomt met twee vingers, Ctrl + Shift + scrollwiel draait ze, rond de aanwijzer. Uit: de app krijgt het scrollwiel.</string>
+    <string name="app_computer">Diensten van deze computer toestaan</string>
+    <string name="app_computer_hint">De app bereikt dan ook wat deze computer alleen aan zichzelf aanbiedt, zoals een eigen wachtwoordserver.</string>
+    <string name="computer_refused">%1$s kon een dienst van deze computer niet bereiken</string>
+    <string name="computer_refused_text">Die is alleen voor deze computer zelf bedoeld. Probeer het na het toestaan opnieuw in de app.</string>
+    <string name="computer_allow">Toestaan</string>
     <string name="debug">Debug</string>
     <string name="debug_hint">Eén app tegelijk, zoals «Foutopsporingsapp selecteren» in de ontwikkelaarsopties van Android. Android stopt de app; vanaf de volgende start draait hij als foutopsporingsapp.</string>
     <string name="installing">Installeren…</string>
@@ -636,6 +641,7 @@
     <string name="check_gc_none">De kernel biedt geen userfaultfd: Android start langzaam en gebruikt meer geheugen. Gebruik een kernel die het heeft.</string>
     <string name="check_landlock_less">Geïsoleerde processen, zoals webpagina\'s, zijn iets minder beschermd (Landlock versie %1$s); al het andere werkt. Een nieuwere kernel brengt de rest.</string>
     <string name="check_landlock_open">Met deze kernel zijn apps met internettoegang minder goed van het bureaublad gescheiden (Landlock versie %1$s); ook geïsoleerde processen, zoals webpagina\'s, zijn minder beschermd. Al het andere werkt. Een kernel vanaf Linux 6.12 met Landlock sluit dit gat.</string>
+    <string name="check_landlock_around">Apps komen niet bij wat deze computer alleen aan zichzelf aanbiedt. Met deze kernel kan een schadelijke app een deel daarvan toch bereiken (Landlock versie %1$s); ook webpagina’s zijn iets minder beschermd. Al het andere werkt. Een nieuwere kernel dicht het gat.</string>
     <string name="check_sound_none">PipeWire en PulseAudio draaien geen van beide: apps zijn stil. Installeer en start PipeWire.</string>
     <string name="check_portals_none">Het portaal van de desktop antwoordt niet: geen bestandsdialoog, geen links naar de browser, geen schermdeling. Installeer xdg-desktop-portal en het deel voor je desktop.</string>
     <string name="check_portals_less">Het portaal van de desktop mist %1$s; apps doen het zonder. Het deel van xdg-desktop-portal voor je desktop kan het toevoegen.</string>
