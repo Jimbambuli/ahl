@@ -470,7 +470,7 @@ class RadioNetwork : public minimal::RadioNetwork {
         const bool on = reg == aidlNetwork::RegState::REG_HOME || reg == aidlNetwork::RegState::REG_ROAMING;
         const RadioTechnology rat = on ? technology() : RadioTechnology::UNKNOWN;
         // libminradio's cell info (RadioNetwork::getCellInfoListBase, also at the framework's connection) is made of this
-        // registration's cell identity and aborts on an empty one (structs::makeCellInfo: CHECK, run R12D b4: a modem out of
+        // registration's cell identity and aborts on an empty one (structs::makeCellInfo: CHECK; a modem out of
         // service, without a SIM): out of service the cell of the modem's newest technology, unregistered, without a network
         aidlNetwork::RegStateResult r{
                 .regState = reg,
