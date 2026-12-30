@@ -134,6 +134,7 @@ impl<'a> Command<'a> {
 
     /// The world runs and is of this version, or it is being started.
     pub fn start(&mut self) -> Done<()> {
+        crate::commands::entered(self.ahl)?;
         // a socket's path has at most 107 bytes; the longest the broker serves is run/sock/UID.iso/UID
         let length = self.ahl.at.home.as_os_str().len();
         if length > 78 {

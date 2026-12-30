@@ -1,7 +1,7 @@
 # Smoke test "update" (sourced by pkg.sh, AHL_TEST_CLI: the AppImage): AHL's update as a user has it, from AHL Settings. AHL_UPDATE_DIR: new.AppImage (another build, signed with the same key)
 # foreign.AppImage (with another key) and older.AppImage (the same key, an older version), each with its .zsync; all look at http://127.0.0.1:8099/ahl.AppImage.zsync, where this serves them. The file, the signatures and what can go wrong: tests/updates.sh. The screen has room for two windows side by side (parts/update.part)
 P=io.github.jimbambuli.ahl.settings Q=io.github.jimbambuli.ahl.hello B=$T/broker K=$AHL_HOME ok=0; : > $O/summary.txt; : > $O/steps.txt; : > $O/drive.txt
-mkdir -p $O/app $O/www; cp --reflink=auto $CLI $O/app/ahl.AppImage; A=$O/app/ahl.AppImage CLI=$O/app/ahl.AppImage; V1=$($A --version) V2=$($AHL_UPDATE_DIR/new.AppImage --version); ln -sfn $A $K.AppImage   # (--version sets the link, too)
+mkdir -p $O/app $O/www; cp --reflink=auto $CLI $O/app/ahl.AppImage; A=$O/app/ahl.AppImage CLI=$O/app/ahl.AppImage; V1=$($A --version) V2=$($AHL_UPDATE_DIR/new.AppImage --version); ln -sfn $A $K.AppImage
 serve() { cp --reflink=auto $AHL_UPDATE_DIR/$1.AppImage $O/www/ahl.AppImage; cp $AHL_UPDATE_DIR/$1.AppImage.zsync $O/www/ahl.AppImage.zsync; }
 rate() { [ -z "$WEB" ] || { kill $WEB; wait $WEB; } 2> /dev/null; python3 -I $B/updates-server.py $O/www $O/web.txt $1 & WEB=$!; }
 sh() { timeout 120 $K.AppImage shell cmd "$@"; }; dumpsys() { timeout 60 $K.AppImage shell dumpsys "$@"; }

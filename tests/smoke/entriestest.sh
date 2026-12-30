@@ -13,6 +13,12 @@ chk "... and KDE told, from the world and from the command ($(grep -c iconChange
 chk "AHL's icons, coloured and symbolic, are the desktop's" "[ -s $I/scalable/apps/$ID.svg ] && [ -s $I/symbolic/apps/$ID-symbolic.svg ]"
 $CLI stop > /dev/null 2>&1; sed -i "/^$P offered/d" $K/broker/system/app-config; rm -f $E
 $CLI > $O/again.txt 2>&1 < /dev/null; chk "an installed app that was never offered: its entry at the start ($(grep -a 'desktop entr' $K.outside/log/broker.log | cut -c1-120 | tr '\n' ';'))" "until_ 15 '[ -f $E ]'"
+# another AppImage that is asked for its version or its help starts nothing: the entries call the one before
+cp --reflink=auto $CLI $O/other.AppImage; N=$(readlink $K.AppImage) S=$(sha256sum $D/applications/$ID.desktop)
+$O/other.AppImage --version > $O/other.txt 2>&1; $O/other.AppImage --help >> $O/other.txt 2>&1
+chk "another AppImage says its version ($(head -1 $O/other.txt)): AHL's link and menu entry stay ($N)" "grep -q '^ahl [0-9]' $O/other.txt && [ -n '$N' ] && [ \"\$(readlink $K.AppImage)\" = '$N' ] && [ \"\$(sha256sum $D/applications/$ID.desktop)\" = '$S' ]"
+$O/other.AppImage list > $O/other-list.txt 2>&1; chk "... it is started: they call it" "[ \"\$(readlink $K.AppImage)\" = $O/other.AppImage ]"
+$CLI list > /dev/null 2>&1; rm $O/other.AppImage
 # the user locked by a PIN, as before the desktop's keyring opened it
 $CLI shell cmd lock_settings set-pin 1234 > $O/pin.txt 2>&1; $CLI stop > /dev/null 2>&1; sed -i "/^$P offered/d" $K/broker/system/app-config; rm -f $E
 timeout 100 $CLI > $O/locked.txt 2>&1 < /dev/null & LP=$!

@@ -43,11 +43,8 @@ pub fn run(args: &[OsString]) -> ExitCode {
     }
 }
 
-/// The menu entry and the data directory as this AHL has them. true: it is AHL's first start.
-pub fn prepare(ahl: &Install) -> Result<bool> {
-    let home = &ahl.at.home;
-    let up = home.parent().unwrap_or(Path::new("/"));
-    std::fs::create_dir_all(up).about(up.display())?;
+/// The desktop's entries call this AHL from here on, by the link beside the data directory: at a start alone, as another AppImage may only be asked for its version.
+pub fn entered(ahl: &Install) -> Result<()> {
     if let Kind::AppImage { file, link } = &ahl.kind {
         if std::fs::read_link(link).ok().as_ref() != Some(file) {
             let new = link.with_extension(format!("AppImage.{}", std::process::id()));
@@ -56,6 +53,14 @@ pub fn prepare(ahl: &Install) -> Result<bool> {
         }
     }
     menu::own_entry(ahl);
+    Ok(())
+}
+
+/// The data directory as this AHL has it. true: it is AHL's first start.
+pub fn prepare(ahl: &Install) -> Result<bool> {
+    let home = &ahl.at.home;
+    let up = home.parent().unwrap_or(Path::new("/"));
+    std::fs::create_dir_all(up).about(up.display())?;
     let first = !ahl.at.sys.exists();
     // one command at a time, never under a running broker
     let dir = File::open(up).about(up.display())?;

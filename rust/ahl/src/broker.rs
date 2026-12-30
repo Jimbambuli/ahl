@@ -25,6 +25,7 @@ pub fn run(next: bool) -> Result<()> {
     let _ = rustix::process::setsid(); // (it is one already where it was not started by a command)
     let ahl = crate::find()?;
     crate::commands::prepare(&ahl)?;
+    crate::commands::entered(&ahl)?; // (the new one after an update)
     let outside = &ahl.at.outside;
     let earlier = ahl.earlier_runs();
     let mut lock = match next {
