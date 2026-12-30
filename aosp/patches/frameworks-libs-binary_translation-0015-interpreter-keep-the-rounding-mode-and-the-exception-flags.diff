@@ -9,6 +9,9 @@ Adds test vectors with result and FPSR that the interpreter, the lite translator
 optimizer run; the expected values were confirmed on an Arm processor. The translators are
 compared by value only: they keep the host's exception flags.
 
+The pragma alone kept the compiler from inlining the interpreter's functions into the decoder's
+templates, which cost 11 to 40% per instruction. Compile the whole file so.
+
 diff --git a/cpu_emulation/heavy_optimizer/arm64/fp_vectors_flags_test.cc b/cpu_emulation/heavy_optimizer/arm64/fp_vectors_flags_test.cc
 new file mode 100644
 index 0000000000000000000000000000000000000000..8dbd7f0820622c53fd2faddc8a05607f679b9af4
@@ -250,6 +253,23 @@ index 0000000000000000000000000000000000000000..8dbd7f0820622c53fd2faddc8a05607f
 +}
 +
 +}  // namespace berberis
+diff --git a/cpu_emulation/interpreter/Android.bp b/cpu_emulation/interpreter/Android.bp
+index 2929763f6d1eacd940d1fdd2a95d4e234b0683d1..c9c909d08a0ffb455a5712b958e53c9f80f408f2 100644
+--- a/cpu_emulation/interpreter/Android.bp
++++ b/cpu_emulation/interpreter/Android.bp
+@@ -113,6 +113,12 @@ cc_library_static {
+     srcs: [
+         "arm64/interpreter-main.cc",
+     ],
++    // As the header's FENV_ACCESS, but for the decoder's templates too: the compiler inlines a
++    // function with strict floating point only into another one.
++    cflags: [
++        "-ffp-exception-behavior=strict",
++        "-frounding-math",
++    ],
+     arch: {
+         x86_64: {
+             srcs: [
 diff --git a/cpu_emulation/interpreter/arm64/interpreter.h b/cpu_emulation/interpreter/arm64/interpreter.h
 index cfe521ac624b3c0e2c821404313acaddc35a1b9b..728c3462c290914e824bb796f6d7a77f86b69352 100644
 --- a/cpu_emulation/interpreter/arm64/interpreter.h

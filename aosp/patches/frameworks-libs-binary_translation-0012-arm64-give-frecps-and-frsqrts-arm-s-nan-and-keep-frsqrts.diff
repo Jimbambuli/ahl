@@ -437,10 +437,10 @@ index 0000000000000000000000000000000000000000..f421ab372bd6d202a2e2fa12783ca3af
 +
 +}  // namespace berberis
 diff --git a/cpu_emulation/heavy_optimizer/arm64/frontend.cc b/cpu_emulation/heavy_optimizer/arm64/frontend.cc
-index ed64ee44e92900af64e00d15509ee2f54cc64e0c..50e9056d6fab0c1ca42595896beb6b2178b48d90 100644
+index e59e55155fef45bfc39b5985e66ececa457364f6..c3cd4c5bf9df306bca92f10634d71a9fafecb238 100644
 --- a/cpu_emulation/heavy_optimizer/arm64/frontend.cc
 +++ b/cpu_emulation/heavy_optimizer/arm64/frontend.cc
-@@ -7953,8 +7953,6 @@ void HeavyOptimizerFrontend::AdvSimdThreeSameLowering(const Decoder::AdvSimdThre
+@@ -7973,8 +7973,6 @@ void HeavyOptimizerFrontend::AdvSimdThreeSameLowering(const Decoder::AdvSimdThre
                                             : int64_t{0x3FF8000000000000LL};   // +1.5
      const int32_t k_sat_bits_s = is_frecps ? int32_t{0x40000000}              // +2.0
                                             : int32_t{0x3FC00000};             // +1.5
@@ -449,7 +449,7 @@ index ed64ee44e92900af64e00d15509ee2f54cc64e0c..50e9056d6fab0c1ca42595896beb6b21
      constexpr int64_t kTwoBitsD = int64_t{0x4000000000000000LL};
      constexpr int32_t kTwoBitsS = int32_t{0x40000000};
  
-@@ -7977,6 +7975,11 @@ void HeavyOptimizerFrontend::AdvSimdThreeSameLowering(const Decoder::AdvSimdThre
+@@ -7997,6 +7995,11 @@ void HeavyOptimizerFrontend::AdvSimdThreeSameLowering(const Decoder::AdvSimdThre
      builder_.GenGetSimd<16>(xn.machine_reg(), vn_off);
      builder_.GenGetSimd<16>(xm.machine_reg(), vm_off);
  
@@ -461,7 +461,7 @@ index ed64ee44e92900af64e00d15509ee2f54cc64e0c..50e9056d6fab0c1ca42595896beb6b21
      // input_unord = cmpunord(a, b): all-ones per lane iff either input is NaN.
      FpRegister xiu = AllocTempSimdReg();
      GenRaw<x86_64::MovdqaXRegXReg>(xiu.machine_reg(), xn.machine_reg());
-@@ -8004,13 +8007,13 @@ void HeavyOptimizerFrontend::AdvSimdThreeSameLowering(const Decoder::AdvSimdThre
+@@ -8024,13 +8027,13 @@ void HeavyOptimizerFrontend::AdvSimdThreeSameLowering(const Decoder::AdvSimdThre
      GenRaw<x86_64::MovdqaXRegXReg>(xspecial.machine_reg(), xiu.machine_reg());
      GenRaw<x86_64::PandnXRegXReg>(xspecial.machine_reg(), xmul.machine_reg());
  
@@ -478,7 +478,7 @@ index ed64ee44e92900af64e00d15509ee2f54cc64e0c..50e9056d6fab0c1ca42595896beb6b21
            xres.machine_reg(), xn.machine_reg(), xm.machine_reg());
      }
  
-@@ -8023,6 +8026,7 @@ void HeavyOptimizerFrontend::AdvSimdThreeSameLowering(const Decoder::AdvSimdThre
+@@ -8043,6 +8046,7 @@ void HeavyOptimizerFrontend::AdvSimdThreeSameLowering(const Decoder::AdvSimdThre
        } else {
          GenRaw<x86_64::DivpsXRegXReg>(xres.machine_reg(), xtwo.machine_reg());
        }
@@ -486,7 +486,7 @@ index ed64ee44e92900af64e00d15509ee2f54cc64e0c..50e9056d6fab0c1ca42595896beb6b21
      }
  
      // select 1: special ? K_sat : fma_result.
-@@ -8031,14 +8035,8 @@ void HeavyOptimizerFrontend::AdvSimdThreeSameLowering(const Decoder::AdvSimdThre
+@@ -8051,14 +8055,8 @@ void HeavyOptimizerFrontend::AdvSimdThreeSameLowering(const Decoder::AdvSimdThre
      GenRaw<x86_64::PandnXRegXReg>(xspecial.machine_reg(), xres.machine_reg());
      GenRaw<x86_64::PorXRegXReg>(xsat.machine_reg(), xspecial.machine_reg());
  
@@ -502,7 +502,7 @@ index ed64ee44e92900af64e00d15509ee2f54cc64e0c..50e9056d6fab0c1ca42595896beb6b21
      return;
    }
  
-@@ -13302,6 +13300,9 @@ void HeavyOptimizerFrontend::AdvSimdScalarThreeSame(const Decoder::AdvSimdScalar
+@@ -13322,6 +13320,9 @@ void HeavyOptimizerFrontend::AdvSimdScalarThreeSame(const Decoder::AdvSimdScalar
        UndefinedReturningVoid();
        return;
      }
@@ -512,7 +512,7 @@ index ed64ee44e92900af64e00d15509ee2f54cc64e0c..50e9056d6fab0c1ca42595896beb6b21
      const bool is_double = (args.size != 0);
      // Load Vn/Vm full into private temps; only lane 0 matters.
      FpRegister n = AllocTempSimdReg();
-@@ -13376,13 +13377,17 @@ void HeavyOptimizerFrontend::AdvSimdScalarThreeSame(const Decoder::AdvSimdScalar
+@@ -13396,13 +13397,17 @@ void HeavyOptimizerFrontend::AdvSimdScalarThreeSame(const Decoder::AdvSimdScalar
      const uint64_t k_fma_s = is_frecps ? 0x40000000ULL : 0x40400000ULL;
      const uint64_t k_sat_d = is_frecps ? 0x4000000000000000ULL : 0x3FF8000000000000ULL;
      const uint64_t k_sat_s = is_frecps ? 0x40000000ULL : 0x3FC00000ULL;
@@ -532,7 +532,7 @@ index ed64ee44e92900af64e00d15509ee2f54cc64e0c..50e9056d6fab0c1ca42595896beb6b21
      // input_unord = cmpunord(a,b).
      GenRaw<x86_64::MovdqaXRegXReg>(iu.machine_reg(), n.machine_reg());
      if (is_double)
-@@ -13402,13 +13407,13 @@ void HeavyOptimizerFrontend::AdvSimdScalarThreeSame(const Decoder::AdvSimdScalar
+@@ -13422,13 +13427,13 @@ void HeavyOptimizerFrontend::AdvSimdScalarThreeSame(const Decoder::AdvSimdScalar
      // special = (NOT iu) AND mul_unord (preserve iu).
      GenRaw<x86_64::MovdqaXRegXReg>(special.machine_reg(), iu.machine_reg());
      GenRaw<x86_64::PandnXRegXReg>(special.machine_reg(), mul.machine_reg());
@@ -549,7 +549,7 @@ index ed64ee44e92900af64e00d15509ee2f54cc64e0c..50e9056d6fab0c1ca42595896beb6b21
      }
      if (!is_frecps) {
        // FRSQRTS: divide by 2 (exact). Reuse n as the +2.0 divisor.
-@@ -13419,24 +13424,17 @@ void HeavyOptimizerFrontend::AdvSimdScalarThreeSame(const Decoder::AdvSimdScalar
+@@ -13439,24 +13444,17 @@ void HeavyOptimizerFrontend::AdvSimdScalarThreeSame(const Decoder::AdvSimdScalar
          GenRaw<x86_64::MovdXRegReg>(n.machine_reg(), GetImm(two_s));
          GenRaw<x86_64::DivssXRegXReg>(mul.machine_reg(), n.machine_reg());
        }
@@ -578,7 +578,7 @@ index ed64ee44e92900af64e00d15509ee2f54cc64e0c..50e9056d6fab0c1ca42595896beb6b21
      return;
    }
  
-@@ -16874,7 +16872,8 @@ Register HeavyOptimizerFrontend::TestNaNMask(SimdReg nan_mask, int bytes) {
+@@ -16909,7 +16907,8 @@ void HeavyOptimizerFrontend::InterpretIf(x86_64::Assembler::Condition cond, Regi
  
  void HeavyOptimizerFrontend::FpNaNGuardSources(std::initializer_list<uint8_t> srcs,
                                                 bool is_double,
@@ -588,7 +588,7 @@ index ed64ee44e92900af64e00d15509ee2f54cc64e0c..50e9056d6fab0c1ca42595896beb6b21
    if (!success()) {
      return;
    }
-@@ -16888,7 +16887,8 @@ void HeavyOptimizerFrontend::FpNaNGuardSources(std::initializer_list<uint8_t> sr
+@@ -16923,7 +16922,8 @@ void HeavyOptimizerFrontend::FpNaNGuardSources(std::initializer_list<uint8_t> sr
      } else {
        GenRaw<x86_64::CmpunordpsXRegXReg>(x.machine_reg(), x.machine_reg());
      }
@@ -598,7 +598,7 @@ index ed64ee44e92900af64e00d15509ee2f54cc64e0c..50e9056d6fab0c1ca42595896beb6b21
      first = false;
    }
    Register flags = TestNaNMask(any, lanes * (is_double ? 8 : 4));
-@@ -16905,6 +16905,42 @@ void HeavyOptimizerFrontend::FpNaNGuardSources(std::initializer_list<uint8_t> sr
+@@ -16940,6 +16940,32 @@ void HeavyOptimizerFrontend::FpNaNGuardSources(std::initializer_list<uint8_t> sr
    builder_.StartBasicBlock(cont_bb);
  }
  
@@ -625,23 +625,13 @@ index ed64ee44e92900af64e00d15509ee2f54cc64e0c..50e9056d6fab0c1ca42595896beb6b21
 +        value.machine_reg(), value.machine_reg(), static_cast<int8_t>(0b11'11'01'01));
 +  }
 +  Register flags = TestNaNMask(value, lanes * (is_double ? 8 : 4));
-+  auto* ir = builder_.ir();
-+  auto* cur_bb = builder_.bb();
-+  MachineBasicBlock* exit_bb = ir->NewBasicBlock();
-+  MachineBasicBlock* cont_bb = ir->NewBasicBlock();
-+  exit_bb->MarkAsCold();
-+  ir->AddEdge(cur_bb, exit_bb);
-+  ir->AddEdge(cur_bb, cont_bb);
-+  builder_.Gen<CondBranch>(x86_64::Assembler::Condition::kNotZero, exit_bb, cont_bb, flags);
-+  builder_.StartBasicBlock(exit_bb);
-+  builder_.Gen<Jump>(GetInsnAddr(), Jump::Kind::kInterpret);
-+  builder_.StartBasicBlock(cont_bb);
++  InterpretIf(x86_64::Assembler::Condition::kNotZero, flags);
 +}
 +
  void HeavyOptimizerFrontend::FpNaNGuardResult(uint8_t rd, bool is_double) {
    if (!success()) {
      return;
-@@ -16973,9 +17009,11 @@ void HeavyOptimizerFrontend::AdvSimdThreeSame(const Decoder::AdvSimdThreeSameArg
+@@ -17008,9 +17034,11 @@ void HeavyOptimizerFrontend::AdvSimdThreeSame(const Decoder::AdvSimdThreeSameArg
    const bool min_max = op == O::kFmaxV || op == O::kFminV || op == O::kFmaxnmV ||
                         op == O::kFminnmV || op == O::kFmaxpV || op == O::kFminpV ||
                         op == O::kFmaxnmpV || op == O::kFminnmpV;
@@ -655,11 +645,11 @@ index ed64ee44e92900af64e00d15509ee2f54cc64e0c..50e9056d6fab0c1ca42595896beb6b21
    if (op == O::kFdivV) FpNaNGuardResult(args.rd, is_double);
  }
 diff --git a/cpu_emulation/heavy_optimizer/arm64/frontend.h b/cpu_emulation/heavy_optimizer/arm64/frontend.h
-index f85517933cb5725fa518bfd17fad90bbdaf2cf14..95f444961f7bd65ae969644fd4f517480d028d81 100644
+index be81ab8a771bc0459fd502ae30e3ee36fb8a25d5..98857a36fd1f2b1dc6b42191582a800177084846 100644
 --- a/cpu_emulation/heavy_optimizer/arm64/frontend.h
 +++ b/cpu_emulation/heavy_optimizer/arm64/frontend.h
-@@ -1114,9 +1114,14 @@ class HeavyOptimizerFrontend {
- 
+@@ -1115,9 +1115,14 @@ class HeavyOptimizerFrontend {
+   void InterpretIf(x86_64::Assembler::Condition cond, Register flags);
    // NaN guards: FMAX/FMIN-family instructions with a NaN source leave the region for the
    // interpreter (Jump kind kInterpret); arithmetic results holding x86's negative default NaN get
 -  // Arm's positive one. Mirrors lite's FpNaNGuardSources/FpNaNGuardResult, which say more.
@@ -676,10 +666,10 @@ index f85517933cb5725fa518bfd17fad90bbdaf2cf14..95f444961f7bd65ae969644fd4f51748
    Register TestNaNMask(SimdReg nan_mask, int bytes);
    void ExitRegionIndirect(Register target);
 diff --git a/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc b/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc
-index 104f2f46d50d4e76145b89f7eb03ce077523ab9b..ada12cccba5db7577491ba8ae3eeb65ce3b15ba0 100644
+index bf2c8d8c6dceae1edb45b0edb70c970138528867..dcc43a5b342d623be05158d7f79a6637b10ef819 100644
 --- a/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc
 +++ b/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc
-@@ -12101,7 +12101,7 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, FrecpsScalarSNaN) {
+@@ -12102,7 +12102,7 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, FrecpsScalarSNaN) {
    SetV128(&state_, 0, 0xDEADBEEFCAFEF00DULL, 0x0123456789ABCDEFULL);
    GuestAddr end_pc = ToGuestAddr(code) + sizeof(code);
    bool ok = false; RunRegion(&state_, code, end_pc, &ok); ASSERT_TRUE(ok);

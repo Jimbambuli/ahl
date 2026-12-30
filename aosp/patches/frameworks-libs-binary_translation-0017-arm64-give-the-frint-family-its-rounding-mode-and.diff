@@ -295,7 +295,7 @@ index 0000000000000000000000000000000000000000..6f60470a00dd71f7d3b562b415d561f7
 +
 +}  // namespace berberis
 diff --git a/cpu_emulation/heavy_optimizer/arm64/frontend.cc b/cpu_emulation/heavy_optimizer/arm64/frontend.cc
-index 07b473d947a32cad9bdb25aaab38f87d0c07edc9..28c2af4f1794a2bc3f45af658ced975f991172f5 100644
+index 1a80013cbc0238c002e52bd6f7a9f832d530e070..e5ec4c21a53602f25a639b4533d3bb1d549d02cd 100644
 --- a/cpu_emulation/heavy_optimizer/arm64/frontend.cc
 +++ b/cpu_emulation/heavy_optimizer/arm64/frontend.cc
 @@ -5063,12 +5063,24 @@ void HeavyOptimizerFrontend::FpDataProc1Lowering(const Decoder::FpDataProc1Args&
@@ -329,7 +329,7 @@ index 07b473d947a32cad9bdb25aaab38f87d0c07edc9..28c2af4f1794a2bc3f45af658ced975f
        default:
          UndefinedReturningVoid();
          return;
-@@ -5220,12 +5232,24 @@ void HeavyOptimizerFrontend::FpDataProc1Lowering(const Decoder::FpDataProc1Args&
+@@ -5240,12 +5252,24 @@ void HeavyOptimizerFrontend::FpDataProc1Lowering(const Decoder::FpDataProc1Args&
      int8_t round_imm = 0;
      bool is_frint = true;
      switch (args.opcode) {
@@ -360,7 +360,7 @@ index 07b473d947a32cad9bdb25aaab38f87d0c07edc9..28c2af4f1794a2bc3f45af658ced975f
        default: is_frint = false; break;
      }
      if (is_frint) {
-@@ -11789,13 +11813,26 @@ void HeavyOptimizerFrontend::AdvSimdTwoRegMiscLowering(const Decoder::AdvSimdTwo
+@@ -11809,13 +11833,26 @@ void HeavyOptimizerFrontend::AdvSimdTwoRegMiscLowering(const Decoder::AdvSimdTwo
      case Decoder::AdvSimdTwoRegMiscOpcode::kFrintiV: {
        int8_t round_imm;
        switch (args.opcode) {
@@ -585,7 +585,7 @@ index 36d5372fd92510ee60406119f0b4d02b4dd5dfe6..003a2b6b676011832400ba92fa97fca3
    // integer; NaN gives 0. Returns the integer's bits, zero-extended.
    template <typename F>
 diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc
-index 69470b130440bc05ce96d818b0024b1514b2df1b..cfdc209643578bea9a5adcbe4a179d928c903f38 100644
+index 8db5594f00e3d3dbc59de81731c7d62653cbd340..f61e6596c3a830b5bd16ee046ad582530d0cb69c 100644
 --- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc
 +++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc
 @@ -161,12 +161,12 @@
@@ -607,7 +607,7 @@ index 69470b130440bc05ce96d818b0024b1514b2df1b..cfdc209643578bea9a5adcbe4a179d92
          default:
            // Unknown FP16 unary opcode -> interpreter.
            success_ = false;
-@@ -428,12 +428,12 @@
+@@ -464,12 +464,12 @@
      bool is_sqrt = false;
      switch (args.opcode) {
        case 0b000011: is_sqrt = true; break;       // FSQRT
