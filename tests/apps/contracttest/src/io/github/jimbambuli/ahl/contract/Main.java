@@ -217,6 +217,8 @@ public class Main extends Activity {
             a.init(ours.getPrivate()); a.doPhase(theirs.getPublic(), true);
             b.init(theirs.getPrivate()); b.doPhase(ours.getPublic(), true);
             log("agreement " + java.util.Arrays.equals(a.generateSecret(), b.generateSecret()));
+            android.security.keystore.KeyInfo info = java.security.KeyFactory.getInstance("EC", "AndroidKeyStore").getKeySpec(ours.getPrivate(), android.security.keystore.KeyInfo.class);
+            log("key level " + info.getSecurityLevel() + " secure hardware " + info.isInsideSecureHardware());
         } catch (java.security.GeneralSecurityException | RuntimeException e) { log("agreement failed " + e); }
     }
 

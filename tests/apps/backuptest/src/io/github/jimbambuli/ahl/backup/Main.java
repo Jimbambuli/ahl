@@ -28,7 +28,7 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
-/** What an app has that a backup must bring back (smoke part backup): the extra "do" is make (once) or look, a line "BACKUP NAME VALUE" for each. The keys are made in AndroidKeyStore and never leave it. */
+/** What an app has that a backup must bring back (smoke part backup): the extra "do" is make (once) or look (keys-make, keys-look: Keys), a line "BACKUP NAME VALUE" for each. The keys are made in AndroidKeyStore and never leave it. */
 public class Main extends Activity {
     static final String TEXT = "kept";
 
@@ -46,9 +46,21 @@ public class Main extends Activity {
         String what = i.getStringExtra("do");
         if (what == null) return;
         new Thread(() -> {
-            if (what.equals("make")) make(); else look();
+            if (what.startsWith("keys-")) keys(what.equals("keys-make"), i.getStringExtra("names"));
+            else if (what.equals("make")) make(); else look();
             android.util.Log.i("backuptest", "BACKUP done " + what);
         }).start();
+    }
+
+    /** NAMES: "all" the kinds of Keys, or "many:FROM:TO": plain AES keys of these numbers. */
+    private void keys(boolean make, String names) {
+        String[] n = names.split(":");
+        String[] all = !n[0].equals("many") ? Keys.KINDS
+                : java.util.stream.IntStream.rangeClosed(Integer.parseInt(n[1]), Integer.parseInt(n[2])).mapToObj(x -> "many" + x).toArray(String[]::new);
+        try {
+            Keys k = new Keys(this);
+            for (String name : all) { if (make) k.make(name); else k.look(name); }
+        } catch (Exception e) { Keys.log("failed " + e); }
     }
 
     private SharedPreferences prefs() { return getSharedPreferences("p", MODE_PRIVATE); }

@@ -66,6 +66,8 @@ chk "an APK with a v4 signature (.idsig) installs; changed by one byte it does n
 FV=$(sed -n "s/.*broker: fs-verity of the apps' file system: //p" $O/broker.log | head -1)
 chk "... FileIntegrityManager says whether the apps' file system has fs-verity ($FS: $FV)" "[ -n '$FV' ] && grep -q 'CONTRACT verity $FV\$' $O/app.log"
 chk "ECDH with a key of the keystore: both sides have the same secret" "grep -q 'CONTRACT agreement true' $O/app.log"
+KL=$(sed -n 's/.*CONTRACT key level //p' $O/app.log | head -1)
+chk "a key says what keeps it: software (level 0), no secure hardware ($KL)" "[ '$KL' = '0 secure hardware false' ]"
 AT=$(sed -n 's/.*CONTRACT attestation //p' $O/app.log | head -1)
 chk "a key with an attestation challenge: a chain that verifies, from the software root; it says software (level 0) of itself and of KeyMint, and nothing of hardware ($(echo "$AT" | cut -c1-200))" \
   "echo '$AT' | grep -q '^chain [23] levels 0 0 challenge true software true hardware false root .*Software Attestation Root'"
