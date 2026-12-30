@@ -212,6 +212,8 @@ android.net.cts.ConnectivityManagerTest#testRegisterNetworkRequest_identicalPend
 android.net.cts.ConnectivityManagerTest#testRejectPartialConnectivity_TearDownNetwork
 android.net.cts.ConnectivityManagerTest#testRequestNetworkCallback_onUnavailable
 android.net.cts.ConnectivityManagerTest#testToggleWifiConnectivityAction
+android.content.cts.ContextTest#testRegisterReceiverForSystemBroadcast_notExported_stickyBroadcastReceived
+android.content.cts.ContextWrapperTest#testRegisterReceiverForSystemBroadcast_notExported_stickyBroadcastReceived
 
 [the shared storage's lower file system is the desktop's, case-sensitive; a device's /data/media is casefolded (hal/README, CTS of the shared storage)]
 android.scopedstorage.cts.general.ScopedStorageDeviceTest#testCreateUpperCaseDeleteLowerCase
@@ -1312,6 +1314,7 @@ android.server.wm.am.AmStartOptionsTests#testDashW_FinishingTop
 android.server.wm.am.AmStartOptionsTests#testDashW_Indirect
 android.server.wm.pip.PinnedStackTests#testAutoEnterPipIsInPictureInPictureModeInOnPause
 android.server.wm.pip.PinnedStackTests#testIsInPictureInPictureModeInOnPause
+android.widget.cts.EditTextTest#testSuspendAndResumeBlinkingCursor
 
 [no 32-bit code: AHL deliberately neither builds nor installs it, so no app has the warning of a deprecated ABI]
 android.server.wm.other.DeprecatedAbiTest#testWarningDialog
@@ -1330,6 +1333,11 @@ android.app.cts.fgstest.ActivityManagerFgsBgStartTest#testVisibleActivityGracePe
 
 [no WearableSensingManagerService (another form factor, as CtsWearableSensingServiceTestCases): WearableSensingManager is null]
 android.voiceinteraction.cts.HotwordDetectionServiceBasicTest#testHotwordDetectionService_closePipeInWearableHotwordResult_notifiesWearable
+android.voiceinteraction.cts.HotwordDetectionServiceBasicTest#testHotwordDetectionService_onDetectFromWearableWithAudioEgress
+android.voiceinteraction.cts.HotwordDetectionServiceBasicTest#testHotwordDetectionService_onDetectFromWearable_doesNotNoteRecordAudioOp
+android.voiceinteraction.cts.HotwordDetectionServiceBasicTest#testHotwordDetectionService_onRejectWearableHotword_notifiesWearable
+android.voiceinteraction.cts.HotwordDetectionServiceBasicTest#testHotwordDetectionService_receivesOptionsFromWearable
+android.voiceinteraction.cts.HotwordDetectionServiceBasicTest#testHotwordDetectionService_wearableHotwordWithWrongVisComponent_notifiesWearable
 
 [the adb shell has no network (tests/cts/README.md): the test hears the app over `adb reverse localabstract:...`, whose socket is in the shell's network namespace, not in the app's]
 android.jvmti.cts.JvmtiAttachingHostTest#testJvmtiAgentAppExternal
@@ -1791,3 +1799,9 @@ android.net.cts.NetworkAgentTest#testQosCallbackRegisterAndUnregister
 android.net.cts.NetworkAgentTest#testQosCallbackRegisterAndUnregisterWithDatagramSocket
 android.net.cts.NetworkAgentTest#testQosCallbackWhenNetworkReleased
 android.net.cts.NetworkAgentTest#testValidSocketFwmarkValue
+
+[the shared storage's FUSE mount is each app's own: inotify tells an app what its own sandbox does there, not the file MediaProvider makes for it (hal/README.md, named deviations)]
+android.os.cts.FileObserverLegacyPathTest#testCreateFile
+
+[btrfs counts no inodes: statfs gives 0 (the desktop's file system)]
+android.os.cts.EnvironmentTest#testSaneInodes
