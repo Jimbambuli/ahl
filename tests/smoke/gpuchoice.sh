@@ -44,6 +44,8 @@ chk "... its window is on the desktop in its colour" "seen_colour other 3366cc"
 BUFFERS=$(tail -n +$LN $L | grep -oE 'ahl_[a-z_]+\([0-9]+\)\]: AB24 [0-9x]+ .*' | sed -E 's/\([0-9]+\)\]//; s/ in .*(: modifier|: strides)/\1/' | sort | uniq -c | sort -rn | head -3 | tr -s ' \n' ' ')
 chk "... in linear buffers with rows for every card ($BUFFERS)" "tail -n +$LN $L | grep -aE 'ahl_layout.*AB24 [0-9]+x[0-9]+ in ' | grep -oE 'strides [0-9]+' | awk '{n++; bad += \$2 % 256} END {exit !(n && !bad)}'"
 chk "... the other app has the desktop's still" "[ '$(server $A)' = '$S1' ]"
+VC=$(below -x ahl_vaapi_codec | head -1); [ -z "$VC" ] || VC=$(ls /proc/$VC/root/dev/dri | paste -sd ' ')
+chk "videos are the desktop's card's for every app (${VC:-no video hardware})" "[ -z '$VC' ] || [ '$VC' = '$S1' ]"
 PG=$(pid $G); config put $G card; sleep 1; start still $G/.Main; sleep 1
 chk "another choice while its window is open ends nothing" "[ -n '$PG' ] && [ '$(pid $G)' = '$PG' ]"
 sh activity force-stop $G; sleep 1; start back $G/.Main; sleep 3; S=$(server $G)
@@ -73,6 +75,9 @@ sleep 1; chk "no app crashed" "! cat $L $WL/*.log 2> /dev/null | grep -aqE 'FATA
 world_stop
 }
 
+kwin_on() {   # RENDER-NODE: the KWin of the next world has that card alone
+  { echo '#!/bin/bash'; printf 'exec %s/bin/bwrap --dev-bind / / --tmpfs /dev/dri' $T; for d in $(of_card $1); do printf ' --dev-bind /dev/dri/%s /dev/dri/%s' $d $d; done; echo ' --die-with-parent -- /usr/bin/kwin_wayland "$@"'; } > $O/bin/kwin_wayland
+  chmod +x $O/bin/kwin_wayland; [[ $PATH = $O/bin:* ]] || export PATH=$O/bin:$PATH; }
 drm() { rm -rf $O/drm; mkdir -p $O/drm; local d; for d in /sys/class/drm/*; do ln -s $(readlink -f $d) $O/drm/${d##*/}; done; }
 if [ ${#NODES[@]} = 1 ]; then
   # (libdrm knows a device by the node of its own number: the stand-in's server has that too, as a device the user names)
@@ -80,13 +85,11 @@ if [ ${#NODES[@]} = 1 ]; then
   back() { mkdir -p $O/drm/renderD199; ln -sfn $O/$X $O/drm/renderD199/device; }
   gone() { rm -r $O/drm/renderD199; }
   AR=(--tmpfs /dev/dri --setenv AHL_GPU_DEVICES /dev/dri/$N); for d in $(of_card $N); do AR+=(--dev-bind /dev/dri/$d /dev/dri/$d); done; AR+=(--dev-bind /dev/dri/$N /dev/dri/renderD199)
-  drm; for d in $O/drm/renderD*; do [ ${d##*/} = $N ] || rm $d; done; back; D1=${V##*/} S1=$(of_card $N) D2=$X S2="$N renderD199"; cards stand-in
+  drm; for d in $O/drm/renderD*; do [ ${d##*/} = $N ] || rm $d; done; back; kwin_on $N; D1=${V##*/} S1=$(of_card $N) D2=$X S2="$N renderD199"; cards stand-in
 else
   for w in 0 1; do
     N=${NODES[$w]} M=${NODES[$((1 - w))]}
-    # KWin on the card N alone
-    { echo '#!/bin/bash'; printf 'exec %s/bin/bwrap --dev-bind / / --tmpfs /dev/dri' $T; for d in $(of_card $N); do printf ' --dev-bind /dev/dri/%s /dev/dri/%s' $d $d; done; echo ' --die-with-parent -- /usr/bin/kwin_wayland "$@"'; } > $O/bin/kwin_wayland
-    chmod +x $O/bin/kwin_wayland; export PATH=$O/bin:$PATH
+    kwin_on $N
     back() { ln -sfn $(readlink -f /sys/class/drm/$M) $O/drm/$M; }
     gone() { rm $O/drm/$M; }
     AR=(); drm; D1=$(basename $(device $N)) S1=$(of_card $N) D2=$(basename $(device $M)) S2=$(of_card $M); cards desktop-on-$N
