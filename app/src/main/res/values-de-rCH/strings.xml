@@ -23,9 +23,9 @@
     <string name="tray_hint">Sichtbar, solange AHL läuft. Das Menü zeigt offene und zuletzt benutzte Apps und «AHL beenden».</string>
     <string name="first_where">«Erste Schritte» ist jederzeit unter «Über AHL» zu finden.</string>
     <string name="check_memory_low">%1$s: genug für kleine Apps, grosse können beendet werden. Besser sind 4 GB oder mehr.</string>
-    <string name="check_disk_low">%1$s dort, wo AHL die Daten ablegt: zu wenig für grosse Apps. Schaffen Sie Platz.</string>
-    <string name="backup_text">AHL schliesst alle Apps, schreibt die Datei und startet wieder. Die Datei enthält, was Ihre Apps über Sie wissen, und ist nicht verschlüsselt: Bewahren Sie sie sicher auf.</string>
-    <string name="restore_text">Sicherung vom %1$s (%2$s, AHL %3$s). Sie tritt an die Stelle aller Apps und Daten, die jetzt hier sind. Diese bleiben aufgehoben, bis Sie sie löschen. AHL schliesst alle Apps und startet wieder.</string>
+    <string name="check_disk_low">%1$s dort, wo AHL die Daten ablegt: zu wenig für grosse Apps. Bitte Platz schaffen.</string>
+    <string name="backup_text">AHL schliesst alle Apps, schreibt die Datei und startet wieder. Die Datei enthält alle Daten der Apps, auch persönliche, und ist nicht verschlüsselt: bitte sicher aufbewahren.</string>
+    <string name="restore_text">Sicherung vom %1$s (%2$s, AHL %3$s). Sie tritt an die Stelle aller Apps und Daten, die jetzt hier sind. Diese bleiben aufgehoben, bis sie gelöscht werden. AHL schliesst alle Apps und startet wieder.</string>
     <string name="check_landlock_open">Auf diesem Kernel sind Apps mit Internetzugriff weniger gut vom Desktop getrennt (Landlock Version %1$s); auch isolierte Prozesse, etwa Webseiten, sind weniger geschützt. Alles andere geht. Ein Kernel ab Linux 6.12 mit Landlock schliesst die Lücke.</string>
-    <string name="perf_no_history">Noch keine Aufzeichnung. «Aufzeichnen» misst, während du die App benutzt, auch wenn dieses Fenster zu ist.</string>
+    <string name="perf_no_history">Noch keine Aufzeichnung. «Aufzeichnen» misst während der Benutzung der App, auch wenn dieses Fenster zu ist.</string>
 </resources>
