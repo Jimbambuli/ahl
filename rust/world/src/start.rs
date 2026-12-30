@@ -4,6 +4,7 @@ use crate::broker::{self, Preparation};
 use crate::desktop::{self, Desktop};
 use crate::events::{Child, Events};
 use crate::folders::Folders;
+use crate::graphics;
 use crate::linker::{self, Real};
 use crate::props::{self, Props};
 use crate::{data, log, log_line, relink, starter, webview_address, MountPoints, Paths};
@@ -96,7 +97,9 @@ pub fn world(p: &Paths, numbers: broker::Numbers) -> Result<()> {
     let mut session: Session = webview_address()?.into_iter().map(|a| ("AHL_WEBVIEW_ADDRESS", a.into())).collect();
     let mut desktop = Desktop::ask(p, &session)?;
     let venus = p.v.join("venus");
-    let gpu = Server::start(&p.w, venus.clone(), &p.w.at.home.join("venus-cache/venus"), Of::Other)?;
+    session.extend(graphics::choose(p, &events)?);
+    let card = session.iter().find(|(n, _)| *n == sandbox::gpu::CARD).and_then(|(_, c)| c.to_str()).filter(|c| !c.is_empty()).map(String::from);
+    let gpu = Server::start_on(&p.w, venus.clone(), &p.w.at.home.join("venus-cache/venus"), Of::Other, card.as_deref())?;
 
     let mut mounts = MountPoints::default();
     root(p, &mut mounts)?;

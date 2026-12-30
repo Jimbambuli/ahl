@@ -9,6 +9,7 @@ mod data;
 mod desktop;
 mod events;
 mod folders;
+mod graphics;
 mod linker;
 mod props;
 mod start;
