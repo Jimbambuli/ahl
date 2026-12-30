@@ -471,7 +471,6 @@ final class DesktopKey {
         try (LockscreenCredential c = old) {
             if (!lpu.verifyCredential(c, USER, 0).isMatched()) { D.warn("broker: desktop key: recovery: the code's credential does not match the screen lock"); return r; }
             lpu.userPresent(USER);
-            recover = false;
             r.arg1 = 1;
             D.log("broker: desktop key: recovery: Android unlocked with the recovery code");
             if (secret.isDone() && !secret.isCompletedExceptionally()) {
@@ -479,13 +478,14 @@ final class DesktopKey {
                 StringBuilder b = new StringBuilder();
                 for (int i = 0; i < 24; i += 4) b.append(i > 0 ? "-" : "").append(code, i, i + 4);
                 if (set(c, b.toString())) {
+                    recover = false;
                     D.log("broker: desktop key: recovery: the screen lock is a new desktop's key now (the same recovery code)");
                 } else D.warn("broker: desktop key: recovery: LockSettingsService did not set the new key");
-            } else {
-                recover = true;
-                D.log("broker: desktop key: recovery: no keyring's secret: the key stays until the keyring is back");
-            }
-        } catch (java.security.GeneralSecurityException | IOException e) { D.warn("broker: desktop key: recovery: " + e); }
+            } else D.log("broker: desktop key: recovery: no keyring's secret: the key stays until the keyring is back");
+        } catch (java.security.GeneralSecurityException | IOException e) {
+            D.warn("broker: desktop key: recovery: " + e);
+            recover = active();   // the old key is the lock still: the code is needed the next time too
+        }
         tellKeyguard(TELL_UNLOCKED);
         return r;
     }
