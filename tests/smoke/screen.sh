@@ -53,6 +53,12 @@ if [ $DESK = gnome ]; then
   desk lock false
   chk "... until the unlock" "untilc '$ON' $n 20 && [ \"\$(wake)\" = Awake ]"
   chk "... no USER_PRESENT while locked, one at the unlock" "untilc '$UP' $n 20 && [ \$(cnt '$UP') = $n ]"
+  n=$((n + 1)); desk lock true; untilc "$OFF" $n 20; key WAKEUP; sleep 1
+  chk "a wake key on the locked desktop: the display stays asleep" "[ \"\$(wake)\" = Asleep ] && [ \$(cnt '$ON') = $((n - 1)) ]"
+  desk lock false; untilc "$UP" $n 20
+  n=$((n + 1)); desk idle true; untilc "$OFF" $n 20; key WAKEUP
+  chk "a wake key on the idle desktop, before it says that the user is back: the display wakes, the user is present" "untilc '$ON' $n 5 && untilc '$UP' $n 5 && [ \"\$(wake)\" = Awake ]"
+  desk idle false; sleep 1
 fi
 chk "USER_PRESENT only at a wake: one per unlock or end of the screen saver, idle or sleep (the app had $(cnt "$UP"))" "[ \$(cnt '$UP') = $n ]"
 chk "the boot: the user present once while the session is active (ahl.DesktopIdle, before the app ran)" "[ \$(grep -c 'desktop idle: boot completed: the user is present (USER_PRESENT, user 0)' $O/broker.log) = 1 ]"
