@@ -14,13 +14,13 @@ public class Dialogs extends Main {
     private void open(String what) {
         try {
             switch (what) {
-                case "delete" -> own(new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + getIntent().getStringExtra("package"))));
-                case "install" -> install();
-                case "asks" -> own(new Intent(this, Asks.class));
-                case "floats" -> own(new Intent(this, Floats.class));
-                case "grows" -> own(new Intent(this, Grows.class));
-                case "other" -> own(new Intent().setClassName(getIntent().getStringExtra("package"), "io.github.jimbambuli.ahl.win." + getIntent().getStringExtra("class")));
-                case "over" -> own(new Intent(this, Over.class));
+                case "delete": own(new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + getIntent().getStringExtra("package")))); break;
+                case "install": install(); break;
+                case "asks": own(new Intent(this, Asks.class)); break;
+                case "floats": own(new Intent(this, Floats.class)); break;
+                case "grows": own(new Intent(this, Grows.class)); break;
+                case "other": own(new Intent().setClassName(getIntent().getStringExtra("package"), "io.github.jimbambuli.ahl.win." + getIntent().getStringExtra("class"))); break;
+                case "over": own(new Intent(this, Over.class)); break;
             }
         } catch (Exception e) { log("dialogs " + what + ": " + e); }
     }
