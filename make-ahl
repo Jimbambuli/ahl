@@ -22,6 +22,8 @@
 #                                   both halves, or one, below DESTDIR/PREFIX (default /usr/local); APPARMOR=1: with a profile, for Ubuntu
 #   make-ahl packages ARCHIVE       the packages ahl and ahl-android of this distribution in out/packages (packaging/)
 #   make-ahl packages check         what this distribution lacks for them
+#   make-ahl repositories           of a release: the package sources of apt, dnf, zypper, pacman and apk for the packages of every distribution in out/packages,
+#                                   signed with AHL_UPDATE_KEY, apk's with AHL_APK_KEY (packaging/repositories.sh); pages takes them with it. check: what this machine lacks for it
 #
 #   make-ahl clean                  removes AHL's results (store, trees, build directories, logs, out/); paths and sizes are named first
 #   make-ahl clean --all            also AOSP's outputs and the compiler caches: the next build is a first build, nothing is downloaded
@@ -369,6 +371,7 @@ pages() {
   pages_updates
   rm -rf $site; mkdir -p $site; cp $O/ahl-{x86_64,aarch64}.AppImage.zsync $site/; : > $site/.nojekyll
   cp -r $R/tools/pages/. $site/
+  pages_repositories
   pages_index $version > $site/index.html
   bytes=$(find $site -type f -printf '%s\n' | awk '{s += $1} END {printf "%.0f", s}')
   say "pages: $(find $site -type f | wc -l) files, $((bytes / 1000000)) MB"
@@ -385,6 +388,13 @@ pages_updates() {
     x=ahl-$a.AppImage; [ -f $O/$x.zsync ] || die "no $O/$x.zsync: make-ahl package --arch $a first, with AHL_UPDATE_URL, else its installations get no update any more"
     [ "$(sed -n '/^$/q; s/^URL: //p' $O/$x.zsync | tr -d '\0')" = $RELEASES/$tag/$x ] || die "$O/$x.zsync is not of the release $tag: make-ahl package --arch $a"
   done
+}
+# the package sources, if this release has them (the workflow ends if there were some before)
+pages_repositories() {
+  local from=$O/repositories/site
+  [ -d $from ] || { say "pages: without package sources, there is no $from"; return 0; }
+  grep -q " $RELEASES/$(release_tag)/" $from/packages.sha256 || die "$from is not of the release $(release_tag): make-ahl repositories"
+  cp -r $from/. $site/
 }
 # pages_index VERSION: the page; the word about the beta only for one
 pages_index() {
@@ -582,6 +592,11 @@ packages_command() {
   [ "$1" != check ] || { say "packages: the libraries to build them are here"; exit; }
   . $R/packaging/build.sh; packages "$1"; BUILT=": $O/packages"
 }
+repositories_command() {
+  all_there repositories || exit 1
+  [ "$1" != check ] || { say "repositories: the tools to make them are here"; exit; }
+  . $R/packaging/build.sh; . $R/packaging/repositories.sh; repositories; BUILT=": $O/repositories"
+}
 usage() { sed -n '2,/^set -eo/p' $0 | sed '$d; s/^# \{0,1\}//'; exit 2; }
 
 case $1 in
@@ -596,6 +611,7 @@ case $1 in
   linux) timed linux linux_command "${2:-}";;
   install) install_ahl "${2:-}" "${3:-}"; say "installed: ${DESTDIR:-}${PREFIX:-/usr/local}/lib/ahl";;
   packages) timed packages packages_command "${2:-}"; ls -l $O/packages;;
+  repositories) timed repositories repositories_command "${2:-}"; (cd $O/repositories/upload; ls -l *);;
   clean) clean "$2";;
   *) usage;;
 esac

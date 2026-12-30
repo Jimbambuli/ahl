@@ -39,16 +39,29 @@ passes "... with the version's name and the release's files" eval 'grep -q ">1.0
 passes "... every file the page names is there, and it loads nothing from elsewhere" page_files
 passes "names of versions" eval '. $W/vn.sh; [ "$(for v in 1.0.0-beta.1 1.0.0-rc.2 1.0.0 1.0.1 1.10.0; do version_name $v; done | paste -sd,)" = "1.0 Beta 1,1.0 RC 2,1.0,1.0.1,1.10" ]'
 
+# the package sources go with the site, of this release only
+mkdir -p $O/repositories/site/apt; echo "0  https://github.com/Jimbambuli/ahl/releases/download/v$V/a.deb" > $O/repositories/site/packages.sha256
+passes "pages with the package sources" $P; passes "... they are in the site" eval 'site | grep -qx ./packages.sha256'
+sed -i "s|/v$V/|/v0.1/|" $O/repositories/site/packages.sha256; refuses "pages with the package sources of another release" "not of the release v$V" $P
+rm -r $O/repositories; passes "pages without package sources" $P
+
 # the workflow's last look at what is published
-python3 -I - $RT/tools/github-pages.yml > $W/look.sh <<'PY'
+cat > $W/step.py <<'PY'
 import sys, yaml
-print(next(s['run'] for s in yaml.safe_load(open(sys.argv[1]))['jobs']['publish']['steps'] if s.get('name') == 'Nobody loses the updates'))
+print(next(s['run'] for s in yaml.safe_load(open(sys.argv[1]))['jobs']['publish']['steps'] if s.get('name') == sys.argv[2]))
 PY
+step() { python3 -I $W/step.py $RT/tools/github-pages.yml "$1"; }; step 'Nobody loses the updates' > $W/look.sh; step 'Every package the directories name is there' > $W/there.sh
 mkdir -p $W/www $W/wf; cp -r $O/pages $W/www/ahl; cp -r $O/pages $W/wf/site
 python3 -I -u -m http.server --bind 127.0.0.1 --directory $W/www 0 > $W/web 2> /dev/null & WEB=$!; for i in $(seq 50); do grep -q port $W/web && break; sleep 0.1; done
 look() { (cd $W/wf && SITE_URL=http://127.0.0.1:$(sed -n 's/.* port \([0-9]*\) .*/\1/p' $W/web)/$1 bash -eo pipefail $W/look.sh); }
 passes "the workflow: the same parts again" look ahl
 passes "the workflow: the first time" look nothing
+mkdir -p $W/www/ahl/apt/debian13; echo apt/debian13/InRelease > $W/www/ahl/directories.txt; refuses "the workflow: a package source gone" "missing in the new site: apt/debian13" look ahl
+mkdir -p $W/wf/site/apt/debian13; echo x > $W/wf/site/apt/debian13/InRelease; passes "the workflow: the package source again" look ahl
+there() { (cd $W/wf && bash -eo pipefail $W/there.sh); }
+passes "the workflow: a site without package sources" there
+WEBAT=http://127.0.0.1:$(sed -n 's/.* port \([0-9]*\) .*/\1/p' $W/web); echo p > $W/www/p.deb; echo "$(sha256sum < $W/www/p.deb | cut -d' ' -f1)  $WEBAT/p.deb" > $W/wf/site/packages.sha256; passes "the workflow: the packages are there" there
+echo q > $W/www/p.deb; refuses "the workflow: another package at the address" "another file: .*p.deb" there; rm $W/www/p.deb; refuses "the workflow: a package not uploaded" "missing at its release" there
 rm $W/wf/site/ahl-aarch64.AppImage.zsync; refuses "the workflow: arm64 gone" "missing in the new site: .*aarch64" look ahl
 
 # package: one state, the known keys

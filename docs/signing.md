@@ -94,6 +94,17 @@ The key is imported into a GnuPG home in `$TMPDIR` that ends with the command, a
 `make-ahl pages` makes the site for GitHub Pages, `pages/` and as one file `ahl-VERSION-pages.tar`: the project's page (`tools/pages/`) and the `.zsync` of
 both architectures, which name the files of the release. It hangs at the release; the workflow `tools/github-pages.yml` unpacks and publishes it.
 
+## The keys of the package sources
+
+`make-ahl repositories` ([packaging.md](packaging.md), "The package sources") signs the directories for apt, dnf, zypper and pacman, the RPMs and pacman's packages with the key of the updates.
+Alpine's apk knows no OpenPGP and needs an RSA key of its own, `AHL_APK_KEY=FILE`. Make it once and keep it as the others; its public half goes onto the update site:
+
+```
+(umask 077; openssl genrsa -out ~/ahl-signing-keys/ahl-apk.pem 4096)
+```
+
+A release takes only the key that `data/release-keys.txt` names (`apk`); the first time the command prints the line to enter.
+
 ## Checking a tree
 
 ```
