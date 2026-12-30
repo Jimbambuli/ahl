@@ -43,6 +43,7 @@ box.kill()
 E
 # cards ROUND: a world whose desktop draws with the card D1 (its slot; its nodes S1), beside the card D2 (S2); AR: the world's further arguments
 cards() {
+unset AHL_RUN   # (the world's before, which layout.sh exported: ask.sh's commands in the new one would go by it)
 R=$1; rm -f $O/cards.txt $O/ask $XDG_RUNTIME_DIR/ahlworld*;   # (a KWin ended with its sandbox leaves its socket, which the next world would take for the new one)
  WORLD_MAX_S=${GPUCHOICE_MAX:-380} world_start --bind $O/drm /sys/class/drm "${AR[@]}" "${SB_ARGS[@]}" --setenv AHL_WORLD_IN "bash $O/ask.sh"; cp $O/broker.log $O/broker-$R.log
 install_apks $B/hello.apk $B/gesturetest.apk $B/perftest.apk $B/evtest.apk
