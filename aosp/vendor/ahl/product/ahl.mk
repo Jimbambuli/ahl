@@ -199,19 +199,6 @@ PRODUCT_VENDOR_PROPERTIES += \
     dalvik.vm.heaptargetutilization=0.75 \
     dalvik.vm.heapminfree=512k \
     dalvik.vm.heapmaxfree=8m
-# An app is compiled whole when it is installed or updated, whatever the installer asks for (AOSP waits for profiles and for a job
-# that needs the device idle and charging for long, and the world ends before): the start is fast from the first one on
-PRODUCT_PRODUCT_PROPERTIES += \
-    pm.dexopt.install=speed \
-    pm.dexopt.install-fast=speed \
-    pm.dexopt.install-bulk=speed \
-    pm.dexopt.install-bulk-secondary=speed \
-    pm.dexopt.install-bulk-downgraded=speed \
-    pm.dexopt.install-bulk-secondary-downgraded=speed
-# After an update AOSP verifies every app's code again before the start goes on; here the broker has it compiled beside the
-# running world (ahl.AppCode), and the apps of the read-only partitions have the build's code
-PRODUCT_PRODUCT_PROPERTIES += \
-    pm.dexopt.boot-after-ota=skip
 # Product side (the desktop): the apps' zygotes (AOSP's, one in each app's sandbox, ahl sandbox appzygote): no GL preload (each app
 # process has a render server of its own), no app data isolation by mounts (the sandbox shows the app only its own data);
 # PinnerService keeps the WebView provider out of locked memory (the sandbox's RLIMIT_MEMLOCK is the desktop's: mlock of its
