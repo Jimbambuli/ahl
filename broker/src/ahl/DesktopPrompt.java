@@ -52,8 +52,9 @@ final class DesktopPrompt extends IBiometricSysuiEvents.Stub {
             x.putLong("requestId", requestId);
             x.putParcelable("statusbar", promptBar);
             x.putParcelable("desktopKey", DesktopKey.forPrompt(userId));
+            // a task of its own each time: into the one of a dialog that is still ending Android starts nothing (the same intent), it only brings it to the front
             android.content.Intent i = new android.content.Intent().setComponent(PROMPT)
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK).putExtras(x);
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_MULTIPLE_TASK).putExtras(x);
             int appUid = -1;
             try { appUid = ctx.getPackageManager().getPackageUidAsUser(opPackageName, userId); }
             catch (android.content.pm.PackageManager.NameNotFoundException e) { }
