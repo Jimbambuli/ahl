@@ -56,7 +56,6 @@ final class DevicesPage extends Page {
         LinearLayout net = Ui.card(column);
         Ui.fact(net, a.getString(R.string.devices_wifi), a.getString(wifiOn() ? R.string.on : R.string.off));
         Ui.fact(net, a.getString(R.string.devices_connection), connection());
-        // no row for Settings' Wi-Fi page: it crashes in the world
 
         Ui.heading(column, R.string.devices_bluetooth);
         LinearLayout bt = Ui.card(column);
