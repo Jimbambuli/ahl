@@ -44,6 +44,11 @@
     <string name="mouse_as_touch_hint">鼠标左键相当于手指。游戏默认开启。</string>
     <string name="mouse_gestures">将鼠标快捷方式用作触摸手势</string>
     <string name="mouse_gestures_hint">Ctrl + 滚轮以指针为中心用两指缩放，Ctrl + Shift + 滚轮旋转。关闭：应用收到滚轮。</string>
+    <string name="app_computer">允许访问本机的服务</string>
+    <string name="app_computer_hint">应用还可以访问这台电脑仅供自己使用的服务,例如自建的密码服务器。</string>
+    <string name="computer_refused">%1$s 无法访问本机的一项服务</string>
+    <string name="computer_refused_text">该服务仅供这台电脑自己使用。允许后,请在应用中重试。</string>
+    <string name="computer_allow">允许</string>
     <string name="debug">调试</string>
     <string name="debug_hint">一次只能一个应用，与 Android 开发者选项中的“选择调试应用”相同。Android 会停止该应用；从下次启动起，它将作为调试应用运行。</string>
     <string name="installing">正在安装…</string>
@@ -634,6 +639,7 @@
     <string name="check_gc_none">内核不提供 userfaultfd:Android 启动慢,并占用更多内存。请使用支持它的内核。</string>
     <string name="check_landlock_less">网页等隔离进程的保护略弱 (Landlock 版本 %1$s),其他一切正常。较新的内核会补上其余部分。</string>
     <string name="check_landlock_open">在此内核上,可访问互联网的应用与桌面的隔离较弱 (Landlock 版本 %1$s);网页等隔离进程的保护也较弱。其他一切正常。带有 Landlock 的 Linux 6.12 或更高版本内核可弥补这一不足。</string>
+    <string name="check_landlock_around">应用无法访问这台电脑仅供自己使用的服务。在此内核上,恶意应用仍可能访问其中一部分(Landlock 版本 %1$s);网页的保护也略有减弱。其他一切正常。更新的内核会消除这一缺口。</string>
     <string name="check_sound_none">PipeWire 和 PulseAudio 都没有运行:应用没有声音。请安装并启动 PipeWire。</string>
     <string name="check_portals_none">桌面的门户没有响应:没有文件对话框、浏览器链接和屏幕共享。请安装 xdg-desktop-portal 以及适合你桌面的部分。</string>
     <string name="check_portals_less">桌面的门户缺少 %1$s,应用将无法使用它。适合你桌面的 xdg-desktop-portal 部分可能会补上。</string>

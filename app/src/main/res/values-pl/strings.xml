@@ -44,6 +44,11 @@
     <string name="mouse_as_touch_hint">Lewy przycisk myszy jest palcem. W grach włączone od początku.</string>
     <string name="mouse_gestures">Skróty myszy jako gesty dotykowe</string>
     <string name="mouse_gestures_hint">Ctrl + kółko powiększa dwoma palcami, Ctrl + Shift + kółko je obraca, wokół wskaźnika. Wyłączone: aplikacja dostaje kółko.</string>
+    <string name="app_computer">Zezwalaj na usługi tego komputera</string>
+    <string name="app_computer_hint">Aplikacja dociera wtedy także do tego, co ten komputer udostępnia tylko sobie, na przykład do własnego serwera haseł.</string>
+    <string name="computer_refused">%1$s: brak dostępu do usługi tego komputera</string>
+    <string name="computer_refused_text">Jest przeznaczona tylko dla tego komputera. Po zezwoleniu spróbuj ponownie w aplikacji.</string>
+    <string name="computer_allow">Zezwól</string>
     <string name="debug">Debugowanie</string>
     <string name="debug_hint">Tylko jedna aplikacja naraz, jak «Wybierz aplikację do debugowania» w opcjach programisty Androida. Android zatrzymuje aplikację; od następnego uruchomienia działa jako aplikacja do debugowania.</string>
     <string name="installing">Instalowanie…</string>
@@ -640,6 +645,7 @@
     <string name="check_gc_none">Jądro nie oferuje userfaultfd: Android uruchamia się wolno i zużywa więcej pamięci. Użyj jądra, które to ma.</string>
     <string name="check_landlock_less">Procesy izolowane, na przykład strony internetowe, są nieco słabiej chronione (Landlock w wersji %1$s); cała reszta działa. Nowsze jądro przyniesie resztę.</string>
     <string name="check_landlock_open">Z tym jądrem aplikacje z dostępem do internetu są słabiej oddzielone od pulpitu (Landlock w wersji %1$s); procesy izolowane, na przykład strony internetowe, też są słabiej chronione. Cała reszta działa. Jądro od wersji Linux 6.12 z Landlock usuwa tę lukę.</string>
+    <string name="check_landlock_around">Aplikacje nie mają dostępu do tego, co ten komputer udostępnia tylko sobie. Na tym jądrze szkodliwa aplikacja nadal może dotrzeć do części z tego (Landlock wersja %1$s); nieco słabiej chronione są też strony internetowe. Wszystko inne działa. Nowsze jądro zamyka tę lukę.</string>
     <string name="check_sound_none">Nie działa ani PipeWire, ani PulseAudio: aplikacje są nieme. Zainstaluj i uruchom PipeWire.</string>
     <string name="check_portals_none">Portal pulpitu nie odpowiada: brak okna plików, odnośników do przeglądarki i udostępniania ekranu. Zainstaluj xdg-desktop-portal i część dla swojego pulpitu.</string>
     <string name="check_portals_less">Portalowi pulpitu brakuje %1$s; aplikacje obywają się bez tego. Część xdg-desktop-portal dla Twojego pulpitu może to dodać.</string>

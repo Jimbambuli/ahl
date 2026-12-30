@@ -44,6 +44,11 @@
     <string name="mouse_as_touch_hint">Levé tlačítko myši je prst. U her zapnuto od začátku.</string>
     <string name="mouse_gestures">Zkratky myši jako dotyková gesta</string>
     <string name="mouse_gestures_hint">Ctrl + kolečko přibližuje dvěma prsty, Ctrl + Shift + kolečko je otáčí, kolem ukazatele. Vypnuto: aplikace dostává kolečko.</string>
+    <string name="app_computer">Povolit služby tohoto počítače</string>
+    <string name="app_computer_hint">Aplikace pak dosáhne i na to, co tento počítač nabízí jen sám sobě, například na vlastní server hesel.</string>
+    <string name="computer_refused">%1$s: služba tohoto počítače nebyla dostupná</string>
+    <string name="computer_refused_text">Je určena jen pro tento počítač. Po povolení to v aplikaci zkuste znovu.</string>
+    <string name="computer_allow">Povolit</string>
     <string name="debug">Ladění</string>
     <string name="debug_hint">Vždy jen jedna aplikace, jako «Vybrat aplikaci k ladění» ve vývojářských možnostech Androidu. Android aplikaci ukončí; od dalšího spuštění běží jako ladicí aplikace.</string>
     <string name="installing">Instalace…</string>
@@ -640,6 +645,7 @@
     <string name="check_gc_none">Jádro nenabízí userfaultfd: Android se spouští pomalu a potřebuje více paměti. Použijte jádro, které ho má.</string>
     <string name="check_landlock_less">Izolované procesy, například webové stránky, jsou chráněny o něco méně (Landlock verze %1$s); vše ostatní funguje. Novější jádro přinese zbytek.</string>
     <string name="check_landlock_open">S tímto jádrem jsou aplikace s přístupem k internetu hůře odděleny od plochy (Landlock verze %1$s); méně chráněné jsou i izolované procesy, například webové stránky. Vše ostatní funguje. Jádro od verze Linux 6.12 s Landlock tuto mezeru uzavírá.</string>
+    <string name="check_landlock_around">Aplikace nemají přístup k tomu, co tento počítač nabízí jen sám sobě. Na tomto jádře se k části z toho škodlivá aplikace přesto dostane (Landlock verze %1$s); o něco méně jsou chráněny i webové stránky. Vše ostatní funguje. Novější jádro mezeru uzavře.</string>
     <string name="check_sound_none">Neběží PipeWire ani PulseAudio: aplikace jsou němé. Nainstalujte a spusťte PipeWire.</string>
     <string name="check_portals_none">Portál plochy neodpovídá: žádný dialog souborů, žádné odkazy do prohlížeče, žádné sdílení obrazovky. Nainstalujte xdg-desktop-portal a část pro svou plochu.</string>
     <string name="check_portals_less">Portálu plochy chybí %1$s; aplikace se bez toho obejdou. Část xdg-desktop-portal pro vaši plochu to může doplnit.</string>

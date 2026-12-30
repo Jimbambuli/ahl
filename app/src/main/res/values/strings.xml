@@ -44,6 +44,11 @@
     <string name="mouse_as_touch_hint">The left mouse button is a finger. On from the start for games.</string>
     <string name="mouse_gestures">Mouse shortcuts as touch gestures</string>
     <string name="mouse_gestures_hint">Ctrl + wheel zooms with two fingers, Ctrl + Shift + wheel turns them, around the pointer. Off: the app gets the wheel.</string>
+    <string name="app_computer">Allow services of this computer</string>
+    <string name="app_computer_hint">The app then also reaches what this computer offers to itself alone, such as a password server of its own.</string>
+    <string name="computer_refused">%1$s was kept from a service of this computer</string>
+    <string name="computer_refused_text">This computer offers it to itself alone. Once allowed, try again in the app.</string>
+    <string name="computer_allow">Allow</string>
     <string name="debug">Debug</string>
     <string name="debug_hint">One app at a time, as «Select debug app» in Android\'s developer options. Android stops the app; it runs as the debug app from its next start.</string>
     <string name="installing">Installing…</string>
@@ -647,6 +652,7 @@
     <string name="check_gc_none">The kernel does not offer userfaultfd: Android starts slowly and needs more memory. Use a kernel that has it.</string>
     <string name="check_landlock_less">Isolated processes, such as web pages, are protected a little less (version %1$s of Landlock); all else works. A newer kernel brings the rest.</string>
     <string name="check_landlock_open">On this kernel, apps with internet access are separated from the desktop less well (Landlock version %1$s); isolated processes, such as web pages, are protected less too. All else works. A kernel from Linux 6.12 on with Landlock closes the gap.</string>
+    <string name="check_landlock_around">Apps are kept away from what this computer offers to itself alone. On this kernel an app made to do harm can still reach some of it (Landlock version %1$s); web pages are protected a little less too. All else works. A newer kernel closes the gap.</string>
     <string name="check_sound_none">Neither PipeWire nor PulseAudio runs: apps are silent. Install and start PipeWire.</string>
     <string name="check_portals_none">The desktop\'s portal does not answer: no file dialog, no links to the browser, no screen sharing. Install xdg-desktop-portal and the part for your desktop.</string>
     <string name="check_portals_less">The desktop\'s portal lacks %1$s; apps do without. The part of xdg-desktop-portal for your desktop may add it.</string>

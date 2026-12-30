@@ -128,6 +128,10 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="records an app's frame rate until the user stops it" />
         </service>
+        <!-- an app was kept from a service of the computer: from the runtime -->
+        <receiver
+            android:name=".ComputerService"
+            android:exported="false" />
         <!-- a recording's picture for the app the user shares it with -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -44,6 +44,11 @@
     <string name="mouse_as_touch_hint">El botón izquierdo del ratón es un dedo. En los juegos, activado desde el principio.</string>
     <string name="mouse_gestures">Atajos del ratón como gestos táctiles</string>
     <string name="mouse_gestures_hint">Ctrl + rueda amplía con dos dedos, Ctrl + Mayús + rueda los gira, alrededor del puntero. Desactivado: la app recibe la rueda.</string>
+    <string name="app_computer">Permitir servicios de este ordenador</string>
+    <string name="app_computer_hint">La aplicación llega entonces también a lo que este ordenador ofrece solo para sí mismo, como un servidor de contraseñas propio.</string>
+    <string name="computer_refused">%1$s no pudo llegar a un servicio de este ordenador</string>
+    <string name="computer_refused_text">Está pensado solo para este ordenador. Después de permitirlo, vuelve a intentarlo en la aplicación.</string>
+    <string name="computer_allow">Permitir</string>
     <string name="debug">Depuración</string>
     <string name="debug_hint">Una aplicación a la vez, como «Seleccionar aplicación de depuración» en las opciones para desarrolladores de Android. Android detiene la aplicación; desde su próximo inicio se ejecuta como aplicación de depuración.</string>
     <string name="installing">Instalando…</string>
@@ -638,6 +643,7 @@
     <string name="check_gc_none">El kernel no ofrece userfaultfd: Android arranca despacio y usa más memoria. Usa un kernel que lo tenga.</string>
     <string name="check_landlock_less">Los procesos aislados, como las páginas web, están algo menos protegidos (Landlock versión %1$s); todo lo demás funciona. Un kernel más nuevo trae el resto.</string>
     <string name="check_landlock_open">Con este kernel, las apps con acceso a internet están peor separadas del escritorio (Landlock versión %1$s); los procesos aislados, como las páginas web, también están menos protegidos. Todo lo demás funciona. Un kernel a partir de Linux 6.12 con Landlock cierra esta brecha.</string>
+    <string name="check_landlock_around">Las aplicaciones no llegan a lo que este ordenador ofrece solo para sí mismo. Con este kernel, una aplicación dañina aún puede llegar a una parte (Landlock versión %1$s); las páginas web también están algo menos protegidas. Todo lo demás funciona. Un kernel más reciente cierra el hueco.</string>
     <string name="check_sound_none">No está activo ni PipeWire ni PulseAudio: las apps no suenan. Instala e inicia PipeWire.</string>
     <string name="check_portals_none">El portal del escritorio no responde: sin diálogo de archivos, sin enlaces al navegador, sin compartir pantalla. Instala xdg-desktop-portal y la parte para tu escritorio.</string>
     <string name="check_portals_less">Al portal del escritorio le falta %1$s; las apps se las arreglan sin ello. La parte de xdg-desktop-portal para tu escritorio puede añadirlo.</string>
