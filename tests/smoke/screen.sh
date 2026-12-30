@@ -26,6 +26,8 @@ untilc() { for i in $(seq $(( $3 * 10 ))); do [ $(cnt "$1") -ge $2 ] && return 0
 wake() { dumpsys power | sed -n 's/^ *mWakefulness=//p' | head -1; }
 OFF='SCREEN broadcast android.intent.action.SCREEN_OFF interactive false' ON='SCREEN broadcast android.intent.action.SCREEN_ON interactive true'
 UP='SCREEN broadcast android.intent.action.USER_PRESENT interactive true'
+# the boot's USER_PRESENT is sent (to who listens then) before the app is there: what the app gets is of a wake
+await 60 grep -q 'desktop idle: boot completed: the user is present' $O/broker.log
 start main $P/.Main
 untilc 'SCREEN first frame' 1 60
 chk "the app plays the video on its SurfaceView" "untilc 'SCREEN playing [0-9]+ s' 1 15"
