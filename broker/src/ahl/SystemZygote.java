@@ -505,7 +505,8 @@ final class SystemZygote {
             String why = z == null ? null : !z.process.isAlive() ? "its process had ended" : z.what.differs(what);
             if (z != null && why == null) return z.starting();
             removals();
-            if (z != null) { z.end(why); z.process.waitFor(); gone(List.of(z.zygote)); }   // (else the old one's processes write to the same data for a moment)
+            if (z != null) { z.end(why); z.process.waitFor(); }
+            awaitEnd(uid);   // (else the old one's processes write to the same data for a moment)
             // the sandbox's sockets serve only the processes forked for their uid (Rpc.forked)
             Rpc.checked(uid);
             Broker.serveUid(uid);
@@ -564,9 +565,20 @@ final class SystemZygote {
         }
 
         /** Until every process of the sandboxes with these zygotes is gone, 2 s at most: the first process of a pid namespace is a zombie or gone only after all others of it. */
-        private static void gone(java.util.Collection<Long> zygotes) {
-            for (long end = System.nanoTime() + 2_000_000_000L; System.nanoTime() < end && zygotes.stream().anyMatch(StorageProgram::runs); )
+        private static void gone(java.util.Collection<Long> zygotes) { goneBy(zygotes, System.nanoTime() + GONE_NS); }
+        private static void goneBy(java.util.Collection<Long> zygotes, long end) {
+            boolean left;
+            while ((left = zygotes.stream().anyMatch(StorageProgram::runs)) && System.nanoTime() < end)
                 try { Thread.sleep(5); } catch (InterruptedException e) { break; }
+            if (left) D.warn("system zygote: processes of ended sandboxes still run after " + GONE_NS / 1_000_000 + " ms, not waited for any longer");
+        }
+        private static final long GONE_NS = 2_000_000_000L;
+
+        /** The sandboxes that ended lately, whoever ended them, by uid: zygote, when */
+        private static final java.util.Map<Integer, long[]> ENDED = new java.util.HashMap<>();
+        private static void awaitEnd(int uid) {
+            long[] e = ENDED.remove(uid);
+            if (e != null && System.nanoTime() - e[1] < GONE_NS) goneBy(List.of(e[0]), e[1] + GONE_NS);   // (later the pid may be another's)
         }
 
         /** The uid whose app the sandbox with that number is (its render server's directory: venus-app-nNUMBER), -1: none's */
@@ -581,6 +593,7 @@ final class SystemZygote {
                 ended = true;
                 Reserve.later();
                 BY_UID.remove(sandbox, this);
+                if (uids == null && zygote > 0) ENDED.put(sandbox, new long[] {zygote, System.nanoTime()});
                 name = "AOSP's zygote of " + (uids == null ? "uid " + sandbox : "the system's packages");
                 endSandbox(why);
                 if (exits != null) Server.end(exits);
