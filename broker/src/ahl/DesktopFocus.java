@@ -10,7 +10,7 @@ import java.util.function.IntPredicate;
 
 /**
  * The desktop's active window as Android's focused task. The desktop's word may be late: an app's window is told active when the app
- * has started the next one already. While that newer task has no window yet, the word is held, so the task before does not come over it
+ * has started the next one already. While that newer task has no window yet, or the desktop has not answered for it, the word is held, so the task before does not come over it
  * for a moment, and made up for as soon as the desktop has answered for the new window, that task is gone, or MOST ms have passed.
  */
 final class DesktopFocus {
@@ -24,6 +24,8 @@ final class DesktopFocus {
     // the task to focus (0: none held), the newer one it waits for, until when at most
     private int held, newer;
     private long until;
+    private int fresh;   // the task whose window was shown last, not yet answered for until freshUntil
+    private long freshUntil;
     private ScheduledFuture<?> due;
 
     DesktopFocus(ActivityTaskManagerService atm, ScheduledExecutorService later, IntPredicate shown) {
@@ -53,18 +55,20 @@ final class DesktopFocus {
         }
     }
 
-    /** the desktop did not activate the new window of task id at its first frame: task active keeps the focus, unless it may still answer */
-    void refused(int id, int active) {
+    /** the desktop has not activated the new window of task id at its first frame, task before is active: that one gets the focus if no other word comes */
+    void refused(int id, int before) {
         synchronized (atm.getGlobalLock()) {
-            if (held != 0 && newer == id) held = active;
-            else atm.setFocusedTask(active);
+            if (active == id) return;
+            if (starting() == id) hold(before, id); else atm.setFocusedTask(before);
         }
     }
 
     /** task id has its window: the desktop's word for it comes now or not at all */
     void shown(int id) {
         synchronized (atm.getGlobalLock()) {
-            if (held != 0 && newer == id) plan(Math.min(until, SystemClock.uptimeMillis() + ANSWER));
+            fresh = id;
+            freshUntil = SystemClock.uptimeMillis() + ANSWER;
+            if (held != 0 && newer == id) plan(until = Math.min(until, freshUntil));
         }
     }
 
@@ -84,10 +88,10 @@ final class DesktopFocus {
     }
 
     private void hold(int id, int by) {
-        boolean first = held == 0;
+        long most = by == fresh ? freshUntil : SystemClock.uptimeMillis() + MOST;
+        if (held == 0 || most < until) plan(until = most);
         held = id;
         newer = by;
-        if (first) plan(until = SystemClock.uptimeMillis() + MOST);
     }
 
     private void plan(long at) {
@@ -112,11 +116,11 @@ final class DesktopFocus {
         D.log("desktop tasks: the focus of task " + id + " made up for: " + why);
     }
 
-    /** the task in front of Android's whose window has shown nothing yet; 0: none */
+    /** the task in front of Android's whose window has shown nothing yet, or just now; 0: none */
     private int starting() {
         android.app.ActivityTaskManager.RootTaskInfo top;
         try { top = atm.getFocusedRootTaskInfo(); } catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
-        if (top == null || shown.test(top.taskId)) return 0;
+        if (top == null || shown.test(top.taskId) && (top.taskId != fresh || SystemClock.uptimeMillis() >= freshUntil)) return 0;
         int type = top.configuration.windowConfiguration.getActivityType();
         return type == WindowConfiguration.ACTIVITY_TYPE_STANDARD || type == WindowConfiguration.ACTIVITY_TYPE_UNDEFINED ? top.taskId : 0;
     }
