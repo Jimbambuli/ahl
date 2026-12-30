@@ -14,13 +14,7 @@ n=; for p in xdg-dbus-proxy; do command -v $p > /dev/null || n+=" $p"; done; chk
 chk "root's files, no setuid, none others may write" '! find $L /usr/bin/ahl ! -user root -o -perm /6000 -o ! -type l -perm /0002 | grep -q .'
 ls $L/own/bin | tr '\n' ' '; echo; ls -l /etc/apparmor.d/ahl-package 2> /dev/null
 ls /usr/share/vulkan/icd.d 2> /dev/null | tr '\n' ' '; echo
-# beside the packages only for the test: a compositor, a session at the seat (a login at tty1), a Vulkan driver where the package only names it
-case $KIND in deb) g="weston dbus-user-session fonts-dejavu-core";; rpm) g="weston dbus-daemon dejavu-sans-fonts";; pkg) g="weston ttf-dejavu vulkan-swrast";; apk) g="weston weston-backend-headless weston-shell-desktop dbus font-dejavu mesa-vulkan-swrast";; esac
-add $g > $O/gear 2>&1 || { echo "FAIL the compositor"; tail -5 $O/gear; exit 1; }
-if command -v systemctl > /dev/null; then
-  $SU mkdir -p /etc/systemd/system/getty@tty1.service.d; printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin %s --noclear tty1 linux\n' $(id -un) | $SU tee /etc/systemd/system/getty@tty1.service.d/a.conf > /dev/null
-  $SU systemctl daemon-reload; $SU systemctl restart getty@tty1; sleep 4
-fi
+gear || exit 1
 T=$HOME/user; mkdir -p $T/xdg $T/home; chmod 700 $T/xdg
 export O HOME=$T/home XDG_RUNTIME_DIR=$T/xdg XDG_DATA_HOME=$T/home/.local/share XDG_CONFIG_HOME=$T/home/.config XDG_CACHE_HOME=$T/home/.cache AHL_SPLASH=0 V1 V2 IN=$OLDPWD/in
 unset DBUS_SESSION_BUS_ADDRESS DISPLAY
