@@ -1293,6 +1293,8 @@ android.server.wm.activity.lifecycle.ActivityLifecycleTests#testTranslucentMoved
 android.display.cts.DisplayEventDeliveryTest#testDisplayEvents
 
 [the lock screen is the desktop's (vendor/ahl/desktopfiles DesktopKeyguard): ActivityTaskManager's lock screen is not set, so no keyguard shows over Android's tasks after the display's sleep, and activities behind it are not stopped]
+android.server.wm.activity.ActivityVisibilityTests#testTurnScreenOnActivity
+android.server.wm.activity.ActivityVisibilityTests#testTurnScreenOnAttrWithLockScreen
 android.server.wm.activity.lifecycle.ActivityLifecycleTopResumedStateTests#testTopPositionRemovedBehindLockScreen
 android.server.wm.keyguard.KeyguardLockedTests#testDismissKeyguard
 android.server.wm.keyguard.KeyguardLockedTests#testDismissKeyguardPipActivity
@@ -1805,3 +1807,6 @@ android.os.cts.FileObserverLegacyPathTest#testCreateFile
 
 [btrfs counts no inodes: statfs gives 0 (the desktop's file system)]
 android.os.cts.EnvironmentTest#testSaneInodes
+
+[the input method has no window (vendor/ahl/inputmethod DesktopInputMethod): the desktop's own shows its panel or keyboard, so nothing of it moves in over the app's window and showing it animates no insets]
+android.server.wm.insets.WindowInsetsAnimationListenerTests#testWindowInsetsAnimationListener_offThreadAnimation
