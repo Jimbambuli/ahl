@@ -146,6 +146,12 @@ chk "the preloaded libraries resolve the C library's functions while the process
   "grep -qE '^dlsym: before main [1-9][0-9]*, after 0\$' $O/preload.txt && grep -qx 'rc 0' $O/preload.txt"
 chk "... and each call the kernel refuses succeeds without effect (niceness, scheduling policy, wake-up alarm clock, a file's owner)" \
   "[ \$(grep -cE '^(setpriority|sched_setscheduler|timerfd_create|chown|lchown|fchown|fchownat): rc 0\$' $O/preload.txt) = 14 ]"
+# (with a kernel that keeps no names of anonymous mappings, as Fedora's, malloc() between the call and the message left EINVAL)
+for l in none ids; do
+  timeout 30 bwrap --unshare-all --die-with-parent --cap-drop ALL --ro-bind $DV/system /system --ro-bind $DV/apex /apex --ro-bind $AHL_RUN/device/pub/linkerconfig /linkerconfig \
+    --proc /proc --dev /dev --clearenv $([ $l = none ] || echo "--setenv LD_PRELOAD /system/lib64/libahl_d_$l.so") /system/bin/ls /missing > $O/errno-$l.txt 2>&1
+done
+chk "a system program's errno outlives a malloc(): $(cat $O/errno-ids.txt) (without libahl_d_ids: $(cat $O/errno-none.txt))" "grep -q 'No such file or directory' $O/errno-ids.txt"
 tree() { local p; for p in "$@"; do echo $p; tree $(pgrep -P $p); done; }
 HP=$(tree $(pgrep -s $BW -f "/dev/socket/hal-") | sort -u | xargs); echo "HAL processes: $HP" >> $O/lookup.txt
 exec 9>&-
