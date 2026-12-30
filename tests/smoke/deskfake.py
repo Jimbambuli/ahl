@@ -11,6 +11,7 @@ closed). Commands on stdin: "secret VALUE|-" (the keyring's secret for the porta
 the start), "idle|lock|saver|sleep|shutdown true|false" (logind's PropertiesChanged with the session's changed
 properties, as logind sends them; the screen saver's ActiveChanged; logind's PrepareForSleep, PrepareForShutdown), "portal new" (the portal ended and another one runs).
 "lid|mains true|false": the manager's LidClosed and OnExternalPower. With LID (true, false: whether the computer has one) UPower is there too and says so.
+"delaymax MS": the manager's InhibitDelayMaxUSec, 5000 as its default.
 usage: deskfake.py gnome|kde PATH [LID] (the buses' sockets: PATH.sys, PATH.ses)"""
 import os, subprocess, sys
 from gi.repository import Gio, GLib
@@ -33,7 +34,7 @@ OBJ = {
     ('/org/freedesktop/login1/user/self', LG + '.User'): {'Display': GLib.Variant('(so)', ('2', SESSION))},
     (SESSION, LG + '.Session'): {'Id': var('"2"'), 'Type': var('"wayland"'), 'Class': var('"user"'), 'Active': var('true'),
                                  'IdleHint': var('false'), 'IdleSinceHint': var('uint64 0'), 'LockedHint': var('false')},
-    ('/org/freedesktop/login1', LG + '.Manager'): {'LidClosed': var('false'), 'OnExternalPower': var('true')},
+    ('/org/freedesktop/login1', LG + '.Manager'): {'LidClosed': var('false'), 'OnExternalPower': var('true'), 'InhibitDelayMaxUSec': GLib.Variant('t', 5000000)},
 }
 UP = 'org.freedesktop.UPower'
 if len(sys.argv) > 3: OBJ[('/org/freedesktop/UPower', UP)] = {'LidIsPresent': var(sys.argv[3]), 'OnBattery': var('false')}
@@ -121,11 +122,13 @@ loop = GLib.MainLoop()
 def changed(d):
     OBJ[(SESSION, LG + '.Session')].update(d)
     sysc.emit_signal(None, SESSION, 'org.freedesktop.DBus.Properties', 'PropertiesChanged', GLib.Variant('(sa{sv}as)', (LG + '.Session', d, [])))
+stdin = open(0, 'rb', buffering=0, closefd=False)   # no line stays in a buffer the main loop does not see
 def cmd():
-    l = sys.stdin.readline()
+    l = stdin.readline().decode()
     if not l: loop.quit(); return False
     a = l.split(); v = a[1] == 'true'
     if a[0] == 'secret': secret[0] = None if a[1] == '-' else l.split(None, 1)[1].strip().encode()
+    elif a[0] == 'delaymax': OBJ[('/org/freedesktop/login1', LG + '.Manager')]['InhibitDelayMaxUSec'] = GLib.Variant('t', int(a[1]) * 1000)
     elif a[0] == 'portal': portal_new()
     elif a[0] in ('lid', 'mains'): OBJ[('/org/freedesktop/login1', LG + '.Manager')][{'lid': 'LidClosed', 'mains': 'OnExternalPower'}[a[0]]] = GLib.Variant('b', v)
     elif a[0] == 'idle': changed({'IdleHint': GLib.Variant('b', v), 'IdleSinceHint': GLib.Variant('t', GLib.get_real_time() if v else 0)})
@@ -137,7 +140,7 @@ def cmd():
         for path in ('/org/freedesktop/ScreenSaver', '/ScreenSaver'): sesc.emit_signal(None, path, 'org.freedesktop.ScreenSaver', 'ActiveChanged', GLib.Variant('(b)', (v,)))
     out('done', l.strip())
     return True
-GLib.unix_fd_add_full(0, sys.stdin.fileno(), GLib.IO_IN | GLib.IO_HUP, lambda fd, c, *u: cmd())
+GLib.unix_fd_add_full(0, 0, GLib.IO_IN | GLib.IO_HUP, lambda fd, c, *u: cmd())
 GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 15, loop.quit)
 try: loop.run()
 finally: sysd.terminate(); sesd.terminate()

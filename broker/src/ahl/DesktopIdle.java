@@ -25,6 +25,10 @@ final class DesktopIdle {
     /** WindowManager has enabled the display: put to sleep before, its boot waits for a home that is never drawn, 30 s */
     private boolean displayOn;
     private ParcelFileDescriptor sleepDelay;
+    /** how long logind waits for the delay inhibitors, as it said last */
+    private long delayMaxMs = 5_000;
+    /** goToSleep put the display to sleep and SCREEN_OFF, which Android sends once it is off, has not come yet */
+    private volatile boolean goingOff;
     private java.io.Closeable held;   // the apps, stopped while the machine sleeps: the system bus' thread only
     private Dbus sessionBus;
     private Object inhibitor;   // it, the service that has it, both ends of its connection (Dbus.pair), and whether Android wants one: inhibits' thread only
@@ -44,6 +48,9 @@ final class DesktopIdle {
     static void start(Context ctx) {
         DesktopIdle d = new DesktopIdle(ctx);
         d.presentAtBoot = true;
+        ctx.registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(Context c, android.content.Intent i) { d.goingOff = false; }
+        }, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF));
         d.logind();
         DesktopAlarm.start(ctx);
         d.screenSaver();
@@ -95,13 +102,14 @@ final class DesktopIdle {
     private void logind() {
         Dbus bus;
         try { bus = Dbus.system(); } catch (Dbus.Error e) { D.warn("broker: desktop idle: no system bus: " + e.getMessage()); return; }
-        // the machine's sleep: the display goes to sleep, the apps are told and then stopped, then logind may go on (the delay inhibitor is closed; it waits 5 s at most)
+        // the machine's sleep: the display goes to sleep, the apps are told and then stopped, then logind may go on (the delay inhibitor is closed; it waits InhibitDelayMaxSec at most)
         bus.subscribe(LOGIN, LOGIN_PATH, LOGIN + ".Manager", "PrepareForSleep", (p, i, m, a) -> {
+            final long t0 = System.nanoTime();
             boolean before = (Boolean) a[0];
             DesktopAlarm.sleep(bus, before);
             if (!before) { sleepDelay(bus); hold(false); }
             update(null, null, null, before, "machine sleep");
-            if (before) { settle(); hold(true); closeSleepDelay(); }
+            if (before) { settle(t0); hold(true); closeSleepDelay(); }
         });
         sleepDelay(bus);
         String session;
@@ -127,15 +135,19 @@ final class DesktopIdle {
         } catch (Dbus.Error e) { D.warn("broker: desktop idle: logind session " + session + ": " + e.getMessage()); }
     }
 
-    private static final long DISPLAY_OFF_MS = 1_000, APPS_READY_MS = 500;
+    // what is left of logind's delay for the apps after the display: their main threads, then their processes stopped (the storage program takes 2 s at most)
+    private static final long APPS_READY_MS = 500, APPS_MS = APPS_READY_MS + 2_000;
 
-    /** Android's display is off (a call may keep it on), and the apps' main threads have done what they were sent for it: the activities' stop, SCREEN_OFF, and the
+    /** Android's display is off and SCREEN_OFF on its way (unless a call's wake lock keeps it on: then it is not going off), and the apps' main threads have done what they were sent for it: the activities' stop, SCREEN_OFF, and the
      *  focus lost, an input event whose missing answer would be an ANR after 5 s awake */
-    private void settle() {
-        final long t0 = System.nanoTime();
+    private void settle(long t0) {
         final Display d = ctx.getSystemService(android.hardware.display.DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
-        while (d.getState() != Display.STATE_OFF && D.ms(t0) < DISPLAY_OFF_MS) SystemClock.sleep(10);
+        final long limit;
+        synchronized (this) { limit = Math.max(delayMaxMs - APPS_MS, delayMaxMs / 3); }
+        // (Display.getState says off before the display is)
+        while ((goingOff || d.getState() != Display.STATE_OFF) && !power.isInteractive() && D.ms(t0) < limit) SystemClock.sleep(5);
         final long off = D.ms(t0);
+        final boolean isOff = !goingOff && d.getState() == Display.STATE_OFF;
         Thread t = new Thread(() -> {
             try {
                 android.view.WindowManagerGlobal.getWindowManagerService().syncInputTransactions(false);
@@ -146,7 +158,7 @@ final class DesktopIdle {
         }, "apps before sleep");
         t.setDaemon(true); t.start();   // (one busy app would hold it up)
         try { t.join(APPS_READY_MS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-        D.log("broker: desktop idle: machine sleep: the display is " + (d.getState() == Display.STATE_OFF ? "off" : "still on") + " after " + off + " ms, the apps "
+        D.log("broker: desktop idle: machine sleep: the display is " + (isOff ? "off" : "still on") + " after " + off + " ms (limit " + limit + "), the apps "
                 + (t.isAlive() ? "are still busy" : "know") + " after " + D.ms(t0) + " ms");
     }
 
@@ -155,8 +167,16 @@ final class DesktopIdle {
         held = on ? StorageProgram.hold() : null;
     }
 
+    /** the display to sleep; called with this object's lock */
+    private void toSleep() {
+        if (power.isInteractive()) goingOff = true;
+        power.goToSleep(SystemClock.uptimeMillis(), PowerManager.GO_TO_SLEEP_REASON_APPLICATION, PowerManager.GO_TO_SLEEP_FLAG_NO_DOZE);
+    }
+
     private synchronized void sleepDelay(Dbus bus) {
         if (sleepDelay != null) return;
+        try { delayMaxMs = ((Number) bus.get(LOGIN, LOGIN_PATH, LOGIN + ".Manager", "InhibitDelayMaxUSec")).longValue() / 1000; }
+        catch (Dbus.Error | RuntimeException e) { D.warn("broker: desktop idle: logind's InhibitDelayMaxSec, " + delayMaxMs + " ms taken: " + e.getMessage()); }
         try {
             Object fd = bus.call(LOGIN, LOGIN_PATH, LOGIN + ".Manager", "Inhibit", "ssss", "sleep", NAME, "Android's display goes to sleep first", "delay")[0];
             sleepDelay = ParcelFileDescriptor.adoptFd(((Number) fd).intValue());
@@ -190,7 +210,7 @@ final class DesktopIdle {
             boolean on = policy == PowerManager.SCREEN_TIMEOUT_KEEP_DISPLAY_ON;
             inhibit(on);
             // the wake lock that woke the display on a locked desktop (a call's) has ended: there is no screen timeout
-            if (!on) synchronized (this) { if (asleep) power.goToSleep(SystemClock.uptimeMillis(), PowerManager.GO_TO_SLEEP_REASON_APPLICATION, PowerManager.GO_TO_SLEEP_FLAG_NO_DOZE); }
+            if (!on) synchronized (this) { if (asleep) toSleep(); }
         });
     }
 
@@ -242,7 +262,7 @@ final class DesktopIdle {
         if (away == asleep) { D.log("broker: desktop idle: " + from + ": " + state); DesktopKey.desktop(locked || saver || sleeping, !displayOn && !awayDesktop()); return; }
         asleep = away;
         D.log("broker: desktop idle: " + from + ": " + state + ": display " + (away ? "to sleep" : "awake"));
-        if (away) power.goToSleep(SystemClock.uptimeMillis(), PowerManager.GO_TO_SLEEP_REASON_APPLICATION, PowerManager.GO_TO_SLEEP_FLAG_NO_DOZE);
+        if (away) toSleep();
         else power.wakeUp(SystemClock.uptimeMillis(), PowerManager.WAKE_REASON_APPLICATION, "ahl: desktop session active");
         DesktopKey.desktop(locked || saver || sleeping, !away);
         if (!away) userPresent(from);
