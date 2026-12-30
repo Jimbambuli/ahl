@@ -1,0 +1,12 @@
+// The guest libraries the translator's own package (frameworks/libs/binary_translation, for riscv64) does not name: Soong of Android 17
+// makes a library's shared variant only for a module that depends on it, so the arm64 libgui.so and libm.so were missing from the image.
+ndk_translation_package {
+    name: "ahl_arm64_guest_libraries",
+    compile_multilib: "both",
+    native_bridge_supported: true,
+    native_bridge_deps: [
+        "libgui_digitalis_guest_stub",
+        "libnative_bridge_guest_libm",
+    ],
+    generate_build_files: false,
+}

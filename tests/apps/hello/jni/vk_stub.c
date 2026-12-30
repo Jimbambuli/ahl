@@ -1,6 +1,8 @@
-/* Link-time stand-ins for the NDK's libvulkan.so, libandroid.so and libnativewindow.so: only the names matter. */
+/* Link-time stand-ins for the NDK's libvulkan.so, libandroid.so, libnativewindow.so and libEGL.so: only the names matter. */
 #define S(n) void n(void) {}
-#if defined(STUB_NATIVEWINDOW)
+#if defined(STUB_EGL)
+S(eglCreateNativeClientBufferANDROID)
+#elif defined(STUB_NATIVEWINDOW)
 S(ANativeWindow_setBuffersTransform)
 #elif defined(STUB_ANDROID)
 S(ANativeWindow_fromSurface) S(ANativeWindow_release) S(ANativeWindow_setBuffersGeometry) S(ANativeWindow_lock) S(ANativeWindow_unlockAndPost) S(ALooper_forThread)

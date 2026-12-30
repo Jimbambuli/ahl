@@ -62,6 +62,8 @@ if [ "$mode" = in ]; then
   # system's measure of every process (dumpsys meminfo: Debug.getMemoryInfo in the broker, from the descriptor of the start)
   run $A --es step smaps; wait_done $A smaps
   timeout 120 /app/ahl/own/bin/ahl sandbox am cmd dumpsys meminfo > $O/meminfo.txt 2>&1
+  # ... and its brief measure (dumpsys meminfo --oom: Debug.getPss, smaps_rollup's fields from the same descriptor)
+  timeout 120 /app/ahl/own/bin/ahl sandbox am cmd dumpsys meminfo --oom > $O/meminfo-oom.txt 2>&1
   echo "pids broker $BP $A $PA inner $IA zygote $ZA $AB $PB inner $IB zygote $ZB" > $O/ns.txt
   { echo "ns self $$ pidns $(readlink /proc/self/ns/pid) mntns $(readlink /proc/self/ns/mnt) userns $(readlink /proc/self/ns/user)"
     row broker $BP; row $A $PA; row $A-zygote $ZA; row $AB $PB; row $AB-zygote $ZB
@@ -362,6 +364,8 @@ if [ "$mode" = check ]; then
     "[ \$(grep -c '^NSP smaps $A sent ' $O/app-a.txt) = 4 ] && [ \$(refused 'it handed one over already') = 1 ] && [ \$(refused 'not a file of procfs') = 2 ] && [ \$(refused 'not its own smaps') = 1 ]"
   pss() { awk '/^Total PSS by process/ {p = 1; next} p && /^$/ {p = 0} p' $O/meminfo.txt | sed -n "s/^ *\([0-9,]*\)K: $A (pid $PA[ )].*/\1/p" | tr -d ,; }
   chk "dumpsys meminfo: the app's PSS as the system measures it, more than 0 and not the file's 999999 kB" "p=\$(pss) && [ -n \"\$p\" ] && [ \"\$p\" -gt 0 ] && [ \"\$p\" -lt 999999 ]"
+  oompss() { awk '/^Total PSS by OOM adjustment/ {p = 1; next} p && /^$/ {p = 0} p' $O/meminfo-oom.txt | sed -n "s/^ *\([0-9,]*\)K: $A (pid $PA[ )].*/\1/p" | tr -d ,; }
+  chk "dumpsys meminfo --oom: the app's PSS by Debug.getPss, more than 0 and not the file's 999999 kB (a process without one is left out)" "p=\$(oompss) && [ -n \"\$p\" ] && [ \"\$p\" -gt 0 ] && [ \"\$p\" -lt 999999 ]"
   # a flood of another sandbox's socket (isoapp: four threads for 20 s, its queue full) holds no hand-over and no start of isoapp2
   PB2=$(sed -n "s/^restarted $AB \([0-9]*\) .*/\1/p" $O/ns.txt)
   echo "note flood: $(grep -m1 '^NSP flood .* ended ' $O/app-a.txt | cut -d' ' -f4-)" >> $O/summary.txt

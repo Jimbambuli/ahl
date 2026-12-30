@@ -75,6 +75,7 @@ native_stubs() {
     stub $t vulkan $jni/vk_stub.c
     stub $t android -DSTUB_ANDROID $jni/vk_stub.c
     stub $t nativewindow -DSTUB_NATIVEWINDOW $jni/vk_stub.c
+    stub $t EGL -DSTUB_EGL $jni/vk_stub.c
   done
 }
 # The NDK Soong makes has the start and end files of a program for the architecture's own code; else they are bionic's intermediates
@@ -101,6 +102,7 @@ hello() {
   for a in $A_APP_ABIS; do
     app_library hello $a 29 hellojni -O2 -isystem $X/external/vulkan-headers/include $NATIVE $WINDOW $APPS/hello/jni/hello_jni.c $APPS/hello/jni/hello_vk.c \
       -lc -lvulkan -landroid -lnativewindow
+    app_library hello $a 29 helloegl -O2 $APPS/hello/jni/hello_egl.c -lc -lEGL
   done
   with_libs hello hello
   resources overlay.zip $APPS/hello/overlay-res

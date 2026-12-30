@@ -1,4 +1,4 @@
-// The pids and tids of an app's own pid namespace, as the system's services translate them: compiled into services.core, which calls it
+// The pids and tids of an app's own pid namespace, as the system's services translate them and keep them with exit records: compiled into services.core, which calls it
 // (frameworks/base the-pids-an-app-knows-itself-by). The licence is that of the services.
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],
