@@ -14,7 +14,7 @@ Please test only on your own machine and with your own data.
 
 | Version | Gets fixes |
 | --- | --- |
-| the newest release, also a beta | yes, with the next release |
+| the newest release | yes, with the next release |
 | the branch `main` | yes |
 | older releases | no: please update |
 

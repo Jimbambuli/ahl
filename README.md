@@ -8,7 +8,7 @@
 **Android™ apps on the Linux desktop.** Each app is a window of your desktop and runs in a sandbox of its own. No root, no
 virtual machine, no kernel module.
 
-**[Website](https://jimbambuli.github.io/ahl/)** · **[Download](https://github.com/Jimbambuli/ahl/releases)** ·
+**[Website](https://jimbambuli.github.io/ahl/)** · **[Download](https://github.com/Jimbambuli/ahl/releases/latest)** ·
 [What works](#what-works) · [Known limits](#known-limits) · [Questions](#questions)
 
 | Asphalt | Angry Birds 2 |
@@ -19,17 +19,15 @@ virtual machine, no kernel module.
 |---|---|---|
 | ![Duolingo with a Spanish lesson](docs/img/duolingo.webp) | ![Shazam, ready to listen](docs/img/shazam.webp) | ![Snapseed with its welcome screen](docs/img/snapseed.webp) |
 
-AHL runs the framework of the Android Open Source Project (version 16) itself, with a list of patches.
-
-> **This is a beta (1.0 Beta 1).** Expect bugs, and keep a copy of data you cannot lose.
+AHL runs the framework of the Android Open Source Project (version 17) itself, with a list of patches.
 
 ## Install
 
 You need a 64-bit PC (x86_64) or ARM computer (arm64) with glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40 or later), a
 Wayland desktop (tested with KDE Plasma and GNOME), FUSE 3 and a graphics card with a Vulkan driver.
 
-Take the AppImage for your computer from the [releases](https://github.com/Jimbambuli/ahl/releases): `ahl-x86_64.AppImage` for a PC,
-`ahl-aarch64.AppImage` for ARM. Allow it to run in the file manager (Properties) and double-click it, or:
+Take the AppImage for your computer: [`ahl-x86_64.AppImage`](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-x86_64.AppImage) for a PC,
+[`ahl-aarch64.AppImage`](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-aarch64.AppImage) for ARM. Allow it to run in the file manager (Properties) and double-click it, or:
 
 ```
 chmod +x ahl-x86_64.AppImage
@@ -39,6 +37,11 @@ chmod +x ahl-x86_64.AppImage
 On Ubuntu, AHL asks once for your password: Ubuntu lets only programs with a profile make sandboxes.
 
 Updates come through AHL Settings, **Updates**: only what changed is downloaded.
+
+### As a package
+
+For a PC there are packages for Debian 13, Ubuntu 24.04 and 26.04, Fedora 45, openSUSE Tumbleweed, Arch Linux and Alpine 3.24, with a package
+source each: AHL then comes with the system's own updates. [How to add the source](runtime/docs/packaging.md#the-package-sources).
 
 ## First steps
 
@@ -61,7 +64,6 @@ Updates come through AHL Settings, **Updates**: only what changed is downloaded.
 - **Play Integrity** and **Widevine** are not there. Apps that insist on them do not work, or not fully.
 - **A game closes right after it has loaded, with microG:** decline its sign-in to Google Play Games. microG does not offer everything
   some games ask of it.
-- **A game made with Unity** sometimes stays on an empty window when it starts: close it and start it again.
 - **32-bit apps** do not run: AHL is 64-bit only.
 - **No phone calls and no mobile data** through AHL. SIM, network state and SMS come from the desktop's modem.
 - **No VPN apps.** AHL uses the desktop's network.
@@ -101,14 +103,15 @@ AHL has no account, no telemetry and no advertising. Apps talk to their own serv
 | `nominatim.openstreetmap.org` | when you search for a place | the place's coordinates |
 | `tile.openstreetmap.org` | when you switch on the detailed map | map tiles |
 | `api.opentopodata.org` | when you look up an altitude | the altitude |
+| `www.gstatic.com` | daily, unless you switch it off under Privacy | Android's list by which apps notice forged servers (Certificate Transparency) |
 | `jimbambuli.github.io`, `github.com` | when AHL looks for updates (you choose how often, or never) | updates |
 
 </details>
 
 ## Build it yourself
 
-The branch `main` is on its way to Android 17 and to Beta 2: it changes daily and is not finished. For the released Beta 1 (Android 16) check out the tag
-`v1.0.0-beta.1`. For `main` you also need Rust 1.85 or newer; `runtime/make-ahl check` names what is missing.
+The branch `main` changes daily. For a released version check out its tag, `v` and the version. You need Rust 1.85 or newer; `runtime/make-ahl check` names
+what is missing.
 
 ```
 git clone https://github.com/Jimbambuli/ahl

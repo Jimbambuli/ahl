@@ -23,7 +23,7 @@ After a change `runtime/make-ahl build` builds again only what the change touche
 
 | You change | Enough to see whether it builds |
 | --- | --- |
-| `runtime/rust/` (the Linux side; from Beta 2 on) | `runtime/make-ahl linux`: a minute or two, without AOSP; needs Rust 1.85 or newer |
+| `runtime/rust/` (the Linux side) | `runtime/make-ahl linux`: a minute or two, without AOSP; needs Rust 1.85 or newer |
 | `runtime/broker/src/` | `runtime/make-ahl build --only broker` |
 | `runtime/aosp/vendor/ahl/`, `runtime/aosp/patches/`, `runtime/broker/jni/` | `runtime/make-ahl build --only device` |
 | `settings/` | Gradle alone: [settings/README.md](settings/README.md), "Building" |

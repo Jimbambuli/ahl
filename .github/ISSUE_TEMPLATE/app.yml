@@ -44,7 +44,7 @@ body:
     attributes:
       label: Version of AHL
       description: AHL Settings, About AHL
-      placeholder: 1.0 Beta 1
+      placeholder: 2026.12.31-0003
     validations:
       required: true
   - type: input

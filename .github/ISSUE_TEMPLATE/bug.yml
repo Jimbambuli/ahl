@@ -27,7 +27,7 @@ body:
     attributes:
       label: Version of AHL
       description: AHL Settings, About AHL. Please also say whether it is the AppImage, a package or your own build.
-      placeholder: 1.0 Beta 1, AppImage
+      placeholder: 2026.12.31-0003, AppImage
     validations:
       required: true
   - type: input

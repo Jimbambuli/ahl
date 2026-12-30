@@ -4,8 +4,6 @@ AHL runs Android apps as windows of a Linux desktop. It does not imitate Android
 Android Open Source Project (AOSP), and gives them what they expect of a device from the Linux desktop below. There is no virtual machine, no root and no
 kernel module. This page explains the parts and how they work together. Paths are those of this repository.
 
-*This page describes 1.0 Beta 2. In Beta 1 the parts were the same, but the programs of the Linux side were C and shell scripts, in other folders.*
-
 ![The parts of AHL: the Linux desktop with compositor, sound server, D-Bus services and GPU; below it AHL's sandbox with the composer HAL, helpers, render servers, Android's native services, the broker, and a sandbox for each app](img/architecture.svg)
 
 Blue: AHL's own programs. Green: Android's, some with a part of AHL's own in them. Purple: the app's own code. Grey: the desktop.
