@@ -1,0 +1,10 @@
+# smoke part soundstart: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=3
+order=148
+files="soundstart.sh world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-soundstart   # USB sound devices plugged in before the world starts
+  if guard $O env bash $TREE/broker/soundstart.sh $TREE $O > $O.txt 2>&1; then echo "soundstart ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "soundstart FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed soundstart; fi
+}

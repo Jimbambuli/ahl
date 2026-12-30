@@ -356,7 +356,6 @@ final class SystemServices {
         steps.put("audio", () -> {
             ssm.startService("com.android.server.audio.AudioService$Lifecycle");
             AppAudio.start(ctx, ams);
-            AudioDevices.start(ctx);
         });
         steps.put("soundtriggermiddleware", () -> ssm.startService("com.android.server.soundtrigger_middleware.SoundTriggerMiddlewareService$Lifecycle"));
         // the desktop's MIDI devices are ahl.DesktopMidi's
@@ -503,6 +502,7 @@ final class SystemServices {
                 try { hardwarePackages(); }
                 catch (Throwable e) { D.warn("system services: packages of hardware: " + android.util.Log.getStackTraceString(e)); }
                 ssm.startBootPhase(trace, SystemService.PHASE_ACTIVITY_MANAGER_READY);
+                AudioDevices.start(ctx);   // as UsbService and InputManagerService in this phase: AudioService broadcasts for a device, which AMS refuses before
                 ams.startObservingNativeCrashes();
                 try { ams.setAppOpsPolicy(new com.android.server.policy.AppOpsPolicy(ctx)); }
                 catch (Throwable e) { D.warn("system services: app ops policy: " + android.util.Log.getStackTraceString(e)); }
