@@ -225,7 +225,7 @@ void State::layout(Display* display, int64_t now) {
         }
         if (t->awaitsSize != 0 && resized) {   // the size restored, or the one Android gave it: this frame is its window's first
             t->resizing = false;
-            configureFirst(t.get(), t->configureSerial);
+            configureFirst(t.get(), t->configures.back().serial);
         }
         if (t->hidden) {   // Android shows the hidden task again: its window shows its frames again
             t->hidden = false;
@@ -583,14 +583,11 @@ void State::commit(Task* t) {
     for (auto& [id, p] : planes)
         if (p->task == t->id && !p->colour && p->current != nullptr && p->current->params != nullptr) t->waits = true;
     if (t->waits) return;
-    if (t->configureSerial != 0 && t->xsurface != nullptr && (t->w != t->sinceW || t->h != t->sinceH)) {   // the configure's answer
-        xdg_surface_ack_configure(t->xsurface, t->configureSerial);
-        t->configureSerial = 0;
-    }
     if (t->resizing && (t->w != t->fromW || t->h != t->fromH)) {   // the broker's resize is answered: the next size, if any
         t->resizing = false;
         resize(t);
     }
+    answer(t);
     const int32_t m = t->inset();
     const bool moved = m != t->margin;   // the window's place in its surface changed: every subsurface moves with it
     if (moved)

@@ -93,7 +93,7 @@ void State::outputDone(Output* o) {
             t->askedH = std::max(1, static_cast<int32_t>(std::lround(t->h / before)));
             resize(t.get());
         }
-        if (t->shown && t->configureSerial == 0) commit(t.get());   // the window at its new logical size now
+        if (t->shown && t->configures.empty()) commit(t.get());   // the window at its new logical size now
     }
 }
 
