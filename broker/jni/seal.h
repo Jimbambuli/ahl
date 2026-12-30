@@ -230,6 +230,10 @@ static int32_t seal_seccomp(int32_t listen) {
 #define ONE(nr) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 5), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])), \
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 1, 0), BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, 0x80000000u, 0, 1), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM), \
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
+// an open file's flags (FS_IOC_SETFLAGS, FS_IOC_FSSETXATTR), for which one open for reading is enough
+#define NOT_FLAGS BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_ioctl, 0, 5), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[1])), \
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x40086602, 1, 0), BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x401c5820, 0, 1), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM), \
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
 // PR_SET_DUMPABLE other than 0: the app's processes have its kernel uid too and could read its memory
 #define NOT_DUMPABLE BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_prctl, 0, 6), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])), \
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, PR_SET_DUMPABLE, 0, 3), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[1])), \
@@ -265,7 +269,8 @@ static int32_t seal_seccomp(int32_t listen) {
         NOT(SYS_move_mount, EPERM), NOT(SYS_open_tree, EPERM), NOT(SYS_fsopen, EPERM), NOT(SYS_fsmount, EPERM), NOT(SYS_mount_setattr, EPERM), NOT(SYS_clone3, ENOSYS),
         // metadata of files, truncate; SysV and POSIX ipc
         NOT(SYS_truncate, EPERM), NOT(SYS_fchmodat, EPERM), NOT(452 /* fchmodat2 */, EPERM), NOT(SYS_fchownat, EPERM), NOT(SYS_utimensat, EPERM), NOT(SYS_setxattr, EPERM),
-        NOT(SYS_lsetxattr, EPERM), NOT(SYS_removexattr, EPERM), NOT(SYS_lremovexattr, EPERM), NOT(SYS_mknodat, EPERM), NOT(SYS_shmget, EPERM), NOT(SYS_shmat, EPERM),
+        NOT(SYS_lsetxattr, EPERM), NOT(SYS_removexattr, EPERM), NOT(SYS_lremovexattr, EPERM),
+        NOT(463 /* setxattrat */, EPERM), NOT(466 /* removexattrat */, EPERM), NOT(469 /* file_setattr */, EPERM), NOT_FLAGS, NOT(SYS_mknodat, EPERM), NOT(SYS_shmget, EPERM), NOT(SYS_shmat, EPERM),
         NOT(SYS_msgget, EPERM), NOT(SYS_semget, EPERM), NOT(SYS_mq_open, EPERM),
         // kernel interfaces a renderer never needs
         NOT(SYS_execve, EPERM), NOT(SYS_execveat, EPERM), NOT(SYS_bpf, EPERM), NOT(SYS_perf_event_open, EPERM), NOT(SYS_keyctl, EPERM), NOT(SYS_add_key, EPERM), NOT(SYS_request_key, EPERM),
