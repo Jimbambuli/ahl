@@ -59,6 +59,11 @@ if [ $DESK = gnome ]; then
   n=$((n + 1)); desk idle true; untilc "$OFF" $n 20; key WAKEUP
   chk "a wake key on the idle desktop, before it says that the user is back: the display wakes, the user is present" "untilc '$ON' $n 5 && untilc '$UP' $n 5 && [ \"\$(wake)\" = Awake ]"
   desk idle false; sleep 1
+  # a PIN of the user's own (the desktop has no keyring here): Android asks for it once its display is awake
+  sh lock_settings set-pin 1234 > $O/pin.txt 2>&1; n=$((n + 1)); U=$(cnt "$UP"); desk lock true; untilc "$OFF" $n 20; desk lock false
+  await 30 eval "dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*BiometricPrompt'"; sleep 1; U1=$(cnt "$UP"); text 1234; key ENTER
+  chk "a PIN of the user's own: the user is present once it is entered, not at the wake before" "[ $U1 = $U ] && untilc '$UP' $((U + 1)) 10 && sleep 1 && [ \$(cnt '$UP') = $((U + 1)) ]"
+  sh lock_settings clear --old 1234 >> $O/pin.txt 2>&1
 fi
 chk "USER_PRESENT only at a wake: one per unlock or end of the screen saver, idle or sleep (the app had $(cnt "$UP"))" "[ \$(cnt '$UP') = $n ]"
 chk "the boot: the user present once while the session is active (ahl.DesktopIdle, before the app ran)" "[ \$(grep -c 'desktop idle: boot completed: the user is present (USER_PRESENT, user 0)' $O/broker.log) = 1 ]"
