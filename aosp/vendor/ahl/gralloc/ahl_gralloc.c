@@ -63,7 +63,7 @@ static const uint32_t texture_only_formats[] = { DRM_FORMAT_R8, DRM_FORMAT_NV12,
 enum ahl_memory {
 	/* The GPU's own memory, in the layout its driver likes best of those the desktop takes. */
 	AHL_MEMORY_GPU,
-	/* The GPU driver's memory in the CPU's cache, linear. */
+	/* The GPU driver's memory in the CPU's cache, linear: other devices reach it too. */
 	AHL_MEMORY_CPU,
 	/* Without a GPU: a memfd, linear. */
 	AHL_MEMORY_SHM,
@@ -81,6 +81,14 @@ static bool ahl_is_blob(uint32_t format, uint32_t height)
 	return format == DRM_FORMAT_R8 && height == 1;
 }
 
+/* What the process was started with (rust/sandbox/src/hal.rs): 1, or not there. */
+static bool ahl_told(const char *name)
+{
+	const char *value = getenv(name);
+
+	return value && !strcmp(value, "1");
+}
+
 /* The one place that decides on a new buffer's memory. */
 static enum ahl_memory ahl_choose_memory(uint32_t format, uint32_t height, uint64_t use_flags)
 {
@@ -91,6 +99,9 @@ static enum ahl_memory ahl_choose_memory(uint32_t format, uint32_t height, uint6
 	    drv_num_planes_from_format(format) > 1)
 		return AHL_MEMORY_CPU;
 	if (use_flags & AHL_USE_CPU || !(use_flags & (BO_USE_TEXTURE | BO_USE_RENDERING | BO_USE_SCANOUT)))
+		return AHL_MEMORY_CPU;
+	/* The desktop draws with another GPU, which reaches neither this one's memory nor its layouts. */
+	if (use_flags & BO_USE_SCANOUT && ahl_told("MINIGBM_SHOWN_ELSEWHERE"))
 		return AHL_MEMORY_CPU;
 	return AHL_MEMORY_GPU;
 }
@@ -206,6 +217,20 @@ static void ahl_layout_by_format(struct bo *bo, uint32_t width, uint32_t height,
 }
 
 /*
+ * What a row's length is a multiple of at least. With several GPUs in the machine another one may get
+ * the buffer: 256 bytes suit all of them, as Mesa's window systems have it (WSI_PRIME_LINEAR_STRIDE_ALIGN),
+ * also for the rows of half the length in three planes.
+ */
+static uint32_t ahl_row_align(uint32_t format)
+{
+	const uint32_t sample = drv_stride_from_format(format, 1, 0);
+
+	if (format == DRM_FORMAT_BGR888 || !ahl_told("MINIGBM_SEVERAL_GPUS"))
+		return sample;
+	return drv_num_planes_from_format(format) > 2 ? 512 : 256;
+}
+
+/*
  * The planes are arranged as the format's, with the Vulkan driver's stride, raised until the
  * driver takes the layout as an explicit one, as it will get it on import. A driver on the CPU
  * takes none but its own.
@@ -227,7 +252,7 @@ static int ahl_layout_by_driver(struct bo *bo, uint32_t width, uint32_t height, 
 		return 0;
 	}
 	chosen = ahl_video_row(format, driver.strides[0]);
-	for (uint32_t align = drv_stride_from_format(format, 1, 0); align <= max_align; align *= 2) {
+	for (uint32_t align = ahl_row_align(format); align <= max_align; align *= 2) {
 		drv_bo_from_format(bo, DIV_ROUND_UP(chosen, align) * align, 1, height, format);
 		ahl_layout_from_bo(bo, planes);
 		if (!ahl_vk_layout(format, width, height, DRM_FORMAT_MOD_LINEAR, planes, &driver)) {

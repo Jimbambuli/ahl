@@ -3,6 +3,7 @@
 //! has beyond that ahl.Hals says in the environment (AHL_HAL_*), from its rc file.
 
 use crate::bwrap::{exec, Args, DEVICE_PATH};
+use crate::gpu;
 use crate::helper::{beside, Helper, FD};
 use crate::render::{other_filter, Of, Server};
 use crate::{is_socket, lines, mkdir, pair, World};
@@ -217,6 +218,13 @@ fn variables(w: &World, program: &[OsString]) -> Result<Vec<OsString>> {
     // SurfaceFlinger draws the buffers of every app: minigbm asks its GPU driver before it takes one
     if has("AHL_HAL_COMPOSES") {
         v.push("MINIGBM_IMPORT_CHECKS_GPU=1".into());
+    }
+    // the allocators' minigbm: windows' buffers in memory the desktop's card reaches too, and rows that every card's driver takes
+    if has(gpu::SHOWN_ELSEWHERE) {
+        v.push("MINIGBM_SHOWN_ELSEWHERE=1".into());
+    }
+    if has("AHL_HAL_GPU") && gpu::cards().len() > 1 {
+        v.push("MINIGBM_SEVERAL_GPUS=1".into());
     }
     // Thread priorities without rights as in the broker; with "capabilities CHOWN" also a change of owner the sandbox cannot represent
     // (system programs only). A vendor program has the vendor's copy: its namespace does not reach /system/lib64. The camera HAL's

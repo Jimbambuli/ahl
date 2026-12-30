@@ -112,6 +112,13 @@ marks as by exception only, each with the reason why AHL may hand it on. A new o
 `ahl check` (`ahl-x86_64.AppImage check`) says it point by point, also before the first start and without a desktop session; the same is in AHL Settings, Troubleshooting. The text holds no
 personal data. The points and their limits: `rust/checks`.
 
+### Several graphics cards
+
+AHL draws with the card the desktop draws with, which the compositor names (`linux-dmabuf`, version 4; without that the one the firmware began with). An app may have another one: AHL Settings, Performance, the app,
+Graphics card. The row is there only where more than one card has a Vulkan driver. The app's render server then sees that card's device files alone, and the buffers of its windows lie in main memory, in rows, where
+both cards reach them. A chosen card that is not there (an external one) counts as not chosen until it is back. Videos are decoded by the desktop's card for every app, since Android has one list of codecs.
+Of the installed Vulkan drivers a render server loads those of the machine's cards only (`VULKAN` in `rust/sandbox/src/gpu.rs`), and those AHL does not know.
+
 ### A graphics driver whose devices AHL does not know
 
 The process that draws for an app sees, of `/dev`, only the files of the graphics drivers in `rust/sandbox/src/gpu.rs`. With another driver `ahl check` says "The driver finds your graphics card, but not
