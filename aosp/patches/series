@@ -110,6 +110,7 @@ hardware/interfaces hardware-interfaces-0002-external-camera-facing.diff camera
 hardware/interfaces hardware-interfaces-0003-external-camera-late-buffers.diff camera
 hardware/interfaces hardware-interfaces-0005-bass-boost-on-a-bus.diff sound
 hardware/interfaces hardware-interfaces-0006-equalizer-band-headroom.diff sound
+hardware/interfaces hardware-interfaces-0007-software-attestation-keys.diff attestation
 packages/apps/DeskClock packages-apps-DeskClock-0001-launcher-icon-alias.diff desktop-services
 packages/apps/DeskClock packages-apps-DeskClock-0002-missed-alarm-of-another-app.diff faults
 packages/apps/DeskClock packages-apps-DeskClock-0003-channels-in-use.diff faults
@@ -129,6 +130,7 @@ system/core system-core-0003-no-process-group-without-cgroups.diff desktop-kerne
 system/core system-core-0004-tombstoned-with-pid-namespaces.diff pid-namespaces
 system/libhwbinder system-libhwbinder-0001-no-driver-without-hidl.diff rpc-binder
 system/logging system-logging-0001-liblog-waits-for-logd.diff desktop-kernel
+system/keymint system-keymint-0001-software-attestation.diff attestation
 system/memory/libmeminfo system-memory-libmeminfo-0001-gpu-memory-without-bpf.diff desktop-kernel
 system/memory/libmeminfo system-memory-libmeminfo-0002-smaps-from-a-descriptor.diff memory
 system/memory/lmkd system-memory-lmkd-0001-oom-scores-without-privileges.diff memory

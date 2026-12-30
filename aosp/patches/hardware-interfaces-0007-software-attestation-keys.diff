@@ -1,0 +1,33 @@
+keymint reference: software attestation keys
+
+The non-secure reference of Android 17 acts as a device whose attestation keys come from
+the maker's server alone (remote key provisioning) and has no batch keys. There is no
+such server here, so a key with an attestation challenge could not be made at all: the
+app got a ProviderException. It takes the keys published with AOSP again (ta/attest.rs,
+"Android Keystore Software Attestation Root"), as the reference of Android 16 did. No
+server trusts them; the attestations say SOFTWARE (system/keymint software-attestation).
+
+What the keys can do and how they are kept stays the same.
+
+diff --git a/security/keymint/aidl/default/ta/lib.rs b/security/keymint/aidl/default/ta/lib.rs
+--- a/security/keymint/aidl/default/ta/lib.rs
++++ b/security/keymint/aidl/default/ta/lib.rs
+@@ -73,8 +73,8 @@
+     let keys: Box<dyn kmr_ta::device::RetrieveKeyMaterial> = Box::new(soft::Keys);
+     let dev = Implementation {
+         keys,
+-        // Act as an RKP-only device that has no batch attestation keys.
+-        sign_info: None,
++        // No server provisions this device: AOSP's published software attestation keys.
++        sign_info: Some(Box::new(attest::CertSignInfo::new())),
+         // HAL populates attestation IDs from properties.
+         attest_ids: None,
+         sdd_mgr: None,
+@@ -89,6 +89,7 @@
+         rpc,
+     };
+     let mut config = kmr_ta::Config::default();
++    config.software_attestation = true;
+     config.allowed_aidl_versions = vec![
+         kmr_ta::KeyMintHalVersion::V5,
+         kmr_ta::KeyMintHalVersion::V6,

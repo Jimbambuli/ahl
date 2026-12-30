@@ -67,6 +67,7 @@ public class Main extends Activity {
         traffic();
         log("verity " + getSystemService(android.security.FileIntegrityManager.class).isApkVeritySupported());
         new Thread(Main::agreement).start();
+        new Thread(Main::attestation).start();
         StringBuilder vk = new StringBuilder();
         for (String f : new String[] {"level", "version", "compute"}) {
             String name = "android.hardware.vulkan." + f, value = "none";
@@ -168,6 +169,38 @@ public class Main extends Activity {
             m.unregisterUsageCallback(c);
             log("traffic callback true");
         } catch (RuntimeException e) { log("traffic failed " + e); }
+    }
+
+    /** A key with an attestation challenge: its chain, and what the attestation says of itself (KeyDescription: version, level, KeyMint's version and level, challenge, unique id, software-, hardware-enforced). */
+    private static void attestation() {
+        try {
+            byte[] challenge = "ahl challenge".getBytes("UTF-8");
+            java.security.KeyPairGenerator g = java.security.KeyPairGenerator.getInstance("EC", "AndroidKeyStore");
+            g.initialize(new android.security.keystore.KeyGenParameterSpec.Builder("attested", android.security.keystore.KeyProperties.PURPOSE_SIGN)
+                    .setDigests("SHA-256").setAttestationChallenge(challenge).build());
+            g.generateKeyPair();
+            java.security.KeyStore ks = java.security.KeyStore.getInstance("AndroidKeyStore");
+            ks.load(null);
+            java.security.cert.Certificate[] chain = ks.getCertificateChain("attested");
+            for (int i = 0; i < chain.length; i++) chain[i].verify(chain[Math.min(i + 1, chain.length - 1)].getPublicKey());
+            byte[] ext = ((java.security.cert.X509Certificate) chain[0]).getExtensionValue("1.3.6.1.4.1.11129.2.1.17");
+            java.util.List<byte[]> d = der(der(der(ext).get(0)).get(0));
+            log("attestation chain " + chain.length + " levels " + d.get(1)[0] + " " + d.get(3)[0] + " challenge " + java.util.Arrays.equals(d.get(4), challenge)
+                    + " software " + (d.get(6).length > 0) + " hardware " + (d.get(7).length > 0)
+                    + " root " + ((java.security.cert.X509Certificate) chain[chain.length - 1]).getSubjectX500Principal());
+        } catch (Exception e) { log("attestation failed " + e + (e.getCause() != null ? " " + e.getCause() : "").replace('\n', ' ')); }
+    }
+
+    /** the contents of the DER values in b, one after the other (tags of one byte) */
+    private static java.util.List<byte[]> der(byte[] b) {
+        java.util.List<byte[]> r = new java.util.ArrayList<>();
+        for (int i = 0; i < b.length; ) {
+            int n = b[i + 1] & 0xff;
+            i += 2;
+            if (n > 0x7f) { int more = n & 0x7f; n = 0; while (more-- > 0) n = n << 8 | b[i++] & 0xff; }
+            r.add(java.util.Arrays.copyOfRange(b, i, i += n));
+        }
+        return r;
     }
 
     /** ECDH with a private key of the keystore, the other side in the app: both have the same secret. */
