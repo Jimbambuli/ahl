@@ -56,7 +56,7 @@ repositories_rpm() {
   [ ${#rpms[@]} -gt 0 ] || return 0
   for f in "${rpms[@]}"; do a=${f%.rpm}; a=${a##*.}; android_half $from/ahl-android-$deb-1.$a.rpm; done
   at_release $tag "${rpms[@]}" $from/ahl-android-$deb-1.*.rpm
-  rpmsign --addsign --define "_openpgp_sign gpg" --define "_gpg_path $GH" --define "_gpg_name $KEY" $up/$tag/*.rpm > /dev/null   # (Fedora's rpm takes none without)
+  rpmsign --addsign --define "_openpgp_sign gpg" --define "_gpg_path $GH" --define "_gpg_name $KEY" $up/$tag/*.rpm > /dev/null   # (dnf's default asks for it: pkg_gpgcheck)
   for f in "${rpms[@]}"; do
     a=${f%.rpm}; dist=${a%.*}; dist=${dist##*.} a=${a##*.}
     (cd $up/$tag; ls ahl-[0-9]*.$dist.$a.rpm ahl-android-*.$a.rpm) > $O/repositories/list

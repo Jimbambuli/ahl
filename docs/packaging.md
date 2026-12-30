@@ -122,7 +122,7 @@ are signed and go onto the update site (`make-ahl pages` takes them along); the 
 - apk's directory (`Packages.adb`, apk 3) has a rule for the packages' addresses. An Alpine package does not say for which Alpine it is, so `make-ahl packages` names the file after it.
 - pacman knows a second place too (`CacheServer`), but one without the version in it: all of Arch's packages are at the one release with the tag `arch`, under names that have the version.
 - GitHub turns a `~` in a file's name into a dot. The files in `out/repositories/upload` have the names they get there.
-- RPMs are signed themselves too: Fedora's rpm takes no unsigned one. So are Arch's (pacman's default), with a `.sig` beside each. A `.deb` is covered by the directory's checksum.
+- RPMs are signed themselves too: dnf's default is to check each package (`pkg_gpgcheck`). So are Arch's (pacman's default), with a `.sig` beside each. A `.deb` is covered by the directory's checksum.
 - `1.0.0-beta.2` is `1.0.0~beta.2` for apt, dnf and zypper and `1.0.0beta.2` for pacman, `1.0.0_beta2` for apk: each has it before `rc.1`, and that before `1.0.0`.
 - arm64: the directories take its packages in the same way (`aarch64` beside `x86_64`, apt in the same file), once they are in `out/packages`.
 
