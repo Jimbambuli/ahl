@@ -164,6 +164,9 @@ gesturetest() {
 gmstest() {
   java_app gmstest gmstest 26
   apk fakegms $APPS/gmstest/fakegms.xml         # named as GmsCore and not microG's: never reported with Google's certificate
+  apk fakevending $APPS/gmstest/fakegms.xml --rename-manifest-package com.android.vending
+  apk fakepush $APPS/gmstest/fakegms.xml --rename-manifest-package $PKG.fakepush   # the same services in an ordinary app
+  app_dex gmstest/push 26; with_dex gmstest/push fakegms fakevending fakepush
   apk fakeaurora $APPS/gmstest/fakeaurora.xml   # named as Aurora Store: AHL Settings' «Get apps» hides while it is installed
 }
 # MIDI through the SDK and the NDK, the equalizer page (parts midi and musicfx)

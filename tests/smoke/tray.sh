@@ -18,7 +18,7 @@ focus() { dumpsys window 2> /dev/null | grep -m1 'mCurrentFocus=' | grep -q "$1/
 tray; : > $O/broker.log; { await 60 more '^icon' 0; grep -c 'step boot ok' $O/broker.log > $O/early.txt; menu early; } & W=$!   # a world that starts beside a tray
 WORLD_MAX_S=120 world_start 5>&-; wait $W; await 20 more '^title AHL ends at' 0; menu up; trayend; world_stop; mv $TT $O/tray-early.txt; : > $TT
 world_bus; WORLD_MAX_S=280 world_start
-install_apks $B/hello.apk $B/perftest.apk
+install_apks $B/hello.apk $B/perftest.apk $B/fakegms.apk
 sleep 1; grep 'broker: tray' $O/broker.log > $O/without.txt
 tray; await 20 more '^icon' 0; menu none
 start hello $P/.Main; start perf $F/.Main; await 20 focus $F; menu open
@@ -26,7 +26,9 @@ HL=$(sh package dump $P > /dev/null 2>&1; cfg get $P | sed -n 's/^label=//p') FL
 token $P; click "$HL"; await 20 focus $P && echo "hello in front" >> $O/steps.txt; kill $LP 2> /dev/null
 sh activity force-stop $F; sleep 1; menu recent
 token $F; click "$FL"; await 30 focus $F && echo "perftest started" >> $O/steps.txt; kill $LP 2> /dev/null
+sh activity start-foreground-service -n com.google.android.gms/io.github.jimbambuli.ahl.push.Push > $O/push.txt 2>&1   # microG's connection for push messages is no reason (fakegms)
 sh activity force-stop $F; sh activity force-stop $P; t=$(n '^title AHL ends at'); await 15 more '^title AHL ends at' $t; menu ends; date '+%H:%M' > $O/ends-now.txt
+sh activity force-stop com.google.android.gms
 cfg put $S background always > /dev/null; await 15 more '^title AHL always keeps running' 0; menu always
 u=$(n '^layout updated'); t=$(n '^title AHL ends at'); cfg put $S background > /dev/null; await 15 more '^title AHL ends at' $t; sleep 11
 echo "quiet: layout updated $(( $(n '^layout updated') - u ))" >> $O/steps.txt
