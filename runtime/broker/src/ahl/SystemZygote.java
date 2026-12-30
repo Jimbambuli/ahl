@@ -517,6 +517,7 @@ final class SystemZygote {
             AppZygote z = neutral;
             if (z != null && !z.usable()) { endNeutral("it is of no use"); z = null; }
             neutral = null;
+            Reserve.taken();
             return z != null ? z : made(false, null);
         }
         private static String systemMount(long pid) { return "/proc/" + pid + "/root" + System.getenv("AHL_STORAGE").replaceFirst("fuse/sock$", "mnt-" + SYSTEM); }

@@ -199,6 +199,13 @@ android.net.cts.NetworkReservationTest#testReserveL2capNetwork
 [Bluetooth is the desktop's BlueZ: an advertising set with an own address and a GATT server of its own has no counterpart in BlueZ's advertisements; the set is refused]
 android.bluetooth.cts.BluetoothLeAdvertiserTest#startAdvertisingSetWithDurationCallbackGattServerAndHandler
 
+[a Bluetooth device's connections are the desktop's: after Android's checks of the caller connect() and disconnect() are refused (ERROR_UNKNOWN), the test wants SUCCESS]
+android.bluetooth.cts.BluetoothDeviceTest#connect_disconnect_with_permissions
+android.bluetooth.cts.BluetoothDeviceTest#connect_disconnect_with_cdm_association_withCmdOptionsDisabled
+
+[what an app tells of the car it runs in (maker, model, head unit) is for Android's own Bluetooth stack: BlueZ takes no such data, the setters return false]
+android.bluetooth.cts.BluetoothDeviceTest#rdiMetadataSetters
+
 [Bluetooth audio is the desktop's PipeWire: the world has no low latency audio and no silence mode of a device]
 android.bluetooth.cts.SystemBluetoothTest#setLowLatencyAudioAllowed
 android.bluetooth.cts.SystemBluetoothTest#silenceMode
@@ -1890,6 +1897,10 @@ android.server.wm.activity.lifecycle.ActivityLifecycleTopResumedStateTests#testT
 android.server.wm.activity.lifecycle.ActivityLifecycleTopResumedStateTests#testTopPositionSwitchOnTapTimeoutDifferentProcess
 android.server.wm.activity.lifecycle.ActivityStarterTests#testActivityWithFlagMultipleTaskAndNewTask
 android.server.wm.activity.lifecycle.ActivityStarterTests#testLaunchSingleInstanceActivity
+
+[a new window comes to the front, whatever Android has in front of its task: that is the desktop's own rule. The one before is activated again only with the user's input there (ahl.DesktopTasks: setLaunchTaskBehind), and nobody clicks in these tests]
+android.server.wm.activity.StartActivityTests#testStartActivityTaskLaunchBehind
+android.server.wm.activity.lifecycle.ActivityStarterTests#testLaunchActivityWithFlagNewTaskAndClearTask
 android.server.wm.activity.AssistantStackTests#testLaunchIntoSameTask
 android.server.wm.activity.lifecycle.ActivityLifecycleTopResumedStateTests#testTopPositionSwitchBetweenVisibleActivities
 

@@ -25,6 +25,19 @@ final class DesktopTasks {
     private static OutputStream bridge;
     private static LocalSocket bridgeSocket;
     private static final java.util.Set<Integer> untold = new java.util.HashSet<>();
+    /** The task a new one was started behind (ActivityOptions.setLaunchTaskBehind), with the desktop's token for the user's last input there, and when the new one was shown (0: not yet) */
+    private static final class Behind {
+        final int front;
+        final String token;
+        volatile long shown;
+        Behind(int front, String token) { this.front = front; this.token = token; }
+    }
+    private static final java.util.Map<Integer, Behind> behind = new java.util.concurrent.ConcurrentHashMap<>();
+
+    // when a task was made (uptime, on TASKS); a new one waits up to OLDER ms for an app's older one to show its window first
+    private static final java.util.Map<Integer, Long> made = new java.util.HashMap<>();
+    private static final long OLDER = 1000;
+    private static final java.util.Set<Integer> waiting = new java.util.HashSet<>();   // of the untold: for an older one
     private static final java.util.Map<Integer, String> told = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Set<Integer> dialogs = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static volatile String systemLabel = "android";
@@ -117,6 +130,7 @@ final class DesktopTasks {
                     if (c != null) Splash.appStep(c.getPackageName(), 1, "task");
                     if (told.containsKey(id)) return;   // a root task reused as the leaf task (Task.reuseAsLeafTask)
                     untold.add(id);
+                    made.put(id, at);
                     tellUntold(atm, ctx);
                 });
             }
@@ -170,6 +184,10 @@ final class DesktopTasks {
                     placed.remove(id);
                     shownTasks.remove(id);
                     focus.removed(id);
+                    made.remove(id);
+                    waiting.remove(id);
+                    behind.remove(id);
+                    tellUntold(atm, ctx);
                     hidden.remove(id);
                     leaving.remove(id);
                     raised.remove(id);
@@ -199,7 +217,7 @@ final class DesktopTasks {
         // the product's start interceptor calls it for a started activity and for a task brought to the front
         com.android.server.LocalServices.getService(com.android.server.wm.ActivityTaskManagerInternal.class).registerActivityStartInterceptor(
                 com.android.server.wm.ActivityInterceptorCallback.PRODUCT_ORDERED_ID, new com.android.server.wm.ActivityInterceptorCallback() {
-            @Override public ActivityInterceptResult onInterceptActivityLaunch(ActivityInterceptorInfo info) { return null; }
+            @Override public ActivityInterceptResult onInterceptActivityLaunch(ActivityInterceptorInfo info) { return DialogStarts.into(info); }
             @Override public void onActivityLaunched(android.app.TaskInfo task, android.content.pm.ActivityInfo a, ActivityInterceptorInfo info) {
                 final int id = task.taskId, caller = info.getRealCallingUid();
                 final ComponentName started = a.getComponentName();   // (a dialog's task that was there already)
@@ -213,7 +231,11 @@ final class DesktopTasks {
                 final ActivityManager.RunningTaskInfo by = home ? null : activeTask(atm);
                 final boolean front = (info.getIntent().getFlags() & android.content.Intent.FLAG_ACTIVITY_NEW_TASK) != 0;
                 final boolean up = raised.remove(id);
-                TASKS.execute(() -> { if (of != null) tellParent(id, started); if (home) home(id); else launched(atm, ctx, id, pkg, forApp != null ? forApp : caller, by, clicked, front, up); });
+                // (as ActivityStarter takes it: a document's task of its own)
+                final android.app.ActivityOptions options = info.getCheckedOptions();
+                final boolean back = options != null && options.getLaunchTaskBehind() && by != null && by.taskId != id && !shownTasks.contains(id)
+                        && (info.getIntent().getFlags() & android.content.Intent.FLAG_ACTIVITY_NEW_DOCUMENT) != 0;
+                TASKS.execute(() -> { if (of != null) tellParent(id, started); if (home) home(id); else if (back) launchedBehind(id, by.taskId); else launched(atm, ctx, id, pkg, forApp != null ? forApp : caller, by, clicked, front, up); });
             }
         });
         D.thread("desktop-tasks", () -> {
@@ -257,8 +279,11 @@ final class DesktopTasks {
                         Splash.tell("done");
                         shownTasks.add(id);
                         focus.shown(id);
+                        Behind b = behind.get(id);
+                        if (b != null) b.shown = android.os.SystemClock.uptimeMillis();
                         final int shownId = id;
                         TASKS.execute(() -> {
+                            tellUntold(atm, ctx);
                             grow(atm, shownId);
                             String shownPkg = pkgOf.get(shownId);
                             if (shownPkg != null) GameModes.shown(ctx, shownPkg);
@@ -335,7 +360,11 @@ final class DesktopTasks {
                         leaving.remove(id);
                         TASKS.execute(() -> kept = 0);
                         WindowBar.focus(id, true);
-                        focus.active(id);
+                        Behind b = behind.remove(id);   // (at its first frame; later it is the user's word)
+                        if (b != null && b.shown != 0 && android.os.SystemClock.uptimeMillis() - b.shown < 500) {
+                            focus.behind(id, b.front);
+                            send("activate " + b.front + " " + b.token);
+                        } else focus.active(id);
                         raised.remove(id);
                         hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_TASK);
                         OverlayArea.follow(id);
@@ -394,10 +423,25 @@ final class DesktopTasks {
         send("owner " + uid + " " + pkgs[0] + " " + label(ctx, uid));
     }
 
+    /** An app that opens a second window at its start may have that one ready first; the desktop puts the window it shows last in front, so the older one has to come before */
+    private static boolean olderStarting(java.util.List<ActivityManager.RunningTaskInfo> tasks, ActivityManager.RunningTaskInfo i) {
+        for (ActivityManager.RunningTaskInfo o : tasks)
+            if (o.taskId < i.taskId && o.isVisibleRequested && made.containsKey(o.taskId) && !shownTasks.contains(o.taskId) && kind(o) == WindowConfiguration.ACTIVITY_TYPE_STANDARD
+                    && o.baseActivity != null && i.baseActivity != null && o.baseActivity.getPackageName().equals(i.baseActivity.getPackageName())) return true;
+        return false;
+    }
+
     private static void tellUntold(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx) {
         if (untold.isEmpty()) return;
-        for (ActivityManager.RunningTaskInfo i : atm.getTasks(Integer.MAX_VALUE))
+        java.util.List<ActivityManager.RunningTaskInfo> tasks = atm.getTasks(Integer.MAX_VALUE);
+        for (ActivityManager.RunningTaskInfo i : tasks)
             if (untold.contains(i.taskId) && kind(i) != WindowConfiguration.ACTIVITY_TYPE_UNDEFINED) {
+                long wait = made.getOrDefault(i.taskId, 0L) + OLDER - android.os.SystemClock.uptimeMillis();
+                if (wait > 0 && olderStarting(tasks, i)) {
+                    if (waiting.add(i.taskId)) TASKS.schedule(() -> tellUntold(atm, ctx), wait, java.util.concurrent.TimeUnit.MILLISECONDS);
+                    continue;
+                }
+                waiting.remove(i.taskId);
                 untold.remove(i.taskId);
                 tell(atm, ctx, i, true);
             }
@@ -749,11 +793,33 @@ final class DesktopTasks {
     }
 
     /** the desktop's active task (any thread, also under ATMS's lock); null: none, or Android has it no more and the desktop's word is under way */
+    /** the task whose window shows an app of uid on top: the active one, else the one used last; null: none, or the user sent it away */
+    static ActivityManager.RunningTaskInfo shownTask(int uid) {
+        long token = Binder.clearCallingIdentity();
+        try {
+            ActivityManager.RunningTaskInfo found = null;
+            for (ActivityManager.RunningTaskInfo i : served.getTasks(Integer.MAX_VALUE)) {
+                if (i.topActivityInfo == null || i.topActivityInfo.applicationInfo.uid != uid || kind(i) != WindowConfiguration.ACTIVITY_TYPE_STANDARD
+                        || !shownTasks.contains(i.taskId) || hidden.contains(i.taskId) || leaving.contains(i.taskId) || pinned.contains(i.taskId)) continue;
+                if (i.taskId == active) return i;
+                if (found == null) found = i;
+            }
+            return found;
+        } finally { Binder.restoreCallingIdentity(token); }
+    }
+
     private static ActivityManager.RunningTaskInfo activeTask(com.android.server.wm.ActivityTaskManagerService atm) {
         final int id = active;
         if (id == 0) return null;
         long token = Binder.clearCallingIdentity();
         try { return info(atm, id); } finally { Binder.restoreCallingIdentity(token); }
+    }
+
+    /** The desktop puts a new window in front whatever Android says: the one it was started behind is activated again with the user's input there. Without any the desktop decides */
+    private static void launchedBehind(int id, int front) {
+        String token = ask("token", tokens, front);
+        D.log("desktop tasks: task " + id + " started behind task " + front + (token == null ? ", no input of the user there" : ""));
+        if (token != null) behind.put(id, new Behind(front, token));
     }
 
     /** an activity of pkg started into task id by uid caller: from the launcher or a notification "activate ID TOKEN"; by the app of the active task b "launched ID BY" (also its system dialog); else nothing, or "attention ID" for a window the desktop does not show */
@@ -855,6 +921,7 @@ final class DesktopTasks {
     private static void home(int id) {
         int n = 0;
         focus.forget();
+        homeFirst.addAll(waiting);   // (their windows come after this)
         for (java.util.Map.Entry<Integer, String> e : told.entrySet())
             // (not the window of a task that has just ended, the home app's own among them: the desktop would restore it minimized)
             if (e.getValue().startsWith("app ") && (served == null || info(served, e.getKey()) != null)) {

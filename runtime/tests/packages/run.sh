@@ -3,7 +3,7 @@
 # updated and removed (check.sh). VMTOOL start|stop|clean NAME, VMTOOL ssh NAME COMMAND, VMTOOL ready NAME (what a desktop of the
 # distribution has and the VM lacks: its kernel, a session at the seat), VMTOOL put NAME FILE... (into ~/in), VMTOOL get NAME DIR HERE. AHL_ANDROID=DIR: the Android half as
 # ahl-android-{V1,V2}-x86_64.tar.zst with .sha256, the two archives of LINUX_SOURCES, hello.apk. ONLY=build or ONLY=check: that part, check with the packages in OUT
-VM=$1 OUT=$2; shift 2; H=$(cd "$(dirname "$0")" && pwd) R=$(cd "$(dirname "$0")/../.." && pwd) V1=${V1:-1.0.0-beta.1} V2=${V2:-1.0.0-beta.2} rc=0
+VM=$1 OUT=$2; shift 2; H=$(cd "$(dirname "$0")" && pwd) R=$(cd "$(dirname "$0")/../.." && pwd) V1=${V1:-2026.12.30-0001} V2=${V2:-2026.12.30-0002} rc=0
 . $R/appimage/sources.sh; mkdir -p $OUT; git -C $R archive -o $OUT/runtime.tar HEAD
 for n; do
   r=0; mkdir -p $OUT/$n

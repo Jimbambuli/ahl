@@ -6,7 +6,7 @@ AI_SOURCES="bubblewrap-0.13.1.tar.xz xdg-dbus-proxy-0.1.9.tar.xz ffmpeg-8.1.4.ta
 # AppImageUpdate's tool and all it is made of (updatetool.sh)
 AI_SOURCES+=" AppImageUpdate-20251018.tar.gz zsync2-20250926.tar.gz curl-8.24.0.tar.xz openssl-3.5.10.tar.gz libgpg-error-1.62.tar.bz2 libassuan-3.0.2.tar.bz2 libgcrypt-1.12.5.tar.bz2 gpgme-2.3.1.tar.bz2 cpr-1.15.1.tar.gz json-3.12.0.tar.xz argagg-0.4.7.tar.gz libappimage-d326d15.tar.gz"
 declare -A AI_URL=(
-  [virglrenderer-1.3.0.tar.gz]=https://github.com/Jimbambuli/ahl/releases/download/v1.0.0-beta.2/virglrenderer-1.3.0.tar.gz   # (GitLab's own archive of the tag, kept: it makes them anew, not always with the same bytes)
+  [virglrenderer-1.3.0.tar.gz]=https://github.com/Jimbambuli/ahl/releases/download/virglrenderer-1.3.0/virglrenderer-1.3.0.tar.gz   # (GitLab's own archive of the tag, kept: it makes them anew, not always with the same bytes)
   [bubblewrap-0.13.1.tar.xz]=https://github.com/containers/bubblewrap/releases/download/v0.13.1/bubblewrap-0.13.1.tar.xz
   [xdg-dbus-proxy-0.1.9.tar.xz]=https://github.com/flatpak/xdg-dbus-proxy/releases/download/0.1.9/xdg-dbus-proxy-0.1.9.tar.xz
   [ffmpeg-8.1.4.tar.xz]=https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz

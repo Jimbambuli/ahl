@@ -10,7 +10,7 @@ test_apps() {
   mkdir -p $W/apk
   native_stubs
   hello; systest; simple_apps; camtest; gesturetest; gmstest; musictest; crashtest; ndktest; nattest; audtest; perftest
-  isotest; landlock_preloads; apprun; idtest; nbtest; envtest; libdirtest; shelltest; modtest; filetest; pimtest; a11ytest; wintest; starttest
+  isotest; landlock_preloads; apprun; idtest; nbtest; nbnet; envtest; libdirtest; shelltest; modtest; filetest; pimtest; a11ytest; wintest; starttest
   bash $APPS/work/mkwork.sh $X $JDK $S $OUT/work.apk   # WorkManager: androidx.work and its libraries from the tree's prebuilts, signed there
   bttest; calltest; devtest; opentest; splittest
   sign_apps
@@ -140,6 +140,7 @@ simple_apps() {
   java_app contract contracttest 29     # what apps expect of the system beside their window
   java_app af aftest 26                 # autofill: a login form and its own autofill service
   java_app surf surftest 29             # Surfaces and layers in a second process (zygcost.sh starts it)
+  java_app nettest nettest 29           # what an app reaches (ownnet.sh)
   java_app web web 26 -A $APPS/web/assets   # WebView
 }
 # the camera; camtest2: another uid that opens it (cam.sh)
@@ -163,6 +164,9 @@ gesturetest() {
 gmstest() {
   java_app gmstest gmstest 26
   apk fakegms $APPS/gmstest/fakegms.xml         # named as GmsCore and not microG's: never reported with Google's certificate
+  apk fakevending $APPS/gmstest/fakegms.xml --rename-manifest-package com.android.vending
+  apk fakepush $APPS/gmstest/fakegms.xml --rename-manifest-package $PKG.fakepush   # the same services in an ordinary app
+  app_dex gmstest/push 26; with_dex gmstest/push fakegms fakevending fakepush
   apk fakeaurora $APPS/gmstest/fakeaurora.xml   # named as Aurora Store: AHL Settings' «Get apps» hides while it is installed
 }
 # MIDI through the SDK and the NDK, the equalizer page (parts midi and musicfx)
@@ -273,6 +277,13 @@ idtest() {
   with_libs idtest idtest
 }
 # native code as x86_64 and as arm64 code (arm64.sh); libnbexec.so is a program it runs by execve, for arm64 against the native bridge's guest libc
+nbnet() {
+  local a
+  java_app nbnet nbnet 29
+  for a in $A_APP_ABIS; do app_library nbnet $a 29 nbnet -O2 -Wall -nostdlibinc $APPS/nbnet/jni/nbnet.c -lc; done
+  with_libs nbnet nbnet
+}
+
 nbtest() {
   local a to=$W/native/nbtest/lib guest=$X/$A_OUT/soong/.intermediates/frameworks/libs/native_bridge_support/android_api/libc/libnative_bridge_guest_libc/android_native_bridge_arm64_armv8-a_shared
   java_app nbtest nbtest 29
@@ -358,12 +369,14 @@ a11ytest() {
   resources a11y.zip $APPS/a11ytest/res
   java_app a11y a11ytest 26 $W/a11y.zip
 }
-# windows on the desktop (dnd.sh)
+# windows on the desktop (dnd.sh); win2: another app with the same activities (dialogwindow.sh)
 wintest() {
   resources win.zip $APPS/wintest/res
   apk win $APPS/wintest/AndroidManifest.xml --java $W/win-gen $W/win.zip
   app_dex wintest 29 $APPS/wintest/src $W/win-gen
-  with_dex wintest win
+  as_package wintest win win2 -e 's/ahl.win.files"/ahl.win2.files"/; s/label="Window test"/label="Window test 2"/' > $W/win2.xml
+  apk win2 $W/win2.xml $W/win.zip
+  with_dex wintest win win2
 }
 # starts and what the starter app may (startertest.sh)
 starttest() {

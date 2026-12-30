@@ -4,6 +4,7 @@ use crate::caller::Callers;
 use crate::diag::{Cookie, Protocol};
 use crate::filter::{self, CALLS};
 use crate::kernel::{self, Message, Notice};
+use crate::nowhere::Nowhere;
 use crate::owned::{Owned, Reached};
 use crate::rule::{target, Target};
 use crate::say;
@@ -44,6 +45,7 @@ const CONTROL: usize = 4096;
 const ZERO_COPY: i32 = 0x400_0000;
 const NOW: i32 = 0x40; // MSG_DONTWAIT
 const NO_SIGNAL: i32 = 0x4000;
+const FREE_PORTS: &str = "/proc/sys/net/ipv4/ip_unprivileged_port_start";
 
 enum Entry {
     /// this program's own socket
@@ -106,6 +108,9 @@ struct Server {
     last: u64,
     callers: Callers,
     owned: Owned,
+    nowhere: Nowhere,
+    /// the ports from this one on are any app's to take
+    free_ports: u16,
     /// the last calls that went well (Done)
     done: VecDeque<Done>,
     named: HashSet<(u32, u16)>,
@@ -129,6 +134,8 @@ pub fn run(sock: &Path) -> Result<Infallible> {
         last: 0,
         callers,
         owned: Owned::new(),
+        nowhere: Nowhere::new(),
+        free_ports: std::fs::read_to_string(FREE_PORTS).ok().and_then(|p| p.trim().parse().ok()).unwrap_or(1024),
         done: VecDeque::new(),
         named: HashSet::new(),
         allowed: HashSet::new(),
@@ -345,7 +352,7 @@ impl Server {
         let cookie = sockopt::socket_cookie(&s)?;
         let this = Done { socket: cookie, thread: n.thread, at: n.at };
         let sends = [(CALLS.sendto, 3), (CALLS.sendmsg, 2)].iter().find(|(c, _)| *c == call).map(|(_, at)| n.args[*at] as i32);
-        let m = match sends {
+        let mut m = match sends {
             Some(_) if stream => return Ok(Next::Kernel), // (its address means nothing: the filter refuses a fast open)
             Some(flags) if flags & ZERO_COPY != 0 => return Err(Errno::OPNOTSUPP.into()),
             Some(_) if call == CALLS.sendto => sent_to(n)?,
@@ -368,9 +375,15 @@ impl Server {
         if call == CALLS.bind {
             return self.once(this, Errno::INVAL, kernel::bind_to(&s, &m.address)).map(Next::Tell);
         }
-        let to = protocol.map(|p| (p, target(&m.address, sends.is_some())));
+        // (an address of IPv6 on a socket of IPv4: the kernel has an error of its own for it)
+        let foreign = family == AddressFamily::INET && m.address.starts_with(&AddressFamily::INET6.as_raw().to_ne_bytes());
+        let mut to = protocol.filter(|_| !foreign).map(|p| (p, target(&m.address, sends.is_some())));
         if let Some((p, Target::Loopback(ip, port))) = to {
-            self.may(app, cookie, p, ip, port)?;
+            if !self.may(app, cookie, p, ip, port)? {
+                let nowhere = if p == Protocol::Tcp { self.nowhere.instead_of(&m.address, ip) } else { None };
+                m.address = nowhere.ok_or(Errno::CONNREFUSED)?;
+                to = None;
+            }
         }
         if let Some(flags) = sends {
             return send(s, this, m, flags);
@@ -378,8 +391,10 @@ impl Server {
         let (blocks, result) = without_waiting(&s, &m.address)?;
         // the service may have come after the first look; nothing was sent to it yet
         if let Some((Protocol::Tcp, Target::Loopback(ip, port))) = to {
-            self.may(app, cookie, Protocol::Tcp, ip, port).inspect_err(|_| drop(kernel::connect_to(&s, &[0; 16])))?;
-            // (no family: ends the connection)
+            if !self.may(app, cookie, Protocol::Tcp, ip, port)? {
+                let _ = kernel::connect_to(&s, &[0; 16]); // (no family: ends the connection)
+                return Err(Errno::CONNREFUSED.into());
+            }
         }
         match result {
             Err(e) if blocks && (is(&e, Errno::INPROGRESS) || is(&e, Errno::ALREADY)) => Ok(Next::Wait(s, this, What::Connection(m.address))),
@@ -401,8 +416,9 @@ impl Server {
         }
     }
 
-    /// Whether an app may reach who receives at a loopback address.
-    fn may(&mut self, app: u64, socket: Cookie, p: Protocol, ip: IpAddr, port: u16) -> io::Result<()> {
+    /// Whether an app may reach who receives at a loopback address. UDP where nobody is goes to the kernel, as an app may do that before its server is there; a service that
+    /// takes the port later is reached then, but the app could have taken it itself: so only where it can.
+    fn may(&mut self, app: u64, socket: Cookie, p: Protocol, ip: IpAddr, port: u16) -> io::Result<bool> {
         let Some((_, Entry::App(of))) = self.entries.get(&app) else { return Err(Errno::SRCH.into()) };
         let of = of.clone();
         let uid = match self.sockets_of.iter().find(|(c, _)| of.shared && *c == socket) {
@@ -410,15 +426,15 @@ impl Server {
             None => of.uid,
         };
         if self.allowed.contains(&uid) {
-            return Ok(());
+            return Ok(true);
         }
         match self.owned.reached(p, ip, port) {
-            Ok(Reached::Apps) => return Ok(()),
-            Ok(Reached::Nobody) => {}
+            Ok(Reached::Apps) => return Ok(true),
+            Ok(Reached::Nobody) => return Ok(p == Protocol::Udp && (port == 0 || port >= self.free_ports)),
             Ok(Reached::Computer) => self.refused(&of.name, uid, p, ip, port),
             Err(e) => say(format!("the list of sockets: {e}")),
         }
-        Err(Errno::CONNREFUSED.into())
+        Ok(false)
     }
 
     /// A service of the computer: the log and the broker hear of it once.

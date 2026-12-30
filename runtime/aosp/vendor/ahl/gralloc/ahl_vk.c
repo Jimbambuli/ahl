@@ -78,8 +78,8 @@ static struct {
 	struct timespec last_use;
 	/* The thread that closes the idle device runs. */
 	bool closing;
-	/* The process allocates the buffers: the device stays open while an app is. */
-	bool allocates;
+	/* An app's next buffer waits for the process: its device is open while an app is. */
+	bool serves_apps;
 	/* The name of the device found first. */
 	char name[VK_MAX_PHYSICAL_DEVICE_NAME_SIZE];
 } vk = { .lock = PTHREAD_MUTEX_INITIALIZER };
@@ -213,8 +213,8 @@ static void vk_read_apps(void *cookie, const char *name, const char *value, uint
 	apps->open = !strcmp(value, "1");
 }
 
-/* Waits until no app is open, also minimized (the broker says it). Returns whether one was. */
-static bool vk_await_no_app(void)
+/* Waits until an app is open, also minimized, or none is (the broker says it). Returns whether it had to. */
+static bool vk_await_apps(bool open)
 {
 	const prop_info *info = __system_property_find("ahl.apps.open");
 	struct vk_apps apps = { 0 };
@@ -222,7 +222,7 @@ static bool vk_await_no_app(void)
 
 	while (info) {
 		__system_property_read_callback(info, vk_read_apps, &apps);
-		if (!apps.open)
+		if (apps.open == open)
 			break;
 		waited = true;
 		__system_property_wait(info, apps.serial, &apps.serial, NULL);
@@ -231,8 +231,8 @@ static bool vk_await_no_app(void)
 }
 
 /*
- * Closes the device once no query used it for VK_IDLE_MS, the allocator's not before that long after
- * the last app; started by the query that found none.
+ * Closes the device once no query used it for VK_IDLE_MS, that of a process that serves the apps not
+ * before that long after the last app; started by the query that found none.
  */
 static void *vk_close_idle(void *arg)
 {
@@ -245,9 +245,9 @@ static void *vk_close_idle(void *arg)
 		if (!vk.users && left <= 0) {
 			bool waited = false;
 
-			if (vk.allocates) {
+			if (vk.serves_apps) {
 				pthread_mutex_unlock(&vk.lock);
-				waited = vk_await_no_app();
+				waited = vk_await_apps(false);
 				pthread_mutex_lock(&vk.lock);
 			}
 			if (waited)
@@ -317,11 +317,33 @@ static void vk_release(void)
 	pthread_mutex_unlock(&vk.lock);
 }
 
-void ahl_vk_allocates(void)
+/* Opens the device as an app opens, long before its first buffer; vk_close_idle() keeps it. */
+static void *vk_open_for_apps(void *arg)
 {
+	(void)arg;
+	while (__system_property_find("ahl.apps.open")) {
+		vk_await_apps(true);
+		if (vk_acquire())
+			break;
+		vk_release();
+		drv_logd("%s is open for an app\n", vk.name);
+		vk_await_apps(false);
+	}
+	return NULL;
+}
+
+void ahl_vk_serves_apps(void)
+{
+	pthread_t thread;
+	bool first;
+
 	pthread_mutex_lock(&vk.lock);
-	vk.allocates = true;
+	first = !vk.serves_apps;
+	vk.serves_apps = true;
 	pthread_mutex_unlock(&vk.lock);
+	/* Without the thread the first query opens it. */
+	if (first && !pthread_create(&thread, NULL, vk_open_for_apps, NULL))
+		pthread_detach(thread);
 }
 
 const char *ahl_vk_device_name(void)

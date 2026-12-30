@@ -1,0 +1,11 @@
+# smoke part dialogwindow: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=3
+order=148
+limit=420
+files="dialogwindow.sh dialogshot.py windowplace.py world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-dialogwindow   # a dialog an app asks for: in its window
+  if guard $O env bash $TREE/broker/dialogwindow.sh $TREE $O > $O.txt 2>&1; then echo "dialogwindow ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "dialogwindow FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed dialogwindow; fi
+}

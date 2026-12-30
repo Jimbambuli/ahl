@@ -80,6 +80,8 @@ linux_venus() {   # BUILD DESTDIR ARCHIVE
   linux_source $b "$a" $R/components/venus/*.diff
   linux_build $b/b $b --buildtype=release -Dvenus=true -Dplatforms= -Dvrend=false -Dtests=false "$@"
   DESTDIR=$o meson install -C $b/b --no-rebuild --quiet; rm -rf $o/include $o/lib/pkgconfig; install -Dm644 $b/COPYING $o/licenses/COPYING
+  # (Meson goes on without libdrm; the composer's server does not start then)
+  grep -qF '[--sync-objects]' $o/bin/virgl_test_server || { echo "ERROR: the render server was built without --sync-objects: libdrm (its development files) is missing" >&2; return 1; }
 }
 linux_source() {   # DIR ARCHIVE PATCH...: unpacked anew, with the patches
   local d=$1 a=$2 p; shift 2

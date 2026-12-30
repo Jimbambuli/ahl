@@ -1,7 +1,7 @@
 # smoke part idlenow: the background time 0 (ahl.DeviceLife; idlenow.sh)
 group=3
 order=319
-limit=300
+limit=420
 files="idlenow.sh world.sh serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-idlenow

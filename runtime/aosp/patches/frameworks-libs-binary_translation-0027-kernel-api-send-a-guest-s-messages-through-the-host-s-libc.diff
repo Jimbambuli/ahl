@@ -1,0 +1,166 @@
+kernel_api: send a guest's messages through the host's libc
+
+sendmsg() and sendmmsg() of guest code were raw host system calls, while host code of the same
+process asks libc. Where a preloaded library answers for libc (it marks messages that have an
+address, for a system call filter), those of a guest passed it by and were refused. On a device
+the libc functions are the system calls, so nothing changes there.
+
+A 32-bit host keeps its socketcall. The generated tables follow custom_syscalls.json for both
+guest architectures.
+
+diff --git a/kernel_api/arm64/gen_syscall_emulation_arm64_to_x86_64-inl.h b/kernel_api/arm64/gen_syscall_emulation_arm64_to_x86_64-inl.h
+index 38a5be0a50cec0a4732c4735502c4fccb8fde26c..9c66f2c27a5e511209525edb09d92b1eb7c6c9bf 100644
+--- a/kernel_api/arm64/gen_syscall_emulation_arm64_to_x86_64-inl.h
++++ b/kernel_api/arm64/gen_syscall_emulation_arm64_to_x86_64-inl.h
+@@ -597,9 +597,9 @@ long RunGuestSyscallImpl(long guest_nr,
+     case 71:  // __NR_sendfile
+       return syscall(40, arg_1, arg_2, arg_3, arg_4);
+     case 269:  // __NR_sendmmsg
+-      return syscall(307, arg_1, arg_2, arg_3, arg_4);
++      return RunGuestSyscall___NR_sendmmsg(arg_1, arg_2, arg_3, arg_4);
+     case 211:  // __NR_sendmsg
+-      return syscall(46, arg_1, arg_2, arg_3);
++      return RunGuestSyscall___NR_sendmsg(arg_1, arg_2, arg_3);
+     case 206:  // __NR_sendto
+       return syscall(44, arg_1, arg_2, arg_3, arg_4, arg_5, arg_6);
+     case 237:  // __NR_set_mempolicy
+diff --git a/kernel_api/arm64/syscall_abi_test.cc b/kernel_api/arm64/syscall_abi_test.cc
+index 5191643c54f28355a35dfaad7d8a5daf761d421c..d379fde23e375302efb0ac2acf8d2dbe60f812cc 100644
+--- a/kernel_api/arm64/syscall_abi_test.cc
++++ b/kernel_api/arm64/syscall_abi_test.cc
+@@ -17,7 +17,9 @@
+ #include "gtest/gtest.h"
+ 
+ #include <fcntl.h>
++#include <sys/socket.h>
+ #include <sys/syscall.h>
++#include <sys/uio.h>
+ #include <sys/wait.h>
+ #include <unistd.h>
+ 
+@@ -35,6 +37,8 @@ namespace {
+ 
+ constexpr uint64_t kArm64NrPrctl = 167;
+ constexpr uint64_t kArm64NrGettid = 178;
++constexpr uint64_t kArm64NrSendmmsg = 269;
++constexpr uint64_t kArm64NrSendmsg = 211;
+ constexpr uint64_t kArm64NrExecveat = 281;
+ 
+ int64_t Syscall(uint64_t x8,
+@@ -102,6 +106,30 @@ TEST(Arm64SyscallAbiTest, ExecveatRunsProgram) {
+   close(fd);
+ }
+ 
++// Both go through the host's libc: the messages arrive, and an error is the system call's.
++TEST(Arm64SyscallAbiTest, MessagesAreSent) {
++  int fds[2];
++  ASSERT_EQ(socketpair(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0, fds), 0);
++  char text[] = "abc";
++  iovec iov{.iov_base = text, .iov_len = 3};
++  mmsghdr messages[2]{};
++  for (auto& m : messages) {
++    m.msg_hdr.msg_iov = &iov;
++    m.msg_hdr.msg_iovlen = 1;
++  }
++  EXPECT_EQ(Syscall(kArm64NrSendmsg, fds[0], reinterpret_cast<uint64_t>(&messages[0].msg_hdr)), 3);
++  EXPECT_EQ(Syscall(kArm64NrSendmmsg, fds[0], reinterpret_cast<uint64_t>(messages), 2), 2);
++  EXPECT_EQ(messages[1].msg_len, 3u);
++  char got[4];
++  for (int i = 0; i < 3; i++) {
++    EXPECT_EQ(recv(fds[1], got, sizeof(got), MSG_DONTWAIT), 3);
++  }
++  close(fds[0]);
++  close(fds[1]);
++  EXPECT_EQ(Syscall(kArm64NrSendmsg, fds[0], reinterpret_cast<uint64_t>(&messages[0].msg_hdr)),
++            -EBADF);
++}
++
+ }  // namespace
+ 
+ }  // namespace berberis
+diff --git a/kernel_api/include/berberis/kernel_api/syscall_emulation_common.h b/kernel_api/include/berberis/kernel_api/syscall_emulation_common.h
+index 5e6c1596a74e7e288dd928c34a3f639ea7873cb8..e4127442f1321c17d10f9b3fbdbbbc9a3528d03a 100644
+--- a/kernel_api/include/berberis/kernel_api/syscall_emulation_common.h
++++ b/kernel_api/include/berberis/kernel_api/syscall_emulation_common.h
+@@ -31,6 +31,8 @@
+ #include <bit>
+ #include <cerrno>
+ // region digitalis
++#include <sys/socket.h>
++
+ #include <cstring>
+ // endregion
+ 
+@@ -229,6 +231,21 @@ inline long RunGuestSyscall___NR_getgid() {
+ inline long RunGuestSyscall___NR_getuid() {
+   return static_cast<long>(getuid());
+ }
++
++#if defined(__LP64__)  // a 32-bit host has them as socketcall
++// Messages are sent by the host's libc.
++inline long RunGuestSyscall___NR_sendmmsg(long arg_1, long arg_2, long arg_3, long arg_4) {
++  return static_cast<long>(sendmmsg(static_cast<int>(arg_1),
++                                    std::bit_cast<mmsghdr*>(arg_2),
++                                    static_cast<unsigned int>(arg_3),
++                                    static_cast<int>(arg_4)));
++}
++
++inline long RunGuestSyscall___NR_sendmsg(long arg_1, long arg_2, long arg_3) {
++  return static_cast<long>(sendmsg(
++      static_cast<int>(arg_1), std::bit_cast<const msghdr*>(arg_2), static_cast<int>(arg_3)));
++}
++#endif
+ // endregion
+ 
+ inline long RunGuestSyscall___NR_faccessat(long arg_1, long arg_2, long arg_3) {
+diff --git a/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_arm64-inl.h b/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_arm64-inl.h
+index e46f4621be0d52ec74a14024e27d4c4dd1a93904..c84cc4bea185011dd495962febbf96cbf971755b 100644
+--- a/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_arm64-inl.h
++++ b/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_arm64-inl.h
+@@ -596,9 +596,9 @@ long RunGuestSyscallImpl(long guest_nr,
+     case 71:  // __NR_sendfile
+       return syscall(71, arg_1, arg_2, arg_3, arg_4);
+     case 269:  // __NR_sendmmsg
+-      return syscall(269, arg_1, arg_2, arg_3, arg_4);
++      return RunGuestSyscall___NR_sendmmsg(arg_1, arg_2, arg_3, arg_4);
+     case 211:  // __NR_sendmsg
+-      return syscall(211, arg_1, arg_2, arg_3);
++      return RunGuestSyscall___NR_sendmsg(arg_1, arg_2, arg_3);
+     case 206:  // __NR_sendto
+       return syscall(206, arg_1, arg_2, arg_3, arg_4, arg_5, arg_6);
+     case 237:  // __NR_set_mempolicy
+diff --git a/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_x86_64-inl.h b/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_x86_64-inl.h
+index 311ea74a107f88f38457cdf1b241d72491c31e3f..01d8599c7793249fc996cbedd5ddd25d194bee27 100644
+--- a/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_x86_64-inl.h
++++ b/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_x86_64-inl.h
+@@ -601,9 +601,9 @@ long RunGuestSyscallImpl(long guest_nr,
+     case 71:  // __NR_sendfile
+       return syscall(40, arg_1, arg_2, arg_3, arg_4);
+     case 269:  // __NR_sendmmsg
+-      return syscall(307, arg_1, arg_2, arg_3, arg_4);
++      return RunGuestSyscall___NR_sendmmsg(arg_1, arg_2, arg_3, arg_4);
+     case 211:  // __NR_sendmsg
+-      return syscall(46, arg_1, arg_2, arg_3);
++      return RunGuestSyscall___NR_sendmsg(arg_1, arg_2, arg_3);
+     case 206:  // __NR_sendto
+       return syscall(44, arg_1, arg_2, arg_3, arg_4, arg_5, arg_6);
+     case 237:  // __NR_set_mempolicy
+diff --git a/kernel_api/tools/custom_syscalls.json b/kernel_api/tools/custom_syscalls.json
+index 62276b90d71b4aa47c9c662190c16b7c3e1108fc..f79e873836210912a99ff278030145e60b97e855 100644
+--- a/kernel_api/tools/custom_syscalls.json
++++ b/kernel_api/tools/custom_syscalls.json
+@@ -257,12 +257,14 @@
+     }
+   },
+   "__NR_sendmmsg": {
++    "custom_reason": "sent by the host's libc",
+     "x86": {
+       "custom_reason": "socketcall",
+       "socketcall": "20"
+     }
+   },
+   "__NR_sendmsg": {
++    "custom_reason": "sent by the host's libc",
+     "x86": {
+       "custom_reason": "socketcall",
+       "socketcall": "16"

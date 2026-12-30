@@ -3,7 +3,7 @@
 //! (filter.rs): the socket is made here, in the computer's network, and the call is done here on the app's own socket. What a connected socket carries never comes here.
 //!
 //! The rule (rule.rs): everything is open but the computer's own loopback addresses. There an app reaches the apps' sockets alone, as on a device, which has no others.
-//! Who listens is asked of the kernel for each connection (owned.rs).
+//! Who listens is asked of the kernel for each connection (owned.rs). What is refused looks as if nobody listened, and that is the kernel's to say (nowhere.rs).
 //!
 //! What a call names is read once and used here, never read again by the kernel, so another thread that changes it changes nothing. A call on no socket of the internet
 //! goes on in the kernel; that a thread puts another socket under its number meanwhile is Landlock's part (jni/seal.h): the app itself may not connect, this program may.
@@ -19,6 +19,7 @@ mod caller;
 mod diag;
 mod filter;
 mod kernel;
+mod nowhere;
 mod owned;
 mod rule;
 mod server;

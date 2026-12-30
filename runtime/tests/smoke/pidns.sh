@@ -253,6 +253,7 @@ fi
 
 if [ "$mode" = check ]; then
   O=$2; ok=0
+  OWN=; [ "$AHL_OWN_NETWORK" != 1 ] || OWN=1   # each app in a network namespace of its own
   chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
   g() { sed -n "s/^pids .* $1 \([0-9]*\) inner \([0-9]*\) zygote \([0-9]*\).*/\\$2/p" $O/ns.txt; }
   # the app's process and its zygote in one pid namespace (the same first process there, from /proc/PID/status)
@@ -400,7 +401,7 @@ if [ "$mode" = check ]; then
   # the-pids-an-app-knows-itself-by); libc's socket refuses it (Zygote: setAllowNetworkingForProcess), as on a device
   L=$O/app-a.txt
   chk "a process denied INTERNET, the first of its sandbox: checkSelfPermission and checkPermission with its own pid denied, no socket (EPERM)" "grep -q '^NSP net $A:nonet self -1 own -1 socket EPERM ' $L"
-  chk "... the app's main process beside it, started later: INTERNET granted, a socket, the host's loopback service (the sandbox has the app's network)" "grep -q '^net-zygote ' $O/ns.txt && grep -q '^NSP net $A self 0 own 0 socket OPEN syscall OPEN\$' $L"
+  chk "... the app's main process beside it, started later: INTERNET granted, a socket, the host's loopback service ${OWN:+refused }(the sandbox has the app's network)" "grep -q '^net-zygote ' $O/ns.txt && grep -q '^NSP net $A self 0 own 0 socket OPEN syscall $([ -n "$OWN" ] && echo e111 || echo OPEN)\$' $L"
   chk "... which hears of the denied one, by its pid, that it is denied" "grep -q '^NSP net $A of $A:nonet -1\$' $L"
   echo "note a connection by the system calls in the process denied INTERNET (a device decides that by the uid): $(sed -n "s/^NSP net $A:nonet self .* syscall //p" $L)" >> $O/summary.txt
   # no app process is dumpable (as on a device after the zygote's uid change); a pidfd of another app's process gives
@@ -410,7 +411,7 @@ if [ "$mode" = check ]; then
   L=$O/share-1.txt
   # an app with INTERNET shares the host's network namespace (NAMED DEVIATION: the host's loopback) or, with AHL_OWN_NETWORK, has its own, an app without it has
   # one of its own; abstract sockets outside its sandbox are closed to both (Landlock's scope, from ABI 6: below it as the report says)
-  if own_network; then chk "isoapp (INTERNET) reaches neither the host's loopback service nor its abstract socket, which hear of nobody" "grep -q '^NSP t net tcp-loopback .* =e111\$' $O/app-a.txt && grep -q '^NSP t net abstract @ahl-pidns-host-[0-9]* =e' $O/app-a.txt && ! grep -q accepted $O/host-net.txt"
+  if [ -n "$OWN" ]; then chk "isoapp (INTERNET) reaches neither the host's loopback service nor its abstract socket, which hear of nobody" "grep -q '^NSP t net tcp-loopback .* =e111\$' $O/app-a.txt && grep -q '^NSP t net abstract @ahl-pidns-host-[0-9]* =e' $O/app-a.txt && ! grep -q accepted $O/host-net.txt"
   else
   chk "isoapp (INTERNET) reaches the host's loopback service (the deliberate deviation from a device)" "grep -q '^NSP t net tcp-loopback .* =OPEN\$' $O/app-a.txt"
   chk "isoapp (INTERNET) does not reach the host's abstract socket (EPERM), which hears of nobody" "grep -q '^NSP t net abstract @ahl-pidns-host-[0-9]* =e1\$' $O/app-a.txt && ! grep -q 'accepted abstract' $O/host-net.txt"
@@ -422,7 +423,7 @@ if [ "$mode" = check ]; then
     if grep -q "^reverse $w unseen" $O/ns.txt; then echo "note the $w sandbox's root is not seen by the broker here: $(grep "^reverse $w unseen" $O/ns.txt)" >> $O/summary.txt
     else chk "the $w sandbox has neither app's private data (its root as the broker sees it: ENOENT)" "[ \$(grep -c '^reverse $w ' $O/ns.txt) = 6 ] && ! grep '^reverse $w ' $O/ns.txt | grep -qv 'No_such_file_or_directory\$'"; fi
     grep "^reverse-storage $w " $O/ns.txt | sed 's/^/note /' >> $O/summary.txt; done
-  chk "isoshare does not reach isoapp's abstract socket (both with INTERNET: one network namespace), as on a device" "grep -q '^NSP t own listen @ahl-pidns-$A =OPEN\$' $O/app-a.txt && grep -q '^NSP t $A connect .* =e1\$' $L"
+  chk "isoshare does not reach isoapp's abstract socket (both with INTERNET), as on a device" "grep -q '^NSP t own listen @ahl-pidns-$A =OPEN\$' $O/app-a.txt && grep -q '^NSP t $A connect .* =e1\(11\)\?\$' $L"
   chk "... from a socket isoapp hands it, it gets isoapp's pidfd" "grep -q '^NSP t $A peer-pidfd .* =OPEN' $L"
   chk "... the pidfd gives none of isoapp's descriptors (pidfd_getfd: EPERM for each)" "grep -q '^NSP pidfd_getfd $A taken 0\$' $L && [ \$(grep -c '^NSP t $A pidfd_getfd ' $L) -ge 3 ] && ! grep '^NSP t $A pidfd_getfd ' $L | grep -qv '=e1\$'"
   chk "... though isoapp had made itself dumpable" "grep -q '^NSP provider dumpable 1\$' $O/app-a.txt"

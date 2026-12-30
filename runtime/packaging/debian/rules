@@ -28,7 +28,7 @@ override_dh_shlibdeps:
 	dh_shlibdeps -Nahl-android -l$(CURDIR)/debian/ahl/usr/lib/ahl/venus/lib
 # the Linux half is another one in each release of the distribution
 override_dh_gencontrol:
-	dh_gencontrol -pahl -- -v$(DEB_VERSION)~$(RELEASE)
+	dh_gencontrol -pahl -- -v$(DEB_VERSION).$(RELEASE)
 	dh_gencontrol -pahl-android
 override_dh_builddeb:
 	dh_builddeb -- -Zzstd -z$(or $(AHL_LEVEL),19)

@@ -88,7 +88,7 @@ h3 { font-size: 1.55rem; line-height: 1.15 }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.4rem; padding-top: 1.3rem }
 .btn { display: inline-block; background: var(--button); color: var(--on-button); font: 700 1.1rem/1.2 var(--display); text-decoration: none; padding: .85rem 1.5rem; border-radius: 99px; border: 0 }
 .btn:hover { text-decoration: underline; text-decoration-thickness: 2px }
-.actions .beta { font-weight: 700 }
+.actions .version { font-weight: 700 }
 
 .stage { position: relative; height: 0; padding-bottom: 50%; margin-top: 1.6rem; z-index: 2 }
 .win { position: absolute; border-radius: 5px; box-shadow: var(--shadow); user-select: none }
@@ -242,7 +242,7 @@ footer :focus-visible { outline-color: var(--on-green) }
     <h1><span>Android<sup>™</sup> apps.</span> <span>Linux windows.</span></h1>
     <div class="intro">
       <p>Each app is a window of your desktop and runs in a sandbox of its own. No root, no virtual machine, no kernel module.</p>
-      <div class="actions"><a class="btn" href="#install">Get AHL</a><span class="beta">@NAME@, free software</span></div>
+      <div class="actions"><a class="btn" href="#install">Get AHL</a><span class="version">Version @VERSION@, free software</span></div>
     </div>
     <div class="stage" id="stage">
       <div class="pip" aria-hidden="true">
@@ -335,7 +335,6 @@ footer :focus-visible { outline-color: var(--on-green) }
     <div class="wrap">
       <h2>Install AHL</h2>
       <p class="lead">Download the AppImage for your computer, allow it to run, and start it. Nothing else is installed.</p>
-      <p class="lead prerelease"><strong>This is a beta.</strong> Expect bugs, and keep a copy of data you cannot lose.</p>
       <div class="ways">
         <div class="way">
           <h3>PC <small>x86_64</small></h3>

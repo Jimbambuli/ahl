@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "lazyend": a lazy native service lives as long as it has clients, as on a device: artd registers with LazyServiceRegistrar, the broker's service manager counts its clients (ahl.ClientCallbacks) and artd unregisters and exits.
-# Covers the first-start boot dexopt, artd restarting for an app's dexopt, artd in use never ended, an app may not register a client callback or unregister a service, and the allocator's Vulkan device (minigbm keeps it open while an app is and closes it 10 s after the last one).
+# Covers the first-start boot dexopt, artd restarting for an app's dexopt, artd in use never ended, an app may not register a client callback or unregister a service, and the allocator's Vulkan device (minigbm opens it, and SurfaceFlinger's, as an app opens, keeps it while one is and closes it 10 s after the last one).
 # The test asks the broker's runtime for a collection each second (SIGUSR1) so that a proxy's release does not depend on when the heap next fills.
 # usage: lazyend.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
 #        lazyend.sh in OUTDIR      inside the world's sandbox, beside the broker
@@ -53,6 +53,10 @@ if [ "$mode" = in ]; then
   a="$a, minimized: open $(( $(mg 'opened in') - $(mg 'closed: not used') ))"
   for t in $(timeout 60 /app/ahl/own/bin/ahl sandbox am cmd dumpsys activity activities | grep -oE '#[0-9]+ type=standard' | tr -dc '0-9\n' | sort -u); do sh activity stack remove $t >> $O/resize.txt 2>&1; done
   echo "alloc: $a, without apps closed $(closed)" >> $O/lazy.txt
+  for i in $(seq 300); do [ $(grep -ac 'minigbm:.*closed: not used' $O/logcat.txt) -ge $(grep -ac 'minigbm:.*opened in' $O/logcat.txt) ] && break; sleep 0.1; done   # (SurfaceFlinger's too)
+  k=$(wc -l < $O/logcat.txt); sh activity start-activity -W -n $P/.Main > $O/start-again.txt 2>&1; sleep 1
+  tail -n +$((k + 1)) $O/logcat.txt | awk -v a=$AP '/minigbm:.*is open for an app/ {if ($3 == a) x = 1; else y = 1} /minigbm:.*opened in/ {n++}
+    END {print "again: opened " n + 0 ", for the app: the allocator " x + 0 " SurfaceFlinger " y + 0}' >> $O/lazy.txt
   : > $O/in-done; exit 0
 fi
 
@@ -73,6 +77,7 @@ if [ "$mode" = check ]; then
 lazy artd found false register SecurityException unregister SecurityException
 lazy done' ]"
   chk "the allocator's Vulkan device stays open while an app is, also a minimized one: a new size does not open it; without apps it closes" "line 'alloc: idle with an app: open 1, a new size: layouts [1-9][0-9]* opened 0, minimized: open 1, without apps closed yes' > /dev/null"
+  chk "an app opens: the allocator's device and SurfaceFlinger's open at once, not with the app's first buffer" "line 'again: opened 2, for the app: the allocator 1 SurfaceFlinger 1\$' > /dev/null"
   sed 's/^/info /' $O/lazy.txt >> $O/summary.txt
   exit $ok
 fi

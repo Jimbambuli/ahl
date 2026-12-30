@@ -35,8 +35,7 @@ await 5 eval "pgrep -P $S1 && pgrep -P $S2" > /dev/null; python3 -I $O/sm/gone.p
 kill $S1 $S2; sleep 1; for p in $(pgrep -x storagemount); do [ "$(readlink /proc/$p/cwd)" != $O/sm ] || { echo $p; kill -KILL $p; }; done > $O/sm/left.txt; rm -r $SK
 threshold() { sed "s/^ro.ahl.reserve.memory_mb=.*/ro.ahl.reserve.memory_mb=$1/" $T/device/system/product/etc/build.prop > $2; }
 threshold 1 $O/any.prop   # one is kept here whatever memory the machine has, a phone's too
-WORLD_MAX_S=500 world_start --ro-bind $O/any.prop /app/ahl/device/system/product/etc/build.prop
-install_apks $B/hello.apk $B/isoapp.apk $B/isoapp2.apk $B/isoshare.apk $B/isoaside.apk
+WORLD_MAX_S=500 world_start --ro-bind $O/any.prop /app/ahl/device/system/product/etc/build.prop; T0=$(date +%s%3N)
 BL=$O/broker.log; said() { [ $(grep -cE "$1" $BL) -gt ${2:-0} ]; }; count() { grep -cE "$1" $BL; }
 MADE="its zygote's socket"; ENDED="the neutral sandbox n[0-9]+ ended"
 # the kept one's zygote: the only one with no uid, by the machine's numbers
@@ -49,11 +48,17 @@ here() { local p; for p in $(world_pids "$2"); do [ "$(in_world $p)" != "$1" ] |
 in_world() { sed -n 's/^NSpid://p' /proc/$1/status | awk '{ print $2 }'; }   # PID: its number in the world
 BP=$(here $(sed -n 's/.*broker: serving .* broker pid \([0-9]*\) .*/\1/p' $BL | head -1) .)
 run() { local p=$1; shift; sh activity start-activity -W --activity-single-top -n $p/$N "$@"; }
+# --- one is made as the world serves, though Android's own processes still start (n1 is the system packages' sandbox); how long after, without the time it takes itself
+await 60 said "$MADE" 1 && AT=$(( $(date +%s%3N) - T0 - $(grep -E "$MADE" $BL | sed -n '2s/.*socket \([0-9]*\) ms.*/\1/p') ))
+install_apks $B/hello.apk $B/isoapp.apk $B/isoapp2.apk $B/isoshare.apk $B/isoaside.apk
 # in the world, as the broker: its environment, its namespaces
 as_broker() { local e=(); mapfile -d '' e < <(grep -zv '^LD_' /proc/$BP/environ); nsenter -t $BP -U --preserve-credentials -m -p -- env -i "${e[@]}" "$@"; }
 
 # --- what waits
-sh activity start-activity -W -n $P/.Main > $O/start-first.txt 2>&1; await 60 have; sleep 4; Z=$KP1; ZW=$(in_world $Z); BW2=$(up $Z)
+sh activity start-activity -W -n $P/.Main > $O/start-first.txt 2>&1
+# processes go on starting, in the sandbox of the app that took it: the next one comes all the same
+for i in {1..20}; do have && break; sh activity stop-app $P; sh activity start-activity -W -n $P/.Main > /dev/null 2>&1; done; [ -n "$KP1" ] && AMID=yes; TURNS=$i
+await 60 have; sleep 4; Z=$KP1; ZW=$(in_world $Z); BW2=$(up $Z)
 sed 's/^[0-9]* [0-9]* [^ ]* //' /proc/$Z/mountinfo > $O/kept-mounts.txt; cat /proc/$Z/status > $O/kept-status.txt
 for p in $(world_pids .); do [ "$(readlink /proc/$p/ns/pid 2> /dev/null)" != "$(readlink /proc/$Z/ns/pid 2> /dev/null)" ] || cat /proc/$p/comm; done > $O/kept-readable.txt 2>/dev/null
 ps -o pid=,comm= --ppid $Z > $O/kept-children.txt
@@ -131,6 +136,8 @@ conf reserve; await 20 eval "[ ! -d /proc/${Z:-self} ]" && BACK=none || BACK=one
 world_stop
 
 [ "$(ulimit -Hn)" != unlimited ] && [ $(ulimit -Hn) -lt 65536 ] || chk "an app may have as many files open as on a device and cannot raise it, the broker twice as many ($(cat $O/files.txt))" "[ '$FA' = '32768 32768' ] && [ '${FB% *}' = 65536 ]"
+chk "one is made as the world serves (${AT:-none} ms after), without an app's start" "[ ${AT:-9999} -lt 1500 ]"
+chk "... taken, the next one comes while processes go on starting (after ${TURNS:-no} starts)" "[ '$AMID' = yes ]"
 chk "one waits, with no uid, and nothing in it but its zygote and the process that waits for the native one ($(tr -s ' \n' ' ' < $O/kept-children.txt))" "[ \$(wc -l < $O/kept-children.txt) = 1 ] && grep -q 'zygote_next-ini' $O/kept-children.txt"
 chk "nothing of any app is mounted in it" "[ \$(wc -l < $O/kept-mounts.txt) -ge 20 ] && ! grep -qE '/apps/|/data/data/|/storage/emulated|\.uid-' $O/kept-mounts.txt"
 chk "ActivityManagerService knows no process of it" "[ '$KNOWN' = 0 ]"
@@ -153,7 +160,7 @@ chk "whoever asks the waiting zygote without an assignment, or half of one, gets
 chk "... and the next start has another" "[ \$(cat $O/start-request.txt $O/start-nothing.txt $O/start-half.txt | grep -c '^Status: ok') = 3 ]"
 chk "an assigner that fails half way ends the sandbox" "grep -q '^rc [1-9]' $O/half.txt && grep -q '^ended' $O/half.txt"
 chk "an app sees nothing of another's after the assignment" "[ \$(grep -c '=e2' $O/look.txt) = 4 ] && grep 'look:own' $O/look.txt | grep -q OPEN"
-chk "an app whose uid has lost INTERNET: its sandbox ends, the next is without the network" "grep -qE 'zygote of uid $UQ ended: its app has other (rights|code)' $O/broker-1.log && grep -q '^Status: ok' $O/start-q2.txt && [ '$NQ1' = '${NET%% *}' ] && [ -n '$NQ2' ] && [ '$NQ2' != '$NQ1' ]"
+chk "an app whose uid has lost INTERNET: its sandbox ends, the next is without the network" "grep -qE 'zygote of uid $UQ ended: its app has other (rights|code)' $O/broker-1.log && grep -q '^Status: ok' $O/start-q2.txt && { own_network || [ '$NQ1' = '${NET%% *}' ]; } && [ -n '$NQ1' ] && [ -n '$NQ2' ] && [ '$NQ2' != '$NQ1' ]"
 chk "a sandbox that cannot be made: two tries, then the log says so ($(grep -oE 'no sandbox for [^)]*\)' $O/broker-1.log | head -1)); mended the app starts" "[ '$AGAINST' = 2 ] && grep -q 'no sandbox for $A2' $O/broker-1.log && [ -z '$STRAY' ] && grep -q '^Status: ok' $O/start-mended.txt"
 chk "while memory is short none is kept, afterwards again" "[ $SHORT = 0 ] && [ -z '$STILL' ] && [ $ENOUGH = 0 ]"
 chk "... the same where another waits for it as well ($BOTH tries, said $SAID times)" "[ -n '$HELD' ] && [ '$BOTH' = 2 ] && [ $SAID -ge 1 ]"

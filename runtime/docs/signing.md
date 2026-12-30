@@ -94,6 +94,11 @@ The key is imported into a GnuPG home in `$TMPDIR` that ends with the command, a
 `make-ahl pages` makes the site for GitHub Pages, `pages/` and as one file `ahl-VERSION-pages.tar`: the project's page (`tools/pages/`) and the `.zsync` of
 both architectures, which name the files of the release. It hangs at the release; the workflow `tools/github-pages.yml` unpacks and publishes it.
 
+## The key of the package sources
+
+`make-ahl repositories` ([packaging.md](packaging.md), "The package sources") signs all of them with the key of the updates. Alpine's apk knows no OpenPGP: for it the command writes the same RSA key
+as PEM into the GnuPG home that ends with it (`packaging/apk-key.py`). So the key has to be RSA and without a password, as above.
+
 ## Checking a tree
 
 ```

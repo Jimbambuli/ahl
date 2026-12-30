@@ -51,7 +51,7 @@ final class DeviceLife {
         ActivityManager.getService().registerProcessObserver(new Uses());
         // an app opens: known before its process is there
         android.app.ActivityTaskManager.getService().registerTaskStackListener(new android.app.TaskStackListener() {
-            @Override public void onTaskCreated(int id, android.content.ComponentName c) { DesktopIdle.apps(true); }
+            @Override public void onTaskCreated(int id, android.content.ComponentName c) { DesktopBuffers.apps(true); DesktopIdle.apps(true); }
         });
     }
 
@@ -107,7 +107,7 @@ final class DeviceLife {
         }
     }
 
-    /** Why the broker stays: the first kind of reason of the apps and the alarms, all: every one, the app used last first. An app is open while it has a task (also a minimized one) or a foreground service (music, a call, navigation; Telecom's delegate too), or starts; a process alone, a planned job or alarm is no open app. */
+    /** Why the broker stays: the first kind of reason of the apps and the alarms, all: every one, the app used last first. An app is open while it has a task (also a minimized one) or a foreground service (music, a call, navigation; Telecom's delegate too; not the connection for push messages), or starts; a process alone, a planned job or alarm is no open app. */
     private static Survey survey(boolean all) throws Exception {
         Survey s = new Survey();
         s.boot = AppConfig.boot();
@@ -128,7 +128,7 @@ final class DeviceLife {
         }
         for (String pkg : shown) if (!s.has(pkg) && (all || s.reasons.isEmpty())) s.reasons.add(new Reason("open", pkg, "app " + pkg + " starts (a task)", tasks.get(pkg), 0));
         if (all || s.reasons.isEmpty()) for (ActivityManager.RunningServiceInfo i : ams.getServices(Integer.MAX_VALUE, 0)) {
-            if (!i.foreground || (i.flags & ActivityManager.RunningServiceInfo.FLAG_PERSISTENT_PROCESS) != 0 || s.has(i.service.getPackageName())) continue;
+            if (!i.foreground || (i.flags & ActivityManager.RunningServiceInfo.FLAG_PERSISTENT_PROCESS) != 0 || s.has(i.service.getPackageName()) || waits(i.service)) continue;
             s.reasons.add(new Reason("service", i.service.getPackageName(), "foreground service " + i.service.flattenToShortString(), 0, 0));
         }
         if (all || s.reasons.isEmpty()) for (String pkg : userJobs(dumpBytes("jobscheduler", "--proto"))) {
@@ -141,6 +141,17 @@ final class DeviceLife {
         alarms(dumpBytes("alarm", "--proto"), s);
         return s;
     }
+
+    /** The Google services' (microG's) connection for push messages: always there, it only waits, as a planned job does. It is a foreground service without a type in the manifest; what they do for the user (a ring tone, cast) has one.
+     *  Theirs alone: an older app's music, clock or navigation has no type either. */
+    private static boolean waits(android.content.ComponentName service) {
+        if (!service.getPackageName().equals(GOOGLE_SERVICES)) return false;
+        try {
+            return SystemServices.ctx.getPackageManager().getServiceInfo(service, PackageManager.MATCH_DIRECT_BOOT_AWARE | PackageManager.MATCH_DIRECT_BOOT_UNAWARE).getForegroundServiceType()
+                    == android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_NONE;
+        } catch (PackageManager.NameNotFoundException e) { return false; }
+    }
+    private static final String GOOGLE_SERVICES = "com.google.android.gms";
 
     /** Every reason now, for the user (AHL Settings, the tray); empty where the services do not answer */
     static java.util.List<Reason> reasons() {

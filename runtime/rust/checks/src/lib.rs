@@ -239,7 +239,8 @@ impl Checks<'_> {
     }
 
     fn drivers(&self, c: &mut Command) {
-        c.env_remove("VK_ICD_FILENAMES").env_remove("VK_DRIVER_FILES");
+        // Mesa makes its cache in the user's directory as soon as a driver is asked
+        c.env_remove("VK_ICD_FILENAMES").env_remove("VK_DRIVER_FILES").env("MESA_SHADER_CACHE_DISABLE", "true");
         if let Some(named) = self.host.vulkan_named() {
             c.env("VK_DRIVER_FILES", named);
         }

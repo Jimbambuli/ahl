@@ -47,7 +47,7 @@ chk "... the app is back with its keys, the other is gone" "[ '$(val three aes)$
 # what changes nothing: cancelled, damaged, foreign, of a newer AHL
 $CLI stop > /dev/null 2>&1; N=$(ls -d $TWO/earlier-* | wc -l) Z=$(stat -c %s $F)
 head -c $((Z / 2)) $F > $O/half.tar; tar --sort=name -cf $O/foreign.tar -C $O about.txt
-sed 's/^ahl .*/ahl 99.0.0/' $O/about.txt > $O/run/ahl-backup; tar --format=pax -cf $O/newer.tar -C $O/run ahl-backup
+sed 's/^ahl .*/ahl 2099.01.01-0001/' $O/about.txt > $O/run/ahl-backup; tar --format=pax -cf $O/newer.tar -C $O/run ahl-backup
 for x in half foreign newer; do $CLI restore $O/$x.tar > $O/bad-$x.txt 2>&1; echo "rc $?" >> $O/bad-$x.txt; done
 chk "a damaged, a foreign and a newer file are refused ($(cat $O/bad-*.txt | grep ahl: | cut -c6-90 | tr '\n' ';'))" \
   "[ \$(cat $O/bad-*.txt | grep -c 'rc 1') = 3 ] && grep -q damaged $O/bad-half.txt && grep -q 'no backup' $O/bad-foreign.txt && grep -q 'update AHL first' $O/bad-newer.txt"
