@@ -19,6 +19,7 @@ chk "SurfaceFlinger ended (pid $S1): zygote's restart, and the world's" "await 2
 await 60 test -s $BL.1; await 60 grep -qs "broker: serving /" $BL; t1=$(date +%s%N); S2=$(sf)
 chk "the next world comes by itself, with a SurfaceFlinger of its own ($S2)" "grep -q 'broker: serving /' $BL && [ -n '$S2' ] && [ '$S2' != '$S1' ]"
 sleep 3; chk "... and shows no window nobody asked for" "! shown between"
+chk "... the user is told once why his app is gone" "[ $(grep -c 'NOTIFY [0-9]* AHL|AHL|Android stopped working and was started again' $O/notify.log) = 1 ]"
 $CLI $P > $O/again.txt 2>&1
 chk "the app opens again" "await 60 shown again"
 $CLI stop > $O/stop.txt 2>&1; sleep 3

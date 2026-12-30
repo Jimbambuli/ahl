@@ -54,12 +54,17 @@ pub fn run(next: bool) -> Result<()> {
 
     let outside = Outside::new(&ahl, lock, term);
     let beside = [("update", "update.log"), ("check", "")].map(|(part, log)| beside(&ahl, part, log));
-    worlds(&outside);
+    let last = worlds(&outside);
     for mut child in beside.into_iter().flatten() {
         let _ = rustix::process::kill_process(rustix::process::Pid::from_child(&child), Signal::TERM);
         let _ = child.wait();
     }
-    removal(&ahl, outside.lock)
+    removal(&ahl, outside.lock)?;
+    // (without the lock: the next app may start the services while it is shown)
+    if let Some(message) = last {
+        message.show(&ahl);
+    }
+    Ok(())
 }
 
 /// The lock of a world, where none runs; none: one does.
@@ -99,32 +104,39 @@ fn new_logs(ahl: &Install) -> Result<()> {
     rustix::stdio::dup2_stderr(&log).about("broker.log")
 }
 
-fn worlds(o: &Outside) {
+/// One after the other; what there is to say after the last.
+fn worlds(o: &Outside) -> Option<Message> {
     let ahl = o.ahl;
     let mut begun = Instant::now();
     let mut pause = Duration::ZERO;
     let mut hangs = vec![];
     world(o);
     while !o.ended() {
-        let Some(reason) = ahl.asked("restart") else { return };
+        let reason = ahl.asked("restart")?;
         let reason = reason.trim_end();
+        let mut tell = reason == "watchdog";
         if reason == "zygote" {
             // SurfaceFlinger ended (ahl.Hals): without a window, as a device comes back; again and again: ever later, as Hals
             if begun.elapsed() >= Duration::from_secs(240) {
                 pause = Duration::ZERO;
             }
+            tell = pause.is_zero(); // once for ends in a row
             let _ = wait::any(&[o.term.as_fd()], Some(Instant::now() + pause));
             pause = (pause * 2).clamp(Duration::from_secs(5), Duration::from_secs(60));
             if o.ended() {
-                return;
+                return None;
             }
         }
         if reason == "watchdog" && !again(&mut hangs, Instant::now()) {
             eprintln!("ahl: the Android services stopped answering {HANGS} times within {} minutes: they start with the next app", WITHIN.as_secs() / 60);
-            return;
+            return Some(Message::off());
         }
         if let Err(e) = new_logs(ahl) {
             eprintln!("ahl: {}", e.text);
+        }
+        if tell {
+            let ahl = ahl.clone();
+            std::thread::spawn(move || Message::again().show(&ahl));
         }
         begun = Instant::now();
         if reason == "clear-cache" {
@@ -142,6 +154,7 @@ fn worlds(o: &Outside) {
         }
         world(o);
     }
+    None
 }
 
 const HANGS: usize = 3;

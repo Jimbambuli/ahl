@@ -12,7 +12,7 @@ mod start;
 mod zip;
 
 use base::{Failed, Result};
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt;
 use std::process::ExitCode;
 
@@ -28,9 +28,17 @@ fn main() -> ExitCode {
         "update" => ended(find().and_then(|a| parts::update(&a, &rest()))),
         "backup-box" => ended(backup::inside(&args[1..].iter().map(|a| a.as_bytes()).collect::<Vec<_>>())),
         "update-job" => ended(update::run_job(&args[1..])),
+        "not-started" if args.len() == 2 => ended(not_started(&args[1])),
         "check" => ended(find().and_then(|a| parts::check(&a, &rest()))),
         _ => commands::run(&args),
     }
+}
+
+/// Asked by the broker, from within the world (ahl.SystemZygote).
+fn not_started(label: &OsStr) -> Result<()> {
+    let tree = base::env("AHL_TREE").ok_or_else(|| Failed::new("AHL_TREE is not set"))?;
+    host::message::Message::not_started(&label.to_string_lossy()).send(tree.as_ref());
+    Ok(())
 }
 
 /// This AHL, whose own programs are found before the system's from here on.

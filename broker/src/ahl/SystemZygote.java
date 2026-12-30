@@ -145,8 +145,19 @@ final class SystemZygote {
             }
         } catch (Throwable e) {
             D.warn("system zygote: start " + nice + " uid " + uid + ": " + android.util.Log.getStackTraceString(e));
+            if (child == null) try { notStarted(pkg); } catch (Exception f) { D.warn("system zygote: not told: " + f); }
             return -1;
         }
+    }
+
+    /** The user is told of an app he has opened, not of work in the background. Before ActivityManagerService hears of it: it stops the app then, whose task goes. */
+    private static void notStarted(String pkg) throws java.io.IOException {
+        String label = DesktopTasks.opened(pkg);
+        if (label == null) return;
+        ProcessBuilder pb = new ProcessBuilder(System.getenv("AHL_N") + "/bin/ahl", "not-started", label).redirectErrorStream(true).redirectOutput(new java.io.File("/dev/null"));
+        pb.environment().remove("LD_PRELOAD");
+        pb.environment().remove("LD_LIBRARY_PATH");
+        pb.start();
     }
 
     private static int fork(AppZygote z, Fork how, Child child, int uid, long seq, String nice, String pkg, long t0) throws Exception {

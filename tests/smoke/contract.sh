@@ -27,6 +27,7 @@ waitfor 'CONTRACT details (started|failed)' 30; RX1=$(hw_rx)
 waitfor 'Displayed com.android.settings/' 30
 sleep 2
 spectacle -b -n -f -o $O/shot.png > /dev/null 2>&1   # Settings' page as the desktop shows it (for a look, not checked)
+for p in $(pgrep -s $BW); do grep -qsx hals /proc/$p/task/*/comm && tr '\0' '\n' < /proc/$p/environ | sed -n 's/^AHL_PATHS=//p' | tr ':' '\n'; done > $O/paths.txt
 sh package query-services -a android.security.IKeyChainService > $O/keychain.txt 2>&1
 sh activity start-activity -W -a android.intent.action.MANAGE_APP_PERMISSIONS --es android.intent.extra.PACKAGE_NAME $P > $O/start-permissions.txt 2>&1
 waitfor 'Displayed com.android.permissioncontroller/' 30
@@ -53,6 +54,7 @@ chk "the system's sounds are in MediaStore: notification sounds to choose from, 
 chk "... the system's sounds are below /product, as on a device; the default ones are cached (SettingsProvider)" "grep -qE 'Scanned internal .*, found [1-9]' $L && ! grep -q 'Failed to cache ringtone' $L && ! grep -q 'appear under' $L"
 chk "an app lets the user choose a sound (RINGTONE_PICKER): AOSP's SoundPicker shows the notification sounds" "grep -q 'CONTRACT tone picker .*com.android.soundpicker' $O/app.log && [ \$(grep -c CheckedTextView $O/views-tones.txt) -ge 5 ]"
 chk "canonical paths of the partitions' files are below their mount points, as on a device" "[ \$(sed -n 's/.*CONTRACT canonical //p' $O/app.log | head -1 | tr ' ' '\n' | head -7 | awk -F= '\$1 == \$2' | wc -l) = 7 ]"
+chk "... of what the system makes for the apps' Conscrypt too: its link to the list of certificate logs leads there in an app's sandbox" "grep -q '^/data/misc/keychain=/' $O/paths.txt"
 chk "StorageStatsManager counts an app's files: 1 MB files, 2 cache, 4 external files, 8 external cache, 16 obb" "grep -q 'CONTRACT sizes app 16 data 15 cache 10 external cache 8\$' $O/app.log"
 chk "TetheringManager answers: no kind of tethering is supported, startTethering is refused (14: an app may not), no process of its own" \
   "grep -q 'CONTRACT tethering onTetheringSupported \[false\]' $O/app.log && grep -qE 'CONTRACT tethering onTetheringFailed \[14\]' $O/app.log && ! grep -q 'Start proc .*com.android.networkstack' $L"

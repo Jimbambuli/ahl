@@ -101,6 +101,8 @@ fn start(p: &Paths, all: &mut Preparation) -> Result<Child> {
     preload.push(&all.classes.0);
     all.mounts.add("/dev/__properties__", &view);
     all.mounts.add("/data/app", &p.w.at.reg.canonicalize().about("/data/app")?);
+    // (CertificateTransparencyService makes a link to its list by the canonical path, and the apps follow it)
+    all.mounts.add("/data/misc/keychain", &p.w.real.join("keychain"));
     let mut path = OsString::new();
     if p.w.tree.join("bin").is_dir() {
         path.push(p.w.tree.join("bin"));

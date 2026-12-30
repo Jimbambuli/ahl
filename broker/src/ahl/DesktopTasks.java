@@ -966,6 +966,13 @@ final class DesktopTasks {
     /** null: no such task (any thread but under ATMS's lock) */
     static ActivityManager.RunningTaskInfo task(int id) { return served == null ? null : info(served, id); }
 
+    /** The name of the app PKG where a task shows it or is about to, else null */
+    static String opened(String pkg) {
+        if (served != null) for (ActivityManager.RunningTaskInfo i : served.getTasks(Integer.MAX_VALUE))
+            if ((i.isVisible || i.isVisibleRequested) && i.topActivity != null && i.topActivity.getPackageName().equals(pkg)) return title(String.valueOf(DesktopNotifications.label(SystemServices.ctx, pkg)));
+        return null;
+    }
+
     private static synchronized void send(String line) { send(line, null); }
 
     private static final java.util.Map<Integer, java.util.concurrent.CompletableFuture<String>> exports = new java.util.concurrent.ConcurrentHashMap<>();

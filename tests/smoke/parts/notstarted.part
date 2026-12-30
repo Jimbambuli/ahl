@@ -1,0 +1,9 @@
+# smoke part notstarted: an app that cannot start, and what the user is told of it (notstarted.sh). build sources it in its group in the order of `order`
+group=1
+order=426
+limit=300
+files="notifyd.py notstarted.sh pkg.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-notstarted
+  if guard $O env -u LC_ALL -u LC_MESSAGES LANG=C.UTF-8 bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/notstarted.sh > $O.txt 2>&1; then echo "notstarted ok $(( $(date +%s)-T0 )) s ($O)"; else echo "notstarted FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed notstarted; fi
+}
