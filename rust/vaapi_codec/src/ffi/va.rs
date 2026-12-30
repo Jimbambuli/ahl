@@ -217,12 +217,14 @@ impl<'a> Processor<'a> {
         }
     }
 
-    /// WIDTH x HEIGHT of the surface FROM into TO, and waits for it.
-    pub fn copy(&self, from: u32, to: u32, width: u32, height: u32) -> Result<(), Errno> {
+    /// WIDTH x HEIGHT of the surface FROM, from (X, Y) on, into TO, and waits for it.
+    pub fn copy(&self, from: u32, (x, y): (u32, u32), to: u32, width: u32, height: u32) -> Result<(), Errno> {
         let side = |n: u32| u16::try_from(n).map_err(|_| Errno::INVAL);
+        let place = |n: u32| i16::try_from(n).map_err(|_| Errno::INVAL);
         let region = VARectangle { x: 0, y: 0, width: side(width)?, height: side(height)? };
+        let source = VARectangle { x: place(x)?, y: place(y)?, ..region };
         let mut p =
-            VAProcPipelineParameterBuffer { surface: from, surface_region: &region, surface_color_standard: 0, output_region: &region, others: [0; 24] };
+            VAProcPipelineParameterBuffer { surface: from, surface_region: &source, surface_color_standard: 0, output_region: &region, others: [0; 24] };
         let d = self.config.0 .0;
         let mut buffer = INVALID;
         // SAFETY: libva copies the parameters; the region they point to lives until the picture is done.

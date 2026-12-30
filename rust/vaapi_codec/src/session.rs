@@ -49,12 +49,12 @@ impl<'a> Copier<'a> {
         Copier { display: device.display(), processor: None }
     }
 
-    fn copy(&mut self, from: u32, to: u32, (width, height): (u32, u32)) -> Result<()> {
+    fn copy(&mut self, from: u32, at: (u32, u32), to: u32, (width, height): (u32, u32)) -> Result<()> {
         let p = match self.processor.take() {
             Some(p) => p,
             None => Processor::new(self.display, width, height)?,
         };
-        self.processor.insert(p).copy(from, to, width, height)
+        self.processor.insert(p).copy(from, at, to, width, height)
     }
 }
 
@@ -177,7 +177,7 @@ impl Decoding<'_> {
         }
         let even = to_even(layout);
         let to = Surface::new(self.copier.display, buffer, &even)?;
-        let copied = self.copier.copy(frame.surface(), to.id(), (even.width, even.height));
+        let copied = self.copier.copy(frame.surface(), frame.place(), to.id(), (even.width, even.height));
         self.take(id);
         copied
     }
@@ -258,7 +258,7 @@ impl Encoding<'_> {
             return Err(Errno::INVAL); // its surfaces have the first picture's
         }
         let to = encoder.picture(tag, p.sync)?;
-        self.copier.copy(from.id(), to.surface(), size)?;
+        self.copier.copy(from.id(), (0, 0), to.surface(), size)?;
         let packets = encoder.encode(Some((&to, p.settings.rates)))?;
         self.packets(&packets)
     }
