@@ -432,6 +432,8 @@
     <string name="perf_card_desktop">como a área de trabalho (%1$s)</string>
     <string name="perf_card_hint">Para jogos a mais rápida; senão a da área de trabalho, que economiza energia. Na próxima inicialização do app.</string>
     <string name="perf_card_gone">A placa escolhida não está presente: o app desenha com a da área de trabalho.</string>
+    <string name="perf_card_integrated">Gráficos integrados (%1$s)</string>
+    <string name="perf_no_window">Processo em segundo plano</string>
     <string name="perf_vsync_on">Ativado</string>
     <string name="perf_vsync_fast">Rápido</string>
     <string name="perf_vsync_hint">Rápido: o app desenha com mais frequência do que a área de trabalho mostra quadros e reage antes, sem tearing. Consome mais energia.</string>

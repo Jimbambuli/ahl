@@ -97,6 +97,9 @@ final class DisplayChoices extends ContentObserver {
     private void graphicsCard(String chosen) {
         String[] ids = cards == null ? null : cards.getStringArray("ids"), names = cards == null ? null : cards.getStringArray("names");
         if (ids == null || names == null || ids.length < 2) return;
+        names = names.clone();   // (made readable below)
+        boolean[] processors = cards.getBooleanArray("processors");
+        for (int i = 0; i < names.length; i++) if (processors != null) names[i] = cardName(a, names[i], processors[i]);
         String desktop = cards.getString("world");
         List<String> values = new ArrayList<>(), texts = new ArrayList<>();
         for (int i = 0; i < ids.length; i++) {
@@ -113,6 +116,11 @@ final class DisplayChoices extends ContentObserver {
                     d.dismiss();
                     if (i != at) put("card", values.get(i));
                 }).setNegativeButton(android.R.string.cancel, null).show()).setId(R.id.perf_card);
+    }
+
+    /** processor: the name is that of the processor, whose graphics has none of its own */
+    static String cardName(android.content.Context c, String name, boolean processor) {
+        return processor ? c.getString(R.string.perf_card_integrated, name) : name;
     }
 
     private TextView value(String s) {

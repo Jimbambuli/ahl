@@ -32,7 +32,9 @@ final class Monitor {
                 temp = Float.NaN, tempMax = Float.NaN, cpuTemp = Float.NaN;
         long vram = -1, vramTotal = -1, vramApp = -1, lentApp = -1, pss = -1, gpuHz = -1, startedMs = -1;
         int fan = -1, cpus = 1;
-        boolean asleep, gpuOfApps;
+        boolean asleep, gpuOfApps, window;
+        String card;   // the name of the graphics card the values are of; null: not known (yet)
+        boolean processor;   // ... the processor's, which has the card in it
     }
 
     final String pkg;
@@ -135,6 +137,7 @@ final class Monitor {
         Sample s = new Sample();
         s.at = now;
         boolean window = frames(p, now);
+        s.window = window;
         long droppedBefore = dropped;
         dropped = window ? p.getLong("discarded_" + task) : -1;
         if (window) {
@@ -338,6 +341,8 @@ final class Monitor {
         if (lastBusy >= 0 && total > lastTotal) s.cpu = (busy - lastBusy) * 100f / (total - lastTotal);
         lastBusy = busy;
         lastTotal = total;
+        s.card = m.getString("gpu_name");
+        s.processor = m.getBoolean("gpu_processor");
         s.asleep = m.getBoolean("gpu_asleep");
         s.gpuNow = value(m, "gpu_busy", 1);
         s.gpu = s.gpuNow;
