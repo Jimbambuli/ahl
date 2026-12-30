@@ -419,6 +419,10 @@
     <string name="perf_scale">Auflösung im Spiel</string>
     <string name="perf_scale_hint">Ab dem nächsten Start der App</string>
     <string name="perf_no_game">Android bietet Spielmodi nur für Apps an, die sich als Spiel ausweisen. %1$s tut das nicht.</string>
+    <string name="perf_card">Grafikkarte</string>
+    <string name="perf_card_desktop">wie der Desktop (%1$s)</string>
+    <string name="perf_card_hint">Für Spiele die schnellere, sonst die des Desktops, das spart Strom. Beim nächsten Start der App.</string>
+    <string name="perf_card_gone">Die gewählte Karte ist gerade nicht da: Die App zeichnet mit der des Desktops.</string>
     <string name="perf_vsync_on">Ein</string>
     <string name="perf_vsync_fast">Schnell</string>
     <string name="perf_vsync_hint">Schnell: Die App zeichnet öfter, als der Desktop Bilder zeigt, und reagiert früher, ohne Tearing. Braucht mehr Strom.</string>

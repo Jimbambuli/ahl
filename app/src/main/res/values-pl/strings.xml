@@ -423,6 +423,10 @@
     <string name="perf_scale">Rozdzielczość w grze</string>
     <string name="perf_scale_hint">Od następnego uruchomienia aplikacji</string>
     <string name="perf_no_game">Android oferuje tryby gry tylko aplikacjom, które przedstawiają się jako gry. %1$s tego nie robi.</string>
+    <string name="perf_card">Karta graficzna</string>
+    <string name="perf_card_desktop">jak pulpit (%1$s)</string>
+    <string name="perf_card_hint">Do gier szybsza, poza tym karta pulpitu, która oszczędza energię. Od następnego uruchomienia aplikacji.</string>
+    <string name="perf_card_gone">Wybranej karty teraz nie ma: aplikacja rysuje kartą pulpitu.</string>
     <string name="perf_vsync_on">Włączony</string>
     <string name="perf_vsync_fast">Szybki</string>
     <string name="perf_vsync_hint">Szybki: aplikacja rysuje częściej, niż pulpit wyświetla klatki, i reaguje wcześniej, bez tearingu. Zużywa więcej energii.</string>

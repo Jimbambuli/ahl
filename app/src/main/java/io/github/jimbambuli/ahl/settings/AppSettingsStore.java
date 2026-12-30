@@ -30,6 +30,11 @@ final class AppSettingsStore {
         return call("get", pkg, null);
     }
 
+    /** The graphics cards the app may draw with: "ids", "names", and "world", the id of the desktop's; empty where there is no choice, null: not here. The drivers are asked: it takes a while. */
+    Bundle cards(String pkg) {
+        return call("cards", pkg, null);
+    }
+
     private static AppSettings.Window window(Bundle b) {
         int[] start = b.getIntArray("start");
         return start == null ? null : new AppSettings.Window(start, b.getIntArray("least"), b.getIntArray("most"), b.getIntArray("screen"),

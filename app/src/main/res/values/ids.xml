@@ -124,6 +124,7 @@
     <item name="perf_latency" type="id" />
     <item name="perf_record" type="id" />
     <item name="perf_modes" type="id" />
+    <item name="perf_card" type="id" />
     <item name="perf_overlay" type="id" />
     <item name="perf_overlay_shows" type="id" />
     <item name="perf_rate" type="id" />

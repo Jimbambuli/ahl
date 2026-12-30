@@ -417,6 +417,10 @@
     <string name="perf_scale">游戏内分辨率</string>
     <string name="perf_scale_hint">应用下次启动时生效</string>
     <string name="perf_no_game">Android 仅为声明自己是游戏的应用提供游戏模式，%1$s 没有这样声明。</string>
+    <string name="perf_card">显卡</string>
+    <string name="perf_card_desktop">与桌面相同 (%1$s)</string>
+    <string name="perf_card_hint">游戏适合用更快的显卡,其他应用适合用桌面的显卡,更省电。在应用下次启动时生效。</string>
+    <string name="perf_card_gone">所选显卡当前不存在:应用使用桌面的显卡绘制。</string>
     <string name="perf_vsync_on">开启</string>
     <string name="perf_vsync_fast">快速</string>
     <string name="perf_vsync_hint">快速：应用绘制的频率高于桌面显示帧的频率，响应更快，没有 tearing。耗电更多。</string>
