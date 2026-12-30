@@ -72,7 +72,6 @@ final class Apps {
         return false;
     }
 
-    /** Usage access: granted by the user, or by the system to a privileged app (the permission then decides, as in UsageStatsService). */
     static boolean installed(Context c, String pkg) {
         try {
             c.getPackageManager().getPackageInfo(pkg, 0);
@@ -82,6 +81,7 @@ final class Apps {
         }
     }
 
+    /** Usage access: granted by the user, or by the system to a privileged app (the permission then decides, as in UsageStatsService). */
     static boolean usageAccess(Context c) {
         int mode = c.getSystemService(AppOpsManager.class).unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,
                 Process.myUid(), c.getPackageName());
