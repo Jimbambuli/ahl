@@ -7,7 +7,7 @@ use crate::kernel::{self, Message, Notice};
 use crate::owned::{Owned, Reached};
 use crate::rule::{target, Target};
 use crate::say;
-use appnet::{listener, NAME, SERVED, ZYGOTES};
+use appnet::{listener, ALLOWED, ASKED, BROKER, NAME, REFUSED, SERVED, SOCKET_OF, ZYGOTES};
 use base::{About, Failed, Result};
 use rustix::event::epoll::{self, Event, EventData, EventFlags};
 use rustix::event::Timespec;
@@ -32,8 +32,10 @@ use std::time::{Duration, Instant};
 const LOOK: Duration = Duration::from_secs(1);
 /// Calls of one sandbox that wait at a time.
 const WAITING: usize = 1024;
-/// Ports of the computer's own that the log names for one sandbox.
+/// Ports of the computer's own that are named for one app.
 const NAMED: usize = 16;
+/// Sockets whose app is kept: from its naming to its connection others come between.
+const SOCKETS_OF: usize = 1024;
 /// Data for one call; no datagram is longer.
 const DATAGRAM: usize = 65535;
 /// Pieces of a message (the kernel's UIO_MAXIOV), and the bytes of what goes with it.
@@ -46,16 +48,25 @@ const NO_SIGNAL: i32 = 0x4000;
 enum Entry {
     /// this program's own socket
     Program,
-    /// who made a sandbox, about to say so
-    Maker,
+    /// who came to it, about to say what for
+    Guest,
+    /// the broker
+    Broker,
     /// a sandbox' door, for so many zygotes more
-    Door(Rc<str>, u8),
+    Door(Rc<Of>, u8),
     /// a zygote, about to send its filter's listener
-    Zygote(Rc<str>),
+    Zygote(Rc<Of>),
     /// the filter's listener of an app
-    App(Rc<str>),
+    App(Rc<Of>),
     /// a call that waits
     Call(Waiting),
+}
+
+/// The sandbox a listener is of.
+struct Of {
+    uid: u32,
+    shared: bool,
+    name: String,
 }
 
 struct Waiting {
@@ -97,7 +108,11 @@ struct Server {
     owned: Owned,
     /// the last calls that went well (Done)
     done: VecDeque<Done>,
-    named: HashSet<(Rc<str>, IpAddr, u16)>,
+    named: HashSet<(u32, u16)>,
+    /// the uids that may reach the computer's own services
+    allowed: HashSet<u32>,
+    /// for whom a socket is, by the network's service; the last ones
+    sockets_of: VecDeque<(Cookie, u32)>,
 }
 
 pub fn run(sock: &Path) -> Result<Infallible> {
@@ -108,7 +123,17 @@ pub fn run(sock: &Path) -> Result<Infallible> {
     let callers = Callers::new().about("/proc")?;
     let ours = listener(sock)?;
     let poll = epoll::create(epoll::CreateFlags::CLOEXEC).about("epoll")?;
-    let mut s = Server { poll, entries: HashMap::new(), last: 0, callers, owned: Owned::new(), done: VecDeque::new(), named: HashSet::new() };
+    let mut s = Server {
+        poll,
+        entries: HashMap::new(),
+        last: 0,
+        callers,
+        owned: Owned::new(),
+        done: VecDeque::new(),
+        named: HashSet::new(),
+        allowed: HashSet::new(),
+        sockets_of: VecDeque::new(),
+    };
     kernel::confine(&filter::own(s.callers.needs_files())).about("the filter of its own system calls")?;
     s.enter(ours, Entry::Program).about("epoll")?;
     say("serves");
@@ -179,9 +204,9 @@ impl Server {
         let Some((fd, e)) = self.entries.get_mut(&key) else { return };
         let fd = fd.clone();
         let result = match e {
-            Entry::Program => accept(&fd).and_then(|c| self.enter(c, Entry::Maker)),
-            Entry::Door(name, left) => {
-                let name = name.clone();
+            Entry::Program => accept(&fd).and_then(|c| self.enter(c, Entry::Guest)),
+            Entry::Door(of, left) => {
+                let of = of.clone();
                 *left -= 1;
                 // (closed after the last: for whoever comes later there is nobody)
                 if *left == 0 {
@@ -189,17 +214,18 @@ impl Server {
                 }
                 accept(&fd).and_then(|c| {
                     answer(&c, &filter::apps())?;
-                    self.enter(c, Entry::Zygote(name))
+                    self.enter(c, Entry::Zygote(of))
                 })
             }
-            Entry::Maker => {
-                self.leave(key);
-                self.maker(&fd)
+            Entry::Guest => {
+                let guest = self.leave(key).map(|(fd, _)| fd);
+                guest.map_or(Ok(()), |c| self.guest(c))
             }
-            Entry::Zygote(name) => {
-                let name = name.clone();
+            Entry::Broker => self.broker(&fd).inspect_err(|_| drop(self.leave(key))),
+            Entry::Zygote(of) => {
+                let of = of.clone();
                 self.leave(key);
-                self.zygote(&fd, name)
+                self.zygote(&fd, of)
             }
             Entry::App(_) if input => {
                 // (an error: who called has gone)
@@ -221,29 +247,54 @@ impl Server {
             }
         };
         if let Err(e) = result {
-            say(format!("a sandbox' door: {e}"));
+            say(format!("its socket: {e}"));
         }
     }
 
-    fn maker(&mut self, c: &OwnedFd) -> io::Result<()> {
-        let mut name = [0u8; NAME];
-        let (n, door) = with_descriptor(c, &mut name)?;
-        let name: Rc<str> = String::from_utf8_lossy(&name[..n]).into();
-        self.enter(door, Entry::Door(name, ZYGOTES))?;
-        answer(c, &[SERVED])?;
-        Ok(())
+    /// Who made a sandbox, the broker, or the network's service.
+    fn guest(&mut self, c: Rc<OwnedFd>) -> io::Result<()> {
+        let mut b = [0u8; NAME + 5];
+        let (n, door) = received(&c, &mut b)?;
+        match (door, &b[..n]) {
+            (Some(door), [_, _, _, _, shared, name @ ..]) => {
+                let of = Of { uid: number(&b, 0)?, shared: *shared != 0, name: String::from_utf8_lossy(name).into() };
+                self.enter(door, Entry::Door(of.into(), ZYGOTES))?;
+            }
+            (None, [BROKER]) => return self.enter(c, Entry::Broker),
+            (None, [SOCKET_OF, rest @ ..]) => {
+                let cookie = Cookie::from(number(rest, 0)?) | Cookie::from(number(rest, 1)?) << 32;
+                self.sockets_of.truncate(SOCKETS_OF - 1);
+                self.sockets_of.push_front((cookie, number(rest, 2)?));
+            }
+            _ => return Err(io::Error::other("a message that is none")),
+        }
+        answer(&c, &[SERVED]).map(drop)
     }
 
-    fn zygote(&mut self, c: &OwnedFd, name: Rc<str>) -> io::Result<()> {
-        let (_, l) = with_descriptor(c, &mut [0u8; 1])?;
+    fn broker(&mut self, c: &OwnedFd) -> io::Result<()> {
+        let mut b = vec![0u8; 64 << 10];
+        let n = received(c, &mut b)?.0;
+        match &b[..n] {
+            [] => Err(io::Error::other("the broker has gone")),
+            [ASKED] => answer(c, &[SERVED]).map(drop),
+            [ALLOWED, uids @ ..] => {
+                self.allowed = (0..uids.len() / 4).map(|i| number(uids, i)).collect::<io::Result<_>>()?;
+                // (refused once more later, it is worth a word again)
+                self.named.retain(|(uid, _)| !self.allowed.contains(uid));
+                Ok(())
+            }
+            _ => Err(io::Error::other("a word of the broker's that is none")),
+        }
+    }
+
+    fn zygote(&mut self, c: &OwnedFd, of: Rc<Of>) -> io::Result<()> {
         // nothing else is asked with a listener's ioctls
-        if !kernel::is_listener(&l) {
-            return Err(io::Error::other(format!("{name}: no filter's listener")));
-        }
-        self.enter(l, Entry::App(name.clone()))?;
-        answer(c, &[SERVED])?;
-        say(format!("{name}: its sockets are made here"));
-        Ok(())
+        let Some(l) = received(c, &mut [0u8; 1])?.1.filter(|l| kernel::is_listener(l)) else {
+            return Err(io::Error::other(format!("{}: no filter's listener", of.name)));
+        };
+        say(format!("{}: its sockets are made here", of.name));
+        self.enter(l, Entry::App(of))?;
+        answer(c, &[SERVED]).map(drop)
     }
 
     /// Whether the caller still waited for it.
@@ -319,7 +370,7 @@ impl Server {
         }
         let to = protocol.map(|p| (p, target(&m.address, sends.is_some())));
         if let Some((p, Target::Loopback(ip, port))) = to {
-            self.may(app, p, ip, port)?;
+            self.may(app, cookie, p, ip, port)?;
         }
         if let Some(flags) = sends {
             return send(s, this, m, flags);
@@ -327,7 +378,7 @@ impl Server {
         let (blocks, result) = without_waiting(&s, &m.address)?;
         // the service may have come after the first look; nothing was sent to it yet
         if let Some((Protocol::Tcp, Target::Loopback(ip, port))) = to {
-            self.may(app, Protocol::Tcp, ip, port).inspect_err(|_| drop(kernel::connect_to(&s, &[0; 16])))?;
+            self.may(app, cookie, Protocol::Tcp, ip, port).inspect_err(|_| drop(kernel::connect_to(&s, &[0; 16])))?;
             // (no family: ends the connection)
         }
         match result {
@@ -351,22 +402,37 @@ impl Server {
     }
 
     /// Whether an app may reach who receives at a loopback address.
-    fn may(&mut self, app: u64, p: Protocol, ip: IpAddr, port: u16) -> io::Result<()> {
+    fn may(&mut self, app: u64, socket: Cookie, p: Protocol, ip: IpAddr, port: u16) -> io::Result<()> {
+        let Some((_, Entry::App(of))) = self.entries.get(&app) else { return Err(Errno::SRCH.into()) };
+        let of = of.clone();
+        let uid = match self.sockets_of.iter().find(|(c, _)| of.shared && *c == socket) {
+            Some((_, uid)) => *uid,
+            None => of.uid,
+        };
+        if self.allowed.contains(&uid) {
+            return Ok(());
+        }
         match self.owned.reached(p, ip, port) {
             Ok(Reached::Apps) => return Ok(()),
             Ok(Reached::Nobody) => {}
-            Ok(Reached::Computer) => self.name(app, p, ip, port),
+            Ok(Reached::Computer) => self.refused(&of.name, uid, p, ip, port),
             Err(e) => say(format!("the list of sockets: {e}")),
         }
         Err(Errno::CONNREFUSED.into())
     }
 
-    fn name(&mut self, app: u64, p: Protocol, ip: IpAddr, port: u16) {
-        let Some((_, Entry::App(name))) = self.entries.get(&app) else { return };
-        let new = (name.clone(), ip, port);
-        if self.named.iter().filter(|(n, ..)| n == name).count() < NAMED && !self.named.contains(&new) {
-            say(format!("{name}: refused a service of this computer, {p:?} {ip} {port}"));
-            self.named.insert(new);
+    /// A service of the computer: the log and the broker hear of it once.
+    fn refused(&mut self, name: &str, uid: u32, p: Protocol, ip: IpAddr, port: u16) {
+        if self.named.iter().filter(|(u, _)| *u == uid).count() >= NAMED || !self.named.insert((uid, port)) {
+            return;
+        }
+        say(format!("{name}: refused uid {uid} a service of this computer, {p:?} {ip} {port}"));
+        let word = [&[REFUSED][..], &uid.to_le_bytes(), &u32::from(port).to_le_bytes()].concat();
+        for (c, e) in self.entries.values() {
+            // (one that does not read hears nothing: nobody waits here)
+            if matches!(e, Entry::Broker) && rustix::net::send(&**c, &word, SendFlags::NOSIGNAL | SendFlags::DONTWAIT).is_err() {
+                say("the broker does not hear");
+            }
         }
     }
 
@@ -403,13 +469,18 @@ fn accept(s: &OwnedFd) -> io::Result<OwnedFd> {
     Ok(accept_with(s, SocketFlags::CLOEXEC)?)
 }
 
-/// A message with one descriptor.
-fn with_descriptor(c: &OwnedFd, b: &mut [u8]) -> io::Result<(usize, OwnedFd)> {
+/// A message, and a descriptor that came with it.
+fn received(c: &OwnedFd, b: &mut [u8]) -> io::Result<(usize, Option<OwnedFd>)> {
     let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
     let mut with = RecvAncillaryBuffer::new(&mut space);
     let n = recvmsg(c, &mut [io::IoSliceMut::new(b)], &mut with, RecvFlags::CMSG_CLOEXEC | RecvFlags::DONTWAIT)?.bytes;
     let fd = with.drain().find_map(|m| if let RecvAncillaryMessage::ScmRights(mut f) = m { f.next() } else { None });
-    fd.map(|f| (n, f)).ok_or_else(|| io::Error::other("a message without a descriptor"))
+    Ok((n, fd))
+}
+
+/// The I-th number of a message.
+fn number(b: &[u8], i: usize) -> io::Result<u32> {
+    b.get(4 * i..4 * i + 4).and_then(|n| n.try_into().ok()).map(u32::from_le_bytes).ok_or_else(|| io::Error::other("a message too short"))
 }
 
 /// A sockaddr of a caller; the kernel takes none longer than 128 bytes.

@@ -722,6 +722,7 @@ final class SystemZygote {
             if (!SessionEnd.mayStart()) throw new java.io.IOException("the session ends: no sandbox for " + pkg);
             AppZygote z = this;
             boolean inet = shared != null || what.inet;
+            if (inet) AppNet.allowed();
             reportExits(pkg, z);
             z.isolated = Broker.sockDir + "/" + (shared != null ? pkg : String.valueOf(uid)) + ".iso";
             new java.io.File(z.isolated).mkdirs();

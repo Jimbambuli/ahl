@@ -209,6 +209,13 @@ static void later(void) {
     s = socket(AF_INET, SOCK_DGRAM, 0); struct sockaddr_storage to = address("203.0.113.5", 9, &n); connect(s, (void*)&to, n); n = sizeof(a); getsockname(s, (void*)&a, &n); printf("address towards the internet: %s\n", inet_ntop(AF_INET, &a.sin_addr, ip, sizeof(ip))); fflush(stdout);
 }
 
+// as DownloadManager's: a socket, named as an app's by whoever made it (the test), then connected
+static void download(void) {
+    char b; const int32_t s = socket(AF_INET, SOCK_STREAM, 0); uint64_t cookie; socklen_t n = sizeof(cookie); getsockopt(s, SOL_SOCKET, SO_COOKIE, &cookie, &n);
+    printf("socket %llu\n", (unsigned long long)cookie); fflush(stdout); if (read(0, &b, 1) != 1) exit(1);
+    struct sockaddr_storage a = address("127.0.0.1", 7001, &n); line("download", connect(s, (void*)&a, n));
+}
+
 int main(int c, char** v) {
     if (c < 3) return 2;
     const char* const door = v[1]; const char* what = v[2];
@@ -229,6 +236,6 @@ int main(int c, char** v) {
     if (!strcmp(what, "rules")) rules(); else if (!strcmp(what, "races")) races(); else if (!strcmp(what, "waits")) waits(); else if (!strcmp(what, "many")) many();
     else if (!strcmp(what, "server")) server(); else if (!strcmp(what, "end")) end(); else if (!strcmp(what, "later")) later(); else if (!strcmp(what, "speed")) speed("192.0.2.9");
     else if (!strcmp(what, "groups")) { group("mDNS, answered to the group", "224.0.0.251", 5353, 1); group("SSDP, answered to the asker", "239.255.255.250", 1900, 0); }
-    else if (!strcmp(what, "quic")) quic(); else if (!strcmp(what, "nothing")) puts("lives"); else return 2;
+    else if (!strcmp(what, "quic")) quic(); else if (!strcmp(what, "download")) download(); else if (!strcmp(what, "nothing")) puts("lives"); else return 2;
     return 0;
 }

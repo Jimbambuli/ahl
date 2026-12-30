@@ -1224,6 +1224,7 @@ dependencies = [
 name = "world"
 version = "1.0.0"
 dependencies = [
+ "appnet",
  "base",
  "rustix",
  "sandbox",

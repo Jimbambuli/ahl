@@ -459,7 +459,8 @@ fn own_sockets(w: &World, app: &App, sock: &Path, a: &mut Args) -> Result<()> {
             // its sockets are made outside by the program that listens there (appnet)
             Some(program) => {
                 let door = program.with_file_name(format!("{}.sock", app.uid));
-                appnet::door(&program, &app.package, &door)?;
+                let uid = app.uid.parse().map_err(|_| Failed::new(format!("appzygote: uid {}", app.uid)))?;
+                appnet::door(&program, &appnet::Sandbox { uid, shared: app.system.is_some(), name: &app.package }, &door)?;
                 a.rw(door, "/dev/socket/appnet");
                 a.options("--net-served");
             }

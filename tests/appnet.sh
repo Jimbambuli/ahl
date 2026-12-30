@@ -25,8 +25,8 @@ until_there ready $D/computer && until_there ready $D/lan || exit 1
 # as in the world: no capability in its user namespace, and none by an exec
 plain() { exec setpriv --bounding-set -all --inh-caps -all --ambient-caps -all -- "$@"; }
 program() { (plain $B/appnet $D/sock) 2>> $D/log & P=$!; disown; until_there "serves" $D/log; }
-door() { (plain $B/examples/door $D/sock $1 $D/$1.sock); }
-app() { local n=$1; shift; door $n && (plain $D/app $D/$n.sock "$@"); }
+door() { (plain $B/examples/door $D/sock ${2:-10001} $1 $D/$1.sock); }   # NAME [UID[s]]
+app() { local n=$1; shift; door $n $AS && (plain $D/app $D/$n.sock "$@"); }
 : > $D/log; program || exit 1
 app other server > $D/other 2>&1 & until_there serves $D/other || { cat $D/other $D/log; exit 1; }
 
@@ -55,7 +55,7 @@ is "... with a socket's option: refused" 'r "fast open connect: $refused"'
 is "raw: not permitted; protocols Landlock does not know: not supported" 'r "raw: Operation not permitted" && r "mptcp: Protocol not supported" && r "sctp: Protocol not supported"'
 is "/proc/net: nothing of the computer" 'for l in tcp tcp6 udp udp6 unix; do r "/proc/net/$l: 0" || break; done'
 is "its list of interfaces is the computer's" 'r "interface v0 192.0.2.1" && r "interface lo 127.0.0.1"'
-is "the log names what was refused, once" '[ $(grep -c "rules: refused a service of this computer, Tcp 127.0.0.1 7001$" $D/log) = 1 ]'
+is "the log names what was refused, once" '[ $(grep -c "rules: refused uid 10001 a service of this computer, Tcp 127.0.0.1 7001$" $D/log) = 1 ]'
 
 app races races > $D/races 2>&1
 is "a thread changes the address meanwhile: 20000 times never at the service ($(sed -n "s/.*other app: //p" $D/races) at the other app)" 'grep -qx "race of the address: 0" $D/races && ! grep -qx "race of the address, the other app: 0" $D/races'
@@ -82,6 +82,21 @@ is "... sendmmsg ends before what is refused, and says why if that is the first"
 is "... the kernel's errors: no message, too long" 'grep -qx "quic: no message: Bad address" $D/quic && grep -qx "quic: too long: Message too long" $D/quic'
 is "... $(grep "little room" $D/quic)" 'grep -q "little room, that failed: 0 " $D/quic'
 
+# the user's choice for an app (ahl.AppNet), and who hears of a refusal
+mkfifo $D/say; python3 -I $R/tests/appnet-broker.py $D/sock < $D/say > $D/heard & exec 8> $D/say; until_there ready $D/heard
+AS=10500 app asks rules > /dev/null 2>&1; AS=10500 app asks rules > /dev/null 2>&1
+is "the broker hears of each service an app looked for, once" '[ $(grep -cx "refused 10500 7001" $D/heard) = 1 ] && grep -qx "refused 10500 7004" $D/heard && ! grep -qE "refused 10500 (7999|7101)" $D/heard'
+echo "allow 10777 10500" >&8; echo ask >&8; until_there "answer k" $D/heard; AS=10500 app may rules > $D/may 2>&1; AS=10501 app maynot rules > $D/maynot 2>&1
+is "an app that may reach the computer's services does: tcp and udp" 'for l in "tcp 127.0.0.1 7001" "tcp ::1 7004" "udp c 127.0.0.1 7001" "udp t 127.0.0.1 7001" "udp m 127.0.0.1 7001"; do grep -qx "$l: reached" $D/may || break; done'
+is "... not at an abstract socket, and no other app does" 'grep -qx "abstract socket: $refused" $D/may && grep -qx "tcp 127.0.0.1 7001: $refused" $D/maynot'
+download() { local J i; rm -f $D/dl; mkfifo $D/dl; AS=$1 app dl download < $D/dl > $D/dl.txt 2>&1 & J=$!; exec 7> $D/dl; until_there socket $D/dl.txt; i=$(grep -c told $D/heard)
+  [ -z "$2" ] || { echo "of $(sed -n 's/^socket //p' $D/dl.txt) $2" >&8; while [ $(grep -c told $D/heard) = $i ]; do sleep 0.05; done; }; echo >&7; exec 7>&-; wait $J; tail -1 $D/dl.txt; }
+is "a download for an app that may: the system's packages reach the service" '[ "$(download 1053s 10500)" = "download: reached" ]'
+is "... for one that may not, or for nobody: refused, and it is the app that is named" '[ "$(download 1053s 10600)" = "download: $refused" ] && [ "$(download 1053s)" = "download: $refused" ] && grep -qx "refused 10600 7001" $D/heard'
+is "... an app that names another as its socket's: refused" '[ "$(download 10601 10500)" = "download: $refused" ]'
+echo "allow" >&8; echo ask >&8; sleep 0.2; is "taken back: refused again" '[ "$(AS=10500 app back rules 2>&1 | head -1)" = "tcp 127.0.0.1 7001: $refused" ]'
+exec 8>&-
+
 mkfifo $D/go; app later later < $D/go > $D/later 2>&1 & J=$!; exec 9> $D/go; until_there waits $D/later
 ip link add vpn0 type dummy; ip addr add 198.51.100.1/24 dev vpn0; ip link set vpn0 up; ip route add 203.0.113.0/24 dev vpn0; echo >&9; exec 9>&-; wait $J
 is "an interface that comes later (VPN): its routes hold for the app" 'grep -qx "with the interface: reached" $D/later && grep -qx "address towards the internet: 198.51.100.1" $D/later'
@@ -101,5 +116,5 @@ mkfifo $D/end.go; app end end < $D/end.go > $D/end 2>&1 & J=$!; exec 9> $D/end.g
 is "the program ends: no socket of the internet any more (ENOSYS), no way past it" 'grep -qx "a socket without the program: Function not implemented" $D/end'
 is "... what was connected goes on, and what is no internet" 'grep -qx "a connection from before: reached" $D/end && grep -qx "a Unix socket: reached" $D/end'
 is "... no new app without it" '! door late 2> /dev/null'
-[ $FAILED = 0 ] || { echo; head -60 $D/rules $D/quic $D/races $D/waits $D/later $D/end; tail -20 $D/log; }
+[ $FAILED = 0 ] || { echo; head -60 $D/heard $D/dl.txt $D/rules $D/quic $D/races $D/waits $D/later $D/end; tail -20 $D/log; }
 exit $FAILED
