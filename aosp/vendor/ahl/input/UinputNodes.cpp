@@ -2,6 +2,7 @@
 
 #include <EventHub.h>
 #include <android-base/logging.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <linux/uinput.h>
 #include <poll.h>
@@ -364,18 +365,20 @@ bool UinputNodes::take(const std::string& path, Node& n) {
 
 void UinputNodes::run() {
     uint32_t count = 0;
+    bool full = false;   // no descriptor for the next client: it waits a second, its readiness would not
     for (;;) {
         std::vector<std::pair<std::string, std::shared_ptr<Node>>> nodes;
         {
             std::scoped_lock l(mLock);
             nodes.assign(mNodes.begin(), mNodes.end());
         }
-        std::vector<pollfd> p = {{mListen.get(), POLLIN, 0}};
+        std::vector<pollfd> p = {{full ? -1 : mListen.get(), POLLIN, 0}};
         for (const auto& [path, n] : nodes) {
             p.push_back({n->client.get(), POLLIN, 0});
             p.push_back({n->created ? n->relay.get() : -1, POLLIN, 0});
         }
-        if (poll(p.data(), p.size(), -1) < 0) continue;
+        if (poll(p.data(), p.size(), full ? 1000 : -1) < 0) continue;
+        full = false;
         for (size_t i = 0; i < nodes.size(); i++) {
             const auto& [path, n] = nodes[i];
             if (p[2 * i + 2].revents != 0) {
@@ -397,6 +400,7 @@ void UinputNodes::run() {
         if (p[0].revents & POLLIN) {
             auto n = std::make_shared<Node>();
             n->client.reset(accept4(mListen.get(), nullptr, nullptr, SOCK_CLOEXEC));
+            full = !n->client.ok() && (errno == EMFILE || errno == ENFILE);
             std::scoped_lock l(mLock);
             if (n->client.ok()) mNodes.emplace("uinput/" + std::to_string(count++), std::move(n));
         }
