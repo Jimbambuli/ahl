@@ -21,6 +21,7 @@ pub struct Texts {
     pub restore: &'static str,
     pub cancel: &'static str,
     pub closed: &'static str,
+    pub services: &'static str,
 }
 
 /// TEXT with VALUE in its place.
@@ -75,6 +76,7 @@ const ALL: &[Texts] = &[
         restore: "Restoring apps and data …",
         cancel: "Cancel",
         closed: "The driver finds your graphics card, but not in AHL's sandbox: it lacks a device file (%s). Write it into ~/.config/ahl/gpu-devices, one a line, and start AHL again.",
+        services: "the Android services did not start, see %s",
     },
     Texts {
         language: "cs",
@@ -94,6 +96,7 @@ const ALL: &[Texts] = &[
         restore: "Obnovují se aplikace a data …",
         cancel: "Zrušit",
         closed: "Ovladač najde vaši grafickou kartu, ale ne v sandboxu AHL: chybí mu soubor zařízení (%s). Zapište ho do ~/.config/ahl/gpu-devices, na každý řádek jeden, a spusťte AHL znovu.",
+        services: "Služby Androidu se nespustily. Podrobnosti jsou v souboru %s",
     },
     Texts {
         language: "de",
@@ -113,6 +116,7 @@ const ALL: &[Texts] = &[
         restore: "Apps und Daten werden zurückgeholt …",
         cancel: "Abbrechen",
         closed: "Der Treiber findet deine Grafikkarte, aber nicht in AHLs Sandbox: Ihm fehlt eine Gerätedatei (%s). Trage sie in ~/.config/ahl/gpu-devices ein, eine je Zeile, und starte AHL neu.",
+        services: "Die Android-Dienste sind nicht gestartet. Einzelheiten stehen in %s",
     },
     Texts {
         language: "es",
@@ -132,6 +136,7 @@ const ALL: &[Texts] = &[
         restore: "Restaurando las apps y los datos …",
         cancel: "Cancelar",
         closed: "El controlador encuentra tu tarjeta gráfica, pero no en el sandbox de AHL: le falta un archivo de dispositivo (%s). Escríbelo en ~/.config/ahl/gpu-devices, uno por línea, y vuelve a iniciar AHL.",
+        services: "Los servicios de Android no se han iniciado. Los detalles están en %s",
     },
     Texts {
         language: "fr",
@@ -151,6 +156,7 @@ const ALL: &[Texts] = &[
         restore: "Restauration des applis et des données …",
         cancel: "Annuler",
         closed: "Le pilote trouve votre carte graphique, mais pas dans le bac à sable d'AHL : il lui manque un fichier de périphérique (%s). Inscrivez-le dans ~/.config/ahl/gpu-devices, un par ligne, et relancez AHL.",
+        services: "Les services Android n'ont pas démarré. Les détails sont dans %s",
     },
     Texts {
         language: "it",
@@ -170,6 +176,7 @@ const ALL: &[Texts] = &[
         restore: "Ripristino di app e dati …",
         cancel: "Annulla",
         closed: "Il driver trova la tua scheda grafica, ma non nella sandbox di AHL: gli manca un file di dispositivo (%s). Scrivilo in ~/.config/ahl/gpu-devices, uno per riga, e riavvia AHL.",
+        services: "I servizi di Android non si sono avviati. I dettagli sono in %s",
     },
     Texts {
         language: "ja",
@@ -189,6 +196,7 @@ const ALL: &[Texts] = &[
         restore: "アプリとデータを復元しています…",
         cancel: "キャンセル",
         closed: "ドライバーはグラフィックカードを検出しますが、AHL のサンドボックス内では検出できません。デバイスファイル (%s) が不足しています。~/.config/ahl/gpu-devices に 1 行に 1 つずつ書き、AHL をもう一度起動してください。",
+        services: "Android のサービスが起動しませんでした。詳細: %s",
     },
     Texts {
         language: "nl",
@@ -208,6 +216,7 @@ const ALL: &[Texts] = &[
         restore: "Apps en gegevens worden teruggezet …",
         cancel: "Annuleren",
         closed: "Het stuurprogramma vindt je grafische kaart, maar niet in de sandbox van AHL: er ontbreekt een apparaatbestand (%s). Zet het in ~/.config/ahl/gpu-devices, één per regel, en start AHL opnieuw.",
+        services: "De Android-diensten zijn niet gestart. De details staan in %s",
     },
     Texts {
         language: "pl",
@@ -227,6 +236,7 @@ const ALL: &[Texts] = &[
         restore: "Przywracanie aplikacji i danych …",
         cancel: "Anuluj",
         closed: "Sterownik znajduje kartę graficzną, ale nie w piaskownicy AHL: brakuje mu pliku urządzenia (%s). Wpisz go do ~/.config/ahl/gpu-devices, po jednym w wierszu, i uruchom AHL ponownie.",
+        services: "Usługi Androida nie uruchomiły się. Szczegóły są w pliku %s",
     },
     Texts {
         language: "pt",
@@ -246,6 +256,7 @@ const ALL: &[Texts] = &[
         restore: "Restaurando os apps e dados …",
         cancel: "Cancelar",
         closed: "O driver encontra sua placa de vídeo, mas não na sandbox do AHL: falta um arquivo de dispositivo (%s). Escreva-o em ~/.config/ahl/gpu-devices, um por linha, e inicie o AHL novamente.",
+        services: "Os serviços do Android não foram iniciados. Os detalhes estão em %s",
     },
     Texts {
         language: "ru",
@@ -265,6 +276,7 @@ const ALL: &[Texts] = &[
         restore: "Восстановление приложений и данных …",
         cancel: "Отмена",
         closed: "Драйвер находит вашу видеокарту, но не в песочнице AHL: ему не хватает файла устройства (%s). Впишите его в ~/.config/ahl/gpu-devices, по одному в строке, и запустите AHL снова.",
+        services: "Службы Android не запустились. Подробности в файле %s",
     },
     Texts {
         language: "uk",
@@ -284,6 +296,7 @@ const ALL: &[Texts] = &[
         restore: "Відновлення застосунків і даних …",
         cancel: "Скасувати",
         closed: "Драйвер знаходить вашу відеокарту, але не в пісочниці AHL: йому бракує файлу пристрою (%s). Впишіть його в ~/.config/ahl/gpu-devices, по одному в рядку, і запустіть AHL знову.",
+        services: "Служби Android не запустилися. Подробиці у файлі %s",
     },
     Texts {
         language: "zh",
@@ -303,6 +316,7 @@ const ALL: &[Texts] = &[
         restore: "正在恢复应用和数据…",
         cancel: "取消",
         closed: "驱动能找到您的显卡,但在 AHL 的沙盒中找不到:缺少设备文件(%s)。请将其写入 ~/.config/ahl/gpu-devices,每行一个,然后重新启动 AHL。",
+        services: "Android 服务未能启动。详情见 %s",
     },
 ];
 
@@ -336,7 +350,7 @@ mod tests {
     #[test]
     fn each_value_has_its_place() {
         for t in ALL {
-            for text in [t.programs, t.glibc, t.userns, t.fuse, t.removed_file, t.closed] {
+            for text in [t.programs, t.glibc, t.userns, t.fuse, t.removed_file, t.closed, t.services] {
                 assert_eq!(text.matches("%s").count(), 1, "{}: {text}", t.language);
             }
             for text in [t.failed, t.allow, t.allow_do, t.vulkan, t.removed, t.updated, t.restart_do, t.backup, t.restore, t.cancel] {

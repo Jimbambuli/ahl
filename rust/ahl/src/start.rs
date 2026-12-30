@@ -229,7 +229,12 @@ impl<'a> Command<'a> {
         if let Some(closed) = why.filter(|w| w.contains("(none found)")).and_then(|_| crate::parts::closed(self.ahl)) {
             return Err(End::Failed(closed));
         }
-        failed(1, why.map_or_else(|| format!("the Android services did not start, see {}", file.display()), str::to_string))
+        let services = || Lack {
+            key: Some(format!("services {}", file.display())),
+            text: format!("the Android services did not start, see {}", file.display()),
+            status: 1,
+        };
+        Err(End::Failed(why.map_or_else(services, |w| Lack { key: None, text: w.into(), status: 1 })))
     }
 
     /// The end of broker.log, which has what the world writes to its standard error.

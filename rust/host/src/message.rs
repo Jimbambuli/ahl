@@ -70,6 +70,7 @@ impl Message {
             "glibc" => t.glibc,
             "vulkan" => t.vulkan,
             "closed" => t.closed,
+            "services" => t.services,
             "userns" => t.userns,
             "fuse" => t.fuse,
             _ => return Message::failed(&lack.text),
@@ -125,6 +126,7 @@ mod tests {
         let of = |key: Option<&str>| Message::lack(&Lack { key: key.map(str::to_string), text: "in English".into(), status: 1 });
         assert!(of(Some("glibc 2.39")).text.contains("glibc 2.39"));
         assert!(of(Some("userns sudo sysctl -w a=1")).text.ends_with("sudo sysctl -w a=1"));
+        assert!(of(Some("services /a b/broker.log")).text.ends_with(" /a b/broker.log"));
         assert_eq!((of(None).text.as_str(), of(Some("later 1")).text.as_str()), ("in English", "in English"));
         assert!(of(Some("allow")).failed && of(None).button.is_none());
     }

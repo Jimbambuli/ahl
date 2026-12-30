@@ -1,5 +1,5 @@
 # Smoke test "install", part two (sourced by pkg.sh, AHL_TEST_CLI: the AppImage): menu entries and icons as the desktop finds them, entries of apps never offered, a start that fails, a data directory that was moved
-unset AHL_HOME; export AHL_SPLASH=1; P=io.github.jimbambuli.ahl.hello K=$XDG_DATA_HOME/ahl D=$XDG_DATA_HOME ID=io.github.Jimbambuli.AHL ok=0; : > $O/summary.txt
+unset AHL_HOME LANGUAGE LC_ALL LC_MESSAGES; export AHL_SPLASH=1 LANG=C.UTF-8; P=io.github.jimbambuli.ahl.hello K=$XDG_DATA_HOME/ahl D=$XDG_DATA_HOME ID=io.github.Jimbambuli.AHL ok=0; : > $O/summary.txt
 mkdir -p $O/bin; for x in pkexec sudo; do printf '#!/bin/bash\nexit 1\n' > $O/bin/$x; chmod 755 $O/bin/$x; done; export PATH=$O/bin:$PATH
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 until_() { local i; for i in $(seq $(($1 * 5))); do eval "$2" && return 0; sleep 0.2; done; return 1; }
@@ -27,8 +27,8 @@ wait $F; chk "the services do not start: a notification says it and stays" "[ \$
 tail -5 $K.outside/log/broker.log > $O/fail-broker.txt; rm $K/dalvik-cache; mv $K/dc $K/dalvik-cache
 # without the splash screen (switched off): all the same
 echo "io.github.jimbambuli.ahl.settings splash off" >> $K/broker/system/app-config; mv $K/dalvik-cache $K/dc; echo x > $K/dalvik-cache
-(eval "${Q/\%u /}" > $O/fail2.txt 2>&1 < /dev/null) & F=$!
-wait $F; chk "... also with the splash screen switched off" "[ \$(told) = 2 ]"; rm $K/dalvik-cache; mv $K/dc $K/dalvik-cache
+(export LANG=de_DE.UTF-8; eval "${Q/\%u /}" > $O/fail2.txt 2>&1 < /dev/null) & F=$!
+wait $F; chk "... also with the splash screen switched off, in the desktop's language" "[ \$(told) = 1 ] && [ \$(grep -c '^NOTIFY .*|Die Android-Dienste sind nicht gestartet.*urgency=2' $O/notify.log) = 1 ]"; rm $K/dalvik-cache; mv $K/dc $K/dalvik-cache
 # the data directory moved: the links in it named the old place
 sed -i '/splash off/d' $K/broker/system/app-config; ln -sfn /nonexistent/reg $K/broker/app; ln -sfn /nonexistent/storage $K/broker/media
 $CLI list > $O/moved.txt 2>&1; chk "links of a data directory that was moved are set anew" "grep -q $P $O/moved.txt && [ -d $K/broker/app ] && [ -d $K/broker/media ]"
