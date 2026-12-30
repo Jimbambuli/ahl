@@ -61,6 +61,8 @@ final class Hals {
     private static final String FINGERPRINT = "vendor.fingerprint-ahl";
     private static final String NFC = "vendor.nfc-ahl";
     private static final String NFC_HAL = "android.hardware.nfc.INfc/default";
+    /** minigbm's allocator, whose rc file names no interface */
+    private static final String GRALLOC = "vendor.graphics.allocator";
     static final String ALLOCATOR = "android.hardware.graphics.allocator.IAllocator/default";
     private static Set<String> declared;
     /** instances of the device's manifest this world does not declare (the GNSS HAL without GPS, the NFC HAL without a reader): their HALs never start, their addService would be refused */
@@ -212,10 +214,10 @@ final class Hals {
             start(ALLOCATOR);   // (reads the rc files)
             s = ALLOCATORS.get(card);
             if (s == null) {
-                Rc world = services.stream().filter(r -> ALLOCATOR.equals(r.aidl)).findFirst().orElse(null);
-                if (world == null) return null;
+                Rc world = services.stream().filter(r -> r.name.equals(GRALLOC)).findFirst().orElse(null);
+                if (world == null) { D.warn("hals: no service " + GRALLOC + " for the card " + card); return null; }
                 Rc of = s = new Rc(world.name + "-card" + ++allocators, world.argv, world.uid);
-                of.aidl = world.aidl; of.gpu = world.gpu; of.seclabel = world.seclabel;
+                of.gpu = world.gpu; of.seclabel = world.seclabel;
                 of.cards = new CardSm(card);
                 ALLOCATORS.put(card, of);
                 try { LAUNCHER.submit(() -> { launch(of); return null; }).get(); }
