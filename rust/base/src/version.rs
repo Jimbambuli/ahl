@@ -1,4 +1,4 @@
-//! AHL's versions in their order: 1.0.0-beta.2-dev+COMMIT < 1.0.0-beta.2 < 1.0.0-beta.10 < 1.0.0-rc.1 < 1.0.0
+//! AHL's versions in their order: YEAR.MONTH.DAY-NUMBER, before it its builds in development (2026.12.30-0001-dev+COMMIT), and before them all those of the first Beta's kind (1.0.0-beta.1)
 
 use std::cmp::Ordering;
 
@@ -48,14 +48,26 @@ mod tests {
 
     #[test]
     fn versions_in_their_order() {
-        let order =
-            ["1.0.0-beta.1", "1.0.0-beta.2-dev+0a", "1.0.0-beta.2", "1.0.0-beta.9", "1.0.0-beta.10", "1.0.0-rc.1", "1.0.0", "1.0.1-beta.1", "1.9.0", "1.10.0"];
+        let order = [
+            "1.0.0-beta.1",
+            "1.0.0-beta.2-dev+afab7cdb",
+            "1.0.0-beta.2",
+            "2026.12.30-0001-dev+0a",
+            "2026.12.30-0001",
+            "2026.12.30-0002-dev+0a",
+            "2026.12.30-0002",
+            "2026.12.30-0010",
+            "2026.12.31-0001",
+            "2027.01.02-0001",
+            "2027.10.01-0001",
+        ];
         for (i, a) in order.iter().enumerate() {
             for (j, b) in order.iter().enumerate() {
                 assert_eq!(older(a, b), i < j, "{a} {b}");
             }
         }
-        assert!(!older("1.0.0-dev+0a", "1.0.0-dev+ff") && !older("1.0.0-dev+ff", "1.0.0-dev+0a"));
+        let of = |commit| format!("2026.12.30-0001-dev+{commit}");
+        assert!(!older(&of("0a"), &of("ff")) && !older(&of("ff"), &of("0a")));
     }
 
     /// Against coreutils' sort where it is there.
@@ -69,7 +81,7 @@ mod tests {
         let mut version = || {
             let mut v = format!("{}.{}", next(3), next(12));
             for _ in 0..next(4) {
-                v += [".0", ".00", ".1", ".10", "-beta.2", "-rc.1", "-dev", "-beta.09", ".7a1"][next(9)];
+                v += [".0", ".00", ".1", ".10", "-0002", "-0010", "-dev", "-beta.09", ".7a1"][next(9)];
             }
             v
         };

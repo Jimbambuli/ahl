@@ -70,8 +70,6 @@ FLATHUB=https://dl.flathub.org/repo/flathub.flatpakrepo
 
 RELEASES=https://github.com/Jimbambuli/ahl/releases/download
 release_tag() { echo ${AHL_TAG:-v$(cat $T/data/version)}; }   # the release's tag, by which its files have their address
-# version_name VERSION: as people read it, 1.0.0-beta.1 is 1.0 Beta 1
-version_name() { local n=${1%%-*}; n=${n%.0}; case $1 in *-beta.*) n+=" Beta ${1#*-beta.}";; *-rc.*) n+=" RC ${1#*-rc.}";; esac; echo "$n"; }
 # aapt2 ARGUMENT...: the Android SDK's, on AHL Settings' APK
 aapt2() { $TL/android-sdk/build-tools/35.0.0/aapt2 "$@"; }
 # fresh DIR: empty
@@ -396,10 +394,9 @@ pages_repositories() {
   grep -q " $RELEASES/$(release_tag)/" $from/packages.sha256 || die "$from is not of the release $(release_tag): make-ahl repositories"
   cp -r $from/. $site/
 }
-# pages_index VERSION: the page; the word about the beta only for one
+# pages_index VERSION: the page
 pages_index() {
-  local beta=; [[ $1 == *-* ]] || beta='/class="lead prerelease"/d'
-  sed "/pending/d; s|@NAME@|$(version_name $1)|g; s|@SITE@|${AHL_UPDATE_URL%/}|g; s|@RELEASE@|$RELEASES/$(release_tag)|g; $beta" $R/tools/pages/index.html
+  sed "/pending/d; s|@VERSION@|$1|g; s|@SITE@|${AHL_UPDATE_URL%/}|g; s|@RELEASE@|$RELEASES/$(release_tag)|g" $R/tools/pages/index.html
 }
 
 # --- sources: the archives beside a release, of every delivered part whose licence asks for its source (tools/sources.py)
@@ -475,7 +472,7 @@ linux() {
   all_there both linux || exit 1
   lacking codecs; [ -z "$LACKS" ] || say "without$LACKS: no video decoding by the graphics card (${GET:-})"
   linux_sources
-  . $R/components/linux.sh; . $R/components/version.sh
+  . $R/components/linux.sh; . $R/components/version.sh; ahl_version > /dev/null || exit 1
   fresh $LX
   set +e   # (in a condition the subshell would go on after an error)
   ( set -e
@@ -525,7 +522,7 @@ install_desktop() {
   install -Dm644 -t $to/share/applications $from/$id.desktop
   install -Dm644 -t $to/share/icons/hicolor/scalable/apps $from/$id.svg
   install -Dm644 -t $to/share/icons/hicolor/symbolic/apps $from/$id-symbolic.svg
-  sed "s|@VERSION@|$version|" $from/$id.metainfo.xml | install -Dm644 /dev/stdin $to/share/metainfo/$id.metainfo.xml
+  sed "s|@VERSION@|$version|; s|@DATE@|$(. $R/components/version.sh; ahl_date ${version%-dev*})|" $from/$id.metainfo.xml | install -Dm644 /dev/stdin $to/share/metainfo/$id.metainfo.xml
 }
 # (as rust/host/src/root.rs makes it for an AppImage)
 install_apparmor() {
