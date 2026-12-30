@@ -495,13 +495,22 @@ void rpcStopDns(JNIEnv* env, jclass, jstring path) {
     env->ReleaseStringUTFChars(path, c);
 }
 
-// a duplicate of the descriptor pid handed over while its fork record names the same process, else -1
+int32_t copyToEnd(int32_t fd, int32_t c);
+
+// a memfd with what the smaps pid handed over say now, while its fork record names the same process, else -1: libmeminfo
+// reopens it by its path /proc/self/fd/N, which the kernel refuses for that smaps (its open checks access to the process)
 int handedOverSmaps(pid_t pid) {
-    std::lock_guard<std::mutex> l(gServersMutex);
-    auto h = gSmaps.find(pid);
-    auto forked = gForkedUid.find(pid);
-    if (h == gSmaps.end() || forked == gForkedUid.end() || forked->second.start != h->second.start) return -1;
-    return fcntl(h->second.fd.get(), F_DUPFD_CLOEXEC, 0);
+    android::base::unique_fd smaps;
+    {
+        std::lock_guard<std::mutex> l(gServersMutex);
+        auto h = gSmaps.find(pid);
+        auto forked = gForkedUid.find(pid);
+        if (h == gSmaps.end() || forked == gForkedUid.end() || forked->second.start != h->second.start) return -1;
+        smaps.reset(fcntl(h->second.fd.get(), F_DUPFD_CLOEXEC, 0));
+    }
+    android::base::unique_fd copy(memfd_create("ahl-smaps", MFD_CLOEXEC));
+    if (!smaps.ok() || !copy.ok() || copyToEnd(smaps.get(), copy.get()) != 0 || lseek(copy.get(), 0, SEEK_END) <= 0) return -1;
+    return copy.release();
 }
 
 void rpcForked(JNIEnv*, jclass, jint pid, jint uid) {
