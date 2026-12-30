@@ -13,7 +13,7 @@ repositories() {
   fresh $O/repositories; mkdir -p $site
   gpg --batch --armor --export $KEY > $site/ahl.asc
   shopt -s nullglob
-  repositories_apt; repositories_rpm; repositories_arch; repositories_apk
+  repositories_apk; repositories_apt; repositories_rpm; repositories_arch   # (apk's first: it asks most of the key)
   shopt -u nullglob
   [ -d $up ] || die "repositories: no packages of $version in $from"
   (cd $up; sha256sum */*) | sed "s|  |  $RELEASES/|" > $site/packages.sha256
@@ -90,20 +90,19 @@ repositories_arch() {
   printf '%s\n' '' '[ahl]' 'SigLevel = Required' "CacheServer = $RELEASES/arch" "Server = $url/arch/\$arch" > $site/arch/ahl.conf
 }
 
-# One for each Alpine and architecture; the index says how the packages' addresses are made. apk knows no OpenPGP: a key of its own
+# One for each Alpine and architecture; the index says how the packages' addresses are made. apk knows no OpenPGP, but RSA: the same key in the form it reads
 repositories_apk() {
-  local f a release sum apks=($from/ahl-[0-9]*.alpine*.apk) v dir
+  local f a release apks=($from/ahl-[0-9]*.alpine*.apk) v dir
   [ ${#apks[@]} -gt 0 ] || return 0
-  [ -f "${AHL_APK_KEY:-}" ] || die "repositories: the RSA key apk's directories are signed with: AHL_APK_KEY"
-  mkdir -p $site/apk; openssl pkey -in $AHL_APK_KEY -pubout -out $site/apk/ahl.rsa.pub
-  sum=$(sha256sum < $site/apk/ahl.rsa.pub | cut -d' ' -f1)
-  [ "${AHL_RELEASE:-}" != 1 ] || grep -qixE "$sum +apk" $KNOWN_KEYS || die "not a release: AHL_APK_KEY is not the key named in $KNOWN_KEYS; it is: $sum apk"
+  apk_key; mkdir -p $site/apk; openssl pkey -in $GH/apk.pem -pubout -out $site/apk/ahl.rsa.pub
   for f in "${apks[@]}"; do
     a=${f##*/ahl-}; v=${a%%.alpine*}; [ $v = $(alpine_version $version)-r0 ] || die "repositories: $f is not of $version"
     release=alpine${a#*.alpine}; release=${release%.apk}; a=${release##*.} release=${release%.*} dir=$site/apk/$release/$a
     android_half $from/ahl-android-$v.$release.$a.apk
     at_release $tag $f $from/ahl-android-$v.$release.$a.apk
     mkdir -p $dir
-    apk mkndx --allow-untrusted --sign-key $AHL_APK_KEY --pkgname-spec "$RELEASES/$tag/\${name}-\${version}.$release.\${arch}.apk" -o $dir/Packages.adb $up/$tag/ahl-{,android-}$v.$release.$a.apk
+    apk mkndx --allow-untrusted --sign-key $GH/apk.pem --pkgname-spec "$RELEASES/$tag/\${name}-\${version}.$release.\${arch}.apk" -o $dir/Packages.adb $up/$tag/ahl-{,android-}$v.$release.$a.apk
   done
 }
+# GH/apk.pem: the key of the updates for apk, in the directory that ends with make-ahl
+apk_key() { python3 -I $R/packaging/apk-key.py "$AHL_UPDATE_KEY" $KEY $GH/apk.pem || die "repositories: apk's directories cannot be signed with AHL_UPDATE_KEY"; }

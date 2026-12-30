@@ -107,7 +107,7 @@ echo "v3 https://jimbambuli.github.io/ahl/apk/alpine$(. /etc/os-release; echo ${
 doas apk add -U ahl
 ```
 
-- The key is the one of the updates (apk's is another, below), `updates` in `data/release-keys.txt`: E3C9 F85D 7904 83B6 5E6A 921F 13D2 CA03 8CF2 670C. For apt it is in `ahl.sources` and counts for this source alone.
+- The key is the one of the updates, `updates` in `data/release-keys.txt`: E3C9 F85D 7904 83B6 5E6A 921F 13D2 CA03 8CF2 670C. For apt it is in `ahl.sources` and counts for this source alone.
 - To get rid of a source again: remove `/etc/apt/sources.list.d/ahl.sources`, `/etc/yum.repos.d/ahl.repo` (openSUSE: `/etc/zypp/repos.d/ahl.repo`), the lines `[ahl]` in `/etc/pacman.conf` or AHL's line in `/etc/apk/repositories`.
 - After an upgrade of Debian or Ubuntu to its next release, remove `ahl.sources` and add it again; on Alpine change the number in AHL's line: `ahl` is another package there.
 
@@ -119,7 +119,7 @@ are signed and go onto the update site (`make-ahl pages` takes them along); the 
 - apt knows only addresses below its source. `apt/mirrors.txt` (apt-transport-mirror) gives the directories one place and the packages another, so `ahl-android` is there once for Debian and both Ubuntus.
 - dnf and zypper read the same kind of directory. dnf takes the packages' address from it (`xml:base`); zypper does not, so its `ahl.repo` has the releases as the second address, where it looks
   for what the first lacks. `ahl-android` is there once for both.
-- apk's directory (`Packages.adb`, apk 3) has a rule for the packages' addresses. An Alpine package does not say for which Alpine it is, so `make-ahl packages` names the file after it.
+- apk knows no OpenPGP, but RSA keys: `ahl.rsa.pub` is the same key in the form it reads. Its directory (`Packages.adb`, apk 3) has a rule for the packages' addresses. An Alpine package does not say for which Alpine it is, so `make-ahl packages` names the file after it.
 - pacman knows a second place too (`CacheServer`), but one without the version in it: all of Arch's packages are at the one release with the tag `arch`, under names that have the version.
 - GitHub turns a `~` in a file's name into a dot. The files in `out/repositories/upload` have the names they get there.
 - RPMs are signed themselves too: dnf's default is to check each package (`pkg_gpgcheck`). So are Arch's (pacman's default), with a `.sig` beside each. A `.deb` is covered by the directory's checksum.
