@@ -2,7 +2,7 @@
 //! AF_INET6, AF_NETLINK (a device keeps the others from an app by SELinux, which the world has not), no namespaces and no mounts, for the
 //! zygote with its capabilities either (sandbox/src/app.rs), and no set-user-id file, which another user of the computer could start where
 //! the data directory is not closed to him. The BPF program as bwrap takes it (--seccomp), x86_64 and aarch64 system calls only, ENOSYS for
-//! another architecture.
+//! another architecture. Beside them those of the other sandboxes.
 
 // linux/bpf_common.h: BPF_LD|BPF_W|BPF_ABS; BPF_JMP|BPF_K with BPF_JEQ, BPF_JGE, BPF_JSET; BPF_RET|BPF_K
 const LOAD: u16 = 0x20;
@@ -60,6 +60,43 @@ const AARCH64: Calls = Calls {
 /// io_uring_register, by which every other call goes past this filter (AOSP's own refuses them to apps, a helper of Linux has none).
 const REFUSED: [u32; 11] = [428, 429, 430, 431, 432, 433, 442, 467, 425, 426, 427];
 
+/// What a render server calls (name, x86_64, aarch64), its bwrap and the desktop's Vulkan driver in it: measured with RADV, ANV, Turnip and lavapipe, and with
+/// each the others of its kind, for another version of Mesa or of the C library. NONE: the architecture has it not.
+#[rustfmt::skip]
+const RENDER: &[(&str, u32, u32)] = &[
+    ("brk", 12, 214), ("madvise", 28, 233), ("membarrier", 324, 283), ("memfd_create", 319, 279), ("mincore", 27, 232), ("mlock", 149, 228),
+    ("mmap", 9, 222), ("mprotect", 10, 226), ("mremap", 25, 216), ("msync", 26, 227), ("munlock", 150, 229), ("munmap", 11, 215),
+    ("access", 21, NONE), ("chdir", 80, 49), ("chmod", 90, NONE), ("close", 3, 57), ("dup", 32, 23), ("dup2", 33, NONE), ("dup3", 292, 24),
+    ("faccessat", 269, 48), ("faccessat2", 439, 439), ("fadvise64", 221, 223), ("fallocate", 285, 47), ("fchmod", 91, 52), ("fchmodat", 268, 53),
+    ("fcntl", 72, 25), ("fdatasync", 75, 83), ("flock", 73, 32), ("fstat", 5, 80), ("fstatfs", 138, 44), ("fsync", 74, 82), ("ftruncate", 77, 46),
+    ("getcwd", 79, 17), ("getdents64", 217, 61), ("lseek", 8, 62), ("lstat", 6, NONE), ("mkdir", 83, NONE), ("mkdirat", 258, 34),
+    ("newfstatat", 262, 79), ("open", 2, NONE), ("openat", 257, 56), ("pread64", 17, 67), ("pwrite64", 18, 68), ("read", 0, 63),
+    ("readahead", 187, 213), ("readlink", 89, NONE), ("readlinkat", 267, 78), ("readv", 19, 65), ("rename", 82, NONE), ("renameat", 264, 38),
+    ("renameat2", 316, 276), ("stat", 4, NONE), ("statfs", 137, 43), ("statx", 332, 291), ("umask", 95, 166), ("unlink", 87, NONE),
+    ("unlinkat", 263, 35), ("utimensat", 280, 88), ("write", 1, 64), ("writev", 20, 66), ("ioctl", 16, 29), ("kcmp", 312, 272),
+    ("clock_getres", 229, 114), ("clock_gettime", 228, 113), ("clock_nanosleep", 230, 115), ("epoll_create1", 291, 20), ("epoll_ctl", 233, 21),
+    ("epoll_pwait", 281, 22), ("epoll_wait", 232, NONE), ("eventfd2", 290, 19), ("futex", 202, 98), ("futex_waitv", 449, 449),
+    ("gettimeofday", 96, 169), ("nanosleep", 35, 101), ("pipe", 22, NONE), ("pipe2", 293, 59), ("poll", 7, NONE), ("ppoll", 271, 73),
+    ("pselect6", 270, 72), ("select", 23, NONE), ("time", 201, NONE), ("timerfd_create", 283, 85), ("timerfd_gettime", 287, 87),
+    ("timerfd_settime", 286, 86), ("accept", 43, 202), ("accept4", 288, 242), ("bind", 49, 200), ("connect", 42, 203), ("getpeername", 52, 205),
+    ("getsockname", 51, 204), ("getsockopt", 55, 209), ("listen", 50, 201), ("recvfrom", 45, 207), ("recvmsg", 47, 212), ("sendmsg", 46, 211),
+    ("sendto", 44, 206), ("setsockopt", 54, 208), ("shutdown", 48, 210), ("socketpair", 53, 199), ("kill", 62, 129), ("restart_syscall", 219, 128),
+    ("rt_sigaction", 13, 134), ("rt_sigpending", 127, 136), ("rt_sigprocmask", 14, 135), ("rt_sigreturn", 15, 139), ("rt_sigsuspend", 130, 133),
+    ("rt_sigtimedwait", 128, 137), ("sigaltstack", 131, 132), ("signalfd4", 289, 74), ("tgkill", 234, 131), ("tkill", 200, 130),
+    ("arch_prctl", 158, NONE), ("capget", 125, 90), ("execve", 59, 221), ("fork", 57, NONE), ("vfork", 58, NONE), ("exit", 60, 93), ("exit_group", 231, 94), ("get_robust_list", 274, 100),
+    ("getcpu", 309, 168), ("getegid", 108, 177), ("geteuid", 107, 175), ("getgid", 104, 176), ("getgroups", 115, 158), ("getpgid", 121, 155),
+    ("getpgrp", 111, NONE), ("getpid", 39, 172), ("getppid", 110, 173), ("getpriority", 140, 141), ("getrandom", 318, 278), ("getresgid", 120, 150),
+    ("getresuid", 118, 148), ("getrlimit", 97, 163), ("getrusage", 98, 165), ("getsid", 124, 156), ("gettid", 186, 178), ("getuid", 102, 174),
+    ("prctl", 157, 167), ("prlimit64", 302, 261), ("rseq", 334, 293), ("sched_get_priority_max", 146, 125), ("sched_get_priority_min", 147, 126),
+    ("sched_getaffinity", 204, 123), ("sched_getparam", 143, 121), ("sched_getscheduler", 145, 120), ("sched_setaffinity", 203, 122),
+    ("sched_setparam", 142, 118), ("sched_setscheduler", 144, 119), ("sched_yield", 24, 124), ("set_robust_list", 273, 99),
+    ("set_tid_address", 218, 96), ("setpgid", 109, 154), ("setpriority", 141, 140), ("setsid", 112, 157), ("sysinfo", 99, 179), ("times", 100, 153),
+    ("uname", 63, 160), ("wait4", 61, 260), ("waitid", 247, 95),
+];
+const NONE: u32 = u32::MAX;
+/// Of no use to any driver, whose kernel code is large: bpf, perf_event_open, userfaultfd, add_key, request_key, keyctl, ptrace, process_vm_readv, process_vm_writev.
+const NEVER: [(u32, u32); 9] = [(321, 280), (298, 241), (323, 282), (248, 217), (249, 218), (250, 219), (101, 117), (310, 270), (311, 271)];
+
 #[derive(Default)]
 struct Program(Vec<(u16, u8, u8, u32)>);
 
@@ -80,6 +117,33 @@ impl Program {
         self.load(arg(0));
         self.unless(EQUAL, 0x5356_4d41, 1);
         self.result(if names { ALLOW } else { errno(0) });
+        self.result(ALLOW);
+    }
+    /// The calls that make a file, or set its mode: none with a set-user-id bit.
+    fn files(&mut self, c: &Calls) {
+        for (call, mode) in c.mode {
+            self.unless(EQUAL, *call, 4);
+            self.load(arg(*mode));
+            self.unless(ANY_BIT, 0o4000, 1); // S_ISUID
+            self.result(errno(EPERM));
+            self.result(ALLOW);
+        }
+        for (call, flags) in c.open {
+            self.unless(EQUAL, *call, 6);
+            self.load(arg(*flags));
+            self.unless(ANY_BIT, 0x40_0040, 3); // O_CREAT or O_TMPFILE
+            self.load(arg(flags + 1));
+            self.unless(ANY_BIT, 0o6000, 1); // S_ISUID, S_ISGID
+            self.result(errno(EPERM));
+            self.result(ALLOW);
+        }
+    }
+    /// clone with a CLONE_NEW* flag
+    fn processes(&mut self, c: &Calls) {
+        self.unless(EQUAL, c.clone, 4);
+        self.load(arg(0));
+        self.unless(ANY_BIT, 0x7e02_0000, 1);
+        self.result(errno(EPERM));
         self.result(ALLOW);
     }
     fn bytes(&self) -> Vec<u8> {
@@ -193,6 +257,46 @@ pub fn alone() -> Vec<u8> {
     p.bytes()
 }
 
+/// For a render server (render.rs), whose commands are an app's: what is not in RENDER is a call this kernel does not have. MEASURED: the driver is one of those it
+/// was measured with. With another, as NVIDIA's, whose needs nobody has measured, the server has what an app has but NEVER.
+pub fn render(measured: bool) -> Vec<u8> {
+    let mut p = Program::default();
+    // an x32 call
+    p.load(NUMBER);
+    p.unless(AT_LEAST, 0x4000_0000, 1);
+    p.result(errno(ENOSYS));
+    for c in [&X86_64, &AARCH64] {
+        let number = |(x86_64, aarch64): (u32, u32)| if c.arch == X86_64.arch { x86_64 } else { aarch64 };
+        let mut part = Program::default();
+        part.load(NUMBER);
+        if measured {
+            part.files(c);
+            part.processes(c);
+            part.unless(EQUAL, c.socket, 4);
+            part.load(arg(0));
+            part.unless(EQUAL, 1, 1); // AF_UNIX
+            part.result(ALLOW);
+            part.result(errno(EAFNOSUPPORT));
+            let calls: Vec<u32> = RENDER.iter().map(|(_, x, a)| number((*x, *a))).filter(|n| *n != NONE).collect();
+            let last = u8::try_from(calls.len()).expect("at most 255 calls");
+            part.0.extend(calls.iter().zip(0..).map(|(n, i)| (EQUAL, last - i, 0, *n)));
+            part.result(errno(ENOSYS));
+            part.result(ALLOW);
+        } else {
+            for n in NEVER {
+                part.unless(EQUAL, number(n), 1);
+                part.result(errno(EPERM));
+            }
+            part.0.extend(calls(c, true).0);
+        }
+        p.load(ARCH);
+        p.unless(EQUAL, c.arch, u8::try_from(part.0.len()).expect("a part of at most 255 instructions"));
+        p.0.extend(part.0);
+    }
+    p.result(errno(ENOSYS));
+    p.bytes()
+}
+
 /// An architecture's part, which begins and ends with a decision of its own.
 fn calls(c: &Calls, names: bool) -> Program {
     let mut p = Program::default();
@@ -207,34 +311,14 @@ fn calls(c: &Calls, names: bool) -> Program {
         p.unless(EQUAL, *n, 1);
         p.result(errno(EPERM));
     }
-    for (call, mode) in c.mode {
-        p.unless(EQUAL, *call, 4);
-        p.load(arg(*mode));
-        p.unless(ANY_BIT, 0o4000, 1); // S_ISUID
-        p.result(errno(EPERM));
-        p.result(ALLOW);
-    }
-    for (call, flags) in c.open {
-        p.unless(EQUAL, *call, 6);
-        p.load(arg(*flags));
-        p.unless(ANY_BIT, 0x40_0040, 3); // O_CREAT or O_TMPFILE
-        p.load(arg(flags + 1));
-        p.unless(ANY_BIT, 0o6000, 1); // S_ISUID, S_ISGID
-        p.result(errno(EPERM));
-        p.result(ALLOW);
-    }
+    p.files(c);
     // clone3, openat2, whose flags and mode are in memory: as an older kernel, callers then take clone and openat
     for n in [435, 437] {
         p.unless(EQUAL, n, 1);
         p.result(errno(ENOSYS));
     }
     p.naming(c.prctl, names);
-    // clone with a CLONE_NEW* flag
-    p.unless(EQUAL, c.clone, 4);
-    p.load(arg(0));
-    p.unless(ANY_BIT, 0x7e02_0000, 1);
-    p.result(errno(EPERM));
-    p.result(ALLOW);
+    p.processes(c);
     // the family of a socket
     p.0.push((EQUAL, 1, 0, c.socket));
     p.result(ALLOW);
@@ -330,6 +414,36 @@ mod tests {
             assert_eq!(run(&p, arch, 0, &[0, 0x5412]), ALLOW);
         }
         assert_eq!((run(&p, X86_64.arch, 0x4000_0010, &[0, 0x5412]), run(&p, 0x4000_0003, 54, &[0, 0x5412])), (errno(ENOSYS), errno(ENOSYS)));
+    }
+
+    #[test]
+    fn of_a_render_server() {
+        let (some, any) = (render(true), render(false));
+        assert!(some.len() <= 4096 && any.len() <= 4096); // (a pipe's, bwrap::Args::data)
+        let (x, a) = (X86_64.arch, AARCH64.arch);
+        let number = |name: &str, arch: u32| RENDER.iter().find(|c| c.0 == name).map(|c| if arch == x { c.1 } else { c.2 }).unwrap();
+        for arch in [x, a] {
+            for (name, ..) in RENDER.iter().filter(|c| arch == x || c.2 != NONE) {
+                assert_eq!((run(&some, arch, number(name, arch), &[]), run(&any, arch, number(name, arch), &[])), (ALLOW, ALLOW), "{arch:#x} {name}");
+            }
+            for (x86_64, aarch64) in NEVER {
+                let n = if arch == x { x86_64 } else { aarch64 };
+                assert_eq!((run(&some, arch, n, &[]), run(&any, arch, n, &[])), (errno(ENOSYS), errno(EPERM)), "{arch:#x} {n}");
+            }
+            for n in REFUSED {
+                assert_eq!((run(&some, arch, n, &[]), run(&any, arch, n, &[])), (errno(ENOSYS), errno(EPERM)), "{arch:#x} {n}");
+            }
+            // clone3, which the C library then does without
+            assert_eq!((run(&some, arch, 435, &[]), run(&any, arch, 435, &[])), (errno(ENOSYS), errno(ENOSYS)));
+        }
+        for (arch, unshare, clone, socket, chmod) in [(x, 272, 56, 41, 91), (a, 97, 220, 198, 52)] {
+            assert_eq!(run(&some, arch, unshare, &[0x1000_0000]), errno(ENOSYS));
+            assert_eq!((run(&some, arch, clone, &[0x3d_0f00]), run(&some, arch, clone, &[0x1000_0000])), (ALLOW, errno(EPERM)));
+            assert_eq!((run(&some, arch, socket, &[1]), run(&some, arch, socket, &[16])), (ALLOW, errno(EAFNOSUPPORT)));
+            assert_eq!((run(&some, arch, chmod, &[0, 0o755]), run(&some, arch, chmod, &[0, 0o4755])), (ALLOW, errno(EPERM)));
+        }
+        assert_eq!((run(&some, x, 0x4000_0000, &[]), run(&any, x, 0x4000_0000, &[])), (errno(ENOSYS), errno(ENOSYS)));
+        assert_eq!((run(&some, 0x4000_0003, 1, &[]), run(&any, 0x4000_0003, 1, &[])), (errno(ENOSYS), errno(ENOSYS)));
     }
 
     #[test]

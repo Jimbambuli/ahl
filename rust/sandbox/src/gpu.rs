@@ -37,6 +37,22 @@ pub fn devices_and(users: &str) -> Vec<PathBuf> {
     names.iter().flat_map(|n| paths_like(n)).filter(|p| p.exists()).collect()
 }
 
+/// The kernel's drivers, by the start of their names, with whose Vulkan drivers a render server's system calls are measured (filter::RENDER); Mesa's names of these and of the one
+/// that draws on the processor.
+const MEASURED: ([&str; 3], [&str; 4]) = (["amdgpu", "i915", "msm"], ["radeon_icd", "intel_icd", "freedreno_icd", "lvp_icd"]);
+
+/// Are all cards of such a driver? DEVICES: devices(); NAMED: VK_DRIVER_FILES. No card at all: Mesa draws on the processor.
+pub fn measured(devices: &[PathBuf], named: Option<&str>) -> bool {
+    let drivers = paths_like("/sys/class/drm/renderD*/device/driver").into_iter().map(|d| d.read_link().ok()?.file_name()?.to_str().map(str::to_string));
+    known(devices, named, &drivers.collect::<Vec<_>>())
+}
+
+fn known(devices: &[PathBuf], named: Option<&str>, drivers: &[Option<String>]) -> bool {
+    let kernel = |d: &Option<String>| d.as_ref().is_some_and(|d| MEASURED.0.iter().any(|m| d.starts_with(m)));
+    let file = |f: &str| Path::new(f).file_name().and_then(|n| n.to_str()).is_some_and(|n| MEASURED.1.iter().any(|m| n.starts_with(m)));
+    devices.iter().all(|d| d.starts_with("/dev/dri")) && drivers.iter().all(kernel) && named.is_none_or(|n| n.split(':').all(file))
+}
+
 /// The paths a pattern of the shell (* ? [a-z]) stands for, in order.
 pub fn paths_like(pattern: &str) -> Vec<PathBuf> {
     let mut found = vec![PathBuf::from("/")];
@@ -82,6 +98,22 @@ fn in_set(set: &[u8], c: u8) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drivers_that_are_measured() {
+        let dri = || vec![PathBuf::from("/dev/dri")];
+        let with = |more: &str| [dri(), vec![more.into()]].concat();
+        let on = |names: &[&str]| names.iter().map(|n| Some(n.to_string())).collect::<Vec<_>>();
+        assert!(known(&dri(), None, &on(&["amdgpu"])) && known(&dri(), None, &on(&["i915", "amdgpu"])) && known(&dri(), None, &on(&["msm_dpu"])));
+        assert!(known(&[], None, &[]) && known(&dri(), Some("/usr/share/vulkan/icd.d/lvp_icd.x86_64.json"), &on(&["amdgpu"])));
+        assert!(
+            !known(&dri(), None, &on(&["amdgpu", "nvidia"]))
+                && !known(&with("/dev/nvidiactl"), None, &on(&["i915"]))
+                && !known(&with("/dev/kgsl-3d0"), None, &[])
+        );
+        assert!(!known(&dri(), None, &on(&["xe"])) && !known(&dri(), None, &[None]));
+        assert!(!known(&dri(), Some("/usr/share/vulkan/icd.d/radeon_icd.json:/etc/vulkan/icd.d/nvidia_icd.json"), &on(&["amdgpu"])));
+    }
 
     #[test]
     fn patterns_as_the_shell_has_them() {

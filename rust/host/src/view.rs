@@ -103,7 +103,7 @@ pub fn shell(ahl: &Install, terminal: bool) -> Result<(Command, Vec<OwnedFd>)> {
     if !terminal {
         a.options("--new-session");
     }
-    let filter = a.data(&world::filter::terminal())?;
+    let filter = a.data(&sandbox::filter::terminal())?;
     a.add(&[&"--seccomp", &filter]);
     a.options("--unshare-pid --unshare-ipc --unshare-uts --die-with-parent --cap-drop ALL");
     a.all(system(ahl)?.into_list().0);

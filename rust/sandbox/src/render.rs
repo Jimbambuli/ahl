@@ -4,7 +4,8 @@
 //! Venus only (--no-virgl): GLES is ANGLE on Vulkan, so virglrenderer's GL renderer is never needed.
 
 use crate::bwrap::{exec, real, Args};
-use crate::gpu::devices;
+use crate::filter::render;
+use crate::gpu::{devices, measured};
 use crate::{mkdir, World};
 use base::wait::{self, until_there, Came};
 use base::{env, About, Failed, Result};
@@ -27,7 +28,10 @@ fn server_sandbox(w: &World, cache: &Path) -> Result<(Args, PathBuf)> {
     a.try_ro("/etc", "/etc");
     a.system_dirs();
     a.options("--proc /proc --dev /dev");
-    devices().iter().for_each(|d| a.add(&[&"--dev-bind-try", d, d]));
+    let (devices, driver) = (devices(), env("VK_DRIVER_FILES"));
+    devices.iter().for_each(|d| a.add(&[&"--dev-bind-try", d, d]));
+    let calls = a.data(&render(measured(&devices, driver.as_ref().map(|d| d.to_str().unwrap_or("?")))))?;
+    a.add(&[&"--seccomp", &calls]);
     a.ro("/sys", "/sys");
     a.ro(&venus, &venus);
     a.options("--clearenv");
@@ -38,7 +42,7 @@ fn server_sandbox(w: &World, cache: &Path) -> Result<(Args, PathBuf)> {
         a.set(v, env(v).unwrap_or("true".into()));
     }
     // the driver the session names (host/src/world.rs)
-    if let Some(driver) = env("VK_DRIVER_FILES") {
+    if let Some(driver) = driver {
         a.set("VK_DRIVER_FILES", driver);
     }
     Ok((a, venus))

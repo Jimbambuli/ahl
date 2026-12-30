@@ -84,6 +84,10 @@ pub fn neutral(w: &World, name: &OsStr) -> Result<()> {
     let server = server_at(w, &text(name)?);
     // (ready below, when the sandbox takes its socket)
     let gpu = Server::start_neutral(w, server.clone(), &cache_at(&server), &info_at(&server))?;
+    // (the system's packages hand files to apps, as the broker does: with its limit)
+    if !system {
+        crate::app_files()?;
+    }
     let mut a = Args::new();
     rights(w, &mut a)?;
     partitions(w, system, &mut a)?;
