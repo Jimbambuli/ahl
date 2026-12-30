@@ -43,8 +43,8 @@ look > $O/look 2>&1; r=$?; chk "the directory is read" "[ $r = 0 ]"; [ $r = 0 ] 
 
 # what was read before a release still leads to its files after it
 upload $V2; publish $V2
-if [ $KIND = rpm ] || [ $KIND = pkg ]; then publish $V1; fi   # (dnf asks for a newer directory whenever it likes; pacman's packages are those of the latest release)
-t=$(date +%s); get > $O/install 2>&1; r=$?; chk "installed from the directory read before the next release: $(( $(date +%s) - t )) s" "[ $r = 0 ]"; [ $r = 0 ] || { tail -20 $O/install; exit 1; }
+how="from the directory read before the next release"; if [ $KIND = rpm ] || [ $KIND = pkg ]; then publish $V1; how="from the source"; fi   # (dnf asks for a newer directory whenever it likes; pacman's packages are those of the latest release)
+t=$(date +%s); get > $O/install 2>&1; r=$?; chk "installed $how: $(( $(date +%s) - t )) s" "[ $r = 0 ]"; [ $r = 0 ] || { tail -20 $O/install; exit 1; }
 is installed $V1; publish $V2
 if [ -x /usr/lib/ahl/own/bin/ahl ]; then REAL=1; gear || exit 1; fi
 start() {
@@ -70,7 +70,7 @@ esac
 publish other; refused "a directory signed with another key" "NO_PUBKEY|not signed|missing key|signature|unknown trust|key .* could not"
 publish $V2; byte $W/pages/$index; refused "a changed directory" "hash|checksum|signature|unexpected size|invalid|block error"
 if [ $signed != $index ]; then publish $V2; byte $W/pages/$signed; refused "a changed signed file" "signature|invalid|isn.t valid|checksum"; fi
-publish $V2; forged=$(cd $S/$V2/upload; ls */*.$EXT); for f in $forged; do cp $W/releases/$f $W/releases/$f.good; byte $W/releases/$f; done; refused "changed packages" "hash|checksum|corrupt|signature|digest|mismatch|can.t provide|format is invalid"
+publish $V2; forged=$(cd $S/$V2/upload; ls */*.$EXT); for f in $forged; do cp $W/releases/$f $W/releases/$f.good; byte $W/releases/$f; done; refused "changed packages" "hash|checksum|corrupt|signature|digest|mismatch|can.t provide|format is invalid|integrity"
 for f in $forged; do mv $W/releases/$f.good $W/releases/$f; done
 
 publish $V2; forget; t=$(date +%s); upgrade > $O/upgrade 2>&1; r=$?; chk "the system's update: $(( $(date +%s) - t )) s" "[ $r = 0 ]"; [ $r = 0 ] || tail -20 $O/upgrade
