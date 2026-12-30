@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test "logload": no log line lost on a desktop whose network namespace has the kernel's queue length of 10 lines (net.unix.max_dgram_qlen, which AOSP's init.rc sets to 2400): the world makes logd's socket in a network namespace of its own with 2400 (ahl sandbox logdw); prov logs a burst from 8 threads and liblog's drop counter (event 1006) stays zero.
+# Smoke test "logload": no log line lost on a desktop whose logd socket holds the kernel's 10 lines (net.unix.max_dgram_qlen, which AOSP's init.rc sets to 2400): prov logs a burst from 8 threads and liblog's drop counter (event 1006) stays zero.
 # usage: logload.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 if [ "$3" = world ]; then
   . $(dirname $0)/world.sh; world_init "$1" "$2"
@@ -14,7 +14,6 @@ if [ "$3" = world ]; then
   grep -a '\[1006\]\|I liblog *: [0-9]' $L > $O/dropped.txt
   grep -a "RCV $PV logburst" $L $WL/$PV.log 2> /dev/null | head -1 > $O/burst.txt
   chk "the world's network namespace has the kernel's queue length: $(cat $O/qlen.txt)" "[ \"\$(cat $O/qlen.txt)\" = 10 ]"
-  chk "logd's socket was made with init.rc's queue length (no 'desktop's queue length' in broker.log)" "! grep -a \"desktop's queue length\" $O/broker.log"
   chk "a burst of $N lines from 8 threads: $(grep -o 'logburst .*' $O/burst.txt)" "[ -s $O/burst.txt ]"
   chk "every line in logcat: $(cat $O/seen.txt) of $N" "[ \"\$(cat $O/seen.txt)\" = $N ]"
   chk "liblog dropped none (no event 1006): $(wc -l < $O/dropped.txt) events" "[ ! -s $O/dropped.txt ]"

@@ -18,7 +18,7 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
-use std::os::unix::net::{UnixDatagram, UnixStream};
+use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -627,37 +627,14 @@ fn root(p: &Paths, mounts: &mut MountPoints) -> Result<()> {
 }
 
 /// The socket every process writes its log lines to, as init makes it for logd (logd.rc: dgram+passcred 0222): what is written before logd reads
-/// waits in it, as many lines as on a device (ahl sandbox logdw). Where that sandbox cannot start, a socket of the desktop's queue length.
+/// waits in it.
 fn log_socket(p: &Paths) -> Result<OwnedFd> {
-    let dir = p.v.join("socket");
-    match device_log_socket(p, &dir) {
-        Ok(s) => return Ok(s),
-        Err(e) => log(&format!("logd's socket with the desktop's queue length: {}", e.text)),
-    }
     let at = Path::new("/dev/socket/logdw"); // (logd compares its socket's name)
     let s = UnixDatagram::bind(at).about(at.display())?;
     set_socket_passcred(&s, true).about(at.display())?;
-    let file = dir.join("logdw");
+    let file = p.v.join("socket/logdw");
     std::fs::set_permissions(&file, PermissionsExt::from_mode(0o222)).about(file.display())?;
     Ok(s.into())
-}
-
-fn device_log_socket(p: &Paths, dir: &Path) -> Result<OwnedFd> {
-    use rustix::net::{recvmsg, RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags};
-    let (mine, theirs) = UnixStream::pair().about("a socket pair")?;
-    let mut c = p.w.command(&p.w.helper("ahl"));
-    c.args(["sandbox", "logdw"]).arg(dir).stdin(OwnedFd::from(theirs)).stdout(Stdio::null());
-    let status = c.status().about("ahl sandbox logdw")?;
-    if !status.success() {
-        let _ = std::fs::remove_file(dir.join("logdw"));
-        return Err(Failed::new(format!("ahl sandbox logdw: {status}")));
-    }
-    let mut space = [std::mem::MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
-    let mut control = RecvAncillaryBuffer::new(&mut space);
-    mine.set_nonblocking(true).about("logdw")?; // (the sandbox has ended: what it sent is there)
-    recvmsg(&mine, &mut [std::io::IoSliceMut::new(&mut [0; 1])], &mut control, RecvFlags::CMSG_CLOEXEC).about("logdw")?;
-    let s = control.drain().find_map(|m| if let RecvAncillaryMessage::ScmRights(mut fds) = m { fds.next() } else { None });
-    s.ok_or_else(|| Failed::new("ahl sandbox logdw: no socket"))
 }
 
 /// A datagram socket at PATH whose messages the kernel drops as sent, for as long as this process lives.
