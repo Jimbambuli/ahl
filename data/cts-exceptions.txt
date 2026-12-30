@@ -1720,6 +1720,11 @@ android.app.cts.SystemFeaturesTest#testLocationFeatures
 [the desktop decides which window comes to the front: without a click or key of the user before it, it refuses the activation the app asks for (composer3: refused), and Android leaves the active task where it is (ahl.DesktopTasks)]
 android.app.cts.AppTaskTests#testMoveToFront
 android.app.cts.service.ServiceTest#testLruWhenSwitchingBetweenAppsInFreeFormWindows
+android.server.wm.window.MultiWindowTests#testLaunchToSideAndBringToFront
+android.server.wm.window.MultiWindowTests#testLaunchToSideMultipleWithFlag
+
+[no window of Android's has the focus once an app's last one is closed: the desktop gives it to another program or to none. The test's look at the windows waits 2 s for a focused one each time, so its start comes after the 10 s in which Android allows it, and is refused rightly]
+android.server.wm.BackgroundActivityLaunchTest#testBackgroundActivity_withinBalAfterAsmGracePeriod_isNotBlocked
 
 [no AgentAuthService (Android 17: a watch or a car that confirms for the phone): AuthenticationPolicyManager says it is not available]
 android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testCreateCrossDeviceAuth_unassociatedDevice_throwsException
