@@ -18,6 +18,9 @@
     <uses-permission android:name="android.permission.MANAGE_USERS" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.READ_DEVICE_CONFIG" />
+    <!-- whether a caller is made for the Android whose rule it asks for (CompatChanges) -->
+    <uses-permission android:name="android.permission.LOG_COMPAT_CHANGE" />
+    <uses-permission android:name="android.permission.READ_COMPAT_CHANGE_CONFIG" />
     <!-- a caller's companion device associations, which stand in for BLUETOOTH_PRIVILEGED (PermissionUtil.enforceCdmAssociation) -->
     <uses-permission android:name="android.permission.MANAGE_COMPANION_DEVICES" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
