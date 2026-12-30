@@ -1,0 +1,207 @@
+# Which CTS modules a change can break (shell patterns, read by `tests/cts/cts touched`). Each [MODULES] is followed by the places they
+# test: paths of this repository, and paths in the AOSP tree, which a changed patch is read for. A place may stand under several heads.
+# Before a release the whole suite runs; this list is for the changes in between. Extend it when a module turns red that it did not name.
+
+[CtsWindowManagerDevice* CtsWindowManagerBackgroundActivityTestCases CtsWindowManagerJetpackTestCases CtsAppTestCases CtsAndroidAppTestCases CtsAccessibilityServiceTestCases]
+broker/src/ahl/DesktopTasks.java
+broker/src/ahl/DesktopFocus.java
+broker/src/ahl/DesktopBridge.java
+broker/src/ahl/WindowBar.java
+broker/src/ahl/OverlayArea.java
+broker/src/ahl/Splash.java
+aosp/vendor/ahl/overlayarea/*
+aosp/vendor/ahl/composer3/Window.cpp
+aosp/vendor/ahl/composer3/BrokerLines.cpp
+aosp/vendor/ahl/composer3/WaylandState.h
+frameworks/base/services/core/java/com/android/server/wm/*
+frameworks/base/core/java/android/window/*
+
+[CtsInputTestCases CtsInputHostTestCases CtsWindowManagerDeviceInput CtsViewTestCases CtsGestureTestCases CtsAccessibilityServiceTestCases CtsWindowManagerDeviceWindow]
+aosp/vendor/ahl/input/*
+aosp/vendor/ahl/composer3/Pointer.cpp
+aosp/vendor/ahl/composer3/Touch.cpp
+aosp/vendor/ahl/composer3/Gestures.cpp
+aosp/vendor/ahl/composer3/Keyboard.cpp
+broker/src/ahl/DesktopInput.java
+broker/src/ahl/DesktopKey.java
+frameworks/native/services/inputflinger/*
+frameworks/native/libs/input/*
+frameworks/base/services/core/java/com/android/server/input/*
+
+[CtsWidgetTestCases CtsTextTestCases CtsWindowManagerDeviceIme]
+aosp/vendor/ahl/inputmethod/*
+aosp/vendor/ahl/composer3/TextInput.cpp
+frameworks/base/services/core/java/com/android/server/inputmethod/*
+
+[CtsWindowManagerDeviceDragAndDrop CtsContentTestCases]
+aosp/vendor/ahl/composer3/DataDevice.cpp
+broker/src/ahl/DesktopDrag.java
+broker/src/ahl/DesktopClipboard.java
+
+[CtsSurfaceControlTests CtsViewTestCases CtsGraphicsTestCases CtsUiRenderingTestCases CtsOpenGLTestCases CtsDisplayTestCases CtsNativeHardwareTestCases CtsWindowManagerDeviceDisplay]
+aosp/vendor/ahl/composer3/*
+aosp/vendor/ahl/gralloc/*
+frameworks/native/services/surfaceflinger/*
+frameworks/native/libs/gui/*
+broker/src/ahl/DesktopDisplay.java
+broker/src/ahl/DesktopDensity.java
+broker/src/ahl/DesktopBuffers.java
+
+[CtsGpuTestCases CtsOpenGLTestCases CtsGraphicsTestCases CtsDeqpTestCases]
+aosp/vendor/ahl/gles/*
+aosp/vendor/ahl/vulkan/*
+components/venus*
+external/mesa3d/*
+external/minigbm/*
+rust/host/src/gpu.rs
+rust/sandbox/src/render*
+
+[CtsMediaCodecTestCases CtsMediaDecoderTestCases CtsMediaEncoderTestCases CtsMediaV2TestCases CtsVideoCodecTestCases CtsVideoTestCases CtsMediaPlayerTestCases CtsMediaEditingTestCases CtsMediaProviderTranscodeTests]
+aosp/vendor/ahl/hal/codec2/*
+aosp/vendor/ahl/gralloc/*
+rust/vaapi/*
+rust/vaapi_codec/*
+frameworks/av/*
+
+[CtsMediaAudioTestCases CtsNativeMediaAAudioTestCases CtsMediaRecorderTestCases CtsMediaMiscTestCases CtsVirtualDevicesAudioTestCases]
+aosp/vendor/ahl/hal/audio/*
+rust/audio*
+broker/src/ahl/*Audio*.java
+broker/src/ahl/DesktopSounds.java
+data/*audio*
+frameworks/av/services/audio*
+frameworks/base/services/core/java/com/android/server/audio/*
+
+[CtsMediaSessionTestCases CtsMediaRouterTestCases CtsMediaProjectionTestCases]
+broker/src/ahl/DesktopMedia.java
+broker/src/ahl/DesktopScreenCast.java
+aosp/vendor/ahl/capture/*
+
+[CtsCameraTestCases CtsCameraApi25TestCases CtsSecurityTestCases CtsAppOpsTestCases CtsGpuTestCases]
+aosp/vendor/ahl/hal/camera/*
+rust/camera/*
+
+[CtsMidiTestCases CtsNativeMidiTestCases]
+rust/midi/*
+broker/src/ahl/DesktopMidi.java
+
+[CtsNetTestCases* CtsHostsideNetwork* CtsJobSchedulerTestCases CtsNativeNetDnsTestCases CtsVcnTestCases CtsNetHttpTestCases]
+broker/src/ahl/HostNetwork.java
+broker/src/ahl/HostTraffic.java
+broker/src/ahl/Network*.java
+broker/src/ahl/BpfMapsInMemory.java
+broker/jni/resolv_device.c
+packages/modules/Connectivity/*
+
+[CtsWifiTestCases CtsWifiNonUpdatableTestCases CtsJobSchedulerTestCases]
+broker/src/ahl/HostWifi.java
+aosp/vendor/ahl/wifi/*
+packages/modules/Wifi/*
+
+[CtsBluetoothTestCases CtsCompanionDeviceManager* CtsNearbyFastPairTestCases]
+aosp/vendor/ahl/bluetooth/*
+aosp/vendor/ahl/hal/bluetooth/*
+rust/bluetooth/*
+packages/modules/Bluetooth/*
+
+[CtsNfcTestCases CtsNdefTestCases CtsSecureElementTestCases]
+rust/nfc/*
+aosp/vendor/ahl/hal/nfc/*
+broker/src/ahl/HostNfc.java
+
+[CtsUsbManagerTestCases CtsUsbTests]
+broker/src/ahl/HostUsb.java
+
+[CtsLocation*TestCases]
+rust/location/*
+aosp/vendor/ahl/hal/gnss/*
+broker/src/ahl/HostLocation.java
+
+[CtsSensor* CtsHardwareTestCases CtsVibratorTestCases]
+rust/sensors/*
+aosp/vendor/ahl/hal/sensors/*
+
+[CtsBiometrics* CtsFingerprintTestCases CtsKeystore* CtsWindowManagerDeviceKeyguard]
+rust/fprint/*
+aosp/vendor/ahl/hal/fingerprint/*
+broker/src/ahl/DesktopPrompt.java
+system/keymint/*
+hardware/interfaces/security/*
+
+[CtsTelecom* CtsTelephony* CtsSimRestrictedApisTestCases]
+rust/modem/*
+aosp/vendor/ahl/hal/radio/*
+frameworks/opt/telephony/*
+
+[CtsNotification* CtsToastTestCases CtsAppTestCases]
+broker/src/ahl/DesktopNotifications.java
+broker/src/ahl/DesktopStatusBar.java
+broker/src/ahl/DesktopTray.java
+
+[CtsScopedStorage* CtsStorageHostTestCases CtsMediaProviderTestCases CtsPhotoPickerTest CtsStorageAccessTestCases CtsOsTestCases]
+rust/storage/*
+broker/src/ahl/Storage*.java
+broker/src/ahl/ProviderFiles.java
+broker/src/ahl/DesktopFolders.java
+aosp/vendor/ahl/desktopfiles/*
+aosp/vendor/ahl/mediapicker/*
+packages/providers/MediaProvider/*
+
+[CtsPackageManager* CtsPackageInstaller* CtsAppSecurityHostTestCases CtsCompilationTestCases CtsDexMetadataHostTestCases CtsAppEnumerationTestCases]
+broker/src/ahl/ApexService.java
+broker/src/ahl/AppCode.java
+broker/src/ahl/PackageEvents.java
+broker/src/ahl/StandIns.java
+aosp/vendor/ahl/desktopfiles/*Install*
+frameworks/base/services/core/java/com/android/server/pm/*
+
+[CtsAppExitTestCases CtsAppServiceTestCases CtsExternalServiceTestCases CtsSeccompHostTestCases CtsSecurityTestCases CtsPermissionTestCases CtsBionicTestCases CtsOsTestCases CtsUidIsolationTestCases CtsNdkBinderTestCases]
+rust/sandbox/*
+rust/world/*
+data/seccomp*
+broker/src/ahl/Reserve.java
+broker/src/ahl/*Zygote.java
+broker/src/ahl/Rpc.java
+broker/src/ahl/Server.java
+broker/src/ahl/ClientCallbacks.java
+broker/jni/appzygote_device.c
+aosp/vendor/ahl/pidnamespaces/*
+aosp/vendor/ahl/rpc/*
+frameworks/native/libs/binder/*
+frameworks/base/services/core/java/com/android/server/am/*
+frameworks/base/core/java/com/android/internal/os/Zygote*
+bionic/*
+
+[CtsAppExitTestCases CtsLiblogTestCases CtsLogdTestCases CtsLogcatHostTestCases]
+broker/src/ahl/Crashes.java
+broker/src/ahl/AppEnds.java
+broker/src/ahl/LogReaders.java
+system/logging/*
+
+[CtsLibcore* CtsArtTestCases CtsJniTestCases CtsJvmti* CtsJdwp*]
+art/*
+broker/src/ahl/Jdwp.java
+
+[CtsNativeResourcesTestCases CtsAdbHostTestCases CtsOsTestCases CtsPermissionPolicyTestCases CtsAppTestCases CtsPackageManagerTestCases]
+data/system-services.txt
+data/device-modules.txt
+data/packages.txt
+broker/src/ahl/SystemServices.java
+aosp/vendor/ahl/product/*
+aosp/vendor/ahl/release/*
+aosp/vendor/ahl/appconfig/*
+aosp/vendor/ahl/overlay/*
+
+[CtsWebkitTestCases CtsHostsideWebViewTests]
+aosp/vendor/ahl/webview/*
+components/webview*
+
+[CtsPdfTestCases CtsPdfModuleTestCases]
+aosp/vendor/ahl/printspooler/*
+broker/src/ahl/DesktopPrint.java
+
+[CtsAlarmManagerTestCases CtsBackupTestCases CtsBackupHostTestCases]
+aosp/vendor/ahl/clock/*
+broker/jni/alarm_device.c
+rust/backup/*
+broker/src/ahl/Backup.java
