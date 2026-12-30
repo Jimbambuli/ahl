@@ -10,7 +10,7 @@ test_apps() {
   mkdir -p $W/apk
   native_stubs
   hello; systest; simple_apps; camtest; gesturetest; gmstest; musictest; crashtest; ndktest; nattest; audtest; perftest
-  isotest; landlock_preloads; apprun; idtest; nbtest; envtest; libdirtest; shelltest; modtest; filetest; pimtest; a11ytest; wintest; starttest
+  isotest; landlock_preloads; apprun; idtest; nbtest; nbnet; envtest; libdirtest; shelltest; modtest; filetest; pimtest; a11ytest; wintest; starttest
   bash $APPS/work/mkwork.sh $X $JDK $S $OUT/work.apk   # WorkManager: androidx.work and its libraries from the tree's prebuilts, signed there
   bttest; calltest; devtest; opentest; splittest
   sign_apps
@@ -274,6 +274,13 @@ idtest() {
   with_libs idtest idtest
 }
 # native code as x86_64 and as arm64 code (arm64.sh); libnbexec.so is a program it runs by execve, for arm64 against the native bridge's guest libc
+nbnet() {
+  local a
+  java_app nbnet nbnet 29
+  for a in $A_APP_ABIS; do app_library nbnet $a 29 nbnet -O2 -Wall -nostdlibinc $APPS/nbnet/jni/nbnet.c -lc; done
+  with_libs nbnet nbnet
+}
+
 nbtest() {
   local a to=$W/native/nbtest/lib guest=$X/$A_OUT/soong/.intermediates/frameworks/libs/native_bridge_support/android_api/libc/libnative_bridge_guest_libc/android_native_bridge_arm64_armv8-a_shared
   java_app nbtest nbtest 29

@@ -2,7 +2,7 @@
 # Smoke test "ownnet": what an app reaches when each has a network namespace of its own (AHL_OWN_NETWORK=1, rust/appnet), on a made-up computer in a made-up network: eth0 with a router, wlan0 with
 # another, services on localhost alone, on all addresses, at an abstract socket, and a container whose port is published as Docker does it (a DNAT rule). The rule itself: tests/appnet.sh.
 # Covers: no service of localhost, with the user's choice for the app it does; the computer's address, a container's port, the router, a group's answer; from outside to a server of the app; the
-# desktop's network changes from ethernet to Wi-Fi and back; the program ends or hangs: the app ends and comes back with a network, never past it.
+# desktop's network changes from ethernet to Wi-Fi and back; the program ends or hangs: the app ends and comes back with a network, never past it; native code, arm64 code translated too.
 # usage: ownnet.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 if [ "$3" = world ]; then   # without the capabilities of the namespace's setup, as ahl's
   export AHL_OWN_NETWORK=1; . $(dirname $0)/world.sh; world_init "$1" "$2"; P=io.github.jimbambuli.ahl.nettest
@@ -24,6 +24,13 @@ if [ "$3" = world ]; then   # without the capabilities of the namespace's setup,
   chk "200 connections at once ($(sed -n 's/^many[^:]*: //p' $O/app.txt))" "got 'many/.*: 200 of 200'"
   OUT=$(python3 -I -c 'import socket; s = socket.create_connection(("127.0.0.1", 7300), 5); print(s.recv(99).decode().strip())' 2>&1 | tail -1); setup "nsenter -t $ROUTER -n python3 -I -c 'import socket; s = socket.create_connection((\"192.0.2.10\", 7300), 5); print(s.recv(99).decode().strip())' > $O/lan.txt 2>&1"; LAN=$(tail -1 $O/lan.txt)
   chk "a server of the app: from itself, the computer at localhost ($OUT) and another one ($LAN)" "got 'tcp/127.0.0.1/7300: reached the app' && [ '$OUT' = 'the app' ] && [ '$LAN' = 'the app' ]"
+  # native code's own ways to send; arm64 code's go through the translator
+  NB=io.github.jimbambuli.ahl.nbnet; [ "${AHL_HOST_ARCH:-$(uname -m)}" = x86_64 ] && ABIS="x86_64 arm64-v8a" || ABIS=arm64-v8a
+  for abi in $ABIS; do n=$(applog $NB | grep -c 'NBNET done'); INSTALL_ARGS="--abi $abi" install_apks $B/nbnet.apk; start native-$abi $NB/.Main --es to "203.0.113.1/7003 127.0.0.1/7001"
+    await 60 eval "[ \$(applog $NB | grep -c 'NBNET done') -gt $n ]"; applog $NB | sed -n 's/.*NBNET //p' | awk -v n=$n '/^done/ {k++; next} k == n' > $O/native-$abi.txt; sh activity force-stop $NB; sh package uninstall $NB >> $O/drive.txt 2>&1
+    c=${abi%-v8a}; chk "$c code: udp by connect, sendto, sendmsg with ECN and sendmmsg, and tcp: another computer reached, the computer's service refused" \
+      "[ \$(grep -cE '^203.0.113.1/7003 $c (connect|sendto|sendmsg|tcp): reached 1\$|^203.0.113.1/7003 $c sendmmsg: reached 3\$' $O/native-$abi.txt) = 5 ] && [ \$(grep -cE '^127.0.0.1/7001 $c [a-z]+: Connection refused\$' $O/native-$abi.txt) = 5 ]"
+  done
   chk "the broker has AHL Settings tell the user, once" "[ \$(grep -c \"apps' network: $P looked for a service of this computer\" $O/broker.log) = 1 ]"
   if [ ${#SB_ARGS[@]} != 0 ]; then   # AHL Settings itself: its notification, whose button allows it; the switch on the app's page takes it back
     await 20 grep -q '^NOTIFY .*Net test was kept from a service of this computer' $O/notify.log; NL=$(grep '^NOTIFY .*Net test was kept' $O/notify.log | head -1); NI=$(cut -d' ' -f2 <<< "$NL")
