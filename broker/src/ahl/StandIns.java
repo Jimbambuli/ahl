@@ -164,6 +164,12 @@ final class StandIns {
                 reply.writeInt(-1);
                 return true;
             }
+            if (m.equals("monitor")) {   // the Watchdog's question: as vold, once its lock is free
+                data.enforceInterface("android.os.IVold");
+                synchronized (lock) { }
+                reply.writeNoException();
+                return true;
+            }
             if (!m.equals("prepareUserStorage")) return super.onTransact(code, data, reply, flags);
             data.enforceInterface("android.os.IVold");
             String uuid = data.readString();

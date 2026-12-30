@@ -160,6 +160,12 @@ fn end(p: &Paths, mut broker: Child, all: Preparation) -> Result<()> {
         std::fs::write(p.w.at.run.join("restart"), format!("{reason}\n")).about("restart")?;
         log_line!("sys.powerctl: {power}");
     }
+    // its Watchdog has ended it (ahl.SystemServices): the next world, as init starts zygote again
+    let hung = std::fs::remove_file(p.w.at.run.join("hung")).is_ok();
+    if hung && broker.ended().is_some() {
+        std::fs::write(p.w.at.run.join("restart"), "watchdog\n").about("restart")?;
+        log("the Android services did not answer any more: the world starts anew");
+    }
     let five = || Instant::now() + Duration::from_secs(5);
     // the broker gets SIGTERM, as init sends its services, and 5 s
     if broker.ended().is_none() {

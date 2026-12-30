@@ -103,6 +103,7 @@ fn worlds(o: &Outside) {
     let ahl = o.ahl;
     let mut begun = Instant::now();
     let mut pause = Duration::ZERO;
+    let mut hangs = vec![];
     world(o);
     while !o.ended() {
         let Some(reason) = ahl.asked("restart") else { return };
@@ -118,6 +119,10 @@ fn worlds(o: &Outside) {
                 return;
             }
         }
+        if reason == "watchdog" && !again(&mut hangs, Instant::now()) {
+            eprintln!("ahl: the Android services stopped answering {HANGS} times within {} minutes: they start with the next app", WITHIN.as_secs() / 60);
+            return;
+        }
         if let Err(e) = new_logs(ahl) {
             eprintln!("ahl: {}", e.text);
         }
@@ -130,13 +135,23 @@ fn worlds(o: &Outside) {
         if reason == "backup" {
             backup(o);
         }
-        if reason != "zygote" {
+        if reason != "zygote" && reason != "watchdog" {
             // from AHL Settings: with the starter app shown
             let ahl = ahl.clone();
             std::thread::spawn(move || show_starter(&ahl));
         }
         world(o);
     }
+}
+
+const HANGS: usize = 3;
+const WITHIN: Duration = Duration::from_secs(15 * 60);
+
+/// Whether another world follows one that hung NOW: not after the third in a short time.
+fn again(hangs: &mut Vec<Instant>, now: Instant) -> bool {
+    hangs.retain(|t| now.duration_since(*t) < WITHIN);
+    hangs.push(now);
+    hangs.len() < HANGS
 }
 
 fn world(o: &Outside) {
@@ -186,4 +201,18 @@ fn removal(ahl: &Install, lock: Lock) -> Result<()> {
         Message::removed(&file).show(ahl);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hangs_in_a_row_end() {
+        let (start, mut hangs) = (Instant::now(), vec![]);
+        let mut at = |minutes: u64| again(&mut hangs, start + Duration::from_secs(minutes * 60));
+        assert!(at(0) && at(10)); // two within 15 minutes
+        assert!(at(20)); // the first is long ago
+        assert!(!at(22)); // three
+    }
 }

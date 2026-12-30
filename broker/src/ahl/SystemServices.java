@@ -111,6 +111,28 @@ final class SystemServices {
         D.log("system services: " + want.size() + " steps after " + (System.nanoTime() - t0) / 1000000 + " ms");
     }
 
+    /** The main looper runs from here on. */
+    static void watched() {
+        com.android.server.Watchdog.getInstance().registerSettingsObserver(ctx);
+        com.android.server.Watchdog.getInstance().resumeWatchingCurrentThread("start");
+    }
+
+    /** The Watchdog asks before it kills this process: run/hung has the next world started after this one (rust/world), as init starts zygote again. */
+    private static final class Hang extends android.app.IActivityController.Stub {
+        @Override public int systemNotResponding(String what) {
+            D.warn("system services: no answer for too long, the world starts anew: " + what);
+            try { java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("AHL_RUN"), "hung"), ""); }
+            catch (java.io.IOException e) { D.warn("system services: run/hung: " + e); }
+            return -1;
+        }
+        // (ActivityManagerService has a controller of its own for the rest)
+        @Override public boolean activityStarting(android.content.Intent i, String pkg) { return true; }
+        @Override public boolean activityResuming(String pkg) { return true; }
+        @Override public boolean appCrashed(String process, int pid, String shortMsg, String longMsg, long time, String stack) { return true; }
+        @Override public int appEarlyNotResponding(String process, int pid, String annotation) { return 0; }
+        @Override public int appNotResponding(String process, int pid, String stats) { return 0; }
+    }
+
     private static Map<String, Step> steps() {
         Map<String, Step> steps = new HashMap<>();
         steps.put("ctx", SystemServices::context);
@@ -118,6 +140,13 @@ final class SystemServices {
         steps.put("art", () -> {
             Class<?> m = Class.forName("android.os.ArtModuleServiceManager");
             call("com.android.server.art.ArtModuleServiceInitializer", "setArtModuleServiceManager", new Class<?>[] {m}, m.getConstructor().newInstance());
+        });
+        // As SystemServer: an end of the world where its services block each other for 60 s. This thread runs the steps, however slow the machine, and is watched from watched() on.
+        steps.put("watchdog", () -> {
+            com.android.server.Watchdog w = com.android.server.Watchdog.getInstance();
+            w.pauseWatchingCurrentThread("start");
+            w.setActivityController(new Hang());
+            w.start();
         });
         steps.put("compat", () -> {
             compat = new com.android.server.compat.PlatformCompat(ctx);
@@ -164,6 +193,7 @@ final class SystemServices {
             call("com.android.internal.policy.AttributeCache", "init", new Class<?>[] {android.content.Context.class}, ctx);
             ams.setSystemProcess();
             compat.registerPackageReceiver(ctx);   // the shell's overrides of an app are checked again when it is installed or updated
+            com.android.server.Watchdog.getInstance().init(ctx, ams);
         });
         steps.put("overlay", () -> ssm.startService(new com.android.server.om.OverlayManagerService(ctx)));
         steps.put("resources", () -> {

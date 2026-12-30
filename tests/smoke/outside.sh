@@ -36,7 +36,7 @@ NAMES="broker.log broker.log.1 message.log splash.log update.log buses.log resto
   backup backup.new uninstall quit alive.lock cmd.lock next.lock start.lock broker.lock layout layout.new updates updates.new check.1 check.new app-config app-config.new ahl_desktop_key
   $ID.desktop $ID.a.b.desktop $ID.desktop.new session location ahl.sock shell.sock broker.sock work ready moved f"
 PLACES="log log/broker.log log/message.log log/splash.log log/update.log log/buses.log log/restore.log log/shell-start.log log/a.b.log log/debug
-  run run/splash run/splash.last run/update run/version run/restart run/backup run/uninstall run/quit run/work run/menu run/menu/applications run/menu/applications/$ID.a.b.desktop
+  run run/splash run/splash.last run/update run/version run/restart run/backup run/uninstall run/quit run/hung run/work run/menu run/menu/applications run/menu/applications/$ID.a.b.desktop
   run/autostart run/autostart/$ID.desktop run/bus run/bus/session run/sock run/sock/ahl.sock run/sock/shell.sock run/alive.lock run/cmd.lock run/next.lock run/check.fifo run/check.1
   run/update.fifo run/jdwp run/jdwp/a.b shell shell/broker.sock broker broker/system broker/system/app-config broker/system/app-config.new broker/system/package_cache broker.lock start.lock
   layout layout.new updates updates.new backup backup.new restore restore/ready restore/moved earlier-1 reg reg/a dalvik-cache apps apps/a.b apps/a.b/ce apps/a.b/ce/cache storage keychain links"

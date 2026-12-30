@@ -284,7 +284,7 @@ final class Shell {
                 if (a[0].equals("dumpsys")) { b.dump(java.io.FileDescriptor.out, args); return 0; }
                 final int[] res = {-1};
                 java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-                b.shellCommand(java.io.FileDescriptor.in, java.io.FileDescriptor.out, java.io.FileDescriptor.err, args, null,
+                b.shellCommand(java.io.FileDescriptor.in, java.io.FileDescriptor.out, java.io.FileDescriptor.err, args, new android.os.ShellCallback(),
                         new android.os.ResultReceiver(null) { @Override protected void onReceiveResult(int code, android.os.Bundle d) { res[0] = code; done.countDown(); } });
                 done.await(60, TimeUnit.SECONDS);
                 return res[0];

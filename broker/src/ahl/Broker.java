@@ -302,6 +302,7 @@ final class Broker {
         try { Recording.start(); } catch (android.os.RemoteException e) { D.warn("broker: recordings: " + e); }
         try { DeviceLife.start(); } catch (android.os.RemoteException e) { D.warn("broker: life: " + e); }
         AppCode.start(SystemServices.ctx);
+        SystemServices.watched();
         // SystemServer's main looper. A named deviation: an exception there is logged and the looper goes on (system_server would end); AlarmManagerService's fallback without kernel alarm timers threw there, the guard stays
         for (;;) try {
             android.os.Looper.loop();

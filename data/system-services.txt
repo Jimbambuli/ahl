@@ -47,6 +47,8 @@ step ctx                SystemServer.run (system context, SystemServiceManager, 
 step zygote             ZygoteProcess' socket /dev/socket/zygote: the app's process through AHL's app zygote (ahl.SystemZygote)
 #                       and /dev/socket/zygote_next: a process of native code alone, through the native zygote in the app's sandbox (ahl.NativeZygote)
 step art                ArtModuleServiceInitializer
+step watchdog           startBootstrapServices Watchdog: ends this process when its services block each other for 60 s, and the world starts anew;
+#                       setActivityController tells ahl of it before the end (`am monitor` takes that place until the next start)
 step compat             PlatformCompat, PlatformCompatNative, AppCompatCallbacks
 step fileintegrity      FileIntegrityService (an app's FileIntegrityManager)
 step installer          Installer
@@ -363,7 +365,6 @@ absent TvRemoteService,MediaQualityService only on a TV
 absent ThermalObserver,DisplayOffloadService,WearPowerService,HealthService,SystemStateDisplayService,WearConnectivityService,WearDisplayService,WearDebugService,WearTimeService,WearSettingsService,ModeManagerService,WearGestureService,WearInputService only on a watch
 absent CarServiceHelperService,IoTSystemService,ArcSystemHealthService,ArcPersistentDataBlockService only in a car, on an embedded device or in ChromeOS
 # What SystemServer calls beside the starts, and is not called here: "omits CALL,CALL reason" (tools/service-list.py checks both)
-omits Watchdog.pauseWatchingCurrentThread,Watchdog.resumeWatchingCurrentThread,Watchdog.registerSettingsObserver the Watchdog does not run: it would end the world after 60 s without an answer (open: whether it should)
 omits frozenBinderTransactionDetected,Binder.setTransactionCallback no process is frozen: the freezer needs a cgroup of its own
 omits Binder.setWarnOnBlocking,Binder.setGlobalInheritRt,BinderInternal.disableBackgroundScheduling,BinderInternal.setMaxThreads for the kernel's binder: the world's is libbinder's RPC
 omits setupSchedulerPolicies,Process.setThreadPriority thread groups and priorities the kernel refuses an unprivileged process
@@ -408,7 +409,7 @@ refused vold controlAliasingSpace,getAliasingState,abortIdleMaint,getStorageLife
 refused vold syncStorage,abortChanges,isCheckpointing,markBootAttempt,needsRollback,prepareCheckpoint,resetCheckpoint,restoreCheckpoint,restoreCheckpointPart,startCheckpoint,supportsBlockCheckpoint,supportsFileCheckpoint no checkpoints of /data (supportsCheckpoint: false)
 refused vold createUserStorageKeys,destroyDsuMetadataKey,destroyUserStorage,destroyUserStorageKeys,earlyBootEnded,fbeEnable,initUser0,lockCeStorage,onUserRemoved,setStorageBindingSeed,unlockCeStorage no file-based encryption, no further users
 refused vold incFsEnabled,mountIncFs,setIncFsMountOptions,unmountIncFs no incremental file system
-refused vold monitor,shutdown no process of vold to watch or to end; the caller logs it
+refused vold shutdown no process of vold to end; the caller logs it
 standin storaged android.os.IStoraged zero:onUserStarted,onUserStopped,getRecentPerf   no storaged (statistics of the flash's wear, dumpsys only): without the name
 #                       StorageManagerService asks for it every second, and its reset at the boot's end throws before it takes the user's unlock
 #                       again that it dropped (restoreSystemUnlockedUsers): the shared storage then stays "unmounted" for every app
