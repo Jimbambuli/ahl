@@ -8,7 +8,6 @@ mod broker;
 mod data;
 mod desktop;
 mod events;
-pub mod filter;
 mod folders;
 mod linker;
 mod props;

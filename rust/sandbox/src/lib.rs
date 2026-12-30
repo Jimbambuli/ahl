@@ -17,6 +17,7 @@
 mod app;
 pub mod bwrap;
 mod connect;
+pub mod filter;
 pub mod gpu;
 mod hal;
 pub mod helper;
