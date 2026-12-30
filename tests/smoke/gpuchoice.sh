@@ -6,7 +6,7 @@
 # usage: gpuchoice.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt); env GPUCHOICE_S: also the frames of a GLES scene in that many seconds with each card
 # (OUTDIR/times.txt); GPUCHOICE_SIZE, _OUTPUT (WxH), _WORK (loops a pixel): that scene's window, the desktop, its load; GPUCHOICE_STAND_IN=1: the stand-in also where there are two
 WORLD_OUTPUT=${GPUCHOICE_OUTPUT:-1600x1300}; . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
-P=io.github.jimbambuli.ahl.settings; A=io.github.jimbambuli.ahl.hello; G=io.github.jimbambuli.ahl.gesturetest; PF=io.github.jimbambuli.ahl.perftest
+P=io.github.jimbambuli.ahl.settings; A=io.github.jimbambuli.ahl.hello; G=io.github.jimbambuli.ahl.gesturetest; PF=io.github.jimbambuli.ahl.perftest E=io.github.jimbambuli.ahl.evtest
 . $(dirname $(readlink -f $0))/settingsdrive.sh
 rm -f $O/times.txt $O/config.txt $O/bin/kwin_wayland; mkdir -p $O/bin
 $T/own/bin/ahl_check vulkan > $O/vulkan.txt 2> /dev/null; grep -q '^gpu ' $O/vulkan.txt || { echo "ok   no graphics card here: not tested" >> $O/summary.txt; world_end; }
@@ -45,7 +45,7 @@ E
 cards() {
 R=$1; rm -f $O/cards.txt $O/ask $XDG_RUNTIME_DIR/ahlworld*;   # (a KWin ended with its sandbox leaves its socket, which the next world would take for the new one)
  WORLD_MAX_S=${GPUCHOICE_MAX:-380} world_start --bind $O/drm /sys/class/drm "${AR[@]}" "${SB_ARGS[@]}" --setenv AHL_WORLD_IN "bash $O/ask.sh"; cp $O/broker.log $O/broker-$R.log
-install_apks $B/hello.apk $B/gesturetest.apk $B/perftest.apk
+install_apks $B/hello.apk $B/gesturetest.apk $B/perftest.apk $B/evtest.apk
 
 touch $O/ask; await 30 test -e $O/cards.txt; mapfile -t C < <(cut -d' ' -f1 $O/cards.txt)
 FIRST=$(grep "@$D1 " $O/cards.txt | cut -d' ' -f1); OTHER=$(grep "@$D2 " $O/cards.txt | cut -d' ' -f1)
@@ -78,7 +78,8 @@ if [ -n "$GPUCHOICE_S" ]; then
 fi
 
 if [ -f "$AHL_SETTINGS_APK" ]; then
-  config put $G card $OTHER; window page 1300x1200; open_page performance; texts; waitview perf_card 10; taprow perf_card; waitany select_dialog_listview 10; sleep 1; shot choice; key 4; sleep 1; texts; cp $O/texts.txt $O/texts-page.txt; mv $O/shot-choice.png $O/shot-choice-$R.png
+  # (the page is of the first app that runs, then stays with it)
+  sh activity force-stop $A; sh activity force-stop $G; config put $E card $OTHER; start event $E/.Main; sleep 1; window page 1300x1200; open_page performance; texts; waitview perf_card 10; taprow perf_card; waitany select_dialog_listview 10; sleep 1; shot choice; key 4; sleep 1; texts; cp $O/texts.txt $O/texts-page.txt; mv $O/shot-choice.png $O/shot-choice-$R.png
   grep -A4 '^perf_card ' $O/texts-page.txt | cut -d' ' -f3- > $O/row.txt; named $D2 > $O/name.txt
   chk "AHL Settings has the row with the chosen card's name ($(cat $O/name.txt))" "[ -s $O/name.txt ] && grep -qFf $O/name.txt $O/row.txt"
 fi
@@ -91,14 +92,14 @@ if [ -f "$AHL_SETTINGS_APK" ]; then
   page() { sleep 7; texts; cp $O/texts.txt $O/texts-$R-$1.txt; shot page-$R-$1; echo "$1: $(value ring_vram); $(under ring_gpu); $(txt perf_app | tail -1)" >> $O/page.txt; }   # NAME (the broker looks for the drivers' clients every 5 s)
   is() { texts; grep -qF "$(named $1)" <<< "$(under ring_gpu)" && [ -n "$2" ] && grep -qF "$2" <<< "$(value ring_vram)"; }   # SLOT TOTAL
   none() { texts; local r; for r in ring_gpu ring_vram ring_power; do awk -v id=$r '$1 == id {f = NR; v = $3} f && NR == f + 2 {exit !(v == "–" && $0 !~ /app [0-9]/)}' $O/texts.txt || return 1; done; }   # the three without a value (and why: the line after the name)
-  windowless() { ! dumpsys activity activities | grep -q "Task{.*$G"; }
-  N1=$(total ${S1##* }) N2=$(total $K2); config put $G card $OTHER; sh activity force-stop $G; sleep 1; start values $G/.Main; window values 1300x1200; open_page performance
+  N1=$(total ${S1##* }) N2=$(total $K2); config put $E card $OTHER; sh activity force-stop $E; sleep 1; start values $E/.Main; window values 1300x1200; open_page performance
   page other; chk "the page's values are the other card's ($(value ring_vram); $(under ring_gpu))" "is $D2 '$N2'"
-  config put $G card; page chosen; chk "... also once the desktop's is chosen for the next start ($(value ring_vram); $(under ring_gpu))" "is $D2 '$N2'"
-  start front $G/.Main; sleep 1; key 4; await 10 windowless; page closed   # (Back: the activity ends, its process stays)
-  chk "its window closed: a background process without values of a card ($(txt perf_app | tail -1))" "[ -n '$(pid $G)' ] && none && txt perf_app | grep -q '^Background process'"
-  sh activity force-stop $G; page ended; chk "ended: the same ($(txt perf_app | tail -1))" "none && txt perf_app | grep -q 'Not running'"
-  start values2 $G/.Main; page again; chk "started again it is the desktop's ($(value ring_vram); $(under ring_gpu))" "is $D1 '$N1'"
+  config put $E card; page chosen; chk "... also once the desktop's is chosen for the next start ($(value ring_vram); $(under ring_gpu))" "is $D2 '$N2'"
+  sh activity force-stop $E; sh activity broadcast -n $E/.Manifest >> $O/drive.txt 2>&1; page background   # (a process without a window, as a job starts one)
+  chk "a background process: no values of a card ($(txt perf_app | tail -1))" "[ -n '$(pid $E)' ] && none && txt perf_app | grep -q '^Background process'"
+  sh package disable-user $E >> $O/drive.txt 2>&1; page ended   # (stopped alone its own job would start it again)
+  chk "ended: the same ($(txt perf_app | tail -1))" "none && txt perf_app | grep -q '^Not running'"; sh package enable $E >> $O/drive.txt 2>&1
+  start values2 $E/.Main; page again; chk "started again it is the desktop's ($(value ring_vram); $(under ring_gpu))" "is $D1 '$N1'"
 fi
 
 # the card goes, as an external one does
