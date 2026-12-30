@@ -227,7 +227,8 @@ public:
         if (id == kTouch) return InputDeviceClass::TOUCH;
         if (id == kGestures || id == kTouchScreen)
             return ftl::Flags<InputDeviceClass>(InputDeviceClass::TOUCH) | InputDeviceClass::TOUCH_MT;
-        if (id == kRelative) return InputDeviceClass::CURSOR;
+        // a desktop's mouse is plugged in: Chromium takes no built-in one for real and tells pages there is no hover
+        if (id == kRelative) return ftl::Flags<InputDeviceClass>(InputDeviceClass::CURSOR) | InputDeviceClass::EXTERNAL;
         if (id == kKeyboard) return ftl::Flags<InputDeviceClass>(InputDeviceClass::KEYBOARD) | InputDeviceClass::ALPHAKEY;
         if (id == kVirtual)
             return ftl::Flags<InputDeviceClass>(InputDeviceClass::KEYBOARD) | InputDeviceClass::ALPHAKEY | InputDeviceClass::DPAD |
