@@ -174,7 +174,7 @@ final class AppConfig {
             case "boot": ok = v.matches("[01]") && pkg.equals(STARTER); break;
             case "downloads": case "documents": case "pictures": case "music": case "videos": case "splash": ok = v.equals("off") && pkg.equals(STARTER); break;
             case "tray": ok = v.equals("off") && pkg.equals(STARTER); break;
-            case "reserve": ok = (v.equals("on") || v.equals("off")) && pkg.equals(STARTER); break;
+            case "reserve": case "wake": ok = (v.equals("on") || v.equals("off")) && pkg.equals(STARTER); break;
             case "updates": ok = v.matches("daily|weekly|monthly") && pkg.equals(STARTER); break;
             case "logs": ok = v.equals("verbose") && pkg.equals(STARTER); break;
             default: ok = false;
@@ -356,6 +356,7 @@ final class AppConfig {
                     if (pkg.equals(STARTER)) r.putString("boot", boot() ? "1" : "0");
                     if (pkg.equals(STARTER)) r.putBoolean("tray_there", DesktopTray.there());
                     if (pkg.equals(STARTER)) r.putString("reserve", Reserve.on() ? "on" : "off");   // (the default is the machine's)
+                    if (pkg.equals(STARTER) && DesktopAlarm.there()) r.putString("wake", DesktopAlarm.on() ? "on" : "off");   // (absent: nothing here can wake the computer)
                     if (pkg.equals(STARTER)) r.putString("data_dir", System.getenv("AHL_HOME"));
                     if (pkg.equals(STARTER)) {
                         java.util.Map<String, String> shown = DesktopFolders.shown(), desktop = DesktopFolders.desktop();
@@ -382,6 +383,7 @@ final class AppConfig {
                     if (x.containsKey("logs")) { logs(false); return null; }
                     if (x.containsKey("tray")) { DesktopTray.settings(); return null; }
                     if (x.containsKey("updates")) { update("due"); return null; }
+                    if (x.containsKey("wake")) { DesktopAlarm.later(); return null; }
                     if (x.containsKey("reserve")) { Reserve.later(); return null; }
                     // the app's next window takes them
                     if (x.containsKey("fullscreen") || x.containsKey("remember") || x.containsKey("place")) {

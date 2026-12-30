@@ -62,6 +62,9 @@ The Android world runs in a sandbox (`rust/host`), and in it every app in one of
 - AHL's data in `~/.local/share/ahl`, and the folders Download, Documents, Pictures, Music and Videos, each with a switch in AHL Settings: only the system's
   packages see them, apps through them with Android's permissions. No other file of the home
 - of the desktop's menu and the session's autostart nothing: `ahl` writes AHL's entries there when the world asks for one, with a command of its own (`rust/host/src/entries.rs`, `autostart.rs`)
+- of the computer's sleep only this: for the next alarm clock of an app (no other alarm of Android's) `ahl` sets a timer of the user's systemd (`rust/host/src/alarm.rs`), which wakes the computer a minute before and
+  starts AHL where it does not run. It needs systemd 254 or newer and no root; without it an alarm rings only while the computer is awake. Switch: AHL Settings, Desktop integration; off at first on a computer with a lid.
+  The computer is not woken when it went to sleep with its lid closed and on battery
 - the sockets of Wayland, PipeWire (or PulseAudio), `pcscd` (NFC readers) and SensorFW
 - the GPU for the render servers of the processes that draw, the game controllers in `/dev/input` (other input devices stay the desktop's), the network
 - on D-Bus, through a filter, the services in `data/dbus-names.txt`, which says what each is for (the helpers for Bluetooth, modem, fingerprint, sensors and location are in sandboxes of their own and reach their own service alone), and the desktop portals: documents, files, links, e-mail,

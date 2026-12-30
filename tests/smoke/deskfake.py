@@ -10,7 +10,8 @@ Printed: "system ADDRESS", "session ADDRESS", every call, "released WHAT" when a
 closed). Commands on stdin: "secret VALUE|-" (the keyring's secret for the portal's caller, - none, as at
 the start), "idle|lock|saver|sleep|shutdown true|false" (logind's PropertiesChanged with the session's changed
 properties, as logind sends them; the screen saver's ActiveChanged; logind's PrepareForSleep, PrepareForShutdown), "portal new" (the portal ended and another one runs).
-usage: deskfake.py gnome|kde PATH (the buses' sockets: PATH.sys, PATH.ses)"""
+"lid|mains true|false": the manager's LidClosed and OnExternalPower. With LID (true, false: whether the computer has one) UPower is there too and says so.
+usage: deskfake.py gnome|kde PATH [LID] (the buses' sockets: PATH.sys, PATH.ses)"""
 import os, subprocess, sys
 from gi.repository import Gio, GLib
 
@@ -32,7 +33,10 @@ OBJ = {
     ('/org/freedesktop/login1/user/self', LG + '.User'): {'Display': GLib.Variant('(so)', ('2', SESSION))},
     (SESSION, LG + '.Session'): {'Id': var('"2"'), 'Type': var('"wayland"'), 'Class': var('"user"'), 'Active': var('true'),
                                  'IdleHint': var('false'), 'IdleSinceHint': var('uint64 0'), 'LockedHint': var('false')},
+    ('/org/freedesktop/login1', LG + '.Manager'): {'LidClosed': var('false'), 'OnExternalPower': var('true')},
 }
+UP = 'org.freedesktop.UPower'
+if len(sys.argv) > 3: OBJ[('/org/freedesktop/UPower', UP)] = {'LidIsPresent': var(sys.argv[3]), 'OnBattery': var('false')}
 PX = Gio.DBusNodeInfo.new_for_xml('''<node><interface name="org.freedesktop.DBus.Properties"><method name="GetAll"><arg type="s" direction="in"/><arg type="a{sv}" direction="out"/></method>
 <method name="Get"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="v" direction="out"/></method></interface></node>''').interfaces[0]
 def props(c, s, path, itf, m, p, inv):
@@ -57,6 +61,7 @@ def manager(c, s, path, itf, m, p, inv):
     inv.return_value_with_unix_fd_list(GLib.Variant('(h)', (0,)), Gio.UnixFDList.new_from_array([w]))
 sysc.register_object('/org/freedesktop/login1', MG, manager, None, None)
 own(sysc, LG)
+if len(sys.argv) > 3: own(sysc, UP)
 
 saver = [False]
 SS = Gio.DBusNodeInfo.new_for_xml('''<node><interface name="org.freedesktop.ScreenSaver"><method name="GetActive"><arg type="b" direction="out"/></method>
@@ -122,6 +127,7 @@ def cmd():
     a = l.split(); v = a[1] == 'true'
     if a[0] == 'secret': secret[0] = None if a[1] == '-' else l.split(None, 1)[1].strip().encode()
     elif a[0] == 'portal': portal_new()
+    elif a[0] in ('lid', 'mains'): OBJ[('/org/freedesktop/login1', LG + '.Manager')][{'lid': 'LidClosed', 'mains': 'OnExternalPower'}[a[0]]] = GLib.Variant('b', v)
     elif a[0] == 'idle': changed({'IdleHint': GLib.Variant('b', v), 'IdleSinceHint': GLib.Variant('t', GLib.get_real_time() if v else 0)})
     elif a[0] == 'lock': changed({'LockedHint': GLib.Variant('b', v)})
     elif a[0] == 'sleep': sysc.emit_signal(None, '/org/freedesktop/login1', LG + '.Manager', 'PrepareForSleep', GLib.Variant('(b)', (v,)))
