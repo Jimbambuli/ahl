@@ -149,6 +149,9 @@ android.permission.cts.FileSystemPermissionTest#testProcNetSane
 [named deviation: an app's processes are not dumpable until a debug way is released, so /proc/self/pagemap is not the process' own (EACCES)]
 android.permission.cts.FileSystemPermissionTest#testProcSelfPagemapSane
 
+[named deviation (no privileges): the kernel lets a process lower its oom_score_adj to the last value a process with CAP_SYS_RESOURCE wrote; on a device that is lmkd, here nobody has it, so an app gets down to that of the user's session]
+android.permission.cts.FileSystemPermissionTest#testProcSelfOomScoreAdjSane
+
 [named deviation (no netd): /sys/class/xt_idletimer is the class of the kernel's netfilter target IDLETIMER, which netd's idle timers of the network interfaces load on a device; the desktop's kernel has it only while a rule of its firewall uses the target, and an app's /sys shows only the parts an app reads on a device (ahl sandbox)]
 android.permission.cts.FileSystemPermissionTest#testIdletimerDirectoryExistsAndSane
 
