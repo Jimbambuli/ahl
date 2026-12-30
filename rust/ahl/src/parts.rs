@@ -91,7 +91,7 @@ impl Host for Machine<'_> {
 }
 
 fn checks<'a>(ahl: &'a Install, host: &'a Machine<'a>, programs: &'a Path) -> Checks<'a> {
-    Checks { host, programs, home: &ahl.at.home, version: &ahl.version }
+    Checks { host, programs, home: &ahl.at.home, version: &ahl.version, own_network: appnet::wanted() }
 }
 
 /// The user's `ahl check`, before anything is made; serve: beside the broker.
