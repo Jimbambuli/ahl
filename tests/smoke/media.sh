@@ -27,6 +27,8 @@ $F -f lavfi -i "$G" -vf format=yuv420p10le -c:v libvpx-vp9 -profile:v 2 -deadlin
 HP=$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'); echo $HP > $M/http-port
 python3 -I -m http.server --bind 127.0.0.1 --directory $M $HP > $O/http.log 2>&1 & HS=$!
 parec -d out.monitor --format=s16le --rate=48000 --channels=1 --raw > $O/out.raw & REC=$!
+# the sound server's quantum per node, all the time: the player with MediaCodec and AudioTrack plays for 3 s, which a look after its line misses on a busy machine
+stdbuf -oL pw-top -b > $O/pw-top.txt 2>&1 & TOP=$!
 start main $P/.Main
 AL=$WL/$P.log
 waitfor 'MEDIA surface c2[^ ]* holding the last frame' 240 && sleep 0.5
@@ -36,9 +38,8 @@ for k in type sw type10 sw10; do waitfor "MEDIA surface c2[^ ]* holding the last
 # clocks of the machine and every process in a time namespace other than the machine's (none; the app writes its own)
 { echo "host $(python3 -I -c 'import time; print("wall", time.time_ns() // 1000000, "ms monotonic", time.monotonic_ns(), "ns boottime", time.clock_gettime_ns(time.CLOCK_BOOTTIME), "ns")') zone $(readlink /etc/localtime | sed "s,.*zoneinfo/,,") TZ=${TZ:-}"
   for p in /proc/[0-9]*; do [ "$(readlink $p/ns/time 2>/dev/null)" = "$(readlink /proc/self/ns/time)" ] || [ ! -r $p/ns/time ] || echo "$(cat $p/comm) $(tr '\n' ' ' < $p/timens_offsets)"; done; } > $O/clocks.txt 2>&1
-# while the MediaCodec + AudioTrack player plays: the sound server's quantum per node, AudioFlinger's threads after it
-waitfor 'MEDIA avplayer c2' 300 && timeout 10 pw-top -b -n 3 > $O/pw-top.txt 2>&1
-waitfor 'MEDIA avplayer shown' 60 && dumpsys media.audio_flinger > $O/audioflinger.txt 2>&1
+# AudioFlinger's threads after the MediaCodec + AudioTrack player
+waitfor 'MEDIA avplayer c2' 300; waitfor 'MEDIA avplayer shown' 60; kill $TOP; wait $TOP 2> /dev/null; dumpsys media.audio_flinger > $O/audioflinger.txt 2>&1
 waitfor 'MEDIA done' 300
 kill $REC $HS; wait $REC $HS 2>/dev/null
 cp $AL $O/app.log; mkdir -p $O/files; cp $M/*.mp4 $M/*.bin $O/files/ 2>/dev/null; rm -f $O/files/perf-*
