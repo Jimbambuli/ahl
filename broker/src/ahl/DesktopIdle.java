@@ -300,11 +300,15 @@ final class DesktopIdle {
         if (away == asleep) { D.log("broker: desktop idle: " + from + ": " + state); DesktopKey.desktop(locked || saver || sleeping, !displayOn && !awayDesktop()); return; }
         asleep = away;
         D.log("broker: desktop idle: " + from + ": " + state + ": display " + (away ? "to sleep" : "awake"));
-        if (away) toSleep();
-        else power.wakeUp(SystemClock.uptimeMillis(), PowerManager.WAKE_REASON_APPLICATION, "ahl: desktop session active");
-        DesktopKey.desktop(locked || saver || sleeping, !away);
-        if (!away) userPresent(from);
-        else presentAtBoot = false;
+        if (away) {
+            toSleep();
+            DesktopKey.desktop(locked || saver || sleeping, false);
+            presentAtBoot = false;
+        } else {
+            DesktopKey.beforeWake();
+            power.wakeUp(SystemClock.uptimeMillis(), PowerManager.WAKE_REASON_APPLICATION, "ahl: desktop session active");
+            userPresent(from);
+        }
     }
 
     private boolean awayDesktop() { return idle || locked || saver || sleeping; }
