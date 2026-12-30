@@ -21,7 +21,7 @@ final class DesktopAlarm {
     private static final long SETTLED_MS = 20_000, ANSWER_MS = 1_000;
     private static Handler handler;
     private static AlarmManager alarms;
-    private static boolean settled;   // the apps have set their alarms again after BOOT_COMPLETED: before, none says nothing
+    private static boolean settled;   // an alarm was there, or the apps had the time to set theirs again after BOOT_COMPLETED: before, none says nothing
     private static boolean bag;
     private static Boolean lid;
     private static long told = -1;
@@ -54,8 +54,9 @@ final class DesktopAlarm {
 
     private static synchronized void update() {
         AlarmManager.AlarmClockInfo next = alarms.getNextAlarmClock();
+        settled |= next != null;
         long at = next == null || !on() || bag ? 0 : next.getTriggerTime();
-        if (at == 0 && next == null && !settled || at == told) return;
+        if (next == null && !settled || at == told) return;
         try {
             Path file = Path.of(DIR, "at");
             if (at == 0) Files.deleteIfExists(file);
