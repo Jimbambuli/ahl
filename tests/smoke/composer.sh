@@ -2,7 +2,7 @@
 # Smoke test "composer": the desktop's windows whatever an app shows and whatever the desktop's compositor does, in a KWin test session behind wlfault.py.
 # Covers slow GPU work of one app, another app's task named on a layer, buffers the desktop or the GPU driver cannot read or of one memory described twice, many layers, buffers let go of
 # after resizes and turns, a layer closed by the desktop, a modifier held while the focus comes, a compositor that hangs and one that is started again,
-# one that leaves the windows behind activated (phoc).
+# one that leaves the windows behind activated (phoc), a first frame that comes to it late.
 # usage: composer.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt); env COMPOSER_STEPS: only these steps (default: all, in this order)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.hello; N=io.github.jimbambuli.ahl.ndktest; F=$T/own/bin/fakein; X=$XDG_RUNTIME_DIR
@@ -28,8 +28,9 @@ held() { ls -l /proc/$(composer)/fd 2> /dev/null | grep -c dmabuf; }   # the gra
 whole() { chk "... $1: hello's window is still there, on the same connection" "seen $2 2a7f62 && [ \$(lines 'compositor.s connection broke') = 0 ]"; }
 install_apks $B/hello.apk; sh package install --abi x86_64 -S $(stat -c %s $B/ndktest.apk) < $B/ndktest.apk >> $O/install.txt 2>&1
 sh settings put global hidden_api_policy 1 > /dev/null 2>&1   # (the test app's SurfaceControl calls)
+echo late 1500 > $O/fault.in; await 5 grep -q '^late in' $O/fault.txt   # KWin gets hello's first frame 1.5 s after AHL sent it
 start hello $P/.Main; waitfor "hwc3-wayland: -> broker: shown" 30; T1=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3}' | tr -d :)
-drive $P move:20,20; HP=$(world_pids "^$P\$" | head -1)
+drive $P move:20,20; chk "a window the compositor has late is moved once it is there, and stays" "grep -qx late $O/fault.txt && grep -qx 'PASS move:20,20' $O/drive.txt"; HP=$(world_pids "^$P\$" | head -1)
 chk "the buffers go to the desktop with explicit synchronization where it has that" "! grep -qs wp_linux_drm_syncobj_manager_v1 $O/globals.txt || grep -q 'buffers with explicit synchronization' $L"
 if step slow; then layers slow
   chk "a layer whose GPU work takes 200 ms a frame does not hold another one up ($R)" "sed -n 's/.* took ms //p' <<< '$R' | awk '{for (i = 1; i <= NF; i++) late += \$i > 60} END {exit !(NF > 40 && late <= 2)}'"

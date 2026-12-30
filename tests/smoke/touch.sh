@@ -141,8 +141,10 @@ if [ -n "$Hh" ]; then
     waitfor "hwc3-wayland: -> broker: shown $T3( |\$)" 20; sleep 2; input btn 272 0 sleep 300; keep ffocus
     # the game, whose user chose nothing: a finger; then the user's choice: the mouse
     sh activity force-stop $P > /dev/null 2>&1; sleep 1; mark; input abs $FX $((FY + 9)) abs $FX $FY sleep 200 btn 272 1 sleep 60 btn 272 0 sleep 300; keep game
-    mark; a=(abs $((FX + 100)) $FY sleep 200 btn 272 1 sleep 60); for i in 1 2 3 4 5 6 7 8 9 10; do a+=(abs $((FX + 100 - 20 * i)) $FY sleep 20); done
-    input "${a[@]}" btn 272 0 sleep 300; keep gswipe   # a swipe to the left in the game
+    mark; a=(abs $((FX + 100)) $FY sleep 200 btn 272 1 sleep 60); for i in 20 40 60 80 100 120 140 160 180 192 198 199 200; do a+=(abs $((FX + 100 - i)) $FY sleep 15); done
+    # a swipe to the left in the game. While its events are less than 20 ms apart Android tells the app of a moving finger ahead of the last one, by half of the last
+    # step at most, and the finger goes up there too (InputConsumer's resampling, rewriteMessage). As a hand's it ends slowly, with a step of one pixel
+    input "${a[@]}" btn 272 0 sleep 300; keep gswipe
     shell config put $G mouse 0 >> $O/config-mouse.txt 2>&1; shell config get $G > $O/config-game0.txt 2>&1; sh activity force-stop $G > /dev/null 2>&1; sleep 1; shell start $G > $O/start4.txt 2>&1
     waitfor "hwc3-wayland: task [0-9]+: app $G " 20 2; T4=$(grep -oE "hwc3-wayland: task [0-9]+: app $G " $L | tail -1 | awk '{print $3}' | tr -d :)
     waitfor "hwc3-wayland: -> broker: shown $T4( |\$)" 20; sleep 2; mark; input abs $FX $((FY + 9)) abs $FX $FY sleep 200 btn 272 1 sleep 60 btn 272 0 sleep 300; keep game0
@@ -206,7 +208,7 @@ seq_() { awk '{k = ""} /^hover ACTION_HOVER_ENTER/ {k = "h+"} /^hover ACTION_HOV
     k != "" {w = "?"; if (/ mouse .* tool 3 /) w = "m"; if (/ touchscreen .* tool 1 buttons 0 /) w = "f"; printf "%s%s%s", s, k, w; s = " "}' $O/$1.txt 2>/dev/null; }
 # a one-finger swipe of STEP: its MOVEs and how far UP is from DOWN in x
 swipe() { awk '/^touch ACTION_(DOWN|MOVE|UP) n 1 touchscreen/ {match($0, /p0=[-0-9.]+/); x = substr($0, RSTART + 3, RLENGTH - 3)
-    if (/ACTION_DOWN/) d = x; else if (/ACTION_MOVE/) n++; else printf "%d %.0f", n, x - d}' $O/$1.txt 2>/dev/null; }
+    if (/ACTION_DOWN/) d = x; else if (/ACTION_MOVE/) n++; else printf "%d %.1f", n, x - d}' $O/$1.txt 2>/dev/null; }
 chk "... an app that hides the pointer at a touch: it stays after the click, without a move ($(tail -1 $O/fhide.look 2>/dev/null))" \
   "[ \$(grep -c '^touch ACTION_UP ' $O/fhide.txt) = 2 ] && grep -qx 'pointer empty' $O/fhide.txt && ! grep -qE 'pointer (hidden|own bitmap)' $O/fhide.look"
 chk "... and is there once the mouse moves ($(tail -1 $O/fmove.look 2>/dev/null))" "grep -qx 'pointer default' $O/fmove.txt && ! grep -qE 'pointer (hidden|own bitmap)' $O/fmove.look"

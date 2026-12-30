@@ -19,7 +19,7 @@ usage: appdrive.py OUTDIR APPLOG HOOKS FAKEIN RESOURCECLASS ACTION...
   scale:F[=>LOGPATTERN]    the desktop's display scale becomes F (kscreen-doctor, as its display settings)
   edge:N[,STEPS,MS]        the window's right edge (2 px right of its client area) dragged N to the right in STEPS steps MS apart
   resize:W,H[=>LOGPATTERN] the desktop resizes the app's newest window to a client area of W x H (KWin scripting)
-  move:X,Y                 the desktop moves the app's newest window: its frame's top left to X, Y (KWin scripting)
+  move:X,Y                 the desktop moves the app's newest window: its frame's top left to X, Y (KWin scripting); PASS if it stays there
   minimize:0|1             the desktop minimises (1) or shows the app's windows again
   maximize:0|1             the desktop maximises (1) or restores the app's windows
   fullscreen:0|1           the desktop makes the app's windows fullscreen (1, as its window menu) or not
@@ -95,6 +95,23 @@ def geometry(rc=None):
                 return [tuple(float(v) for v in p[i + 1:i + 5]) for i in range(0, len(p) - 4, 5)]
         time.sleep(0.05)
     return []
+def moved(x, y):   # the app's newest window's frame put at X, Y, or that of the next one once KWin has it: whether it stays there
+    # KWin places a new window, then puts it there again when the app has answered its first configure: a move before that is undone, and made again here
+    tag = "AHLMOVE%d" % (nscript[0] + 1)
+    kwin_js('const x = %d, y = %d, there = w => Math.abs(w.frameGeometry.x - x) <= 1 && Math.abs(w.frameGeometry.y - y) <= 1;\n'
+            'function put(w) {\n  const set = () => { const f = w.frameGeometry; if (!there(w)) w.frameGeometry = {x: x, y: y, width: f.width, height: f.height}; };\n'
+            '  const t = new QTimer(); t.singleShot = true; t.interval = 1000;\n'
+            '  t.timeout.connect(() => { w.frameGeometryChanged.disconnect(set); '
+            'callDBus("io.github.jimbambuli.ahl.drive", "/drive", "io.github.jimbambuli.ahl.Drive", "geo", "%s|" + (there(w) ? "there" : "elsewhere")); });\n'
+            '  set(); w.frameGeometryChanged.connect(set); t.start();\n}\n'
+            'const l = workspace.windowList().filter(w => ours(w, "%s"));\n'
+            'function added(w) { if (ours(w, "%s")) { workspace.windowAdded.disconnect(added); put(w); } }\n'
+            'if (l.length) put(l[l.length - 1]); else workspace.windowAdded.connect(added);' % (x, y, tag, RC, RC))
+    for _ in range(300):
+        m = re.search(tag + r"\|(\w+)", open(MON, errors="replace").read())
+        if m: return m.group(1) == "there"
+        time.sleep(0.05)
+    return False
 def color_at(hexc):   # the middle of what shows RRGGBB in a screenshot (within 5 s), in the desktop's logical pixels, or None
     from PIL import Image, ImageChops, ImageFilter
     want = tuple(int(hexc[i:i + 2], 16) for i in (0, 2, 4)); p = "%s/shot-color.png" % O; box = None
@@ -223,9 +240,8 @@ def main():
             step(a, not pat or wait_log(pat, since))
         elif kind == "move":   # X,Y: the frame's top left in logical pixels
             x, y = [int(v) for v in arg.split(",")]
-            kwin_js('const l = workspace.windowList().filter(w => ours(w, "%s")); const w = l[l.length - 1]; '
-                    'if (w) { const f = w.frameGeometry; w.frameGeometry = {x: %d, y: %d, width: f.width, height: f.height}; }' % (RC, x, y))
-            step(a, bool(geometry()))
+            # AHL says "shown" once it has sent the first frame: KWin has the window only when it has worked that off
+            step(a, moved(x, y))
         elif kind == "minimize":
             kwin_js('for (const w of workspace.windowList()) if (ours(w, "%s")) { w.minimized = %s; if (!w.minimized) workspace.activeWindow = w; }' % (RC, "true" if arg == "1" else "false"))
             step(a, True)
