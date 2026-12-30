@@ -51,7 +51,7 @@ final class DeviceLife {
         ActivityManager.getService().registerProcessObserver(new Uses());
         // an app opens: known before its process is there
         android.app.ActivityTaskManager.getService().registerTaskStackListener(new android.app.TaskStackListener() {
-            @Override public void onTaskCreated(int id, android.content.ComponentName c) { DesktopIdle.apps(true); }
+            @Override public void onTaskCreated(int id, android.content.ComponentName c) { DesktopBuffers.apps(true); DesktopIdle.apps(true); }
         });
     }
 
