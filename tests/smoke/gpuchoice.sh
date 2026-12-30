@@ -38,9 +38,11 @@ chk "both cards are there with their names ($(paste -sd ';' $O/cards.txt); $(sed
 start hello $A/.Main; sleep 2; S=$(server $A)
 chk "an app without a choice: the desktop's card alone ($S)" "[ '$S' = '$S1' ] && [ $(allocators) = 1 ]"
 
-config put $G card $OTHER; start other $G/.Main; sleep 3; S=$(server $G); K=$(allocators)
+LN=$(($(wc -l < $L) + 1)); config put $G card $OTHER; start other $G/.Main; sleep 3; S=$(server $G); K=$(allocators)
 chk "an app with the other card: that one alone ($S), and an allocator of it ($K)" "[ '$S' = '$S2' ] && [ $K = 2 ]"
 chk "... its window is on the desktop in its colour" "seen_colour other 3366cc"
+BUFFERS=$(tail -n +$LN $L | grep -oE 'ahl_[a-z_]+\([0-9]+\)\]: AB24 [0-9x]+ .*' | sed -E 's/\([0-9]+\)\]//; s/ in .*(: modifier|: strides)/\1/' | sort | uniq -c | sort -rn | head -3 | tr -s ' \n' ' ')
+chk "... in linear buffers with rows for every card ($BUFFERS)" "tail -n +$LN $L | grep -aE 'ahl_layout.*AB24 [0-9]+x[0-9]+ in ' | grep -oE 'strides [0-9]+' | awk '{n++; bad += \$2 % 256} END {exit !(n && !bad)}'"
 chk "... the other app has the desktop's still" "[ '$(server $A)' = '$S1' ]"
 PG=$(pid $G); config put $G card; sleep 1; start still $G/.Main; sleep 1
 chk "another choice while its window is open ends nothing" "[ -n '$PG' ] && [ '$(pid $G)' = '$PG' ]"
@@ -57,7 +59,8 @@ fi
 
 if [ -f "$AHL_SETTINGS_APK" ]; then
   config put $G card $OTHER; window page 1300x1200; open_page performance; texts; waitview perf_card 10; taprow perf_card; waitany select_dialog_listview 10; sleep 1; shot choice; key 4; sleep 1; texts; cp $O/texts.txt $O/texts-page.txt; mv $O/shot-choice.png $O/shot-choice-$R.png
-  ROW=$(grep -A4 '^perf_card ' $O/texts-page.txt | tr '\n' ' '); chk "AHL Settings has the row with the chosen card's name ($ROW)" "[ -n '$ROW' ] && grep -A4 '^perf_card ' $O/texts-page.txt | grep -qF \"$(grep "@$D2 " $O/cards.txt | cut -d' ' -f2-)\""
+  grep -A4 '^perf_card ' $O/texts-page.txt | cut -d' ' -f3- > $O/row.txt; grep "@$D2 " $O/cards.txt | cut -d' ' -f2- > $O/name.txt
+  chk "AHL Settings has the row with the chosen card's name ($(cat $O/name.txt))" "[ -s $O/name.txt ] && grep -qFf $O/name.txt $O/row.txt"
 fi
 
 # the card goes, as an external one does
