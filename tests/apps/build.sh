@@ -366,12 +366,14 @@ a11ytest() {
   resources a11y.zip $APPS/a11ytest/res
   java_app a11y a11ytest 26 $W/a11y.zip
 }
-# windows on the desktop (dnd.sh)
+# windows on the desktop (dnd.sh); win2: another app with the same activities (dialogwindow.sh)
 wintest() {
   resources win.zip $APPS/wintest/res
   apk win $APPS/wintest/AndroidManifest.xml --java $W/win-gen $W/win.zip
   app_dex wintest 29 $APPS/wintest/src $W/win-gen
-  with_dex wintest win
+  as_package wintest win win2 -e 's/ahl.win.files"/ahl.win2.files"/; s/label="Window test"/label="Window test 2"/' > $W/win2.xml
+  apk win2 $W/win2.xml $W/win.zip
+  with_dex wintest win win2
 }
 # starts and what the starter app may (startertest.sh)
 starttest() {

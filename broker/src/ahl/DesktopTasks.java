@@ -217,7 +217,7 @@ final class DesktopTasks {
         // the product's start interceptor calls it for a started activity and for a task brought to the front
         com.android.server.LocalServices.getService(com.android.server.wm.ActivityTaskManagerInternal.class).registerActivityStartInterceptor(
                 com.android.server.wm.ActivityInterceptorCallback.PRODUCT_ORDERED_ID, new com.android.server.wm.ActivityInterceptorCallback() {
-            @Override public ActivityInterceptResult onInterceptActivityLaunch(ActivityInterceptorInfo info) { return null; }
+            @Override public ActivityInterceptResult onInterceptActivityLaunch(ActivityInterceptorInfo info) { return DialogStarts.into(info); }
             @Override public void onActivityLaunched(android.app.TaskInfo task, android.content.pm.ActivityInfo a, ActivityInterceptorInfo info) {
                 final int id = task.taskId, caller = info.getRealCallingUid();
                 final ComponentName started = a.getComponentName();   // (a dialog's task that was there already)
@@ -793,6 +793,21 @@ final class DesktopTasks {
     }
 
     /** the desktop's active task (any thread, also under ATMS's lock); null: none, or Android has it no more and the desktop's word is under way */
+    /** the task whose window shows an app of uid on top: the active one, else the one used last; null: none, or the user sent it away */
+    static ActivityManager.RunningTaskInfo shownTask(int uid) {
+        long token = Binder.clearCallingIdentity();
+        try {
+            ActivityManager.RunningTaskInfo found = null;
+            for (ActivityManager.RunningTaskInfo i : served.getTasks(Integer.MAX_VALUE)) {
+                if (i.topActivityInfo == null || i.topActivityInfo.applicationInfo.uid != uid || kind(i) != WindowConfiguration.ACTIVITY_TYPE_STANDARD
+                        || !shownTasks.contains(i.taskId) || hidden.contains(i.taskId) || leaving.contains(i.taskId) || pinned.contains(i.taskId)) continue;
+                if (i.taskId == active) return i;
+                if (found == null) found = i;
+            }
+            return found;
+        } finally { Binder.restoreCallingIdentity(token); }
+    }
+
     private static ActivityManager.RunningTaskInfo activeTask(com.android.server.wm.ActivityTaskManagerService atm) {
         final int id = active;
         if (id == 0) return null;
