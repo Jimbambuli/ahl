@@ -55,7 +55,7 @@ public class Main extends Activity {
         super.onNewIntent(i);
         String d = i.getStringExtra("do");
         if ("stop".equals(d)) { lm.removeUpdates(GPS); lm.removeUpdates(FUSED); lm.removeUpdates(NETWORK); lm.unregisterGnssStatusCallback(STATUS); listening = false; out("stopped"); }
-        else if ("slow".equals(d)) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 600_000, 0, NETWORK, Looper.getMainLooper());
+        else if ("slow".equals(d)) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 20_000, 0, NETWORK, Looper.getMainLooper());
         else if ("listen".equals(d) && !listening) listen();
     }
 

@@ -102,8 +102,9 @@ sleep 1.5; mark; c gpsfix 43.1 4.1 6 380; step w3-receiver-gps 'LOC location gps
 step w3-receiver-network 'LOC location network 43.1000 4.1000 acc 6' 20
 put mode manual; sleep 3; mark; c gpsfix 43.2 4.2 6; none w3-manual-no-gps 'LOC location gps' 4
 step w3-manual-network 'LOC location network 55.6760 12.5683 acc 1000' 10; none w3-manual-no-desktop 'LOC location network 43\.2' 1
-# asked for every ten minutes first, then every second: the portal's session is made anew, with that threshold
-app --es do stop; put mode desktop; sleep 1; app --es do slow; fstep w3-slow '^set TimeThreshold 600$' 1 20
+# asked for every 20 s first, then every second: the portal's session is made anew, with that threshold (below 30 s: with a location that
+# is fresh, as here, LocationProviderManager puts a longer request off until that is as old as the interval)
+app --es do stop; put mode desktop; sleep 1; app --es do slow; fstep w3-slow '^set TimeThreshold 20$' 1 20
 NT=$(grep -cE '^set TimeThreshold [01]$' $FL); app --es do listen; fstep w3-faster '^set TimeThreshold [01]$' $((NT + 1)) 20
 wstop w3; portal_down
 
