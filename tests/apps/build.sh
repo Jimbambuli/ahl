@@ -140,6 +140,7 @@ simple_apps() {
   java_app contract contracttest 29     # what apps expect of the system beside their window
   java_app af aftest 26                 # autofill: a login form and its own autofill service
   java_app surf surftest 29             # Surfaces and layers in a second process (zygcost.sh starts it)
+  java_app nettest nettest 29           # what an app reaches (ownnet.sh)
   java_app web web 26 -A $APPS/web/assets   # WebView
 }
 # the camera; camtest2: another uid that opens it (cam.sh)
