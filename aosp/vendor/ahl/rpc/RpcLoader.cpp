@@ -1250,6 +1250,7 @@ private:
         jthrowable e = env->ExceptionOccurred();
         if (e == nullptr) return binder::Status::ok();
         env->ExceptionClear();
+        env->PushLocalFrame(8);   // a native thread's references would stay for its life
         int32_t code = binder::Status::EX_ILLEGAL_STATE;
         if (env->IsInstanceOf(e, env->FindClass("java/lang/SecurityException"))) code = binder::Status::EX_SECURITY;
         else if (env->IsInstanceOf(e, env->FindClass("java/lang/IllegalArgumentException"))) code = binder::Status::EX_ILLEGAL_ARGUMENT;
@@ -1262,6 +1263,7 @@ private:
             msg = c;
             env->ReleaseStringUTFChars(m, c);
         }
+        env->PopLocalFrame(nullptr);
         env->DeleteLocalRef(e);
         return binder::Status::fromExceptionCode(code, String8(msg.c_str()));
     }
