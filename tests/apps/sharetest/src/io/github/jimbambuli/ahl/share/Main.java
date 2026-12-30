@@ -24,7 +24,7 @@ public class Main extends Activity {
         if (go != null) new Thread(() -> go(go.split(","))).start();
     }
 
-    /** Without a chooser (share.sh: the device world's views carry no text): the targets queryIntentActivities lists for each intent, then the named intents (link, file, nogrant, mail, sharetext, sharefile) each to the desktop's package. */
+    /** Without a chooser (share.sh: the device world's views carry no text): the targets queryIntentActivities lists for each intent, then the named intents (link, file, nogrant, mail, sharetext, sharelink, sharefile) each to the desktop's package. */
     void go(String[] steps) {
         Intent[] q = {new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org/")), new Intent(Intent.ACTION_VIEW).setDataAndType(PIC, "image/png"),
                 new Intent(Intent.ACTION_SEND).setType("text/plain"), new Intent(Intent.ACTION_SEND).setType("image/png"),
@@ -46,6 +46,8 @@ public class Main extends Activity {
                 case "mail": i = new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:a@example.org?subject=Greetings")).putExtra(Intent.EXTRA_TEXT, "Text"); break;
                 case "sharetext": i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Hello world").putExtra(Intent.EXTRA_SUBJECT, "Subject")
                         .setComponent(new ComponentName(D, D + ".DesktopMail")); break;
+                case "sharelink": i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "An article: https://example.org/article.")
+                        .setComponent(new ComponentName(D, D + ".DesktopOpen")); break;
                 case "sharefile": i = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, PIC).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         .setComponent(new ComponentName(D, D + ".DesktopOpen")); break;
                 case "mailfile": i = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, PIC).putExtra(Intent.EXTRA_TEXT, "Picture").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

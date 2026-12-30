@@ -26,6 +26,8 @@ import java.util.ArrayList;
 public final class DesktopOpen extends Activity {
     static final String TAG = "AhlDesktop";
     private static final String SERVICE = "ahl.app_config";
+    /** without the punctuation of the sentence it ends */
+    private static final java.util.regex.Pattern LINK = java.util.regex.Pattern.compile("https?://\\S*[^\\s.,;:!?\"'»”]");
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -43,11 +45,11 @@ public final class DesktopOpen extends Activity {
             u = p == null ? null : Uri.parse(p);
             Log.i(TAG, "desktop open: sign-in page of a captive portal");
         }
-        if (u == null && send) {   // shared text: a link in it, as a link
+        if (u == null && send) {   // shared text: the first link in it, often after a title
             CharSequence t = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
-            Uri l = t == null ? null : Uri.parse(t.toString().trim());
-            if (l == null || !("http".equals(l.getScheme()) || "https".equals(l.getScheme()))) { Log.w(TAG, "desktop open: nothing to open"); return; }
-            u = l;
+            java.util.regex.Matcher l = t == null ? null : LINK.matcher(t);
+            if (l == null || !l.find()) { Log.w(TAG, "desktop open: nothing to open"); return; }
+            u = Uri.parse(l.group());
         }
         if (u == null) { Log.w(TAG, "desktop open: no data"); return; }
         boolean path = "file".equals(u.getScheme());

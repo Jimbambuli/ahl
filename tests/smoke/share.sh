@@ -8,7 +8,7 @@
 #            desktop asks for the program (ask), the copy's bytes are the file's
 #   nogrant  the same file without a grant: the target may not read it, nothing goes to the desktop
 #   mail     a mailto: link with a text: ComposeEmail with address, subject, body
-#   sharetext, sharefile, mailfile  shared text as an e-mail; a shared file to a desktop program; a shared file as an
+#   sharetext, sharelink, sharefile, mailfile  shared text as an e-mail; the link in a shared text; a shared file to a desktop program; a shared file as an
 #            attachment of an e-mail
 #   chooser  shared text with Intent.createChooser: it resolves and its window (AOSP's IntentResolver) is there
 # The choosers' own windows (ResolverActivity, IntentResolver) are AOSP's and not driven here (CtsSharesheetTestCases does) (world.sh's views carry no text).
@@ -22,9 +22,9 @@ python3 -I $B/portalfake.py $O/pf > $O/portal.log 2>&1 & PF=$!
 for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q true && break; sleep 0.1; done
 world_start
 install_apks $B/sharetest.apk
-start share $A/.Main --es go link,file,nogrant,mail,sharetext,sharefile,mailfile,chooser
+start share $A/.Main --es go link,file,nogrant,mail,sharetext,sharelink,sharefile,mailfile,chooser
 waitfor 'SH done' 60
-for i in $(seq 100); do [ $(grep -cE '^(OpenURI|OpenFile|ComposeEmail) ' $O/portal.log) -ge 6 ] && break; sleep 0.1; done; sleep 1
+for i in $(seq 100); do [ $(grep -cE '^(OpenURI|OpenFile|ComposeEmail) ' $O/portal.log) -ge 7 ] && break; sleep 0.1; done; sleep 1
 waitfor 'Displayed com.android.intentresolver/.ChooserActivity' 30
 world_stop
 kill $PF $BD 2>/dev/null; wait $PF $BD 2>/dev/null
@@ -44,6 +44,7 @@ c "a file to the desktop: a copy with its name, its bytes, the desktop asks for 
 c "... read with the target's grant" "broker: desktop open: OpenFile picture.png from uid" $O/broker.log
 c "no file without a grant: the target may not read it" "desktop open: no access to content://$A.files/picture.png" $L
 c "a mailto: link as an e-mail" "^ComposeEmail  \\{'addresses': \\['a@example.org'\\], 'body': 'Text', 'subject': 'Greetings'\\}" $P
+c "the link in a shared text to the desktop, without the sentence's full stop" "^OpenURI https://example.org/article \\{\\}" $P
 c "shared text as an e-mail" "^ComposeEmail  \\{'body': 'Hello world', 'subject': 'Subject'\\}" $P
 c "a shared file to a desktop program" "^OpenFile /.*/desktop-open/[a-z0-9]+/picture.png same=True .*\\{'ask': True\\}" $P
 c "a shared file as an attachment of an e-mail" "^ComposeEmail  \\{'attachment_fds': \\[.*/desktop-open/[a-z0-9]+/picture.png same=True bytes=b'.*x89PNG'.*\\], 'body': 'Picture'\\}" $P
