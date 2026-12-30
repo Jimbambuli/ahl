@@ -38,6 +38,8 @@ The licences of all its parts: %{_datadir}/licenses/io.github.Jimbambuli.AHL
 %setup -q -n ahl
 
 %build
+# (Fedora's flags for Rust keep the debugging data for a package of their own, which there is none of)
+export RUSTFLAGS="$RUSTFLAGS -Cdebuginfo=0 -Cstrip=symbols"
 LDFLAGS="%{?build_ldflags} -s" CFLAGS="%{optflags}" %{ahl} linux %{?_smp_mflags}
 
 %install
