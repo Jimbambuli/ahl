@@ -150,6 +150,7 @@ final class AppConfig {
             case "fullscreen": ok = v.equals("1"); break;
             case "gamemode": ok = v.matches("[234]"); break;   // GameManager's: performance, battery, custom
             case "vsync": ok = v.equals("fast"); break;
+            case "card": ok = v.matches("[!-~]{1,80}") && !pkg.equals(STARTER); break;   // (an id of Cards.all)
             case "overlay": ok = v.equals("1"); break;
             case "overlayshows": ok = !v.isEmpty() && Meter.ALL.containsAll(java.util.List.of(v.split(","))); break;
             case "fps": ok = v.matches("[2-9]|[1-9]\\d"); break;
@@ -325,7 +326,7 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "vsync", "overlay", "overlayshows", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "updates", "logs", "tray"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "vsync", "card", "overlay", "overlayshows", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "updates", "logs", "tray"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     r.putBoolean("mouse_touch", mouseAsTouch(pkg));   // ("mouse": the user's choice)
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
@@ -415,6 +416,8 @@ final class AppConfig {
                     if (!pkg.equals(STARTER)) throw new IllegalArgumentException("save " + pkg);
                     DesktopSave.save(x);
                     return null;
+                case "cards":
+                    return Cards.all(a);
                 case "game":
                     return GameModes.call(SystemServices.ctx, pkg, x);
                 case "perf":

@@ -406,10 +406,10 @@ final class SystemZygote {
 
         /** All that a sandbox gives its app, from PackageManagerService: a process is forked only in one that gives what the app may have now. */
         private static final class What {
-            final String code, packages, domain; final boolean inet, noData, debuggable;
+            final String code, packages, domain, card; final boolean inet, noData, debuggable;
             What(int uid, String code, String packages, boolean inet) {
                 this.code = code; this.packages = packages; this.inet = inet;
-                domain = Broker.appDomain(uid); noData = noData(packages); debuggable = debuggable(packages);
+                domain = Broker.appDomain(uid); noData = noData(packages); debuggable = debuggable(packages); card = Cards.of(packages);
             }
             /** null: the same; else why the sandbox is not the app's any more */
             String differs(What w) {
@@ -444,7 +444,7 @@ final class SystemZygote {
             if (neutral != null && neutral.usable()) return;
             endNeutral("it is of no use");
             if (!SessionEnd.mayStart()) return;
-            AppZygote z = neutral = made(false);
+            AppZygote z = neutral = made(false, null);
             D.thread("neutral-sandbox", () -> {
                 try { z.await(); }
                 catch (Throwable e) { D.warn("system zygote: " + z.name + ": " + e); synchronized (AppZygote.class) { if (neutral == z) endNeutral("it did not start"); } }
@@ -463,13 +463,14 @@ final class SystemZygote {
         }
         private boolean usable() { return process.isAlive() && system == systemPid(); }
 
-        /** A sandbox that is no app's, its zygote starting (ahl sandbox neutral); shared: the kind for the packages of the system's partitions */
-        private static AppZygote made(boolean shared) throws java.io.IOException, ReflectiveOperationException {
+        /** A sandbox that is no app's, its zygote starting (ahl sandbox neutral); shared: the kind for the packages of the system's partitions; card: another than the world's (Cards) */
+        private static AppZygote made(boolean shared, String card) throws java.io.IOException, ReflectiveOperationException {
             AppZygote z = new AppZygote();
             z.number = NUMBERS.nextClearBit(1);
             z.name = "the neutral sandbox n" + z.number;
             ProcessBuilder pb = new ProcessBuilder(System.getenv("AHL_N") + "/bin/ahl", "sandbox", "neutral", "n" + z.number);
             if (shared) pb.environment().put("AHL_APP_SHARED", "1"); else pb.environment().remove("AHL_APP_SHARED");
+            if (card != null) pb.environment().put(Cards.CARD, card);
             // the mount of the system's packages, whose files MediaProvider hands out (storagemount); this one ends with that one's program
             z.system = shared ? 0 : systemPid();
             if (z.system != 0) pb.environment().put("AHL_STORAGE_SYSTEM", systemMount(z.system)); else pb.environment().remove("AHL_STORAGE_SYSTEM");
@@ -485,7 +486,7 @@ final class SystemZygote {
             AppZygote z = neutral;
             if (z != null && !z.usable()) { endNeutral("it is of no use"); z = null; }
             neutral = null;
-            return z != null ? z : made(false);
+            return z != null ? z : made(false, null);
         }
         private static String systemMount(long pid) { return "/proc/" + pid + "/root" + System.getenv("AHL_STORAGE").replaceFirst("fuse/sock$", "mnt-" + SYSTEM); }
 
@@ -503,6 +504,8 @@ final class SystemZygote {
             What what = new What(uid, code, packages, inet);
             // it shows the code it was started with: an update's is at another place
             String why = z == null ? null : !z.process.isAlive() ? "its process had ended" : z.what.differs(what);
+            // (one chosen while the app runs is for its next start)
+            if (z != null && why == null && !java.util.Objects.equals(what.card, z.what.card) && !z.serves()) why = "its app draws with another graphics card";
             if (z != null && why == null) return z.starting();
             removals();
             if (z != null) { z.end(why); z.process.waitFor(); }
@@ -510,14 +513,34 @@ final class SystemZygote {
             // the sandbox's sockets serve only the processes forked for their uid (Rpc.forked)
             Rpc.checked(uid);
             Broker.serveUid(uid);
-            z = taken();
+            z = what.card != null ? made(false, what.card) : taken();   // (the one kept ready has the world's card)
             z.what = what;
             z.packages = packages;
             z.sandbox = uid;
             try { z.assign(pkg, uid, null); }
             catch (Exception e) { z.endSandbox("nothing to give it: " + e); throw e; }
             BY_UID.put(uid, z);
+            if (what.card != null) { CARDS.put(uid, what.card); D.log("system zygote: " + pkg + " draws with the card " + what.card); }
             return z.starting();
+        }
+
+        /** The cards of the app uids that have another than the world's */
+        private static final java.util.Map<Integer, String> CARDS = new java.util.concurrent.ConcurrentHashMap<>();
+        /** ... of a caller of the service manager, also an isolated process of such an app */
+        static String cardOf(int uid) {
+            if (CARDS.isEmpty()) return null;
+            if (!android.os.Process.isIsolated(uid)) return CARDS.get(uid);
+            synchronized (AppZygote.class) {
+                for (AppZygote z : BY_UID.values()) if (z.isolatedServed.contains(z.isolated + "/" + uid)) return CARDS.get(z.sandbox);
+            }
+            return null;
+        }
+
+        /** A process of its app runs or starts */
+        private boolean serves() {
+            if (starting > 0) return true;
+            for (int[] f : forked.values()) if (StorageProgram.runs(f[0])) return true;
+            return false;
         }
 
         private static boolean removals;
@@ -593,6 +616,8 @@ final class SystemZygote {
                 ended = true;
                 Reserve.later();
                 BY_UID.remove(sandbox, this);
+                String card = CARDS.remove(sandbox);
+                if (card != null && !CARDS.containsValue(card)) Hals.endAllocator(card);
                 if (uids == null && zygote > 0) ENDED.put(sandbox, new long[] {zygote, System.nanoTime()});
                 name = "AOSP's zygote of " + (uids == null ? "uid " + sandbox : "the system's packages");
                 endSandbox(why);
@@ -673,7 +698,7 @@ final class SystemZygote {
             AppZygote z = present(SYSTEM);
             if (z != null && z.process.isAlive()) return z.starting();
             if (z != null) z.end("its process had ended");
-            z = made(true);
+            z = made(true, null);
             z.sandbox = SYSTEM;
             z.uids = Broker.sockDir + "/" + SYSTEM_NAME + ".uid";
             Rpc.checked(SYSTEM);

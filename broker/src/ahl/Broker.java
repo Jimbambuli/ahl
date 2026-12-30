@@ -97,6 +97,8 @@ final class Broker {
                 long id = Binder.clearCallingIdentity();
                 try { DesktopMidi.wanted(pid); } finally { Binder.restoreCallingIdentity(id); }
             }
+            String card = n.equals(Hals.ALLOCATOR) ? SystemZygote.AppZygote.cardOf(callerUid()) : null;
+            if (card != null) return Hals.allocator(card);
             IBinder b = service(n);
             if (b == null && Hals.declared(n)) Hals.start(n);
             else if (b == null) Hals.startLazy(n);
@@ -237,7 +239,7 @@ final class Broker {
 
     /** A socket for the uid (an isolated one: in its app's zygote directory), listening when this returns; sandbox: the app uid of its zygote, 0 for none; context: the SELinux context of its processes, null: none (Rpc.serve). */
     static void serveAt(String path, int uid, int sandbox, String context) throws java.io.IOException { serveAt(path, sm, uid, sandbox, context); }
-    private static void serveAt(String path, Sm root, int uid, int sandbox, String context) throws java.io.IOException {
+    static void serveAt(String path, Sm root, int uid, int sandbox, String context) throws java.io.IOException {
         Rpc.stop(path);
         Files.deleteIfExists(Paths.get(path));
         if (!Rpc.serve(path, root, uid, sandbox, context)) throw new java.io.IOException("cannot listen on " + path);
