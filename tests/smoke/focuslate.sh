@@ -7,15 +7,15 @@ P=io.github.jimbambuli.ahl.win; Q=io.github.jimbambuli.ahl.hello
 world_start; install_apks $B/win.apk $B/hello.apk
 drive() { python3 -I $B/appdrive.py $O $L $O $T/own/bin/fakein "$@" >> $O/drive.txt 2>&1; }
 app() { dumpsys window | grep -m1 -oE 'mFocusedApp=.*' | grep -oE '[a-z.]+/[A-Za-z.]+'; }
-# go NAME ARGS: First with Slow; its log since then in NAME.txt; the tasks in A (First's) and S (Slow's)
-go() { local n=$1; shift; NL=$(wc -l < $L); sh activity start-activity -f 0x18000000 -n $P/.First "$@" > $O/start-$n.txt 2>&1
-  await 15 created; S=$(since | grep -a 'WINT slow created' | tail -1 | grep -oE '[0-9]+$'); A=$((S - 1)); }
+# go NAME ARGS: First with Slow; its log since then in NAME.txt; the tasks in A (First's) and S (Slow's). The broker's thread that reads the desktop's words is held until Slow is made
+go() { local n=$1; shift; NL=$(wc -l < $L); NB=$(wc -l < $O/broker.log); rm -f $O/hold-$n.txt; python3 -I $B/holdthread.py $BW desktop-tasks $L 'WINT slow created' > $O/hold-$n.txt 2>&1 & HP=$!; await 5 grep -q '^held' $O/hold-$n.txt; sh activity start-activity -f 0x18000000 -n $P/.First "$@" > $O/start-$n.txt 2>&1
+  wait $HP; await 10 created; S=$(since | grep -a 'WINT slow created' | tail -1 | grep -oE '[0-9]+$'); A=$((S - 1)); }
 since() { tail -n +$((NL + 1)) $L; }
 created() { since | grep -q 'WINT slow created'; }
 told() { since | grep -q "broker: focus $1\$"; }   # TASK
 over() { sh activity force-stop $P > /dev/null 2>&1; sleep 1.5; }
-# the first event is Slow's start, the second the desktop's word for First, the third Slow's window
-order() { since | awk -v a=$A -v s=$S '/wm_create_activity:.*win\/\.Slow/ {c = 1} $0 ~ "broker: focus " a "$" && c && !w {f = 1} $0 ~ "broker: shown " s "$" {w = 1} END {exit !f}'; }
+# the broker has heard of First's window being active, and after Slow was made, before Slow's window
+order() { tail -n +$((NB + 1)) $O/broker.log | awk -v a=$A -v s=$S '$0 ~ "desktop tasks: focus " a "$" && !w {f = 1} $0 ~ "desktop tasks: shown " s "$" {w = 1} END {exit !f}'; }
 # how often First became Android's resumed activity in front again after Slow's start
 again() { since | awk '/wm_create_activity:.*win\/\.Slow/ {c = 1} c && /wm_set_resumed_activity:.*win\/\.First/ {n++} END {print n + 0}'; }
 
@@ -24,8 +24,15 @@ order; OR1=$?; N1=$(again); E1=$(app); over
 go gone --ei ms 500 --ez end true; sleep 2; since > $O/gone.txt; order; OR2=$?; E2=$(app); over
 go never --ei ms 5000; await 5 told $A; sleep 1.7; E3=$(app); order; OR3=$?; since | grep -q "broker: shown $S\$"; W3=$?; sleep 5; since > $O/never.txt; over
 start hello $Q/.Main; waitfor "HELLO window focus true" 30; drive $Q minimize:1; sleep 1   # no window of Android's active: a start beside an active one is not the user's
-go user --ei ms 2500; await 5 told $A; drive $Q minimize:0; H=$(since | grep -oE 'broker: focus [0-9]+' | tail -1 | awk '{print $3}'); since | grep -q "broker: shown $S\$"; W4=$?
-sleep 1.2; E4=$(app); sleep 2.5; KT=$(since | grep -oE 'broker: focus [0-9]+' | tail -1 | awk '{print $3}'); E5=$(app); since > $O/user.txt
+go user --ei ms 6000; await 5 told $A; drive $Q minimize:0; H=$(since | grep -oE 'broker: focus [0-9]+' | tail -1 | awk '{print $3}'); since | grep -q "broker: shown $S\$"; W4=$?
+sleep 1.2; E4=$(app); await 10 eval "since | grep -q 'broker: shown $S\$'"; sleep 1.5; KT=$(since | grep -oE 'broker: focus [0-9]+' | tail -1 | awk '{print $3}'); E5=$(app); since > $O/user.txt
+over; drive $Q minimize:0; sleep 1; NL=$(wc -l < $L)
+# the broker's thread that judges starts is held from before the start of Slow until the broker has given its window the focus, as the desktop said
+sh activity start-activity -f 0x18000000 -n $P/.Busy > $O/start-busy.txt 2>&1; await 15 eval "since | grep -q 'WINT busy created'"; sleep 1
+SB=$(since | grep -a 'WINT busy created' | tail -1 | grep -oE '[0-9]+$')
+python3 -I $B/holdthread.py $BW desktop-tasks-t $L 'wm_set_resumed_activity:.*win/\.Slow,setFocusedTask' > $O/hold.txt 2>&1; told $SB; LATE=$?
+sleep 3; E6=$(app); KB=$(since | grep -oE 'broker: focus [0-9]+' | tail -1 | awk '{print $3}'); since > $O/busy.txt
+NH=$(awk '/wm_set_resumed_activity:.*win\/\.Slow,setFocusedTask/ {f = 1} f && /wm_set_resumed_activity:.*ahl\.hello\/\.Main/ {n++} END {print n + 0}' $O/busy.txt)
 world_stop
 chk "the desktop's word for the first window comes after the next one's start, before its window (four times)" "[ $OR1$OR2$OR3 = 000 ] && [ $W4 = 1 ]"
 chk "... the window before does not come over the starting one ($N1 times in front again); the new one has the focus (${E1:-none})" "[ $N1 = 0 ] && [ '$E1' = $P/.Slow ]"
@@ -33,4 +40,6 @@ chk "... the new one ends without a window: the focus is the first one's (${E2:-
 chk "... the new one shows no window for 5 s: the focus is the first one's within 2 s (${E3:-none})" "[ $W3 = 1 ] && [ '$E3' = $P/.First ]"
 chk "... the user goes to another window meanwhile (task ${H:-none}): the focus is there 1.2 s later (${E4:-none})" "[ '$H' != '$A' ] && [ '$E4' = $Q/.Main ]"
 chk "... and in the end where the desktop's is (task ${KT:-none}: ${E5:-none})" "[ '$E5' = \"\$([ '$KT' = '$S' ] && echo $P/.Slow || echo $Q/.Main)\" ]"
+chk "an app's next start is judged after the desktop has shown its window active ($(tr '\n' ' ' < $O/hold.txt))" "grep -q ^released $O/hold.txt && [ $LATE = 0 ]"
+chk "... it does not take the focus from that window (the desktop: task ${KB:-none}, Slow's ${SB:-none}): ${E6:-none}, the other window in front again $NH times" "[ -n '$SB' ] && [ '$KB' = '$SB' ] && [ '$E6' = $P/.Slow ] && [ $NH = 0 ]"
 world_end

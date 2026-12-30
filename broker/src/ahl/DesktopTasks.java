@@ -783,9 +783,10 @@ final class DesktopTasks {
                 && b.baseActivity.flattenToString().equals(AppConfig.DESKTOP_FILES + "/" + AppConfig.DESKTOP_FILES + ".DesktopKeyguardPrompt");
         if (uid == caller || prompt) { send("launched " + id + " " + by); homeFirst.remove(id); wanted = id; return; }
         // nothing shows the user wants it: the focus stays with the desktop's active window
-        D.log("desktop tasks: task " + id + " started without the user: the focus stays with task " + by);
-        kept = by;
-        atm.setFocusedTask(by);
+        if (focus.keep(by)) {
+            D.log("desktop tasks: task " + id + " started without the user: the focus stays with task " + by);
+            kept = by;
+        }
         if (unseen) attention(id, up);
     }
 

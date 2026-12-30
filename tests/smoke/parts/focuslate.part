@@ -3,7 +3,7 @@
 group=3
 order=445
 limit=180
-files="appdrive.py focuslate.sh world.sh serving.sh pwprivate.sh"
+files="appdrive.py focuslate.sh holdthread.py world.sh serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-focuslate   # the desktop's word for a window whose app has started the next one already
   if guard $O env bash $TREE/broker/focuslate.sh $TREE $O > $O.txt 2>&1; then echo "focuslate ok $(( $(date +%s)-T0 )) s ($O)"; else echo "focuslate FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed focuslate; fi

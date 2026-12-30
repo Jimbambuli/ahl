@@ -20,7 +20,8 @@ final class DesktopFocus {
     private final ActivityTaskManagerService atm;
     private final ScheduledExecutorService later;
     private final IntPredicate shown;   // whether a task's window has shown a frame
-    // under ActivityTaskManager's lock: the task to focus (0: none held), the newer one it waits for, until when at most
+    private int active;   // the desktop's last word (under ActivityTaskManager's lock, as what follows)
+    // the task to focus (0: none held), the newer one it waits for, until when at most
     private int held, newer;
     private long until;
     private ScheduledFuture<?> due;
@@ -35,11 +36,21 @@ final class DesktopFocus {
     void active(int id) {
         int by;
         synchronized (atm.getGlobalLock()) {
+            active = id;
             by = starting();
             if (by != 0 && by != id) hold(id, by);
             else { drop(); atm.setFocusedTask(id); by = 0; }
         }
         if (by != 0) D.log("desktop tasks: the focus of task " + id + " held: task " + by + " is starting");
+    }
+
+    /** a task was started without the user while task before was active: that one keeps the focus, unless the desktop has shown another one active since */
+    boolean keep(int before) {
+        synchronized (atm.getGlobalLock()) {
+            if (active != before) return false;
+            atm.setFocusedTask(before);
+            return true;
+        }
     }
 
     /** the desktop did not activate the new window of task id at its first frame: task active keeps the focus, unless it may still answer */
