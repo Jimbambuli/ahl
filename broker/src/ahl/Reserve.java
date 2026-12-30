@@ -9,21 +9,34 @@ import java.util.concurrent.TimeUnit;
 /** One sandbox with its zygote ahead of any app's start, as a device's zygote waits since boot (SystemZygote.AppZygote.neutral): nothing of an app is in it, and the next app that starts
  *  gets it. The user may switch it off or, on a machine with little memory, on; none while memory is short. */
 final class Reserve {
-    private static final long QUIET_MS = 3_000, LOOK_MS = 30_000;
+    private static final long AFTER_MS = 3_000, LOOK_MS = 30_000;
     private static final ScheduledExecutorService TIMER = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "app-reserve"); t.setDaemon(true); return t;
     });
     private static ScheduledFuture<?> next;
+    private static boolean ready;
 
-    /** A process started or a sandbox ended: looked at once nothing of the kind has happened for a while, so that it takes no start's time. */
-    static void later() { in(QUIET_MS); }
+    /** The world serves: at once, so that the first app finds one, however much Android goes on to start; not before, it would take of the world's own start. */
+    static synchronized void ready() { ready = true; in(0); }
+
+    /** A process started or a sandbox ended: looked at a little later. What of the kind happens until then does not put it off. */
+    static void later() { in(AFTER_MS); }
+
+    /** An app has it now, and starts: the next one is made a little later, so that it takes nothing of that start. */
+    static synchronized void taken() {
+        if (next != null) next.cancel(false);
+        next = null;
+        later();
+    }
 
     private static synchronized void in(long ms) {
+        if (!ready || next != null && next.getDelay(TimeUnit.MILLISECONDS) <= ms) return;
         if (next != null) next.cancel(false);
         next = TIMER.schedule(Reserve::look, ms, TimeUnit.MILLISECONDS);
     }
 
     private static void look() {
+        synchronized (Reserve.class) { next = null; }
         try {
             if (wanted()) SystemZygote.AppZygote.keepNeutral();
             else SystemZygote.AppZygote.endNeutral("none is kept");

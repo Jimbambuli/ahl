@@ -35,7 +35,7 @@ await 5 eval "pgrep -P $S1 && pgrep -P $S2" > /dev/null; python3 -I $O/sm/gone.p
 kill $S1 $S2; sleep 1; for p in $(pgrep -x storagemount); do [ "$(readlink /proc/$p/cwd)" != $O/sm ] || { echo $p; kill -KILL $p; }; done > $O/sm/left.txt; rm -r $SK
 threshold() { sed "s/^ro.ahl.reserve.memory_mb=.*/ro.ahl.reserve.memory_mb=$1/" $T/device/system/product/etc/build.prop > $2; }
 threshold 1 $O/any.prop   # one is kept here whatever memory the machine has, a phone's too
-WORLD_MAX_S=500 world_start --ro-bind $O/any.prop /app/ahl/device/system/product/etc/build.prop
+WORLD_MAX_S=500 world_start --ro-bind $O/any.prop /app/ahl/device/system/product/etc/build.prop; T0=$(date +%s%3N)
 install_apks $B/hello.apk $B/isoapp.apk $B/isoapp2.apk $B/isoshare.apk $B/isoaside.apk
 BL=$O/broker.log; said() { [ $(grep -cE "$1" $BL) -gt ${2:-0} ]; }; count() { grep -cE "$1" $BL; }
 MADE="its zygote's socket"; ENDED="the neutral sandbox n[0-9]+ ended"
@@ -49,11 +49,16 @@ here() { local p; for p in $(world_pids "$2"); do [ "$(in_world $p)" != "$1" ] |
 in_world() { sed -n 's/^NSpid://p' /proc/$1/status | awk '{ print $2 }'; }   # PID: its number in the world
 BP=$(here $(sed -n 's/.*broker: serving .* broker pid \([0-9]*\) .*/\1/p' $BL | head -1) .)
 run() { local p=$1; shift; sh activity start-activity -W --activity-single-top -n $p/$N "$@"; }
+# --- one is made as the world serves, though Android's own processes still start (n1 is the system packages' sandbox); how long after, without the time it takes itself
+await 60 said "$MADE" 1 && AT=$(( $(date +%s%3N) - T0 - $(grep -E "$MADE" $BL | sed -n '2s/.*socket \([0-9]*\) ms.*/\1/p') ))
 # in the world, as the broker: its environment, its namespaces
 as_broker() { local e=(); mapfile -d '' e < <(grep -zv '^LD_' /proc/$BP/environ); nsenter -t $BP -U --preserve-credentials -m -p -- env -i "${e[@]}" "$@"; }
 
 # --- what waits
-sh activity start-activity -W -n $P/.Main > $O/start-first.txt 2>&1; await 60 have; sleep 4; Z=$KP1; ZW=$(in_world $Z); BW2=$(up $Z)
+sh activity start-activity -W -n $P/.Main > $O/start-first.txt 2>&1
+# processes go on starting, in the sandbox of the app that took it: the next one comes all the same
+for i in {1..20}; do have && break; sh activity stop-app $P; sh activity start-activity -W -n $P/.Main > /dev/null 2>&1; done; [ -n "$KP1" ] && AMID=yes; TURNS=$i
+await 60 have; sleep 4; Z=$KP1; ZW=$(in_world $Z); BW2=$(up $Z)
 sed 's/^[0-9]* [0-9]* [^ ]* //' /proc/$Z/mountinfo > $O/kept-mounts.txt; cat /proc/$Z/status > $O/kept-status.txt
 for p in $(world_pids .); do [ "$(readlink /proc/$p/ns/pid 2> /dev/null)" != "$(readlink /proc/$Z/ns/pid 2> /dev/null)" ] || cat /proc/$p/comm; done > $O/kept-readable.txt 2>/dev/null
 ps -o pid=,comm= --ppid $Z > $O/kept-children.txt
@@ -131,6 +136,8 @@ conf reserve; await 20 eval "[ ! -d /proc/${Z:-self} ]" && BACK=none || BACK=one
 world_stop
 
 [ "$(ulimit -Hn)" != unlimited ] && [ $(ulimit -Hn) -lt 65536 ] || chk "an app may have as many files open as on a device and cannot raise it, the broker twice as many ($(cat $O/files.txt))" "[ '$FA' = '32768 32768' ] && [ '${FB% *}' = 65536 ]"
+chk "one is made as the world serves (${AT:-none} ms after), without an app's start" "[ ${AT:-9999} -lt 1500 ]"
+chk "... taken, the next one comes while processes go on starting (after ${TURNS:-no} starts)" "[ '$AMID' = yes ]"
 chk "one waits, with no uid, and nothing in it but its zygote and the process that waits for the native one ($(tr -s ' \n' ' ' < $O/kept-children.txt))" "[ \$(wc -l < $O/kept-children.txt) = 1 ] && grep -q 'zygote_next-ini' $O/kept-children.txt"
 chk "nothing of any app is mounted in it" "[ \$(wc -l < $O/kept-mounts.txt) -ge 20 ] && ! grep -qE '/apps/|/data/data/|/storage/emulated|\.uid-' $O/kept-mounts.txt"
 chk "ActivityManagerService knows no process of it" "[ '$KNOWN' = 0 ]"

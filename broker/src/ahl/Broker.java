@@ -305,6 +305,7 @@ final class Broker {
         Commands.serve();
         D.warn("broker: serving " + sockDir + " broker pid " + Process.myPid() + " uid " + Process.myUid() + " rss_kb=" + D.rssKb()
                 + " heap_mb=" + (Runtime.getRuntime().maxMemory() >> 20) + " ready " + D.ms(t0) + " ms");
+        Reserve.ready();
         AppLogs.start();
         PackageEvents.start(SystemServices.ctx);
         DesktopOpen.clean();
