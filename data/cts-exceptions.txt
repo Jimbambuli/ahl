@@ -1890,6 +1890,10 @@ android.server.wm.activity.lifecycle.ActivityLifecycleTopResumedStateTests#testT
 android.server.wm.activity.lifecycle.ActivityLifecycleTopResumedStateTests#testTopPositionSwitchOnTapTimeoutDifferentProcess
 android.server.wm.activity.lifecycle.ActivityStarterTests#testActivityWithFlagMultipleTaskAndNewTask
 android.server.wm.activity.lifecycle.ActivityStarterTests#testLaunchSingleInstanceActivity
+
+[a new window comes to the front, whatever Android has in front of its task: that is the desktop's own rule. The one before is activated again only with the user's input there (ahl.DesktopTasks: setLaunchTaskBehind), and nobody clicks in these tests]
+android.server.wm.activity.StartActivityTests#testStartActivityTaskLaunchBehind
+android.server.wm.activity.lifecycle.ActivityStarterTests#testLaunchActivityWithFlagNewTaskAndClearTask
 android.server.wm.activity.AssistantStackTests#testLaunchIntoSameTask
 android.server.wm.activity.lifecycle.ActivityLifecycleTopResumedStateTests#testTopPositionSwitchBetweenVisibleActivities
 
