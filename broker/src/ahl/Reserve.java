@@ -25,8 +25,9 @@ final class Reserve {
 
     private static void look() {
         try {
-            if (wanted()) { SystemZygote.AppZygote.keepNeutral(); in(LOOK_MS); }   // (memory may become short)
+            if (wanted()) SystemZygote.AppZygote.keepNeutral();
             else SystemZygote.AppZygote.endNeutral("none is kept");
+            if (on()) in(LOOK_MS);   // (memory may become short, and is not any more)
         } catch (Throwable e) { D.warn("reserve: " + android.util.Log.getStackTraceString(e)); }   // the next start or end looks again
     }
 
