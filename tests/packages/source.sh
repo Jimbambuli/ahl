@@ -26,7 +26,11 @@ $SU setsid python3 -I in/github.py $W $O/pem > $O/github 2>&1 < /dev/null &
 for i in $(seq 30); do sleep 1; [ "$(for h in ${hosts[@]}; do getent ahosts $h; done | grep -vcE '^(127.0.0.1|::1) ')" != 0 ] || break; done   # (systemd-resolved reads /etc/hosts anew only now and then)
 [ $i != 30 ] || { echo "FAIL the hosts of GitHub are not this machine"; exit 1; }
 upload() { local f to; for f in $S/$1/upload/*/*.$EXT*; do to=$W/releases/$(basename $(dirname $f)); mkdir -p $to; to+=/$(basename $f | sed 's/[^A-Za-z0-9._+-]/./g'); [ -e $to ] || cp --reflink=auto $f $to; done; }
-publish() { rm -rf $W/pages; cp -r $S/$1/site $W/pages; }
+# publish V|other: its site, and as the latest release that of V with its pacman's directory; a release beside it of other files comes after it, as GitHub's pre-release
+publish() {
+  local v=$1 f; [ $v != other ] || v=$V2; rm -rf $W/pages; cp -r $S/$1/site $W/pages
+  for f in $S/$1/upload/*/*.db*; do [ ! -e $f ] || cp $f $W/releases/v$v/; done; printf '%s\n' v$v "other-files pre-release" >> $W/published
+}
 have() { ahl --version 2> /dev/null | cut -d' ' -f2; }
 is() { chk "$1: AHL $2" "[ '$(have)' = '$2' ]"; }
 
@@ -39,7 +43,7 @@ look > $O/look 2>&1; r=$?; chk "the directory is read" "[ $r = 0 ]"; [ $r = 0 ] 
 
 # what was read before a release still leads to its files after it
 upload $V2; publish $V2
-if [ $KIND = rpm ]; then publish $V1; fi   # (dnf asks for a newer directory whenever it likes)
+if [ $KIND = rpm ] || [ $KIND = pkg ]; then publish $V1; fi   # (dnf asks for a newer directory whenever it likes; pacman's packages are those of the latest release)
 t=$(date +%s); get > $O/install 2>&1; r=$?; chk "installed from the directory read before the next release: $(( $(date +%s) - t )) s" "[ $r = 0 ]"; [ $r = 0 ] || { tail -20 $O/install; exit 1; }
 is installed $V1; publish $V2
 if [ -x /usr/lib/ahl/own/bin/ahl ]; then REAL=1; gear || exit 1; fi
@@ -60,7 +64,7 @@ byte() { local n=$(( $(stat -c %s $1) / 2 )) c; c=$(od -An -tu1 -j$n -N1 $1); pr
 case $KIND in
   deb) index=$(cd $W/pages; echo apt/$(. /etc/os-release; echo $ID$VERSION_ID)/Packages) signed=${index%Packages}InRelease;;
   rpm|zyp) D=$([ $KIND = zyp ] && echo tumbleweed || echo 'fc*'); index=$(cd $W/pages; ls rpm/$D/x86_64/repodata/*primary*) signed=$(cd $W/pages; ls rpm/$D/x86_64/repodata/repomd.xml);;
-  pkg) index=arch/x86_64/ahl.db signed=$index;;
+  pkg) index=../releases/v$V2/ahl.db signed=$index;;
   apk) index=$(cd $W/pages; ls apk/alpine*/x86_64/Packages.adb) signed=$index;;
 esac
 publish other; refused "a directory signed with another key" "NO_PUBKEY|not signed|missing key|signature|unknown trust|key .* could not"

@@ -32,7 +32,7 @@ fill_common() {
   local f release=$RELEASES/${AHL_TAG:-v$version} separator=', '
   files=("$release/ahl-$version-source-ahl.tar.xz" "$release/ahl-android-$version-$ARCH.tar.zst" "$release/ahl-android-$version-$ARCH.tar.zst.sha256")
   for f in $LINUX_SOURCES; do files+=("${AI_URL[$f]}"); done
-  FILL[AHL_VERSION]=$version FILL[VERSION]=${version//-/\~}
+  FILL[AHL_VERSION]=$version FILL[VERSION]=$(package_version $version '~dev+')
   if [ "${AHL_RELEASE:-}" = 1 ]; then FILL[STATE]=AHL_RELEASE=1; else FILL[STATE]=AHL_RUNTIME_COMMIT=$(ahl_commit); fi
   FILL[SOURCES]=$(printf '%s\n' "${files[@]}")
   FILL[SUMS]=$(cd $from; for f in "${files[@]##*/}"; do sha256sum $f | cut -d' ' -f1; done)
@@ -41,6 +41,8 @@ fill_common() {
   FILL[RUN]=$(names "${DCOL:-0}" "$separator" run)
   FILL[WANTS]=$(names "${DCOL:-0}" "$separator" wants)
 }
+# package_version VERSION DEV: 2026.12.30-0002 is 2026.12.30.0002 in every distribution; DEV: what it writes for the -dev+ of a build that comes before that
+package_version() { local v=${1/-/.}; echo ${v/-dev+/$2}; }
 # names COLUMN SEPARATOR USE...: the packages that data/packages.txt has for them (with WHAT: of its lines of that pattern); a|b: either
 names() {
   local c=$1 s=$2; shift 2
@@ -60,7 +62,7 @@ for f in a[n:]:
 }
 
 package_deb() {
-  FILL[DATE]=$(date -R -d "$(sed -n 's/.*<release .*date="\([^"]*\)".*/\1/p' $R/data/desktop/*.metainfo.xml)")
+  FILL[DATE]=$(date -R -d $(ahl_date ${version%-dev*}))
   cp -r $R/packaging/debian $work/ahl/runtime/; fill $work/ahl/runtime/debian/*
   mv $from $work/ahl/
   (cd $work/ahl/runtime && dpkg-buildpackage -b -us -uc)
@@ -73,17 +75,15 @@ package_rpm() {
   rpmbuild -bb --define "_topdir $work/rpm" --define "_sourcedir $from" --define "_rpmdir $to" --define "_rpmfilename %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm" \
     ${dist:+--define "dist .$dist"} ${AHL_LEVEL:+--define "ahl_level $AHL_LEVEL"} $work/ahl.spec
 }
-arch_version() { sed 's/-beta/beta/; s/-rc/rc/; s/-/./g' <<< $1; }   # VERSION: as pacman orders it
 package_arch() {
   # makepkg finds no libraries: the packages they are built with, which there are the libraries' own
   FILL[RUN]+=" $(WHAT='^pc:' names 2 ' ' both linux codecs | sed 's/ [^ ]*-\(protocols\|headers\|icd-loader\)//g')"
-  FILL[VERSION]=$(arch_version $version) FILL[WANTS]=$(sed "s/[^ ]*/'&'/g" <<< "${FILL[WANTS]}")
+  FILL[VERSION]=$(package_version $version dev+) FILL[WANTS]=$(sed "s/[^ ]*/'&'/g" <<< "${FILL[WANTS]}")
   mkdir $work/arch; cp $R/packaging/PKGBUILD $work/arch/; fill $work/arch/PKGBUILD
   (cd $work/arch && SRCDEST=$from PKGDEST=$to makepkg -f)
 }
-alpine_version() { sed 's/-beta\./_beta/; s/-rc\./_rc/; s/-dev+/~/' <<< $1; }   # VERSION: as apk orders it
 package_alpine() {
-  FILL[VERSION]=$(alpine_version $version)
+  FILL[VERSION]=$(package_version $version _pre~)
   mkdir $work/ahl-apk; cp $R/packaging/{APKBUILD,ahl.post-install} $work/ahl-apk/; fill $work/ahl-apk/APKBUILD
   (cd $work/ahl-apk && export SRCDEST=$from REPODEST=$work/apk && abuild checksum && abuild -d)
   # (named after the Alpine they are for, as the others' names say it by themselves)

@@ -75,7 +75,7 @@ checked as a file and has not run yet: before a release for arm64 the tests belo
 4. `./build --parts web,webmedia,webview,print`, then `CtsWebkitTestCases` (tests/cts), then `tests/probes/webview/net.sh TREE OUTDIR`: the WebView
    has to ask for nothing on its own.
 5. Look in the credits for new parts under the LGPL or MPL (`data/webview-sources.txt` says which are left out and why).
-6. With the release of AHL: publish the files of `release/` at a release `webview-NAME`.
+6. With the release of AHL: publish the files of `release/` at a release `webview-NAME`, a pre-release on GitHub (packaging.md, "A release").
 
 ## What it does not do
 

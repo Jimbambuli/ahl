@@ -4,8 +4,8 @@
 #   out/repositories/upload/TAG   the files that belong at the release TAG, under the names they have there
 
 repositories() {
-  local version tag from=$O/packages site=$O/repositories/site up=$O/repositories/upload url=${AHL_UPDATE_URL%/} deb arch
-  . $R/components/version.sh; version=$(ahl_version); tag=${AHL_TAG:-v$version} deb=${version//-/\~} arch=$(arch_version $version)
+  local version tag from=$O/packages site=$O/repositories/site up=$O/repositories/upload url=${AHL_UPDATE_URL%/} v
+  . $R/components/version.sh; version=$(ahl_version); tag=${AHL_TAG:-v$version} v=$(package_version $version)
   [[ $version != *-dev* ]] || die "repositories: AHL $version is no release (AHL_RELEASE=1)"
   [ -n "$url" ] || die "repositories: the address of the update site: AHL_UPDATE_URL"
   [ -n "${AHL_UPDATE_KEY:-}" ] || die "repositories: the key they are signed with: AHL_UPDATE_KEY"
@@ -17,32 +17,28 @@ repositories() {
   shopt -u nullglob
   [ -d $up ] || die "repositories: no packages of $version in $from"
   (cd $up; sha256sum */*) | sed "s|  |  $RELEASES/|" > $site/packages.sha256
-  (cd $site; find . -name InRelease -o -name repomd.xml -o -name ahl.db -o -name Packages.adb) | sed 's|^\./||' | sort > $site/directories.txt
+  (cd $site; find . -name InRelease -o -name repomd.xml -o -name 'ahl*.conf' -o -name Packages.adb) | sed 's|^\./||' | sort > $site/directories.txt
 }
 
 # (the functions below: with the variables of repositories)
-# at_release TAG FILE...: copies in upload/TAG; GitHub turns the ~ in a name into a dot, so they have that name before a directory names them
-at_release() {
-  local to=$up/$1 f; shift; mkdir -p $to
-  for f; do cp --reflink=auto $f $to/$(basename $f | tr '~' .); done
-}
+at_release() { mkdir -p $up/$tag; cp --reflink=auto "$@" $up/$tag/; }   # FILE...
 android_half() { [ -f "$1" ] || die "repositories: no $1"; }   # FILE
 sign_beside() { gpg --batch --yes --armor --detach-sign -u $KEY -o $1.asc $1; }
 
 # One directory for each release of a distribution, by os-release's ID and VERSION_ID. apt takes addresses below the source's own only: a list of mirrors gives the packages another one
 repositories_apt() {
-  local f a release releases=() debs=($from/ahl_$deb-1~*.deb) dir=$site/apt
+  local f a release releases=() debs=($from/ahl_$v-1.*.deb) dir=$site/apt
   [ ${#debs[@]} -gt 0 ] || return 0
   for f in "${debs[@]}"; do
-    a=${f##*_}; android_half $from/ahl-android_$deb-1_$a
-    release=${f##*-1~}; release=${release%_*}; [[ " ${releases[*]} " = *" $release "* ]] || releases+=($release)
+    a=${f##*_}; android_half $from/ahl-android_$v-1_$a
+    release=${f##*-1.}; release=${release%_*}; [[ " ${releases[*]} " = *" $release "* ]] || releases+=($release)
   done
-  at_release $tag "${debs[@]}" $from/ahl-android_$deb-1_*.deb
+  at_release "${debs[@]}" $from/ahl-android_$v-1_*.deb
   mkdir -p $dir; printf '%s\t%s\n' $url/apt/ type:index $RELEASES/ type:deb > $dir/mirrors.txt
   (cd $up; apt-ftparchive packages $tag) > $dir/all
   for release in ${releases[@]}; do
     mkdir $dir/$release
-    awk -v RS= -v ORS='\n\n' -v v="~$release\n" '/^Package: ahl-android\n/ || index($0, v)' $dir/all > $dir/$release/Packages
+    awk -v RS= -v ORS='\n\n' -v v="-1.$release\n" '/^Package: ahl-android\n/ || index($0, v)' $dir/all > $dir/$release/Packages
     apt-ftparchive -o APT::FTPArchive::Release::Origin=AHL -o APT::FTPArchive::Release::Label=AHL -o APT::FTPArchive::Release::Suite=$release release $dir/$release > $dir/Release
     gpg --batch --clearsign -u $KEY -o $dir/$release/InRelease $dir/Release
     { printf '%s\n' "Types: deb" "URIs: mirror+$url/apt/mirrors.txt" "Suites: $release/" Signed-By:; sed 's/^$/./; s/^/ /' $site/ahl.asc; } > $dir/$release/ahl.sources
@@ -52,10 +48,10 @@ repositories_apt() {
 
 # One for each Fedora, for openSUSE Tumbleweed, and each architecture; ahl-android is the same for all
 repositories_rpm() {
-  local f a dist rpms=($from/ahl-$deb-1.*.*.rpm)
+  local f a dist rpms=($from/ahl-$v-1.*.*.rpm)
   [ ${#rpms[@]} -gt 0 ] || return 0
-  for f in "${rpms[@]}"; do a=${f%.rpm}; a=${a##*.}; android_half $from/ahl-android-$deb-1.$a.rpm; done
-  at_release $tag "${rpms[@]}" $from/ahl-android-$deb-1.*.rpm
+  for f in "${rpms[@]}"; do a=${f%.rpm}; a=${a##*.}; android_half $from/ahl-android-$v-1.$a.rpm; done
+  at_release "${rpms[@]}" $from/ahl-android-$v-1.*.rpm
   rpmsign --addsign --define "_openpgp_sign gpg" --define "_gpg_path $GH" --define "_gpg_name $KEY" $up/$tag/*.rpm > /dev/null   # (dnf's default asks for it: pkg_gpgcheck)
   for f in "${rpms[@]}"; do
     a=${f%.rpm}; dist=${a%.*}; dist=${dist##*.} a=${a##*.}
@@ -74,34 +70,32 @@ repofile() {
   printf '%s\n' '[ahl]' name=AHL "baseurl=$2" gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-ahl gpgcheck=1 repo_gpgcheck=1 skip_if_unavailable=1 > $site/rpm/$1/ahl.repo
 }
 
-# pacman knows an address for the packages beside the directory's (CacheServer), but none that changes with the version: they are all at the one release named arch
+# pacman's directory lies beside the packages in the release itself: GitHub's address of the latest release always gives a directory and the packages it names. One name for each architecture
 repositories_arch() {
-  local f a dir pkgs=($from/ahl-$arch-1-*.pkg.tar.zst)
+  local f a name pkgs=($from/ahl-$v-1-*.pkg.tar.zst)
   [ ${#pkgs[@]} -gt 0 ] || return 0
+  mkdir -p $site/arch
   for f in "${pkgs[@]}"; do
-    a=${f##*-1-}; android_half $from/ahl-android-$arch-1-$a
-    at_release arch $f $from/ahl-android-$arch-1-$a
-    a=${a%%.*} dir=$site/arch/${a%%.*}; mkdir -p $dir
-    for f in $up/arch/*-$a.pkg.tar.zst; do gpg --batch --detach-sign -u $KEY $f; done   # (pacman loads them from beside the packages)
-    repo-add -q --sign --key $KEY $dir/ahl.db.tar.gz $up/arch/*-$a.pkg.tar.zst
-    rm $dir/ahl.{db,files}{,.sig} $dir/ahl.files.tar.gz*   # (links, which a site has none of)
-    mv $dir/ahl.db.tar.gz $dir/ahl.db; mv $dir/ahl.db.tar.gz.sig $dir/ahl.db.sig
+    a=${f##*-1-}; android_half $from/ahl-android-$v-1-$a; at_release $f $from/ahl-android-$v-1-$a
+    a=${a%%.*} name=ahl; [ $a = x86_64 ] || name=ahl-$a
+    for f in $up/$tag/*-$a.pkg.tar.zst; do gpg --batch --detach-sign -u $KEY $f; done
+    repo-add -q --sign --key $KEY $up/$tag/$name.db.tar.gz $up/$tag/*-$a.pkg.tar.zst
+    (cd $up/$tag; rm $name.{db,files}{,.sig} $name.files.tar.gz*; mv $name.db.tar.gz $name.db; mv $name.db.tar.gz.sig $name.db.sig)   # (instead of links)
+    printf '%s\n' '' "[$name]" 'SigLevel = Required' "Server = ${RELEASES%/download}/latest/download" > $site/arch/$name.conf
   done
-  printf '%s\n' '' '[ahl]' 'SigLevel = Required' "CacheServer = $RELEASES/arch" "Server = $url/arch/\$arch" > $site/arch/ahl.conf
 }
 
 # One for each Alpine and architecture; the index says how the packages' addresses are made. apk knows no OpenPGP, but RSA: the same key in the form it reads
 repositories_apk() {
-  local f a release apks=($from/ahl-[0-9]*.alpine*.apk) v dir
+  local f a release apks=($from/ahl-$v-r0.alpine*.apk) dir
   [ ${#apks[@]} -gt 0 ] || return 0
   apk_key; mkdir -p $site/apk; openssl pkey -in $GH/apk.pem -pubout -out $site/apk/ahl.rsa.pub
   for f in "${apks[@]}"; do
-    a=${f##*/ahl-}; v=${a%%.alpine*}; [ $v = $(alpine_version $version)-r0 ] || die "repositories: $f is not of $version"
-    release=alpine${a#*.alpine}; release=${release%.apk}; a=${release##*.} release=${release%.*} dir=$site/apk/$release/$a
-    android_half $from/ahl-android-$v.$release.$a.apk
-    at_release $tag $f $from/ahl-android-$v.$release.$a.apk
+    release=alpine${f##*.alpine}; release=${release%.apk}; a=${release##*.} release=${release%.*} dir=$site/apk/$release/$a
+    android_half $from/ahl-android-$v-r0.$release.$a.apk
+    at_release $f $from/ahl-android-$v-r0.$release.$a.apk
     mkdir -p $dir
-    apk mkndx --allow-untrusted --sign-key $GH/apk.pem --pkgname-spec "$RELEASES/$tag/\${name}-\${version}.$release.\${arch}.apk" -o $dir/Packages.adb $up/$tag/ahl-{,android-}$v.$release.$a.apk
+    apk mkndx --allow-untrusted --sign-key $GH/apk.pem --pkgname-spec "$RELEASES/$tag/\${name}-\${version}.$release.\${arch}.apk" -o $dir/Packages.adb $up/$tag/ahl-{,android-}$v-r0.$release.$a.apk
   done
 }
 # GH/apk.pem: the key of the updates for apk, in the directory that ends with make-ahl

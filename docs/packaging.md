@@ -114,23 +114,26 @@ doas apk add -U ahl
 How they are made: `runtime/make-ahl repositories`, on one machine, from the packages of all distributions in `out/packages` (`repositories check` names the tools it needs; Fedora has them all). The directories
 are signed and go onto the update site (`make-ahl pages` takes them along); the packages stay files of the releases on GitHub.
 
-- A directory names the files at the release's own tag, and a release's files are never removed or replaced: a directory somebody read before the next release still finds its packages.
+- A directory names the files at the release's own tag (all but pacman's), and a release's files are never removed or replaced: a directory somebody read before the next release still finds its packages.
   So each release needs its packages in place before the directories (below).
 - apt knows only addresses below its source. `apt/mirrors.txt` (apt-transport-mirror) gives the directories one place and the packages another, so `ahl-android` is there once for Debian and both Ubuntus.
 - dnf and zypper read the same kind of directory. dnf takes the packages' address from it (`xml:base`); zypper does not, so its `ahl.repo` has the releases as the second address, where it looks
   for what the first lacks. `ahl-android` is there once for both.
 - apk knows no OpenPGP, but RSA keys: `ahl.rsa.pub` is the same key in the form it reads. Its directory (`Packages.adb`, apk 3) has a rule for the packages' addresses. An Alpine package does not say for which Alpine it is, so `make-ahl packages` names the file after it.
-- pacman knows a second place too (`CacheServer`), but one without the version in it: all of Arch's packages are at the one release with the tag `arch`, under names that have the version.
-- GitHub turns a `~` in a file's name into a dot. The files in `out/repositories/upload` have the names they get there.
+- pacman knows no address that changes with the version. Its directory lies in each release beside the packages it names, and pacman asks GitHub for the latest one (`releases/latest/download`):
+  so the two always fit together, but a directory read before a release finds its packages no more after it until `pacman -Sy`. `ahl.db` is x86_64's, another architecture has a name of its own (`ahl-aarch64.db`).
 - RPMs are signed themselves too: dnf's default is to check each package (`pkg_gpgcheck`). So are Arch's (pacman's default), with a `.sig` beside each. A `.deb` is covered by the directory's checksum.
-- `1.0.0-beta.2` is `1.0.0~beta.2` for apt, dnf and zypper and `1.0.0beta.2` for pacman, `1.0.0_beta2` for apk: each has it before `rc.1`, and that before `1.0.0`.
+- The version `2026.12.30-0002` is `2026.12.30.0002` in every distribution, as a `-` divides a package's version from the package's own number.
 - arm64: the directories take its packages in the same way (`aarch64` beside `x86_64`, apt in the same file), once they are in `out/packages`.
 
 `tests/packages/repositories.sh` tries it all in the VMs, against a GitHub made up in the VM: set up as above, installed, forgeries refused, updated with the system, removed.
 
 ## A release
 
-From a clone of the released state, without uncommitted changes, `VERSION` (`1.0.0-beta.1`, `1.0.0-rc.1`, `1.0.0`) and the metainfo's `<release>` (date; type `development` for a beta or rc, else `stable`) set, tag `vVERSION` (another one: `AHL_TAG`). The keys and what each
+The version is the date and the number of the day's build, `YEAR.MONTH.DAY-NUMBER` with four digits (`2026.12.30-0001`; up to 0999, for AHL Settings' version code). A build in development has
+`-dev+COMMIT` behind it and comes before the version itself.
+
+From a clone of the released state, without uncommitted changes, `VERSION` set, tag `vVERSION` (another one: `AHL_TAG`). The keys and what each
 variable means: [signing.md](signing.md).
 
 1. `export AHL_RELEASE=1 AHL_SIGN_KEYS=DIR AHL_UPDATE_KEY=FILE AHL_UPDATE_URL=https://jimbambuli.github.io/ahl` and AHL Settings' key
@@ -146,12 +149,16 @@ variable means: [signing.md](signing.md).
 6. `runtime/make-ahl pages`: the one update site of both architectures, with the package sources. It ends if a part of the other architecture is missing (its installations would
    lose their updates)
 7. start `out/ahl-x86_64.AppImage` (and `ahl-aarch64.AppImage` on an ARM machine)
-8. a release on GitHub with the state's tag and, from `out/`: for each architecture the AppImage with its `.asc`, `ahl-android-VERSION-ARCH.tar.zst` with its `.sha256` and `.asc`, everything in `repositories/upload/vVERSION` (the packages), everything in `sources/`, `ahl-VERSION-pages.tar` and
-   `ahl-VERSION-pages.tar.sha256`
-9. the files of `repositories/upload/arch` into the release with the tag `arch`, beside those of the versions before. The first time make it: a release of its own, not the latest one,
-   whose text says that it only holds pacman's files
-10. start the workflow "Publish updates" with the tag: from then on `AppImageUpdate` and the package managers get the release. It ends if something published now is missing in the new site,
-    or if a package its directories name is not at its address or is another file. Only now, so that nobody gets an update whose files or sources are not there yet
+8. a release on GitHub with the state's tag, as a draft until all its files are there, then published as the latest one (never as a pre-release: from then on pacman has it). From `out/`: for each
+   architecture the AppImage with its `.asc`, `ahl-android-VERSION-ARCH.tar.zst` with its `.sha256` and `.asc`, everything in `repositories/upload/vVERSION` (the packages, pacman's directory and
+   signatures), everything in `sources/`, `ahl-VERSION-pages.tar` and `ahl-VERSION-pages.tar.sha256`
+9. start the workflow "Publish updates" with the tag: from then on `AppImageUpdate` and the package managers get the release. It ends if something published now is missing in the new site,
+   or if a package its directories name is not at its address or is another file. Only now, so that nobody gets an update whose files or sources are not there yet
+
+Files that several versions of AHL are built from have releases of their own, each with the tag that its address names. Make them on GitHub as a pre-release, always: the latest release has to be one of AHL.
+
+- `webview-NAME`: the finished WebView ([webview.md](webview.md))
+- `virglrenderer-1.3.0`: `virglrenderer-1.3.0.tar.gz`, whose address and checksum are in `appimage/sources.sh`
 
 ## Licences
 

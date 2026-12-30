@@ -1,7 +1,7 @@
 #!/bin/bash
 # repositories.sh VMTOOL OUT SIGNER NAME...: the package sources of AHL: made in the VM SIGNER (sign.sh) from the packages run.sh left in OUT (ONLY=build), then in the VM of each distribution, one after
 # the other and from its clean state, set up, installed from, attacked, updated and removed (source.sh). VMTOOL as for run.sh; ONLY=sign or ONLY=check: that part
-VM=$1 OUT=$2 SIGNER=$3; shift 3; H=$(cd "$(dirname "$0")" && pwd) R=$(cd "$(dirname "$0")/../.." && pwd) V1=${V1:-1.0.0-beta.1} V2=${V2:-1.0.0-beta.2} rc=0
+VM=$1 OUT=$2 SIGNER=$3; shift 3; H=$(cd "$(dirname "$0")" && pwd) R=$(cd "$(dirname "$0")/../.." && pwd) V1=${V1:-2026.12.30-0001} V2=${V2:-2026.12.30-0002} rc=0
 git -C $R archive -o $OUT/runtime.tar HEAD
 if [ "$ONLY" != check ]; then
   rm -rf --one-file-system $OUT/packages $OUT/signed; mkdir -p $OUT/packages
@@ -13,7 +13,7 @@ fi
 [ "$ONLY" != sign ] || exit 0
 for n; do
   mkdir -p $OUT/$n; one=$OUT/$n/signed; rm -rf --one-file-system $one; cp -rl $OUT/signed $one   # (only this distribution's packages go into its VM)
-  own=$(for f in $OUT/$n/out/$V1/*; do echo "${f##*.}"; done | sort -u); find $one/*/upload -type f ! -name "*.$own" ! -name "*.$own.sig" -delete
+  own=$(for f in $OUT/$n/out/$V1/*; do echo "${f##*.}"; done | sort -u); find $one/*/upload -type f ! -name "*.$own" ! -name "*.$own.sig" ! -name '*.db*' -delete
   $VM clean $n && $VM start $n && $VM ready $n && $VM ssh $n mkdir -p in && $VM put $n $H/* $R/docs/packaging.md $one && $VM ssh $n bash in/source.sh $V1 $V2 < /dev/null 2>&1 | tee $OUT/$n/source.txt; r=${PIPESTATUS[0]}
   rm -rf --one-file-system $one $OUT/$n/sourcelog; $VM get $n log $OUT/$n/sourcelog
   [ -n "$KEEP" ] || { $VM stop $n; $VM clean $n; }
