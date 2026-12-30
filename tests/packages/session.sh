@@ -28,7 +28,7 @@ run $H || bad=1; front ahl.hello; run stop; left
 # an AppImage beside it
 printf '#!/bin/sh\n' > $HOME/ahl-x86_64.AppImage; ln -s $HOME/ahl-x86_64.AppImage $XDG_DATA_HOME/ahl.AppImage; echo x > $XDG_DATA_HOME/applications/io.github.Jimbambuli.AHL.desktop
 timeout 170 ahl > $O/out 2>&1 < /dev/null; chk "the AppImage beside it is named: $(grep -m1 'here twice' $O/out | cut -c1-120)" 'grep -q "here twice.*$HOME/ahl-x86_64.AppImage --uninstall" $O/out'
-rm $HOME/ahl-x86_64.AppImage; run stop; chk "a deleted AppImage's menu entry no longer hides the package's" '[ ! -L $XDG_DATA_HOME/ahl.AppImage ] && [ ! -e $XDG_DATA_HOME/applications/io.github.Jimbambuli.AHL.desktop ]'
-left
+run stop; rm $HOME/ahl-x86_64.AppImage; run || bad=1; chk "a deleted AppImage's menu entry no longer hides the package's" '[ ! -L $XDG_DATA_HOME/ahl.AppImage ] && [ ! -e $XDG_DATA_HOME/applications/io.github.Jimbambuli.AHL.desktop ]'
+run stop; left
 grep -aE 'Abort message|FATAL EXCEPTION|Fatal signal|ANR in' $XDG_DATA_HOME/ahl/log/*.log $XDG_DATA_HOME/ahl.outside/log/*.log | head -5 | cut -c1-200
 kill $W; exit $bad
