@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "dexopt": compiled code on the device-ART path as on a device, the broker started as ahl starts it (ahl world).
-# Installs hello, work and an app with a split, checks ART Service/artd compile them whole at the install and the update (odex/vdex), whatever the installer asks for, a first boot that compiles nothing, ProfileSaver profiles and the background dexopt job.
+# Installs hello, work and an app with a split, checks ART Service/artd make the code of a device's install and update (AOSP's filters: no profile, only verified), leave an app alone that was compiled whole, a first boot that compiles nothing, ProfileSaver profiles and the background dexopt job.
 # usage: dexopt.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
 rm -f $O/done $O/maps-*.txt   # of an earlier run in this OUTDIR (build keeps its log directory): the sandbox would end at once
@@ -42,38 +42,39 @@ for a in hello work; do
   sh activity start-activity -W -n $p/.Main > $O/start-$a.txt 2>&1
   sed -n 's/^TotalTime: /'$a' TotalTime /p' $O/start-$a.txt >> $O/times.txt
   sleep 2; maps $a; [ $a = hello ] && maps broker
-  # ART profiles no code that is compiled whole (ProfileSaver): the app as an install without code left it, used again
-  sh activity force-stop $p > /dev/null 2>&1; sh package compile -m verify -f $p > $O/verify-$a.txt 2>&1; code $p >> $O/verify-$a.txt
-  sh activity start-activity -W -n $p/.Main > /dev/null 2>&1; sleep 2
   : > $O/usr1-$p; for i in $(seq 100); do [ -s $AHL_APPS/$p/prof/primary.prof ] && break; sleep 0.1; done
   stat -c '%n %s' $AHL_APPS/$p/prof/* > $O/prof-$a.txt 2>&1
   sh activity force-stop $p > /dev/null 2>&1   # one app at a time
 done
-# a session with a split, then the same app as an update
+# a session with a split, compiled whole (speed) as AHL's installs of an earlier version were; later the same app as an update
 : > $O/split.txt
-for t in installed updated; do
+split() {
   id=$(sh package install-create -r 2>> $O/install-split.txt | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')
   for a in split split_de split_extra; do sh package install-write -S $(stat -c %s $B/$a.apk) $id $a.apk - < $B/$a.apk >> $O/install-split.txt 2>&1; done
   r=$(sh package install-commit $id 2>&1 | grep -oE 'Success|Failure.*')
-  echo "$t $r $(code $SP | tr '\n' ' ') files $(find $AHL_REG -path "*/$SP-*/oat/*.odex" -size +0 | wc -l)" >> $O/split.txt
-done
+  echo "$1 $r $(code $SP | tr '\n' ' ') files $(find $AHL_REG -path "*/$SP-*/oat/*.odex" -size +0 | wc -l)" >> $O/split.txt
+}
+split installed; sh package compile -m speed -f $SP > $O/speed-split.txt 2>&1; code $SP >> $O/speed-split.txt
 # ART Service's background dexopt job, run now as JobScheduler's shell command runs a job: its pass over the packages, then artd's cleanup
 sh jobscheduler run -f android 27873780 > $O/bgjob.txt 2>&1
 for i in $(seq 900); do grep -aq 'ArtService: jobExecution took to complete' $O/logcat.txt && break; sleep 0.1; done; sleep 1
 grep -a 'ActivityTaskManager: Displayed' $O/logcat.txt | sed 's/.*Displayed //' >> $O/times.txt
 for a in hello work; do sh package art dump ${PK[$a]} > $O/status-bg-$a.txt 2>&1; done; code $SP > $O/status-bg-split.txt
+split updated
 ls -lR $AHL_SYS/misc/profiles > $O/profiles.txt 2>&1
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 chk "the broker serves in the device ART" "grep -q 'broker: serving /' $O/broker.log"
-chk "every reason of an install compiles the app whole (pm.dexopt.install and the others: speed)" "[ \$(grep -cxE 'pm\.dexopt\.install(-fast|-bulk|-bulk-secondary|-bulk-downgraded|-bulk-secondary-downgraded)?=speed' $AHL_RUN/device/props.txt) = 6 ] && [ \$(grep -c '^pm\.dexopt\.install' $AHL_RUN/device/props.txt) = 6 ]"
-chk "an app with a feature split: base and split compiled whole at the install and at the update ($(tr '\n' ' ' < $O/split.txt))" \
-  "[ \$(grep -cE '^(installed|updated) Success .*base.apk \[status=speed\] \[reason=install\] .*files 2\$' $O/split.txt) = 2 ] && [ \$(grep -cE 'split_[^ ]*extra.apk \[status=speed\] \[reason=install\]' $O/split.txt) = 2 ]"
+# AOSP's values (build/make runtime_libart.mk), the product has none of its own: a second line of another partition would win
+chk "the filter of every reason is AOSP's ($(sed -n 's/^pm\.dexopt\.//p' $AHL_RUN/device/props.txt | sort | tr '\n' ' '))" \
+  "[ \"\$(grep '^pm\.dexopt\.' $AHL_RUN/device/props.txt | sort | tr '\n' ' ')\" = \"\$(grep -h '^pm\.dexopt\.' $T/device/system/build.prop | sort | tr '\n' ' ')\" ] && grep -qx 'pm.dexopt.install=speed-profile' $AHL_RUN/device/props.txt && grep -qx 'pm.dexopt.bg-dexopt=speed-profile' $AHL_RUN/device/props.txt && ! grep -q '^pm\.dexopt' $T/device/product/etc/build.prop"
+chk "an app with a feature split and no profile: base and split verified at the install and at the update ($(tr '\n' ' ' < $O/split.txt))" \
+  "[ \$(grep -cE '^(installed|updated) Success .*base.apk \[status=verify\] \[reason=install\] .*files 2\$' $O/split.txt) = 2 ] && [ \$(grep -cE 'split_[^ ]*extra.apk \[status=verify\] \[reason=install\]' $O/split.txt) = 2 ]"
 chk "ART Service's background dexopt job runs: its pass over the packages and artd's cleanup end without an error (the filter of each package is ART Service's: speed-profile with a profile, verify without)" \
   "grep -q 'Running job' $O/bgjob.txt && grep -aqE 'ArtService: Dexopting [0-9]+ packages with reason=bg-dexopt' $O/logcat.txt && grep -aq 'ArtService: jobExecution took to complete' $O/logcat.txt && ! grep -aq 'ArtService: Fatal error' $O/logcat.txt"
 for a in hello work; do p=${PK[$a]}
   chk "$a: installed through PackageManagerService" "grep -q '^Success' $O/install-$a.txt && grep -qx 'package:$p' $O/packages-$a.txt"
   chk "$a: its code next to the APK (oat/x86_64/base.odex, base.vdex)" "grep -q '/oat/x86_64/base.odex [1-9]' $O/oat-$a.txt && grep -q '/oat/x86_64/base.vdex [1-9]' $O/oat-$a.txt"
-  chk "$a: ART Service reports the code of the install, all of it compiled (speed)" "grep -qE 'base.apk' $O/status-$a.txt && grep -qE '\\[status=speed\\] \\[reason=install\\]' $O/status-$a.txt"
+  chk "$a: ART Service reports the code of the install, verified (no profile yet)" "grep -qE 'base.apk' $O/status-$a.txt && grep -qE '\\[status=verify\\] \\[reason=install\\]' $O/status-$a.txt"
   chk "$a: started through ActivityManagerService" "grep -q '^Status: ok' $O/start-$a.txt"
 done
 for a in hello work; do p=${PK[$a]}
@@ -82,8 +83,8 @@ done
 chk "no app fails to save its profile (no 'Failed to create temp profile file')" "! grep -aq 'Failed to create temp profile file' $O/logcat.txt $H/log/*.log"
 # hello's few methods give profman nothing to compile (its code stays verify)
 chk "work: artd reads its profile by the world's path and merges it into the reference profile" "grep -aq 'artd *: Opened FDs: [0-9]*:/data/misc/profiles/cur/0/${PK[work]}/primary.prof [0-9]*:/data/misc/profiles/ref/${PK[work]}/primary.prof' $O/logcat.txt && [ -s $AHL_SYS/misc/profiles/ref/${PK[work]}/primary.prof ]"
-chk "work, used and only verified: the background dexopt compiles it speed-profile (reason bg-dexopt)" "grep -q '\[status=verify\]' $O/verify-work.txt && grep -qE '\\[status=speed-profile\\] \\[reason=bg-dexopt' $O/status-bg-work.txt"
-chk "an app compiled whole: the background dexopt leaves its code" "grep -qE 'base.apk \[status=speed\] \[reason=install\]' $O/status-bg-split.txt"
+chk "work, used and only verified: the background dexopt compiles it speed-profile (reason bg-dexopt)" "grep -q '\[status=verify\]' $O/status-work.txt && grep -qE '\\[status=speed-profile\\] \\[reason=bg-dexopt' $O/status-bg-work.txt"
+chk "an app compiled whole (speed): the background dexopt leaves its code" "grep -qE 'base.apk \[status=speed\]' $O/speed-split.txt && grep -qE 'base.apk \[status=speed\]' $O/status-bg-split.txt"
 chk "artd started on its first lookup, dex2oat run by it" "grep -q 'hals: started artd' $O/broker.log && grep -aq 'artd *: Running dex2oat' $O/logcat.txt"
 chk "... in its domain artd (the label the ART APEX's image gives it)" "grep -q 'hals: started artd .* in u:r:artd:s0' $O/broker.log"
 # the world's first start: SystemServer's boot dexopt (first-boot) finds the code of every app of the read-only partitions beside it, made by the build

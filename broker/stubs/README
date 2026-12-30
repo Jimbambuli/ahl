@@ -5,5 +5,3 @@ own classes are used.
   AbstractMethodError (reply: exception) when called.
 - libcore/content/type/MimeMap: the methods of libcore's MimeMap (core-libart, not in the SDK jars of components/aosp.sh)
   that ahl.DesktopEntries uses.
-- com/android/server/art: the methods of ART Service's API for the system server (service-art.jar, not in the SDK jars) that
-  ahl.AppCode uses.
