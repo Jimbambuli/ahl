@@ -85,6 +85,9 @@ impl Props {
                 p.set(&format!("ro.lmk.psi_{k}_stall_ms"), "0");
             }
         }
+        // ART Service's work in the background leaves the desktop half of the machine's processors, whatever their number
+        let half = std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).max(1));
+        p.set("dalvik.vm.background-dex2oat-threads", half.to_string());
         // a CTS test world's adbd: its properties are in the tree's test part, which the package does not have
         if env("AHL_TEST_ADBD").is_some() {
             p.load(&device.join("test/adbd/build.prop"));
