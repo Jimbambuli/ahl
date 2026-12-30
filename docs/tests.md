@@ -58,6 +58,7 @@ The programs of the Linux side have their own tests: `cargo test` in `rust/` (ne
 | `tests/aosp-series.sh` | how patches are put on the AOSP tree and taken off again |
 | `tests/aosp-same.sh` | whether two patch series give the same AOSP tree: for work on the patches that must change nothing |
 | `tests/forks.sh` | that the end of a process is told that ended before its start was known |
+| `tests/pid.sh` | that a process that has the number of an ended one is not ended in its place |
 | `tests/zygote.sh` | that a refusal of the kernel counts as done for the zygote alone, not for an app |
 | `tests/seal.sh` | that a process confined as an isolated one changes nothing about a file, by no call |
 | `tests/cells.sh` | which parts of a window the composer shows where other windows' layers lie over it, also with very many layers |

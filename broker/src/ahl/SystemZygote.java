@@ -222,6 +222,7 @@ final class SystemZygote {
         AppZygote z;
         String real;
         int pid;   // of an app's: as seen here
+        Pid held;
         volatile boolean answered;
         byte[] message;   // of the native WebView zygote: the request for it, with which each sandbox forks its own
 
@@ -269,8 +270,9 @@ final class SystemZygote {
             try {
                 if (child.nativeOnly) child.app = SystemServices.ctx.getPackageManager().getApplicationInfo(pkg, 0);   // (it is told no app: it preloads its library at its start)
                 int inner = how.in(z);
-                int pid = inner > 0 ? outerPid(z.pid, inner) : -1;
-                if (pid <= 0) { D.log("system zygote: child zygote of " + pkg + ": the app's zygote answered " + inner); return -1; }
+                child.held = inner > 0 ? held(z.pid, inner) : null;
+                if (child.held == null) { D.log("system zygote: child zygote of " + pkg + ": the app's zygote answered " + inner); return -1; }
+                int pid = child.held.number;
                 child.z = z;
                 child.pid = pid;
                 child.real = z.sockets + CHILD_DIR.substring("/dev/socket/".length())
@@ -325,6 +327,7 @@ final class SystemZygote {
         child.z.childEnds.put(inner, () -> {
             D.log("system zygote: child zygote " + child.name + " ended");
             srv.closeAll();
+            child.held.close();
             new java.io.File(child.real).delete();
         });
     }
@@ -389,9 +392,10 @@ final class SystemZygote {
         Process process;
         long pid;
         long zygote;
+        private Pid zygoteHeld;
         private int starting;
         private long lastActive;
-        private boolean ended;
+        private volatile boolean ended;
         private final java.util.Set<String> isolatedServed = java.util.concurrent.ConcurrentHashMap.newKeySet();
         String sockets;   // its /dev/socket/ as seen here
         volatile String socket;    // its zygote's socket itself (held), whatever the app makes of the name
@@ -465,6 +469,9 @@ final class SystemZygote {
         }
         private void endSandbox(String why) {
             process.destroyForcibly();
+            if (zygoteHeld != null) zygoteHeld.close();
+            Child w = webView;
+            if (w != null) w.held.close();
             for (android.os.ParcelFileDescriptor h : new android.os.ParcelFileDescriptor[] {held, nativeHeld}) if (h != null) try { h.close(); } catch (java.io.IOException e) { }
             NUMBERS.clear(number);
             D.log("system zygote: " + name + " ended: " + why);
@@ -567,8 +574,7 @@ final class SystemZygote {
         }
         private static void killed(java.util.Collection<AppZygote> all) {
             List<Long> first = new ArrayList<>();
-            for (AppZygote z : all) if (z.zygote > 0) first.add(z.zygote);
-            for (long p : first) try { android.system.Os.kill((int) p, android.system.OsConstants.SIGKILL); } catch (android.system.ErrnoException e) { }
+            for (AppZygote z : all) if (z.zygoteHeld != null && z.zygoteHeld.runs()) { first.add(z.zygote); z.zygoteHeld.kill(); }
             gone(first);
         }
 
@@ -769,7 +775,13 @@ final class SystemZygote {
             for (long end = System.nanoTime() + START_S * 1000000000L; System.nanoTime() < end && socket == null && process.isAlive(); ) {
                 long zp = descendant(pid, "zygote64");
                 String s = "/proc/" + zp + "/root/dev/socket/zygote";
-                if (zp > 0 && new java.io.File(s).exists()) { zygote = zp; hold(s); break; }
+                if (zp > 0 && new java.io.File(s).exists()) {
+                    Pid p = Pid.of((int) zp);
+                    try { hold(s); }   // (still there: it is that one)
+                    catch (java.io.IOException | android.system.ErrnoException e) { if (p != null) p.close(); throw e; }
+                    zygoteHeld = p; zygote = zp;
+                    break;
+                }
                 Thread.sleep(20);
             }
             if (socket == null) {
@@ -923,7 +935,8 @@ final class SystemZygote {
             long p = child != null ? child.pid : nativeZygote();
             if (child == null) nativeRests = android.os.SystemClock.uptimeMillis() + NATIVE_REST_MS;
             D.warn("system zygote: the native " + (child != null ? "child zygote " + child.name : "zygote") + " of " + name + ", pid " + p + ", does not answer: killed");
-            if (p > 0) try { android.system.Os.kill((int) p, android.system.OsConstants.SIGKILL); } catch (android.system.ErrnoException e) { }
+            if (child != null) child.held.kill();
+            else if (p > 0) try { android.system.Os.kill((int) p, android.system.OsConstants.SIGKILL); } catch (android.system.ErrnoException e) { }
         }
         /** The program itself, the child of the process that waits for its start; -1: it does not run */
         private long nativeZygote() {
@@ -935,13 +948,13 @@ final class SystemZygote {
             return -1;
         }
 
-        private Child webView;
+        private volatile Child webView;
         private final Object webViewLock = new Object();
         /** This sandbox' own native WebView zygote, forked with ActivityManager's request for the one of the device (of) and confined as an app's (jni/appzygote_device.c). It has the WebView's library for the renderers of this app and ends with the sandbox. */
         Child webView(Child of) throws java.io.IOException {
             synchronized (webViewLock) {
-                if (webView != null && webView.name.equals(of.name) && StorageProgram.runs(webView.pid)) return webView;
-                if (webView != null) try { android.system.Os.kill(webView.pid, android.system.OsConstants.SIGKILL); } catch (android.system.ErrnoException e) { }   // another WebView's
+                if (webView != null && webView.name.equals(of.name) && webView.held.runs()) return webView;
+                if (webView != null) { webView.held.kill(); webView.held.close(); }   // another WebView's
                 webView = null;
                 Child c = new Child();
                 c.name = of.name;
@@ -951,10 +964,13 @@ final class SystemZygote {
                 c.real = sockets + CHILD_DIR.substring("/dev/socket/".length()) + of.name.substring(CHILD_DIR.length());
                 new java.io.File(c.real).delete();
                 int inner = NativeZygote.pid(askNative(of.message, null));
-                c.pid = inner > 0 ? outerPid(pid, inner) : -1;
-                if (c.pid <= 0) throw new java.io.IOException("the native zygote answered " + inner + " for the WebView zygote");
+                c.held = inner > 0 ? held(pid, inner) : null;
+                if (c.held == null) throw new java.io.IOException("the native zygote answered " + inner + " for the WebView zygote");
+                c.pid = c.held.number;
                 D.log("system zygote: WebView zygote of the sandbox of " + (uids == null ? "uid " + sandbox : "the system's packages") + ", pid " + inner + ", here " + c.pid);
-                return webView = c;
+                webView = c;
+                if (ended) c.held.close();   // (its sandbox meanwhile, and it with that)
+                return c;
             }
         }
 
@@ -1005,6 +1021,15 @@ final class SystemZygote {
     private static final String NATIVE_INIT = "zygote_next-ini";   // (15 characters of its name)
     private static String comm(long pid) {
         try { return java.nio.file.Files.readString(java.nio.file.Paths.get("/proc/" + pid + "/comm")).trim(); } catch (java.io.IOException e) { return ""; }
+    }
+
+    /** The process inner of the sandbox, null: it has ended */
+    private static Pid held(long sandbox, int inner) throws java.io.IOException {
+        int n = outerPid(sandbox, inner);
+        Pid p = n > 0 ? Pid.of(n) : null;
+        if (p == null || outerPid(sandbox, inner) == n) return p;
+        p.close();   // the number was another's by then
+        return null;
     }
 
     private static int outerPid(long zygote, int inner) throws java.io.IOException {
