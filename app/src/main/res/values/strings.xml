@@ -3,8 +3,8 @@
     <string name="back">Back</string>
     <string name="search">Search apps</string>
     <string name="install_apk">Install APK</string>
-    <string name="no_file_picker">No file picker in the system: cannot choose an APK file.</string>
-    <string name="no_system_page">No page of the system for this: the system has no activity that shows it.</string>
+    <string name="no_file_picker">File selection is not available.</string>
+    <string name="no_system_page">Android has no page for this.</string>
     <string name="sort">Sort</string>
     <string name="sort_name">Name</string>
     <string name="sort_installed">Last installed</string>
@@ -83,7 +83,7 @@
     <string name="limits">AHL runs with limits: %1$s.</string>
     <string name="limit_sound">no sound (no PipeWire or PulseAudio)</string>
     <string name="limit_gpu">no graphics acceleration (no GPU)</string>
-    <string name="limit_isolated">reduced protection of isolated processes</string>
+    <string name="limit_isolated">web pages in apps less well protected</string>
     <string name="limit_apps">apps with internet access less well separated from the desktop</string>
     <string name="report">Error report</string>
     <string name="report_text">A zip with the versions of AHL and Android, the system\'s features, the logs and the crashes. Your home folder, user name, computer name, passwords, e-mail and network addresses are removed as far as AHL recognises them; an app\'s log can still hold personal data. The world\'s report names every installed app. Check it before you share it:</string>
@@ -95,11 +95,9 @@
     <string name="open_logs">Open log folder</string>
     <string name="cannot_open_logs">Cannot open the log folder</string>
     <string name="crashed">%1$s ended unexpectedly.</string>
-    <string name="exit_10">Exit code 10: crash (an exception the app did not catch)</string>
-    <string name="sig_segv">Program error (SIGSEGV)</string>
-    <string name="sig_abrt">SIGABRT: aborted by the runtime or a library</string>
-    <string name="sig_other">Signal %1$d</string>
-    <string name="crash_anr">Not responding: Android ended the app (ANR)</string>
+    <string name="exit_10">The app crashed.</string>
+    <string name="sig_other">The app crashed (signal %1$d).</string>
+    <string name="crash_anr">The app no longer responded. Android ended it.</string>
     <string name="crash_low_memory">Android ended the app while you used it: too little memory</string>
     <string name="menu_entry">Menu entry</string>
     <string name="menu_add">Add to menu</string>
@@ -376,7 +374,7 @@
     <string name="perf_window_value">%1$s px · %2$s× · %3$s Hz</string>
     <string name="perf_more">Network, storage, stability, background</string>
     <string name="perf_network">Network</string>
-    <string name="perf_network_none">Not counted per app: AHL keeps no traffic statistics (Android\'s NetworkStats is not part of the world)</string>
+    <string name="perf_network_none">Not counted per app</string>
     <string name="perf_storage">Storage (app, data, cache)</string>
     <string name="perf_storage_value">%1$s · %2$s · %3$s</string>
     <string name="perf_crashes">Crashes and hangs (Java, native, not responding)</string>
@@ -503,7 +501,7 @@
     <string name="storage_cache">Cache</string>
     <string name="storage_clear_all">Clear the cache of all apps</string>
     <string name="storage_clear_all_text">Frees %1$s. The apps\' data stays.</string>
-    <string name="storage_world_cache">The world\'s own cache</string>
+    <string name="storage_world_cache">AHL\'s own cache</string>
     <string name="storage_world_cache_text">The compiled code of all apps, with a restart: on the page Troubleshooting</string>
     <string name="storage_clearing">Clearing the cache…</string>
     <string name="storage_cleared">Caches cleared. Apps: %1$d</string>
@@ -511,10 +509,10 @@
     <string name="storage_no_apps">No installed apps.</string>
     <string name="storage_backup">Backup</string>
     <string name="storage_where">Where AHL keeps the data</string>
-    <string name="storage_backup_text">All apps\' data of this world lies in this folder on the desktop. To back it up, close AHL and copy the folder, or include it in the desktop\'s backup program.</string>
+    <string name="storage_backup_text">All apps\' data lies in this folder. Quit AHL before you copy it by hand.</string>
     <string name="storage_android_backup">Android\'s own backup</string>
-    <string name="storage_android_backup_yes">Part of this world</string>
-    <string name="storage_android_backup_no">Not part of this world</string>
+    <string name="storage_android_backup_yes">Available</string>
+    <string name="storage_android_backup_no">Not available</string>
     <string name="storage_android_backup_text">Android\'s own backup saves an app\'s data to a backup provider (such as Google or Seedvault). Without one, the folder above is the backup.</string>
     <string name="app_storage">Storage</string>
     <string name="app_clear_cache">Clear the cache</string>

@@ -3,8 +3,8 @@
     <string name="back">Zurück</string>
     <string name="search">Apps suchen</string>
     <string name="install_apk">APK installieren</string>
-    <string name="no_file_picker">Keine Dateiauswahl im System: APK-Datei kann nicht gewählt werden.</string>
-    <string name="no_system_page">Keine Seite des Systems dafür: keine Aktivität im System zeigt sie.</string>
+    <string name="no_file_picker">Die Dateiauswahl ist nicht verfügbar.</string>
+    <string name="no_system_page">Android hat dafür keine Seite.</string>
     <string name="sort">Sortieren</string>
     <string name="sort_name">Name</string>
     <string name="sort_installed">Zuletzt installiert</string>
@@ -83,7 +83,7 @@
     <string name="limits">AHL läuft mit Einschränkungen: %1$s.</string>
     <string name="limit_sound">kein Ton (weder PipeWire noch PulseAudio)</string>
     <string name="limit_gpu">keine Grafikbeschleunigung (keine GPU)</string>
-    <string name="limit_isolated">reduzierter Schutz isolierter Prozesse</string>
+    <string name="limit_isolated">Webseiten in Apps weniger gut geschützt</string>
     <string name="limit_apps">Apps mit Internetzugriff weniger gut vom Desktop getrennt</string>
     <string name="report">Fehlerbericht</string>
     <string name="report_text">Er enthält die Versionen von AHL und Android, die Funktionen des Systems, die Protokolle und die Abstürze. Ihr Home-Ordner, Ihr Benutzername, der Computername, Passwörter, E-Mail- und Netzwerkadressen sind entfernt, soweit AHL sie erkennt; das Protokoll einer App kann trotzdem Persönliches enthalten. Der Bericht über AHL nennt alle installierten Apps. Prüfen Sie ihn, bevor Sie ihn teilen:</string>
@@ -95,11 +95,9 @@
     <string name="open_logs">Protokollordner öffnen</string>
     <string name="cannot_open_logs">Protokollordner kann nicht geöffnet werden</string>
     <string name="crashed">%1$s wurde unerwartet beendet.</string>
-    <string name="exit_10">Exit-Code 10: Absturz (eine Ausnahme, die die App nicht abgefangen hat)</string>
-    <string name="sig_segv">Programmfehler (SIGSEGV)</string>
-    <string name="sig_abrt">SIGABRT: Abbruch durch die Laufzeit oder eine Bibliothek</string>
-    <string name="sig_other">Signal %1$d</string>
-    <string name="crash_anr">Reagiert nicht: Android hat die App beendet (ANR)</string>
+    <string name="exit_10">Die App ist abgestürzt.</string>
+    <string name="sig_other">Die App ist abgestürzt (Signal %1$d).</string>
+    <string name="crash_anr">Die App reagierte nicht mehr. Android hat sie beendet.</string>
     <string name="crash_low_memory">Android hat die App während der Nutzung beendet: zu wenig Speicher</string>
     <string name="menu_entry">Menüeintrag</string>
     <string name="menu_add">Zum Menü hinzufügen</string>
@@ -370,7 +368,7 @@
     <string name="perf_window_value">%1$s px · %2$s× · %3$s Hz</string>
     <string name="perf_more">Netzwerk, Speicherplatz, Stabilität, Hintergrund</string>
     <string name="perf_network">Netzwerk</string>
-    <string name="perf_network_none">Nicht pro App gezählt: AHL führt keine Verkehrsstatistik (NetworkStats von Android gehört nicht zur Welt)</string>
+    <string name="perf_network_none">Nicht pro App gezählt</string>
     <string name="perf_storage">Speicherplatz (App, Daten, Cache)</string>
     <string name="perf_storage_value">%1$s · %2$s · %3$s</string>
     <string name="perf_crashes">Abstürze und Hänger (Java, nativ, reagiert nicht)</string>
@@ -429,7 +427,7 @@
     <string name="perf_no_modes">Die Spielmodi von Android sind hier nicht verfügbar</string>
     <string name="perf_history">Verlauf</string>
     <string name="perf_all">alle anzeigen</string>
-    <string name="perf_no_history">Noch keine Aufzeichnung. «Aufzeichnen» misst, während du die App benutzt, auch wenn dieses Fenster zu ist.</string>
+    <string name="perf_no_history">Noch keine Aufzeichnung. „Aufzeichnen“ misst, während du die App benutzt, auch wenn dieses Fenster zu ist.</string>
     <string name="perf_details">Einzelheiten</string>
     <string name="perf_details_text">Ton, Start, Speicherplatz, Abstürze, Hintergrund, Energie</string>
     <string name="perf_save">Als Bild speichern</string>
@@ -493,7 +491,7 @@
     <string name="storage_cache">Cache</string>
     <string name="storage_clear_all">Cache aller Apps leeren</string>
     <string name="storage_clear_all_text">Gibt %1$s frei. Die Daten der Apps bleiben.</string>
-    <string name="storage_world_cache">Eigener Cache der Welt</string>
+    <string name="storage_world_cache">Eigener Cache von AHL</string>
     <string name="storage_world_cache_text">Der kompilierte Code aller Apps, mit Neustart: auf der Seite Fehlersuche</string>
     <string name="storage_clearing">Cache wird geleert…</string>
     <string name="storage_cleared">Caches geleert. Apps: %1$d</string>
@@ -501,10 +499,10 @@
     <string name="storage_no_apps">Keine installierten Apps.</string>
     <string name="storage_backup">Sicherung</string>
     <string name="storage_where">Wo AHL die Daten ablegt</string>
-    <string name="storage_backup_text">Alle Daten der Apps dieser Welt liegen in diesem Ordner auf dem Desktop. Zum Sichern AHL beenden und den Ordner kopieren oder ins Sicherungsprogramm des Desktops aufnehmen.</string>
+    <string name="storage_backup_text">In diesem Ordner liegen die Daten aller Apps. Vor dem Kopieren von Hand AHL beenden.</string>
     <string name="storage_android_backup">Androids eigene Sicherung</string>
-    <string name="storage_android_backup_yes">In dieser Welt vorhanden</string>
-    <string name="storage_android_backup_no">Nicht Teil dieser Welt</string>
+    <string name="storage_android_backup_yes">Vorhanden</string>
+    <string name="storage_android_backup_no">Nicht vorhanden</string>
     <string name="storage_android_backup_text">Androids eigene Sicherung legt die Daten einer App bei einem Sicherungsanbieter ab (etwa Google oder Seedvault). Ohne einen solchen ist der Ordner oben die Sicherung.</string>
     <string name="app_storage">Speicher</string>
     <string name="app_clear_cache">Cache leeren</string>

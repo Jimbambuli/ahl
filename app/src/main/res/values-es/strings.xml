@@ -3,8 +3,8 @@
     <string name="back">Atrás</string>
     <string name="search">Buscar aplicaciones</string>
     <string name="install_apk">Instalar APK</string>
-    <string name="no_file_picker">No hay selector de archivos en el sistema: no se puede elegir un archivo APK.</string>
-    <string name="no_system_page">No hay ninguna página del sistema para esto: ninguna actividad del sistema la muestra.</string>
+    <string name="no_file_picker">El selector de archivos no está disponible.</string>
+    <string name="no_system_page">Android no tiene una página para esto.</string>
     <string name="sort">Ordenar</string>
     <string name="sort_name">Nombre</string>
     <string name="sort_installed">Última instalación</string>
@@ -85,7 +85,7 @@
     <string name="limits">AHL funciona con limitaciones: %1$s.</string>
     <string name="limit_sound">sin sonido (sin PipeWire ni PulseAudio)</string>
     <string name="limit_gpu">sin aceleración gráfica (sin GPU)</string>
-    <string name="limit_isolated">protección reducida de los procesos aislados</string>
+    <string name="limit_isolated">páginas web de las apps menos protegidas</string>
     <string name="limit_apps">apps con acceso a internet peor separadas del escritorio</string>
     <string name="report">Informe de errores</string>
     <string name="report_text">Un zip con las versiones de AHL y Android, las funciones del sistema, los registros y los cierres. Se quitan tu carpeta personal, tu nombre de usuario, el nombre del ordenador, las contraseñas y las direcciones de correo y de red en la medida en que AHL las reconoce; el registro de una app aún puede contener datos personales. El informe de AHL nombra todas las apps instaladas. Revísalo antes de compartirlo:</string>
@@ -97,11 +97,9 @@
     <string name="open_logs">Abrir carpeta de registros</string>
     <string name="cannot_open_logs">No se puede abrir la carpeta de registros</string>
     <string name="crashed">%1$s se cerró inesperadamente.</string>
-    <string name="exit_10">Código de salida 10: fallo (una excepción que la app no capturó)</string>
-    <string name="sig_segv">Error del programa (SIGSEGV)</string>
-    <string name="sig_abrt">SIGABRT: abortada por el entorno de ejecución o una biblioteca</string>
-    <string name="sig_other">Señal %1$d</string>
-    <string name="crash_anr">No responde: Android cerró la aplicación (ANR)</string>
+    <string name="exit_10">La app se ha cerrado por un error.</string>
+    <string name="sig_other">La app se ha cerrado por un error (señal %1$d).</string>
+    <string name="crash_anr">La app dejó de responder. Android la cerró.</string>
     <string name="crash_low_memory">Android cerró la aplicación mientras la usabas: memoria insuficiente</string>
     <string name="menu_entry">Entrada del menú</string>
     <string name="menu_add">Añadir al menú</string>
@@ -372,7 +370,7 @@
     <string name="perf_window_value">%1$s px · %2$s× · %3$s Hz</string>
     <string name="perf_more">Red, almacenamiento, estabilidad, segundo plano</string>
     <string name="perf_network">Red</string>
-    <string name="perf_network_none">No se cuenta por app: AHL no lleva estadísticas de tráfico (NetworkStats de Android no forma parte del mundo)</string>
+    <string name="perf_network_none">No se cuenta por app</string>
     <string name="perf_storage">Almacenamiento (app, datos, caché)</string>
     <string name="perf_storage_value">%1$s · %2$s · %3$s</string>
     <string name="perf_crashes">Cierres y bloqueos (Java, nativos, sin respuesta)</string>
@@ -495,7 +493,7 @@
     <string name="storage_cache">Caché</string>
     <string name="storage_clear_all">Vaciar la caché de todas las apps</string>
     <string name="storage_clear_all_text">Libera %1$s. Los datos de las apps se conservan.</string>
-    <string name="storage_world_cache">Caché propia del mundo</string>
+    <string name="storage_world_cache">Caché propia de AHL</string>
     <string name="storage_world_cache_text">El código compilado de todas las apps, con reinicio: en la página Solución de problemas</string>
     <string name="storage_clearing">Vaciando la caché…</string>
     <string name="storage_cleared">Cachés vaciadas. Apps: %1$d</string>
@@ -503,10 +501,10 @@
     <string name="storage_no_apps">No hay apps instaladas.</string>
     <string name="storage_backup">Copia de seguridad</string>
     <string name="storage_where">Dónde guarda AHL los datos</string>
-    <string name="storage_backup_text">Todos los datos de las apps de este mundo están en esta carpeta del escritorio. Para copiarlos, cierra AHL y copia la carpeta, o inclúyela en el programa de copias del escritorio.</string>
+    <string name="storage_backup_text">En esta carpeta están los datos de todas las apps. Antes de copiarla a mano, cierra AHL.</string>
     <string name="storage_android_backup">Copia de seguridad propia de Android</string>
-    <string name="storage_android_backup_yes">Disponible en este mundo</string>
-    <string name="storage_android_backup_no">No forma parte de este mundo</string>
+    <string name="storage_android_backup_yes">Disponible</string>
+    <string name="storage_android_backup_no">No disponible</string>
     <string name="storage_android_backup_text">La copia propia de Android guarda los datos de una app en un proveedor de copias (como Google o Seedvault). Sin proveedor, la carpeta de arriba es la copia.</string>
     <string name="app_storage">Almacenamiento</string>
     <string name="app_clear_cache">Vaciar la caché</string>

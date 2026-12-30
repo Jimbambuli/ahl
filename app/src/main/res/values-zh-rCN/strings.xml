@@ -3,8 +3,8 @@
     <string name="back">返回</string>
     <string name="search">搜索应用</string>
     <string name="install_apk">安装 APK</string>
-    <string name="no_file_picker">系统中没有文件选择器：无法选择 APK 文件。</string>
-    <string name="no_system_page">系统中没有对应页面：系统中没有可显示它的活动。</string>
+    <string name="no_file_picker">文件选择不可用。</string>
+    <string name="no_system_page">Android 没有对应的页面。</string>
     <string name="sort">排序</string>
     <string name="sort_name">名称</string>
     <string name="sort_installed">最近安装</string>
@@ -81,7 +81,7 @@
     <string name="limits">AHL 在受限状态下运行：%1$s。</string>
     <string name="limit_sound">没有声音(没有 PipeWire 或 PulseAudio)</string>
     <string name="limit_gpu">没有图形加速(没有 GPU)</string>
-    <string name="limit_isolated">隔离进程的保护降低</string>
+    <string name="limit_isolated">应用中的网页保护较弱</string>
     <string name="limit_apps">可访问互联网的应用与桌面的隔离较弱</string>
     <string name="report">错误报告</string>
     <string name="report_text">一个 zip，包含 AHL 和 Android 的版本、系统的功能、日志和崩溃。您的主文件夹、用户名、计算机名、密码、电子邮件地址和网络地址已在 AHL 能识别的范围内移除；应用的日志仍可能包含个人数据。AHL 的报告会列出所有已安装的应用。分享前请先检查：</string>
@@ -93,11 +93,9 @@
     <string name="open_logs">打开日志文件夹</string>
     <string name="cannot_open_logs">无法打开日志文件夹</string>
     <string name="crashed">%1$s 意外退出。</string>
-    <string name="exit_10">退出代码 10：崩溃（应用未捕获的异常）</string>
-    <string name="sig_segv">程序错误（SIGSEGV）</string>
-    <string name="sig_abrt">SIGABRT：被运行时或库中止</string>
-    <string name="sig_other">信号 %1$d</string>
-    <string name="crash_anr">无响应：Android 已结束该应用 (ANR)</string>
+    <string name="exit_10">应用已崩溃。</string>
+    <string name="sig_other">应用已崩溃（信号 %1$d）。</string>
+    <string name="crash_anr">应用不再响应，Android 已将其关闭。</string>
     <string name="crash_low_memory">使用期间 Android 结束了该应用：内存不足</string>
     <string name="menu_entry">菜单项</string>
     <string name="menu_add">添加到菜单</string>
@@ -368,7 +366,7 @@
     <string name="perf_window_value">%1$s px · %2$s× · %3$s Hz</string>
     <string name="perf_more">网络、存储、稳定性、后台</string>
     <string name="perf_network">网络</string>
-    <string name="perf_network_none">不按应用统计：AHL 不保存流量统计（Android 的 NetworkStats 不属于这个世界）</string>
+    <string name="perf_network_none">不按应用统计</string>
     <string name="perf_storage">存储（应用、数据、缓存）</string>
     <string name="perf_storage_value">%1$s · %2$s · %3$s</string>
     <string name="perf_crashes">崩溃和卡死（Java、原生、无响应）</string>
@@ -491,7 +489,7 @@
     <string name="storage_cache">缓存</string>
     <string name="storage_clear_all">清除所有应用的缓存</string>
     <string name="storage_clear_all_text">释放 %1$s。应用的数据保留。</string>
-    <string name="storage_world_cache">世界自身的缓存</string>
+    <string name="storage_world_cache">AHL 自身的缓存</string>
     <string name="storage_world_cache_text">所有应用的编译代码(会重启):在“故障排除”页面</string>
     <string name="storage_clearing">正在清除缓存…</string>
     <string name="storage_cleared">缓存已清除。应用数:%1$d</string>
@@ -499,10 +497,10 @@
     <string name="storage_no_apps">没有已安装的应用。</string>
     <string name="storage_backup">备份</string>
     <string name="storage_where">AHL 保存数据的位置</string>
-    <string name="storage_backup_text">此世界所有应用的数据都在桌面上的这个文件夹中。要备份,请关闭 AHL 并复制该文件夹,或将其加入桌面的备份程序。</string>
+    <string name="storage_backup_text">此文件夹包含所有应用的数据。手动复制前请先退出 AHL。</string>
     <string name="storage_android_backup">Android 自带的备份</string>
-    <string name="storage_android_backup_yes">此世界中可用</string>
-    <string name="storage_android_backup_no">不属于此世界</string>
+    <string name="storage_android_backup_yes">可用</string>
+    <string name="storage_android_backup_no">不可用</string>
     <string name="storage_android_backup_text">Android 自带的备份会把应用的数据存到备份提供方(例如 Google 或 Seedvault)。没有提供方时,上面的文件夹就是备份。</string>
     <string name="app_storage">存储</string>
     <string name="app_clear_cache">清除缓存</string>

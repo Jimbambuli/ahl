@@ -3,8 +3,8 @@
     <string name="back">戻る</string>
     <string name="search">アプリを検索</string>
     <string name="install_apk">APK をインストール</string>
-    <string name="no_file_picker">システムにファイル選択がありません: APK ファイルを選べません。</string>
-    <string name="no_system_page">このためのシステムのページがありません: 表示するシステムのアクティビティがありません。</string>
+    <string name="no_file_picker">ファイル選択を利用できません。</string>
+    <string name="no_system_page">Android にはこのためのページがありません。</string>
     <string name="sort">並べ替え</string>
     <string name="sort_name">名前</string>
     <string name="sort_installed">最終インストール</string>
@@ -81,7 +81,7 @@
     <string name="limits">AHL は制限付きで動作しています: %1$s。</string>
     <string name="limit_sound">音声なし(PipeWire / PulseAudio なし)</string>
     <string name="limit_gpu">グラフィックアクセラレーションなし(GPU なし)</string>
-    <string name="limit_isolated">分離プロセスの保護が低下しています</string>
+    <string name="limit_isolated">アプリ内のウェブページの保護が弱くなっています</string>
     <string name="limit_apps">インターネットにアクセスできるアプリとデスクトップの分離が弱くなっています</string>
     <string name="report">エラーレポート</string>
     <string name="report_text">AHL と Android のバージョン、システムの機能、ログ、クラッシュを含む zip です。ホームフォルダー、ユーザー名、コンピューター名、パスワード、メールアドレス、ネットワークアドレスは、AHL が認識できる範囲で削除されています。アプリのログには個人情報が残っている場合があります。AHL のレポートにはインストール済みのすべてのアプリ名が含まれます。共有する前に確認してください:</string>
@@ -93,11 +93,9 @@
     <string name="open_logs">ログフォルダーを開く</string>
     <string name="cannot_open_logs">ログフォルダーを開けません</string>
     <string name="crashed">%1$s が予期せず終了しました。</string>
-    <string name="exit_10">終了コード 10: クラッシュ（アプリが捕捉しなかった例外）</string>
-    <string name="sig_segv">プログラムエラー (SIGSEGV)</string>
-    <string name="sig_abrt">SIGABRT: ランタイムまたはライブラリによる中止</string>
-    <string name="sig_other">シグナル %1$d</string>
-    <string name="crash_anr">応答なし: Android がアプリを終了しました (ANR)</string>
+    <string name="exit_10">アプリがクラッシュしました。</string>
+    <string name="sig_other">アプリがクラッシュしました（シグナル %1$d）。</string>
+    <string name="crash_anr">アプリが応答しなくなったため、Android が終了しました。</string>
     <string name="crash_low_memory">使用中に Android がアプリを終了しました: メモリ不足</string>
     <string name="menu_entry">メニュー項目</string>
     <string name="menu_add">メニューに追加</string>
@@ -368,7 +366,7 @@
     <string name="perf_window_value">%1$s px · %2$s× · %3$s Hz</string>
     <string name="perf_more">ネットワーク、ストレージ、安定性、バックグラウンド</string>
     <string name="perf_network">ネットワーク</string>
-    <string name="perf_network_none">アプリごとには集計されません: AHL はトラフィック統計を保持しません（Android の NetworkStats はこの世界の一部ではありません）</string>
+    <string name="perf_network_none">アプリごとには集計されません</string>
     <string name="perf_storage">ストレージ（アプリ、データ、キャッシュ）</string>
     <string name="perf_storage_value">%1$s · %2$s · %3$s</string>
     <string name="perf_crashes">クラッシュとハング（Java、ネイティブ、応答なし）</string>
@@ -491,7 +489,7 @@
     <string name="storage_cache">キャッシュ</string>
     <string name="storage_clear_all">すべてのアプリのキャッシュを消去</string>
     <string name="storage_clear_all_text">%1$s を解放します。アプリのデータは残ります。</string>
-    <string name="storage_world_cache">ワールド自身のキャッシュ</string>
+    <string name="storage_world_cache">AHL 自身のキャッシュ</string>
     <string name="storage_world_cache_text">全アプリのコンパイル済みコード(再起動あり):「トラブルシューティング」ページ</string>
     <string name="storage_clearing">キャッシュを消去しています…</string>
     <string name="storage_cleared">キャッシュを消去しました。アプリ数: %1$d</string>
@@ -499,10 +497,10 @@
     <string name="storage_no_apps">インストール済みのアプリはありません。</string>
     <string name="storage_backup">バックアップ</string>
     <string name="storage_where">AHL がデータを置く場所</string>
-    <string name="storage_backup_text">このワールドのすべてのアプリのデータは、デスクトップ上のこのフォルダにあります。バックアップするには AHL を終了してフォルダをコピーするか、デスクトップのバックアッププログラムに含めてください。</string>
+    <string name="storage_backup_text">このフォルダにすべてのアプリのデータがあります。手動でコピーする前に AHL を終了してください。</string>
     <string name="storage_android_backup">Android 標準のバックアップ</string>
-    <string name="storage_android_backup_yes">このワールドで利用可能</string>
-    <string name="storage_android_backup_no">このワールドには含まれません</string>
+    <string name="storage_android_backup_yes">利用可能</string>
+    <string name="storage_android_backup_no">利用不可</string>
     <string name="storage_android_backup_text">Android 標準のバックアップは、アプリのデータをバックアップ プロバイダ(Google や Seedvault など)に保存します。プロバイダがなければ、上のフォルダがバックアップです。</string>
     <string name="app_storage">ストレージ</string>
     <string name="app_clear_cache">キャッシュを消去</string>

@@ -3,8 +3,8 @@
     <string name="back">Terug</string>
     <string name="search">Apps zoeken</string>
     <string name="install_apk">APK installeren</string>
-    <string name="no_file_picker">Geen bestandskiezer in het systeem: kan geen APK-bestand kiezen.</string>
-    <string name="no_system_page">Geen pagina van het systeem hiervoor: geen activiteit van het systeem toont die.</string>
+    <string name="no_file_picker">De bestandskiezer is niet beschikbaar.</string>
+    <string name="no_system_page">Android heeft hier geen pagina voor.</string>
     <string name="sort">Sorteren</string>
     <string name="sort_name">Naam</string>
     <string name="sort_installed">Laatst geïnstalleerd</string>
@@ -83,7 +83,7 @@
     <string name="limits">AHL draait met beperkingen: %1$s.</string>
     <string name="limit_sound">geen geluid (geen PipeWire of PulseAudio)</string>
     <string name="limit_gpu">geen grafische versnelling (geen GPU)</string>
-    <string name="limit_isolated">verminderde bescherming van geïsoleerde processen</string>
+    <string name="limit_isolated">webpagina\'s in apps minder goed beschermd</string>
     <string name="limit_apps">apps met internettoegang minder goed van het bureaublad gescheiden</string>
     <string name="report">Foutrapport</string>
     <string name="report_text">Een zip met de versies van AHL en Android, de functies van het systeem, de logboeken en de crashes. Je thuismap, gebruikersnaam, computernaam, wachtwoorden, e-mail- en netwerkadressen zijn verwijderd voor zover AHL ze herkent; het logboek van een app kan nog steeds persoonlijke gegevens bevatten. Het rapport over AHL noemt alle geïnstalleerde apps. Controleer het voordat je het deelt:</string>
@@ -95,11 +95,9 @@
     <string name="open_logs">Logboekmap openen</string>
     <string name="cannot_open_logs">Kan de logboekmap niet openen</string>
     <string name="crashed">%1$s is onverwacht gestopt.</string>
-    <string name="exit_10">Afsluitcode 10: crash (een uitzondering die de app niet heeft opgevangen)</string>
-    <string name="sig_segv">Programmafout (SIGSEGV)</string>
-    <string name="sig_abrt">SIGABRT: afgebroken door de runtime of een bibliotheek</string>
-    <string name="sig_other">Signaal %1$d</string>
-    <string name="crash_anr">Reageert niet: Android heeft de app beëindigd (ANR)</string>
+    <string name="exit_10">De app is gecrasht.</string>
+    <string name="sig_other">De app is gecrasht (signaal %1$d).</string>
+    <string name="crash_anr">De app reageerde niet meer. Android heeft hem gesloten.</string>
     <string name="crash_low_memory">Android heeft de app tijdens gebruik beëindigd: te weinig geheugen</string>
     <string name="menu_entry">Menu-item</string>
     <string name="menu_add">Aan menu toevoegen</string>
@@ -370,7 +368,7 @@
     <string name="perf_window_value">%1$s px · %2$s× · %3$s Hz</string>
     <string name="perf_more">Netwerk, opslag, stabiliteit, achtergrond</string>
     <string name="perf_network">Netwerk</string>
-    <string name="perf_network_none">Niet per app geteld: AHL houdt geen verkeersstatistieken bij (NetworkStats van Android maakt geen deel uit van de wereld)</string>
+    <string name="perf_network_none">Niet per app geteld</string>
     <string name="perf_storage">Opslag (app, gegevens, cache)</string>
     <string name="perf_storage_value">%1$s · %2$s · %3$s</string>
     <string name="perf_crashes">Crashes en vastlopers (Java, native, reageert niet)</string>
@@ -493,7 +491,7 @@
     <string name="storage_cache">Cache</string>
     <string name="storage_clear_all">Cache van alle apps wissen</string>
     <string name="storage_clear_all_text">Maakt %1$s vrij. De gegevens van de apps blijven.</string>
-    <string name="storage_world_cache">Eigen cache van de wereld</string>
+    <string name="storage_world_cache">Eigen cache van AHL</string>
     <string name="storage_world_cache_text">De gecompileerde code van alle apps, met herstart: op de pagina Probleemoplossing</string>
     <string name="storage_clearing">Cache wordt gewist…</string>
     <string name="storage_cleared">Caches gewist. Apps: %1$d</string>
@@ -501,10 +499,10 @@
     <string name="storage_no_apps">Geen geïnstalleerde apps.</string>
     <string name="storage_backup">Back-up</string>
     <string name="storage_where">Waar AHL de gegevens bewaart</string>
-    <string name="storage_backup_text">Alle gegevens van de apps van deze wereld staan in deze map op de desktop. Sluit AHL en kopieer de map om een back-up te maken, of neem haar op in het back-upprogramma van de desktop.</string>
+    <string name="storage_backup_text">In deze map staan de gegevens van alle apps. Sluit AHL voordat je de map zelf kopieert.</string>
     <string name="storage_android_backup">Eigen back-up van Android</string>
-    <string name="storage_android_backup_yes">In deze wereld aanwezig</string>
-    <string name="storage_android_backup_no">Geen onderdeel van deze wereld</string>
+    <string name="storage_android_backup_yes">Beschikbaar</string>
+    <string name="storage_android_backup_no">Niet beschikbaar</string>
     <string name="storage_android_backup_text">De eigen back-up van Android bewaart de gegevens van een app bij een back-upaanbieder (zoals Google of Seedvault). Zonder aanbieder is de map hierboven de back-up.</string>
     <string name="app_storage">Opslag</string>
     <string name="app_clear_cache">Cache wissen</string>

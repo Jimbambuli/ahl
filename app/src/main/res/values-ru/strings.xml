@@ -3,8 +3,8 @@
     <string name="back">Назад</string>
     <string name="search">Поиск приложений</string>
     <string name="install_apk">Установить APK</string>
-    <string name="no_file_picker">В системе нет выбора файлов: невозможно выбрать файл APK.</string>
-    <string name="no_system_page">Нет страницы системы для этого: ни одна активность системы её не показывает.</string>
+    <string name="no_file_picker">Выбор файлов недоступен.</string>
+    <string name="no_system_page">В Android нет страницы для этого.</string>
     <string name="sort">Сортировка</string>
     <string name="sort_name">Название</string>
     <string name="sort_installed">Последняя установка</string>
@@ -87,7 +87,7 @@
     <string name="limits">AHL работает с ограничениями: %1$s.</string>
     <string name="limit_sound">нет звука (нет ни PipeWire, ни PulseAudio)</string>
     <string name="limit_gpu">нет графического ускорения (нет GPU)</string>
-    <string name="limit_isolated">сниженная защита изолированных процессов</string>
+    <string name="limit_isolated">веб-страницы в приложениях защищены слабее</string>
     <string name="limit_apps">приложения с доступом в интернет хуже отделены от рабочего стола</string>
     <string name="report">Отчёт об ошибке</string>
     <string name="report_text">Архив zip с версиями AHL и Android, возможностями системы, журналами и сбоями. Домашняя папка, имя пользователя, имя компьютера, пароли, адреса электронной почты и сетевые адреса удалены, насколько AHL их распознаёт; журнал приложения всё же может содержать личные данные. В отчёте об AHL перечислены все установленные приложения. Проверьте его, прежде чем делиться:</string>
@@ -99,11 +99,9 @@
     <string name="open_logs">Открыть папку журналов</string>
     <string name="cannot_open_logs">Не удалось открыть папку журналов</string>
     <string name="crashed">%1$s неожиданно завершилось.</string>
-    <string name="exit_10">Код выхода 10: сбой (исключение, которое приложение не перехватило)</string>
-    <string name="sig_segv">Ошибка программы (SIGSEGV)</string>
-    <string name="sig_abrt">SIGABRT: прервано средой выполнения или библиотекой</string>
-    <string name="sig_other">Сигнал %1$d</string>
-    <string name="crash_anr">Не отвечает: Android завершил приложение (ANR)</string>
+    <string name="exit_10">В приложении произошёл сбой.</string>
+    <string name="sig_other">В приложении произошёл сбой (сигнал %1$d).</string>
+    <string name="crash_anr">Приложение перестало отвечать. Android закрыл его.</string>
     <string name="crash_low_memory">Android завершил приложение во время работы: недостаточно памяти</string>
     <string name="menu_entry">Пункт меню</string>
     <string name="menu_add">Добавить в меню</string>
@@ -374,7 +372,7 @@
     <string name="perf_window_value">%1$s px · %2$s× · %3$s Hz</string>
     <string name="perf_more">Сеть, хранилище, стабильность, фон</string>
     <string name="perf_network">Сеть</string>
-    <string name="perf_network_none">Не считается по приложениям: AHL не ведёт статистику трафика (NetworkStats из Android не входит в этот мир)</string>
+    <string name="perf_network_none">Не считается по приложениям</string>
     <string name="perf_storage">Хранилище (приложение, данные, кэш)</string>
     <string name="perf_storage_value">%1$s · %2$s · %3$s</string>
     <string name="perf_crashes">Сбои и зависания (Java, нативные, не отвечает)</string>
@@ -497,7 +495,7 @@
     <string name="storage_cache">Кэш</string>
     <string name="storage_clear_all">Очистить кэш всех приложений</string>
     <string name="storage_clear_all_text">Освободит %1$s. Данные приложений сохранятся.</string>
-    <string name="storage_world_cache">Собственный кэш мира</string>
+    <string name="storage_world_cache">Собственный кэш AHL</string>
     <string name="storage_world_cache_text">Скомпилированный код всех приложений, с перезапуском: на странице «Устранение неполадок»</string>
     <string name="storage_clearing">Очистка кэша…</string>
     <string name="storage_cleared">Кэши очищены. Приложений: %1$d</string>
@@ -505,10 +503,10 @@
     <string name="storage_no_apps">Нет установленных приложений.</string>
     <string name="storage_backup">Резервная копия</string>
     <string name="storage_where">Где AHL хранит данные</string>
-    <string name="storage_backup_text">Все данные приложений этого мира лежат в этой папке на рабочем столе. Чтобы сделать копию, закройте AHL и скопируйте папку или включите её в программу резервного копирования рабочего стола.</string>
+    <string name="storage_backup_text">В этой папке лежат данные всех приложений. Перед копированием вручную закройте AHL.</string>
     <string name="storage_android_backup">Собственное резервное копирование Android</string>
-    <string name="storage_android_backup_yes">Есть в этом мире</string>
-    <string name="storage_android_backup_no">Не входит в этот мир</string>
+    <string name="storage_android_backup_yes">Доступно</string>
+    <string name="storage_android_backup_no">Недоступно</string>
     <string name="storage_android_backup_text">Собственное резервное копирование Android сохраняет данные приложения у поставщика копий (например, Google или Seedvault). Без поставщика копией служит папка выше.</string>
     <string name="app_storage">Хранилище</string>
     <string name="app_clear_cache">Очистить кэш</string>
