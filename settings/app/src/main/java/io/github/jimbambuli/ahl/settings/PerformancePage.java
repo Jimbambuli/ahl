@@ -34,7 +34,6 @@ final class PerformancePage extends Page {
     static final ExecutorService measure = Executors.newSingleThreadExecutor();
     private static final int NARROW_DP = 720;
     private static boolean details;   // opened, while AHL Settings runs
-    private static String chip;       // the graphics card's name, once known
 
     private String pkg;
     private Monitor monitor;
@@ -442,7 +441,6 @@ final class PerformancePage extends Page {
         asked = true;
         String p = pkg;
         measure.execute(() -> {
-            if (chip == null) chip = chip(PerformanceDetails.renderer());
             String f = "";
             if (p != null) {
                 try {
@@ -463,17 +461,6 @@ final class PerformancePage extends Page {
 
     private boolean p(String was) {
         return a.page() == this && java.util.Objects.equals(was, pkg);
-    }
-
-    /** «RX 7900 XT» of «ANGLE (AMD, Vulkan 1.4 (Virtio-GPU Venus (AMD Radeon RX 7900 XT (RADV NAVI31))), venus)»; null: another form. */
-    static String chip(String renderer) {
-        if (renderer == null) return null;
-        int at = renderer.indexOf("Venus (");
-        if (at < 0) return null;
-        String s = renderer.substring(at + 7);
-        int end = s.indexOf(" (") >= 0 ? s.indexOf(" (") : s.indexOf(')');
-        if (end > 0) s = s.substring(0, end);
-        return s.replace("(R)", "").replace("(TM)", "").replaceFirst("^(AMD )?Radeon ", "").replaceFirst("^(AMD|Intel|NVIDIA) (?=.{4})", "").trim();
     }
 
     static String number(float v, int digits) {
@@ -499,8 +486,9 @@ final class PerformancePage extends Page {
         boolean fresh = s != null && s.at > 0;
         if (pkg != null) showApp(fresh ? s : new Monitor.Sample());
         if (!fresh) return;
-        String none = a.getString(R.string.perf_not_told);
-        String card = chip != null ? chip : "";
+        // an app without a window draws with no card
+        String none = a.getString(pkg == null || s.window ? R.string.perf_not_told : s.pss < 0 ? R.string.perf_not_running : R.string.perf_no_window);
+        String card = s.card == null ? "" : DisplayChoices.cardName(a, s.card, s.processor).replaceFirst("^(AMD )?Radeon ", "").replaceFirst("^(AMD|Intel|NVIDIA) (?=.{4})", "");
         if (s.asleep) gpu.none(a.getString(R.string.perf_asleep));
         else if (Float.isNaN(s.gpu)) gpu.none(none);
         else gpu.set(percent(s.gpu), "%", (s.gpuOfApps ? a.getString(R.string.perf_apps_only) : card)
@@ -547,7 +535,7 @@ final class PerformancePage extends Page {
     private void showApp(Monitor.Sample s) {
         FrameStats minute = monitor.minute();
         boolean on = s.pss >= 0;
-        about.setText(!on ? a.getString(R.string.perf_not_running) : (s.startedMs < 0 ? "" : a.getString(R.string.perf_since, time(s.startedMs / 1000)))
+        about.setText(!on ? a.getString(R.string.perf_not_running) : (!s.window ? a.getString(R.string.perf_no_window) : s.startedMs < 0 ? "" : a.getString(R.string.perf_since, time(s.startedMs / 1000)))
                 + (facts.isEmpty() ? "" : " · " + facts));
         fps.setText(Float.isNaN(s.fps) || !on ? "–" : number(s.fps, 0));
         fpsText.setText(on && s.drawn > s.fps + 1 ? a.getString(R.string.perf_drawn, Math.round(s.drawn)) : a.getString(R.string.perf_last_minute));

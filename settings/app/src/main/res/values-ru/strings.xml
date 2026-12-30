@@ -434,6 +434,8 @@
     <string name="perf_card_desktop">как у рабочего стола (%1$s)</string>
     <string name="perf_card_hint">Для игр более быстрая, в остальных случаях карта рабочего стола: она экономит энергию. Со следующего запуска приложения.</string>
     <string name="perf_card_gone">Выбранной карты сейчас нет: приложение рисует картой рабочего стола.</string>
+    <string name="perf_card_integrated">Встроенная графика (%1$s)</string>
+    <string name="perf_no_window">Фоновый процесс</string>
     <string name="perf_vsync_on">Вкл.</string>
     <string name="perf_vsync_fast">Быстро</string>
     <string name="perf_vsync_hint">Быстро: приложение рисует чаще, чем рабочий стол показывает кадры, и реагирует раньше, без tearing. Расходует больше энергии.</string>

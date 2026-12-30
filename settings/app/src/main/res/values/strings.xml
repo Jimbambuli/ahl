@@ -436,6 +436,8 @@
     <string name="perf_card_desktop">as the desktop (%1$s)</string>
     <string name="perf_card_hint">For games the faster one, else the desktop\'s, which saves power. At the app\'s next start.</string>
     <string name="perf_card_gone">The card chosen is not there now: the app draws with the desktop\'s.</string>
+    <string name="perf_card_integrated">Integrated graphics (%1$s)</string>
+    <string name="perf_no_window">Background process</string>
     <string name="perf_vsync_on">On</string>
     <string name="perf_vsync_fast">Fast</string>
     <string name="perf_vsync_hint">Fast: the app draws more often than the desktop shows frames and reacts sooner, without tearing. Uses more power.</string>

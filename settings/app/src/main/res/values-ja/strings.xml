@@ -428,6 +428,8 @@
     <string name="perf_card_desktop">デスクトップと同じ (%1$s)</string>
     <string name="perf_card_hint">ゲームには高速なカード、それ以外には省電力なデスクトップのカードが適しています。アプリの次回起動時に反映されます。</string>
     <string name="perf_card_gone">選択したカードは現在ありません。アプリはデスクトップのカードで描画します。</string>
+    <string name="perf_card_integrated">内蔵グラフィックス (%1$s)</string>
+    <string name="perf_no_window">バックグラウンド プロセス</string>
     <string name="perf_vsync_on">オン</string>
     <string name="perf_vsync_fast">高速</string>
     <string name="perf_vsync_hint">高速: アプリはデスクトップの表示より多く描画し、反応が早くなります。tearing は起きません。消費電力は増えます。</string>

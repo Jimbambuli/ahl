@@ -432,6 +432,8 @@
     <string name="perf_card_desktop">como el escritorio (%1$s)</string>
     <string name="perf_card_hint">Para juegos la más rápida; si no, la del escritorio, que ahorra energía. En el próximo inicio de la aplicación.</string>
     <string name="perf_card_gone">La tarjeta elegida no está presente: la aplicación dibuja con la del escritorio.</string>
+    <string name="perf_card_integrated">Gráficos integrados (%1$s)</string>
+    <string name="perf_no_window">Proceso en segundo plano</string>
     <string name="perf_vsync_on">Activado</string>
     <string name="perf_vsync_fast">Rápido</string>
     <string name="perf_vsync_hint">Rápido: la aplicación dibuja más a menudo de lo que el escritorio muestra fotogramas y reacciona antes, sin tearing. Consume más energía.</string>

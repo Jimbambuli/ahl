@@ -434,6 +434,8 @@
     <string name="perf_card_desktop">як у робочого столу (%1$s)</string>
     <string name="perf_card_hint">Для ігор швидша, інакше карта робочого столу: вона заощаджує енергію. З наступного запуску застосунку.</string>
     <string name="perf_card_gone">Вибраної карти зараз немає: застосунок малює картою робочого столу.</string>
+    <string name="perf_card_integrated">Вбудована графіка (%1$s)</string>
+    <string name="perf_no_window">Фоновий процес</string>
     <string name="perf_vsync_on">Увімк.</string>
     <string name="perf_vsync_fast">Швидко</string>
     <string name="perf_vsync_hint">Швидко: застосунок малює частіше, ніж стільниця показує кадри, і реагує раніше, без tearing. Споживає більше енергії.</string>
