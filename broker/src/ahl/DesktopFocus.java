@@ -1,0 +1,112 @@
+package ahl;
+
+import android.app.WindowConfiguration;
+import android.os.SystemClock;
+import com.android.server.wm.ActivityTaskManagerService;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.IntPredicate;
+
+/**
+ * The desktop's active window as Android's focused task. The desktop's word may be late: an app's window is told active when the app
+ * has started the next one already. While that newer task has no window yet, the word is held, so the task before does not come over it
+ * for a moment, and made up for as soon as the desktop has answered for the new window, that task is gone, or MOST ms have passed.
+ */
+final class DesktopFocus {
+    private static final long MOST = 1000;   // ms from the first word held on, whatever comes meanwhile
+    private static final long ANSWER = 200;   // ms the desktop has to activate the new window once it is shown
+
+    private final ActivityTaskManagerService atm;
+    private final ScheduledExecutorService later;
+    private final IntPredicate shown;   // whether a task's window has shown a frame
+    // under ActivityTaskManager's lock: the task to focus (0: none held), the newer one it waits for, until when at most
+    private int held, newer;
+    private long until;
+    private ScheduledFuture<?> due;
+
+    DesktopFocus(ActivityTaskManagerService atm, ScheduledExecutorService later, IntPredicate shown) {
+        this.atm = atm;
+        this.later = later;
+        this.shown = shown;
+    }
+
+    /** the desktop shows the window of task id active */
+    void active(int id) {
+        int by;
+        synchronized (atm.getGlobalLock()) {
+            by = starting();
+            if (by != 0 && by != id) hold(id, by);
+            else { drop(); atm.setFocusedTask(id); by = 0; }
+        }
+        if (by != 0) D.log("desktop tasks: the focus of task " + id + " held: task " + by + " is starting");
+    }
+
+    /** the desktop did not activate the new window of task id at its first frame: task active keeps the focus, unless it may still answer */
+    void refused(int id, int active) {
+        synchronized (atm.getGlobalLock()) {
+            if (held != 0 && newer == id) held = active;
+            else atm.setFocusedTask(active);
+        }
+    }
+
+    /** task id has its window: the desktop's word for it comes now or not at all */
+    void shown(int id) {
+        synchronized (atm.getGlobalLock()) {
+            if (held != 0 && newer == id) plan(Math.min(until, SystemClock.uptimeMillis() + ANSWER));
+        }
+    }
+
+    void removed(int id) {
+        synchronized (atm.getGlobalLock()) {
+            if (held == id) drop();
+            if (held == 0 || newer != id) return;
+            int by = starting();
+            if (by != 0 && by != held) { newer = by; return; }
+        }
+        release("task " + id + " is gone");
+    }
+
+    /** the user's HOME, or the desktop's connection is new: nothing to make up for */
+    void forget() {
+        synchronized (atm.getGlobalLock()) { drop(); }
+    }
+
+    private void hold(int id, int by) {
+        boolean first = held == 0;
+        held = id;
+        newer = by;
+        if (first) plan(until = SystemClock.uptimeMillis() + MOST);
+    }
+
+    private void plan(long at) {
+        if (due != null) due.cancel(false);
+        due = later.schedule(() -> release("no other word of the desktop"), Math.max(0, at - SystemClock.uptimeMillis()), TimeUnit.MILLISECONDS);
+    }
+
+    private void drop() {
+        held = newer = 0;
+        if (due != null) due.cancel(false);
+        due = null;
+    }
+
+    private void release(String why) {
+        int id;
+        synchronized (atm.getGlobalLock()) {
+            id = held;
+            if (id == 0) return;
+            drop();
+            atm.setFocusedTask(id);
+        }
+        D.log("desktop tasks: the focus of task " + id + " made up for: " + why);
+    }
+
+    /** the task in front of Android's whose window has shown nothing yet; 0: none */
+    private int starting() {
+        android.app.ActivityTaskManager.RootTaskInfo top;
+        try { top = atm.getFocusedRootTaskInfo(); } catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+        if (top == null || shown.test(top.taskId)) return 0;
+        int type = top.configuration.windowConfiguration.getActivityType();
+        return type == WindowConfiguration.ACTIVITY_TYPE_STANDARD || type == WindowConfiguration.ACTIVITY_TYPE_UNDEFINED ? top.taskId : 0;
+    }
+}
