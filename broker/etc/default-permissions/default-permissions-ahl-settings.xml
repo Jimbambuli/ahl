@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AHL Settings' notifications, granted as a device's product grants them to its own settings: they say what AHL did for an app while no page of AHL Settings is open
+     (a service of this computer that an app was kept from), where nobody would be asked -->
+<exceptions>
+    <exception package="io.github.jimbambuli.ahl.settings">
+        <permission name="android.permission.POST_NOTIFICATIONS" fixed="false"/>
+    </exception>
+</exceptions>

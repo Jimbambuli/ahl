@@ -8,6 +8,7 @@ struct Made {
     inside: &'static str,
     ignored: &'static str,
     knows: bool,
+    own_network: bool,
 }
 
 impl Host for Made {
@@ -55,7 +56,7 @@ impl Made {
     fn new(name: &str) -> Made {
         let at = std::env::temp_dir().join(format!("ahl-checks-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&at).unwrap();
-        let m = Made { at, missing: None, inside: "", ignored: "", knows: true };
+        let m = Made { at, missing: None, inside: "", ignored: "", knows: true, own_network: false };
         m.says("ahl_desktop", "exit 1");
         m.answers("", "", "", "exit 1");
         m
@@ -74,7 +75,7 @@ impl Made {
         );
     }
     fn check(&self, f: impl FnOnce(&Checks)) {
-        f(&Checks { host: self, programs: &self.at, home: &self.at.join("none/there"), version: "1.0" });
+        f(&Checks { host: self, programs: &self.at, home: &self.at.join("none/there"), version: "1.0", own_network: self.own_network });
     }
     /// STATE CASE ARG of POINT
     fn point(&self, point: &str) -> String {
@@ -111,9 +112,14 @@ fn each_point_once() {
 
 #[test]
 fn windows_and_the_kernel() {
-    let m = Made::new("kernel");
+    let mut m = Made::new("kernel");
     assert_eq!(m.point("wayland"), "missing none ");
     for (n, want) in [("", "limited open 0"), ("landlock 5", "limited open 5"), ("landlock 7", "limited less 7"), ("landlock 10", "good good ")] {
+        m.answers(n, "cpu llvmpipe\\n", "", "global wl_shm\\n");
+        assert_eq!(m.point("landlock"), want);
+    }
+    m.own_network = true;
+    for (n, want) in [("", "limited around 0"), ("landlock 7", "limited around 7"), ("landlock 10", "good good ")] {
         m.answers(n, "cpu llvmpipe\\n", "", "global wl_shm\\n");
         assert_eq!(m.point("landlock"), want);
     }

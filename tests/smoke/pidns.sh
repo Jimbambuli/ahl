@@ -408,10 +408,13 @@ if [ "$mode" = check ]; then
   for L in $O/app-a.txt $O/app-b.txt $O/share-1.txt $O/share-2.txt; do
     chk "${L##*/}: the app's process is not dumpable" "grep -q '^NSP me .* dumpable 0\$' $L && ! grep '^NSP me ' $L | grep -qv ' dumpable 0\$'"; done
   L=$O/share-1.txt
-  # an app with INTERNET shares the host's network namespace (NAMED DEVIATION: the host's loopback), an app without it has
+  # an app with INTERNET shares the host's network namespace (NAMED DEVIATION: the host's loopback) or, with AHL_OWN_NETWORK, has its own, an app without it has
   # one of its own; abstract sockets outside its sandbox are closed to both (Landlock's scope, from ABI 6: below it as the report says)
+  if own_network; then chk "isoapp (INTERNET) reaches neither the host's loopback service nor its abstract socket, which hear of nobody" "grep -q '^NSP t net tcp-loopback .* =e111\$' $O/app-a.txt && grep -q '^NSP t net abstract @ahl-pidns-host-[0-9]* =e' $O/app-a.txt && ! grep -q accepted $O/host-net.txt"
+  else
   chk "isoapp (INTERNET) reaches the host's loopback service (the deliberate deviation from a device)" "grep -q '^NSP t net tcp-loopback .* =OPEN\$' $O/app-a.txt"
   chk "isoapp (INTERNET) does not reach the host's abstract socket (EPERM), which hears of nobody" "grep -q '^NSP t net abstract @ahl-pidns-host-[0-9]* =e1\$' $O/app-a.txt && ! grep -q 'accepted abstract' $O/host-net.txt"
+  fi
   chk "isoshare2 reaches isoshare's abstract socket (one sandbox)" "grep -q '^NSP t own listen @ahl-pidns-$S1 =OPEN\$' $O/share-1.txt && grep -q '^NSP t net abstract @ahl-pidns-$S1 =OPEN\$' $O/share-2.txt"
   chk "isoapp2 (without INTERNET) reaches neither the host's loopback service, nor its abstract socket, nor isoapp's" "[ \$(grep -c '^NSP t net ' $O/app-b.txt) = 3 ] && ! grep '^NSP t net ' $O/app-b.txt | grep -q '=OPEN'"
   # the other way: the app's private data are not in the sandbox of the system's packages nor in a native service's

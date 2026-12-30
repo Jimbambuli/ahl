@@ -135,11 +135,18 @@ chk "one waits, with no uid, and nothing in it but its zygote and the process th
 chk "nothing of any app is mounted in it" "[ \$(wc -l < $O/kept-mounts.txt) -ge 20 ] && ! grep -qE '/apps/|/data/data/|/storage/emulated|\.uid-' $O/kept-mounts.txt"
 chk "ActivityManagerService knows no process of it" "[ '$KNOWN' = 0 ]"
 chk "the next app's start takes it: $(sed 's/.*: the neutral/the neutral/' $O/taken.txt | head -1)" "grep -q '^Status: ok' $O/start-taken.txt && grep -qE '^ *10[0-9]+ +[0-9]+ +1$' $O/taken-map.txt && [ -n '$ZW' ] && [ '$ZW' = '$TAKENW' ]"
+if own_network; then
+  # (each has a network of its own; isoapp's sockets are made outside, tests/appnet.sh has the rule)
+  chk "isoapp (INTERNET): only a loopback device in its own network, every process and thread" "[ \$(grep -c ' devices' $O/away-inet.txt) -ge 6 ] && ! grep ' devices' $O/away-inet.txt | grep -qv ' devices lo\$'"
+  chk "... the machine's service and its abstract socket: refused" "grep -q '^away machine tcp e111' $O/away-inet.txt && grep -q '^away machine abstract e' $O/away-inet.txt && ! grep -q accepted $O/machine-heard.txt"
+  chk "the namespaces: three ($NET)" "set -- $NET; [ -n \"\$3\" ] && [ \$1 != \$2 ] && [ \$1 != \$3 ] && [ \$2 != \$3 ]"
+else
 chk "control: isoapp (INTERNET) sees the machine's network devices and reaches its service: $(grep -m1 ' devices' $O/away-inet.txt)" "grep -qE '^away .* devices .*(e|w)[a-z0-9]+' $O/away-inet.txt && grep -q '^away machine tcp OPEN' $O/away-inet.txt"
+fi
 chk "isoapp2 (without): only a loopback device in its own process, every other and every thread" "[ \$(grep -c ' devices' $O/away-none.txt) -ge 6 ] && ! grep ' devices' $O/away-none.txt | grep -qv ' devices lo\$'"
 chk "... it gets no namespace, no descriptor and no hold of the zygote and the others" "[ \$(grep -c ' attach ' $O/away-none.txt) -ge 2 ] && ! grep -E ' (ns|attach|join|joinpid|unshare) ' $O/away-none.txt | grep -q OPEN && ! grep ' descriptors ' $O/away-none.txt | grep -qv ' descriptors 0 '"
 chk "... and reaches neither the machine's service nor its abstract socket; its own loopback device is up" "! grep '^away machine' $O/away-none.txt | grep -q OPEN && [ \$(grep -c '^away machine' $O/away-none.txt) = 2 ] && grep -q '^away machine tcp e111' $O/away-none.txt"
-chk "the namespaces: the machine's for isoapp, another for isoapp2 ($NET)" "set -- $NET; [ \$1 = \$2 ] && [ -n \"\$3\" ] && [ \$3 != \$1 ]"
+own_network || chk "the namespaces: the machine's for isoapp, another for isoapp2 ($NET)" "set -- $NET; [ \$1 = \$2 ] && [ -n \"\$3\" ] && [ \$3 != \$1 ]"
 chk "processes whose parent ended are reaped, the app may send the first process no signal ($(cat $O/orphans.txt | head -1))" "grep -q '^orphans zombies 0 left 0 first main' $O/orphans.txt && ! grep -q '=sent' $O/orphans.txt && [ -n '$AFTER' ] && [ '$AFTER' = '$TAKEN' ]"
 chk "an app's sandbox becomes no other's: refused ($(head -1 $O/again.txt)), nothing in it changed, the app goes on" "grep -q '^rc [1-9]' $O/again.txt && grep -qi 'uid_map.*not permitted' $O/again.txt && [ '$SAME' = yes ] && grep -q '^Status: ok' $O/start-again.txt && [ '$AGAIN' = '$Z2' ]"
 chk "whoever asks the waiting zygote without an assignment, or half of one, gets nothing and ends it" "[ \$(grep -c '^ended' $O/forged.txt) = 3 ] && [ \$(grep -c '^forked 0' $O/forged.txt) = 3 ] && ! grep -q 'none waits' $O/forged.txt"

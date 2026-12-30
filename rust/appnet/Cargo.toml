@@ -1,0 +1,21 @@
+[package]
+name = "appnet"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[[bin]]
+name = "appnet"
+path = "src/program/main.rs"
+doc = false
+
+[lints]
+workspace = true
+
+[dependencies]
+base.workspace = true
+rustix.workspace = true

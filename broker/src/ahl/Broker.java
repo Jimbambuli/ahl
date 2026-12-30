@@ -275,6 +275,7 @@ final class Broker {
         LAZY.put("ahl.app_config", AppConfig.Service::new);
         // the shared storage's FUSE mounts, before the first sandbox
         StorageProgram.start();
+        AppNet.start();
         D.brokerSm = sm;
         D.setServiceManager(sm);
         Rpc.setServiceManager(sm);

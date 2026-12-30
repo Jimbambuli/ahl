@@ -26,6 +26,7 @@ WORLD_MAX_S=400 world_start
 install_apks $B/files.apk $B/systest.apk
 await 60 grep -aq 'MediaServiceV2: Starting scan volume for external_primary' $L
 start keep $F/.Main -S --es url keep
+computer $P > $O/computer.txt 2>&1   # (the server is one of this computer's own)
 start dl $P/.Main --es io.github.jimbambuli.ahl.steps download --es io.github.jimbambuli.ahl.url http://127.0.0.1:$PORT/big
 await 60 grep -q '^sent 1[0-9]\{7\}$' $O/http.log
 s=$(pgrep -s $BW -f 'bin/storage ' | head -1); echo "program $s" > $O/killed.txt; kill -KILL $s

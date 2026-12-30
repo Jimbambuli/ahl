@@ -380,6 +380,11 @@ final class SystemZygote {
         try { DesktopTasks.allToBack("the shared storage starts anew", 3_000); } catch (Throwable e) { D.warn("storage lost: " + android.util.Log.getStackTraceString(e)); }
         AppZygote.endBefore(lost, "the shared storage's mounts ended");
     }
+    /** The program that makes the apps' sockets ended (AppNet): the sandboxes started before get none any more, nor another program (a filter keeps its listener). As above. */
+    static void networkLost(long lost) {
+        try { DesktopTasks.allToBack("the apps' network starts anew", 3_000); } catch (Throwable e) { D.warn("network lost: " + android.util.Log.getStackTraceString(e)); }
+        AppZygote.endBefore(lost, "the apps' network ended");
+    }
 
     /** The zygote of one app, in the app's sandbox: made for the first process or kept ahead (ahl sandbox neutral), then the app's (ahl sandbox appzygote). It ends after a grace period without a process or start (no keeping without use); every later start of any kind restarts it. */
     static final class AppZygote {
@@ -756,6 +761,7 @@ final class SystemZygote {
             if (!SessionEnd.mayStart()) throw new java.io.IOException("the session ends: no sandbox for " + pkg);
             AppZygote z = this;
             boolean inet = shared != null || what.inet;
+            if (inet) AppNet.allowed();
             reportExits(pkg, z);
             z.isolated = Broker.sockDir + "/" + (shared != null ? pkg : String.valueOf(uid)) + ".iso";
             new java.io.File(z.isolated).mkdirs();

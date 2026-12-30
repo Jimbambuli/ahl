@@ -125,6 +125,10 @@ pub fn run(w: &World, sock: &Path, uid: &OsStr, program: &[OsString]) -> Result<
     if has("AHL_HAL_DISPLAY") {
         a.rw(w.at.view("desktop"), "/dev/socket/desktop");
     }
+    // netd's part for the apps' sockets says whose they are to the program that connects them (appnet; the directory: the program may start anew)
+    if env("AHL_APPNET").is_some() && sockets.iter().any(|s| s.starts_with("fwmarkd:")) {
+        a.rw(w.at.view("appnet"), "/dev/socket/appnet");
+    }
     if let Some(s) = &wayland {
         a.rw(s, "/run/ahl/wayland");
     }

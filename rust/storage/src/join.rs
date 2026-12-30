@@ -8,7 +8,7 @@
 //!   --keep PATH           the mount at PATH below a replaced one stays, the same one: files of it are open or mapped by their paths
 //!   --uncover PATH        the mount at PATH goes
 //!   --cache FROM TO PID   FROM at TO in the sandbox of the render server beside it, PID its first process
-//!   --net, --properties   for the zygote (jni/appzygote_device.c): the app has INTERNET; its domain reads other properties than the sandbox showed
+//!   --net, --net-served, --properties   for the zygote (jni/appzygote_device.c): the app has INTERNET, in the machine's network or by rust/appnet; its domain reads other properties than the sandbox showed
 //!   --own NAMES           the packages whose directories the sandbox has
 
 use crate::{connected, storage};
@@ -103,8 +103,9 @@ fn mounts(steps: &[Step], trees: &[Option<OwnedFd>]) -> Result<()> {
 fn assignment(steps: &[Step]) -> Result<Vec<u8>> {
     let own = steps.iter().find_map(|s| if let Step::Own(n) = s { Some(n.as_encoded_bytes()) } else { None }).ok_or_else(|| Failed::new("--own is missing"))?;
     let has = |wanted: fn(&Step) -> bool| u32::from(steps.iter().any(wanted));
+    let net = steps.iter().find_map(|s| if let Step::Net(n) = s { Some(*n) } else { None }).unwrap_or(0);
     let mut m = b"AHL1".to_vec();
-    for n in [has(|s| matches!(s, Step::Net)), has(|s| matches!(s, Step::Properties)), own.len() as u32 + 1] {
+    for n in [net, has(|s| matches!(s, Step::Properties)), own.len() as u32 + 1] {
         m.extend(n.to_ne_bytes());
     }
     m.extend(own);
@@ -141,14 +142,23 @@ fn enter(user: &OwnedFd, mounts: &OwnedFd) -> Result<()> {
 }
 
 enum Step {
-    Bind { from: PathBuf, to: PathBuf, read_only: bool, only_if_there: bool },
-    BindFd { fd: i32, to: PathBuf },
+    Bind {
+        from: PathBuf,
+        to: PathBuf,
+        read_only: bool,
+        only_if_there: bool,
+    },
+    BindFd {
+        fd: i32,
+        to: PathBuf,
+    },
     Tmpfs(PathBuf),
     Chmod(u32, PathBuf),
     Replace(PathBuf, PathBuf),
     Keep(PathBuf),
     Uncover(PathBuf),
-    Net,
+    /// how the app has the internet: struct assignment's number
+    Net(u32),
     Properties,
     Cache(i32, PathBuf, PathBuf),
     Own(OsString),
@@ -169,7 +179,8 @@ fn steps(args: &[OsString]) -> Result<Vec<Step>> {
             "--replace" => Step::Replace(path()?, path()?),
             "--keep" => Step::Keep(path()?),
             "--uncover" => Step::Uncover(path()?),
-            "--net" => Step::Net,
+            "--net" => Step::Net(1),
+            "--net-served" => Step::Net(2),
             "--properties" => Step::Properties,
             "--cache" => {
                 let (from, to) = (next()?.into(), next()?.into());
@@ -387,6 +398,7 @@ mod tests {
         assert_eq!(assignment(&all).unwrap(), [&b"AHL1"[..], &0u32.to_ne_bytes(), &0u32.to_ne_bytes(), &2u32.to_ne_bytes(), b"a\0"].concat());
         let more = read("--uncover /proc/a --net --properties --own a").unwrap();
         assert_eq!(assignment(&more).unwrap()[4..12], [1u32.to_ne_bytes(), 1u32.to_ne_bytes()].concat());
+        assert_eq!(assignment(&read("--net-served --own a").unwrap()).unwrap()[4..8], 2u32.to_ne_bytes());
         assert!(assignment(&read("--net").unwrap()).is_err());
         for wrong in ["--bind /a", "--uid 5", "--ro-bind-fd 1 /a", "--chmod 9 /a", "--dev-bind /a /b"] {
             assert!(read(wrong).is_err(), "{wrong}");

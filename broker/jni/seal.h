@@ -103,13 +103,15 @@ static int32_t seal_rule_make(int32_t rs, const char* path, uint64_t make) {
 // From ABI 6 no process of the sandbox connects or sends to an abstract Unix socket made outside it: they belong to the network namespace, which an app
 // with INTERNET shares with the desktop. As on a device, where SELinux' levels keep an app to its own (AOSP mls: connectto, sendto). NAMED DEVIATION:
 // EPERM, not EACCES; apps for API 27 and older do not reach each other's either. Its own stay open to the desktop, sockets with a path are the mounts'.
+// served: the program outside connects the app's sockets (rust/appnet), so no process of the sandbox does it itself: TCP from ABI 4, UDP and what is sent to an address from
+// ABI 10. Without it a thread that changes a descriptor's number during a call reaches the computer's own services.
 // 0: set. 1: no Landlock, or ABI 1 (without refer no app could rename across directories): nothing is set, the sandbox starts anyway (seal_sys_report). -1: the kernel refused it.
-static int32_t seal_sys_view(char* parts, int32_t store, int32_t handed, const char* reg, char* own) {
+static int32_t seal_sys_view(char* parts, int32_t store, int32_t handed, const char* reg, char* own, int32_t served) {
     const long abi = seal_landlock_abi();
     if (abi < 2) return 1;
     const uint64_t R = LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR | LANDLOCK_ACCESS_FS_REFER;
-    const struct { uint64_t fs, net, scoped; } a = {own != NULL ? R | SEAL_MAKE : R, 0, abi >= 6 ? 1 : 0};   // 1: LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET
-    int32_t rs = (int32_t)syscall(SYS_landlock_create_ruleset, &a, abi >= 6 ? sizeof(a) : sizeof(a.fs), 0);
+    const struct { uint64_t fs, net, scoped; } a = {own != NULL ? R | SEAL_MAKE : R, !served ? 0 : abi >= 10 ? 2 | 8 : abi >= 4 ? 2 : 0, abi >= 6 ? 1 : 0};   // 1: LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET
+    int32_t rs = (int32_t)syscall(SYS_landlock_create_ruleset, &a, abi >= 6 ? sizeof(a) : abi >= 4 ? 2 * sizeof(a.fs) : sizeof(a.fs), 0);
     int32_t at = open("/", O_PATH | O_DIRECTORY | O_CLOEXEC);
     if (rs < 0 || at < 0) return -1;
     int32_t e = 0;

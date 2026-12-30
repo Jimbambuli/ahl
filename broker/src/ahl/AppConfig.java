@@ -72,6 +72,15 @@ final class AppConfig {
         finally { Binder.restoreCallingIdentity(id); }
     }
     static synchronized void forget(String pkg) { if (all().keySet().removeIf(k -> k.startsWith(pkg + " "))) save(); }
+    /** The packages for which key has value. */
+    static synchronized java.util.List<String> having(String key, String value) {
+        java.util.List<String> r = new java.util.ArrayList<>();
+        for (Map.Entry<String, String> e : all().entrySet()) if (e.getKey().endsWith(" " + key) && e.getValue().equals(value)) r.add(e.getKey().substring(0, e.getKey().indexOf(' ')));
+        return r;
+    }
+    private static boolean inet(android.content.pm.ApplicationInfo a) {
+        return SystemServices.ctx.getPackageManager().checkPermission(android.Manifest.permission.INTERNET, a.packageName) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
     private static void save() {
         if (all == null) { D.warn("broker: " + FILE + " not written: it could not be read"); return; }
         StringBuilder sb = new StringBuilder();
@@ -145,6 +154,7 @@ final class AppConfig {
         if (!ok) switch (key) {
             case "mouse": ok = v.equals("0") || v.equals("1"); break;
             case "gestures": ok = v.equals("0"); break;
+            case "computer": ok = v.equals("1"); break;   // may reach the computer's own services at localhost (AppNet)
             case "debug": ok = v.equals("debug") || v.equals("full"); break;
             case "size": ok = v.matches("[1-9]\\d{1,3}(\\.\\d{1,2})?x[1-9]\\d{1,3}(\\.\\d{1,2})?"); break;
             case "fullscreen": ok = v.equals("1"); break;
@@ -341,6 +351,7 @@ final class AppConfig {
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
+                    if (AppNet.on() && inet(a)) r.putString("computer", "1".equals(get(pkg, "computer")) ? "1" : "0");   // (absent: no choice to make)
                     if (pkg.equals(STARTER)) r.putString("autostart", Autostart.state());
                     if (pkg.equals(STARTER)) r.putString("boot", boot() ? "1" : "0");
                     if (pkg.equals(STARTER)) r.putBoolean("tray_there", DesktopTray.there());
@@ -367,6 +378,7 @@ final class AppConfig {
                         if (method.equals("put")) put(pkg, n, x.getString(n)); else if (x.getString(n) != null) ONCE.put(pkg + " " + n, x.getString(n));
                     }
                     if (method.equals("put") && x.containsKey("size")) DesktopTasks.sizeSet(pkg);
+                    if (x.containsKey("computer")) { AppNet.allowed(); return null; }   // holds at once, for the next connection
                     if (x.containsKey("logs")) { logs(false); return null; }
                     if (x.containsKey("tray")) { DesktopTray.settings(); return null; }
                     if (x.containsKey("updates")) { update("due"); return null; }

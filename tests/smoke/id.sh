@@ -11,6 +11,11 @@ timeout 200 python3 -I -c 'import socket, sys, time; s = socket.socket(socket.AF
 while s.connect_ex("\0" + sys.argv[1]): time.sleep(0.1)
 time.sleep(190)' $HN & HP=$!
 start id $P/.Main --es host $HN
+# (an app in a network namespace of its own is not to be reached from outside by an abstract name: the process outside is one in that namespace)
+if own_network; then kill $HP; await 30 eval 'IP=$(world_pids "^$P\$" | head -1); [ -n "$IP" ]'
+  timeout 200 nsenter -t $IP -U --preserve-credentials -n python3 -I -c 'import socket, sys, time; s = socket.socket(socket.AF_UNIX)
+while s.connect_ex("\0" + sys.argv[1]): time.sleep(0.1)
+time.sleep(190)' $HN & HP=$!; fi
 waitfor 'System.err: ID inherit main afterwards' 150 || echo "no end in 150 s" >> $O/drive.txt
 kill $HP 2> /dev/null; world_stop
 sed -n 's/.*System.err: \(ID .*\)/\1/p' $O/logcat.txt > $O/id.txt   # the world's logcat: also what a forked child of the app wrote

@@ -14,7 +14,7 @@ keytext() {
     data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/audio_effects_config.xml \
     data/ahl_health.xml data/primary_audio_policy_configuration.xml data/seccomp \
     broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/uinput_device.c \
-    broker/jni/ahlpath.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c \
+    broker/jni/ahlpath.c broker/jni/appzygote_device.c broker/jni/appnet.h broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c \
     broker/jni/ids_device.c broker/jni/initsock_device.c broker/jni/preload_test.c data/ahl_resolv.rc broker/jni/hostname_device.c \
     aosp/vendor/ahl/appconfig tests/cts/adbd
 }

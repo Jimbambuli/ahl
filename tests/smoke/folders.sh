@@ -47,6 +47,7 @@ L4=$(readlink $S/Pictures); L5=$(readlink $S/Music); L6=$(readlink $S/Movies)
 KP=$(cat $AHL_STORE/.world/0/Pictures/world-own.txt 2>/dev/null); KM=$(cat $AHL_STORE/.world/0/Movies/world-own.txt 2>/dev/null)
 install_apks $B/systest.apk $B/files.apk $B/files2.apk
 for r in IMAGES AUDIO VIDEO; do sh package grant $F2 android.permission.READ_MEDIA_$r >> $O/install.txt 2>&1; done
+computer $P > $O/computer.txt 2>&1   # (the server is one of this computer's own)
 start dl $P/.Main --es io.github.jimbambuli.ahl.steps download --es io.github.jimbambuli.ahl.url http://127.0.0.1:$PORT/file.txt
 waitfor "SYS download content|SYS download FAILED|SYS download row" 120
 for i in $(seq 300); do grep -q "desktop folders: Documents is the desktop's" $O/broker.log && break; sleep 0.1; done; grep 'folders' $O/broker.log > $O/folders-log.txt

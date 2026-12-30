@@ -12,6 +12,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 name = "ahl"
 version = "1.0.0"
 dependencies = [
+ "appnet",
  "backup",
  "base",
  "checks",
@@ -80,6 +81,14 @@ dependencies = [
  "base",
  "rustix",
  "vaapi",
+]
+
+[[package]]
+name = "appnet"
+version = "1.0.0"
+dependencies = [
+ "base",
+ "rustix",
 ]
 
 [[package]]
@@ -789,6 +798,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 name = "sandbox"
 version = "1.0.0"
 dependencies = [
+ "appnet",
  "base",
  "rustix",
 ]
@@ -1216,6 +1226,7 @@ dependencies = [
 name = "world"
 version = "1.0.0"
 dependencies = [
+ "appnet",
  "base",
  "rustix",
  "sandbox",
