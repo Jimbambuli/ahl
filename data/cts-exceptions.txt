@@ -138,6 +138,8 @@ android.permission.cts.FileSystemPermissionTest#testOtherRandomDirectoriesNotWri
 android.drm.cts.DRMTest#testIsDrmDirectoryExist
 android.os.cts.EnvironmentTest#testEnvironment
 android.content.pm.cts.PackageManagerTest#testSettingAndReserveCopyVerityProtected
+android.text.fonts.DataDirPermissionTest#testDataFontDirPermission
+android.text.fonts.DataDirPermissionTest#testDataFontFilesDirPermission
 
 [named deviation (no SELinux): the kernel's procfs, which SELinux closes to apps on a device: /proc/stat, /proc/interrupts, /proc/net]
 android.permission.cts.FileSystemPermissionTest#testProcStatNotReadable
@@ -204,6 +206,14 @@ android.jobscheduler.cts.ConnectivityConstraintTest#testJobParametersNetwork
 android.jobscheduler.cts.UserInitiatedJobTest#testRestrictedBalToTop
 android.net.cts.ConnectivityManagerTest#testAcceptPartialConnectivity_validatedNetwork
 android.net.cts.ConnectivityManagerTest#testDefaultNetworkActiveListener
+android.net.cts.ConnectivityManagerTest#testIsPrivateDnsBroken
+android.net.cts.ConnectivityManagerTest#testRegisterNetworkCallback_identicalPendingIntents
+android.net.cts.ConnectivityManagerTest#testRegisterNetworkRequest_identicalPendingIntents
+android.net.cts.ConnectivityManagerTest#testRejectPartialConnectivity_TearDownNetwork
+android.net.cts.ConnectivityManagerTest#testRequestNetworkCallback_onUnavailable
+android.net.cts.ConnectivityManagerTest#testToggleWifiConnectivityAction
+android.content.cts.ContextTest#testRegisterReceiverForSystemBroadcast_notExported_stickyBroadcastReceived
+android.content.cts.ContextWrapperTest#testRegisterReceiverForSystemBroadcast_notExported_stickyBroadcastReceived
 
 [the shared storage's lower file system is the desktop's, case-sensitive; a device's /data/media is casefolded (hal/README, CTS of the shared storage)]
 android.scopedstorage.cts.general.ScopedStorageDeviceTest#testCreateUpperCaseDeleteLowerCase
@@ -565,6 +575,20 @@ android.ipsec.ike.cts.IkeSessionRekeyTest#testRekeyTransportModeChildSa
 android.ipsec.ike.cts.SessionConfigurationTest#testIkeConnectionInfo
 android.ipsec.ike.cts.SessionConfigurationTest#testIkeSessionConfiguration
 android.ipsec.ike.cts.SessionConfigurationTest#testIkeSessionConfigurationClearMethods
+android.net.cts.L4sTest#testAccEcnOptionIpv4
+android.net.cts.L4sTest#testAccEcnOptionIpv6
+android.net.cts.L4sTest#testL4sSyn
+android.net.cts.L4sTest#testSynRetransmitNoACEIpv4
+android.net.cts.L4sTest#testSynRetransmitNoACEIpv6
+android.net.cts.LocalNetworkTest#testPermissionGranted_receivesLocalIngressTcpPacket
+android.net.cts.LocalNetworkTest#testPermissionGranted_receivesLocalIngressUdpPacket
+android.net.cts.LocalNetworkTest#testPermissionGranted_receivesOffLinkIngressTcpPacket
+android.net.cts.LocalNetworkTest#testPermissionGranted_receivesOffLinkIngressUdpPacket
+android.net.cts.LocalNetworkTest#testPermissionGranted_sendsLocalEgressTcpPacket
+android.net.cts.LocalNetworkTest#testPermissionGranted_sendsLocalEgressUdpPacket
+android.net.cts.NetworkNdkTest#testBlockedReason_Tcp_NotBlocked
+android.net.cts.NetworkNdkTest#testBlockedReason_Udp_Connected_NotBlocked
+android.net.cts.NetworkNdkTest#testBlockedReason_Udp_Unconnected_NotBlocked
 
 [no IPsec: the kernel's XFRM needs CAP_NET_ADMIN, which no sandbox has; no SPI (IpSecManager.ResourceUnavailableException), no FEATURE_IPSEC_TUNNELS, so no IKEv2 VPN profile of the platform either]
 android.net.cts.Ikev2VpnTest#testDeleteVpnProfile
@@ -759,6 +783,9 @@ android.net.cts.IpSecManagerTunnelTest#testTunnelV6InV4UdpEncap
 android.net.cts.IpSecManagerTunnelTest#testTunnelV6InV4UdpEncapReflected
 android.net.cts.IpSecManagerTunnelTest#testTunnelV6InV6
 android.net.cts.IpSecManagerTunnelTest#testTunnelV6InV6Reflected
+android.net.cts.Ikev2VpnTest#testStartStopVpnProfile_addOneExcludedApp
+android.net.cts.Ikev2VpnTest#testStartStopVpnProfile_defaultDenyList
+android.net.cts.IpSecManagerTest#testIkeOverUdpEncapSocket
 
 [named deviation: an isolated process is in its app's sandbox and Landlock keeps it from the app's data: EACCES where a device's mount namespace gives ENOENT (the tests want no name to be there); nothing can be read, listed or made there]
 android.appsecurity.cts.AppDataIsolationTests#testIsolatedProcess
@@ -1190,6 +1217,10 @@ android.os.cts.ProcfsHostTests#testProcPidStat
 android.os.cts.ProcfsHostTests#testProcTidStat
 android.os.cts.EnvironmentTest#testHidePid2
 android.os.cts.EnvironmentTest#testHidePid2_direct
+android.app.cts.ActivityManagerAppExitInfoTest#testRemoveRootTaskExitReason_DelayedKill
+android.app.cts.ActivityManagerGarbageCollectTest#testGarbageCollectWithPid
+android.app.cts.ActivityManagerTest#testKillingPidsOnImperceptible
+android.app.cts.ActivityManagerTest#testObserveForegroundProcess
 
 [a tombstone names its process by the system's pid, as the exit record it belongs to does; the app, in a pid namespace of its own, knows another number (the exit record is translated for it, the tombstone's content is not)]
 android.app.cts.ActivityManagerAppExitInfoTest#testNativeCrash
@@ -1283,6 +1314,7 @@ android.server.wm.am.AmStartOptionsTests#testDashW_FinishingTop
 android.server.wm.am.AmStartOptionsTests#testDashW_Indirect
 android.server.wm.pip.PinnedStackTests#testAutoEnterPipIsInPictureInPictureModeInOnPause
 android.server.wm.pip.PinnedStackTests#testIsInPictureInPictureModeInOnPause
+android.widget.cts.EditTextTest#testSuspendAndResumeBlinkingCursor
 
 [no 32-bit code: AHL deliberately neither builds nor installs it, so no app has the warning of a deprecated ABI]
 android.server.wm.other.DeprecatedAbiTest#testWarningDialog
@@ -1301,6 +1333,11 @@ android.app.cts.fgstest.ActivityManagerFgsBgStartTest#testVisibleActivityGracePe
 
 [no WearableSensingManagerService (another form factor, as CtsWearableSensingServiceTestCases): WearableSensingManager is null]
 android.voiceinteraction.cts.HotwordDetectionServiceBasicTest#testHotwordDetectionService_closePipeInWearableHotwordResult_notifiesWearable
+android.voiceinteraction.cts.HotwordDetectionServiceBasicTest#testHotwordDetectionService_onDetectFromWearableWithAudioEgress
+android.voiceinteraction.cts.HotwordDetectionServiceBasicTest#testHotwordDetectionService_onDetectFromWearable_doesNotNoteRecordAudioOp
+android.voiceinteraction.cts.HotwordDetectionServiceBasicTest#testHotwordDetectionService_onRejectWearableHotword_notifiesWearable
+android.voiceinteraction.cts.HotwordDetectionServiceBasicTest#testHotwordDetectionService_receivesOptionsFromWearable
+android.voiceinteraction.cts.HotwordDetectionServiceBasicTest#testHotwordDetectionService_wearableHotwordWithWrongVisComponent_notifiesWearable
 
 [the adb shell has no network (tests/cts/README.md): the test hears the app over `adb reverse localabstract:...`, whose socket is in the shell's network namespace, not in the app's]
 android.jvmti.cts.JvmtiAttachingHostTest#testJvmtiAgentAppExternal
@@ -1420,6 +1457,8 @@ android.os.cts.RemoteCallbackListTest#testQueueCallbacksWhenFrozen
 android.os.cts.RemoteCallbackListTest#testDropCallbacksWhenQueueGrowsTooBig
 android.os.cts.RemoteCallbackListTest#testQueueMostRecentCallbackWhenFrozen
 android.os.cts.RemoteCallbackListTest#testRemoveQueuedCallbacksOnUnregistration
+android.app.cts.ActivityManagerTest#testGetUidFrozenState
+android.binder.cts.NdkBinderTest#NdkBinderTest_AIBinder_Jni_FrozenStateChangeCallback
 
 [the displays have no HDR types, so no codec lists HDR10 profiles (CodecInfoTest#testHDRDisplayCapabilities), but the AV1 case wants every clip supported, an HDR10 one among them; the other cases pass]
 android.mediav2.cts.AdaptivePlaybackTest#testAdaptivePlayback
@@ -1679,3 +1718,90 @@ android.compilation.cts.CompilationTest#testEmbeddedProfileOk
 android.compilation.cts.CompilationTest#testIgnoreDexoptProfile
 android.compilation.cts.CompilationTest#testIgnoreDexoptProfileNoValidation
 android.compilation.cts.CompilationTest#testSdmOk
+
+[no SystemUI: the status bar is the desktop's (ahl.DesktopStatusBar), which has no quick settings tiles (TILE_ADD_REQUEST_ERROR_NO_STATUS_BAR_SERVICE) and no power menu of Android 17 to show]
+android.app.cts.RequestTileServiceAddTest#testTwoSimultaneousRequests
+android.app.cts.sysui.StatusBarManagerTest#testShowPowerMenu_hasPermissionPrivileged_succeeds
+android.app.cts.sysui.StatusBarManagerTest#testShowPowerMenu_hasPermissionRole_succeeds
+
+[named deviation: android.hardware.location.network is declared on every desktop, also without a source of positions, as in the CTS setup (vendor/ahl/hal/README.md)]
+android.app.cts.SystemFeaturesTest#testLocationFeatures
+
+[the desktop decides which window comes to the front: without a click or key of the user before it, it refuses the activation the app asks for (composer3: refused), and Android leaves the active task where it is (ahl.DesktopTasks)]
+android.app.cts.AppTaskTests#testMoveToFront
+android.app.cts.service.ServiceTest#testLruWhenSwitchingBetweenAppsInFreeFormWindows
+
+[no AgentAuthService (Android 17: a watch or a car that confirms for the phone): AuthenticationPolicyManager says it is not available]
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testCreateCrossDeviceAuth_unassociatedDevice_throwsException
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testCreateCrossDeviceAuth_verifiesDeviceState
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testCrossDeviceAuth_mismatchedPackageWithAlias_success
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testCrossDeviceAuth_mismatchedPackage_throwsException
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testCrossDeviceAuth_remoteMultipleSignersMismatch_failure
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testCrossDeviceAuth_remoteRotatedKeyMismatch_failure
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testCrossDeviceAuth_remoteRotatedKey_success
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testCrossDeviceAuth_remoteTrustedSigner_success
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testCrossDeviceAuth_remoteUntrustedSigner_failure
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testCrossDeviceAuth_simulatedWatch_success
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testParseCrossDeviceAuth_corruptedPayload_throwsException
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testParseCrossDeviceAuth_expiredTimestamp_throwsException
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testParseCrossDeviceAuth_nonExistentRequest_throwsException
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testParseCrossDeviceAuth_notInForeground_throwsException
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testParseCrossDeviceAuth_simulatedAuto_failure_phoneLocked
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testParseCrossDeviceAuth_simulatedAuto_phoneUnlockedAtConnection_stillValidAfterTimeout
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testParseCrossDeviceAuth_simulatedAuto_success_phoneUnlockedRecently
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testParseCrossDeviceAuth_simulatedPc_failure_locked
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testParseCrossDeviceAuth_simulatedPc_success
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testParseCrossDeviceAuth_simulatedUnsupportedDevice_failure
+android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testParseCrossDeviceAuth_simulatedWatch_failure_locked
+
+[the adb shell of the CTS setup, in which bionic's tests run: no /sys/devices/system/cpu and /sys/class/net, /proc read only (another thread's name: EROFS), /dev/ptmx a link into /dev/pts, core files of size 0 at most, no run-as]
+SysResourceTest#RLIMIT_CORE_rlim_max_not_zero
+SysResourceTest#setrlimit
+SysResourceTest#setrlimit64_smoke
+ifaddrs#getifaddrs_interfaces
+pthread#pthread_setname_np__pthread_getname_np__other
+pthread#pthread_setname_np__pthread_getname_np__other_PR_SET_DUMPABLE
+stdlib#ttyname
+stdlib#ttyname_r
+unistd#exec_argv0_null
+unistd#sysconf
+unistd#sysconf_SC_NPROCESSORS_ONLN
+unistd_nofortify#exec_argv0_null
+unistd_nofortify#sysconf
+unistd_nofortify#sysconf_SC_NPROCESSORS_ONLN
+
+[the desktop's kernel gives anonymous mappings no names (CONFIG_ANON_VMA_NAME), by which the test finds the allocator's in /proc/self/maps]
+malloc_iterate#invalid_pointers
+malloc_iterate#large_allocs
+malloc_iterate#small_allocs
+
+[network: no firewall per app (netd's BPF programs, which no unprivileged world loads): ConnectivityManager's chains refuse no packet and close no socket]
+android.net.cts.ConnectivityManagerTest#testBlockedReasons_setUidFirewallRule
+android.net.cts.ConnectivityManagerTest#testFirewallBlockingDozable
+android.net.cts.ConnectivityManagerTest#testFirewallBlockingLowPowerStandby
+android.net.cts.ConnectivityManagerTest#testFirewallBlockingOemDeny1
+android.net.cts.ConnectivityManagerTest#testFirewallBlockingOemDeny2
+android.net.cts.ConnectivityManagerTest#testFirewallBlockingOemDeny3
+android.net.cts.ConnectivityManagerTest#testFirewallBlockingPowersave
+android.net.cts.ConnectivityManagerTest#testFirewallBlockingRestricted
+android.net.cts.ConnectivityManagerTest#testFirewallBlockingStandby
+android.net.cts.ConnectivityManagerTest#testFirewallCloseSocketAllowlistChainDeny
+android.net.cts.ConnectivityManagerTest#testFirewallCloseSocketAllowlistChainOtherUid
+android.net.cts.ConnectivityManagerTest#testFirewallCloseSocketDenylistChainDeny
+android.net.cts.ConnectivityManagerTest#testGetMultipathPreference
+
+[network: netd's part of a network an app's agent makes (its routes, marks, uid ranges) needs CAP_NET_ADMIN: a socket is not bound to it (ENONET)]
+android.net.cts.NetworkAgentTest#testQosCallbackIdsAreMappedCorrectly
+android.net.cts.NetworkAgentTest#testQosCallbackOnError
+android.net.cts.NetworkAgentTest#testQosCallbackOnQosSession
+android.net.cts.NetworkAgentTest#testQosCallbackOnQosSessionWithDatagramSocket
+android.net.cts.NetworkAgentTest#testQosCallbackRegisterAndUnregister
+android.net.cts.NetworkAgentTest#testQosCallbackRegisterAndUnregisterWithDatagramSocket
+android.net.cts.NetworkAgentTest#testQosCallbackWhenNetworkReleased
+android.net.cts.NetworkAgentTest#testValidSocketFwmarkValue
+
+[the shared storage's FUSE mount is each app's own: inotify tells an app what its own sandbox does there, not the file MediaProvider makes for it (hal/README.md, named deviations)]
+android.os.cts.FileObserverLegacyPathTest#testCreateFile
+
+[btrfs counts no inodes: statfs gives 0 (the desktop's file system)]
+android.os.cts.EnvironmentTest#testSaneInodes

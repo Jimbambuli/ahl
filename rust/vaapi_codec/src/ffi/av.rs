@@ -91,8 +91,14 @@ impl Frame {
         self.get(AVFrame::DATA_3) as usize as u32
     }
 
+    /// Where the stream's picture begins in the surface: of a hardware decoder's FFmpeg crops only the right and the bottom itself.
+    pub fn place(&self) -> (u32, u32) {
+        (self.get(AVFrame::CROP_LEFT) as u32, self.get(AVFrame::CROP_TOP) as u32)
+    }
+
     pub fn size(&self) -> (u32, u32) {
-        (self.get(AVFrame::WIDTH).max(0) as u32, self.get(AVFrame::HEIGHT).max(0) as u32)
+        let (left, top) = self.place();
+        ((self.get(AVFrame::WIDTH).max(0) as u32).saturating_sub(left), (self.get(AVFrame::HEIGHT).max(0) as u32).saturating_sub(top))
     }
 
     /// The tag of its input.

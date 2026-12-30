@@ -55,6 +55,8 @@ const MEMBERS: &[[&str; 4]] = &[
     ["AVFrame", "data[3]", "uint8_t *", "*mut u8"],
     ["AVFrame", "width", "int", "i32"],
     ["AVFrame", "height", "int", "i32"],
+    ["AVFrame", "crop_left", "size_t", "usize"],
+    ["AVFrame", "crop_top", "size_t", "usize"],
     ["AVFrame", "format", "int", "i32"],
     ["AVFrame", "pict_type", "enum AVPictureType", "i32"],
     ["AVFrame", "pts", "int64_t", "i64"],
