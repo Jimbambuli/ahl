@@ -38,6 +38,7 @@ GL=0; GG=0; if [ -n "$OL" ]; then
   sh activity force-stop $N > /dev/null 2>&1; sleep 1
   sh activity start-activity -W -f 0x18000000 -n $N/.Main --es url layers --es what manylater > $O/start-manylater.txt 2>&1; sleep 3; drive $N move:0,0; many manyglass 3; drive $N move:440,0; sleep 1; drive $N "resize:900,800"; sleep 1; drive $N move:440,0; sleep 1.5
   read -r GL _ GR GB < <(colours glass); waitfor 'NDKT layers manylater' 20; sleep 1.5; read -r _ _ HR _ < <(colours later); GG=$(green later 0); GX=$(green later 1); fi
+[ $WORLD_SCALE = 1.25 ] || waitfor 'hwc3-wayland: turns in' 12   # the first summary, 10 s after the first turn (at 1.25 the windows' tasks do not mix here)
 world_stop
 chk "the tasks lie over each other in the client target (scale $WORLD_SCALE)" "grep -q 'layers in its part of the client target, shown without them' $L"
 chk "the left window has none of the right one's layers ($BL pixels), the right none of the left's ($OR)" "[ $BL = 0 ] && [ $OR = 0 ]"
@@ -47,4 +48,8 @@ chk "... and that window goes on beside them ($GL pixels, then $GG in its next c
 # llvmpipe: no GPU, shared memory
 grep -aqE 'minigbm:.*opened in' $L && ! grep -aqE 'minigbm:.*llvmpipe.*opened in' $L &&
   chk "the windows' buffers and the client target lie in the GPU's memory, in a layout of its own the desktop takes" "grep -aqE 'client target buffer .* modifier [1-9a-f]' $L"
+if [ $WORLD_SCALE = 1.25 ]; then chk "no window waits for a turn, no summary says so" "! grep -q 'hwc3-wayland: turns in' $L"; else
+  TU=$(grep -oE 'hwc3-wayland: turns in .*' $L | head -1 | cut -c15-)
+  chk "a summary says what the turns of mixed windows cost, no line a frame (${TU:-none})" "grep -qE 'turns in [0-9]+ s at scale $(LC_ALL=C printf %.3f $WORLD_SCALE): [1-9][0-9]* frames with windows mixed \(2 at most\)' $L && [ \$(grep -c 'hwc3-wayland: turns in' $L) -le 3 ]"
+fi
 world_end

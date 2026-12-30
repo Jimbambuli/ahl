@@ -299,6 +299,8 @@ void State::loop() {
                 if (timesNow(nowNs()) != times && display != nullptr) display->refresh();
                 timeout = std::min(timeout, kFastLookNs);
             }
+            if (turnsCost.since != 0) tellTurns(nowNs());   // (the windows may have stopped drawing)
+            if (turnsCost.since != 0) timeout = std::min(timeout, turnsCost.since + turnsToldEvery - nowNs() + 1000000);
         }
         bool behind;
         {

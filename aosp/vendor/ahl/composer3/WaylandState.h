@@ -26,6 +26,7 @@
 #include <condition_variable>
 #include <deque>
 #include <map>
+#include <string_view>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -463,12 +464,24 @@ struct WaylandFrameComposer::State {
         uint64_t drew = 0;     // the frame (validated) that had its layers last
         bool owed = true;      // something of it may have changed since
         size_t layers = 0;     // its layers as they were then (their buffers, places)
+        int64_t waits = 0;     // since when it is left out with something new (0: not)
     };
     std::map<int32_t, Turn> turns;   // of the windows that are mixed now
     std::set<int32_t> waiting;       // not in this frame's client target
     uint64_t turn = 0;
     bool turnAsked = false;          // the next frame is the one asked for here, not one of a change
-    void takeTurns(const std::vector<std::pair<int32_t, Layer*>>& layers, const std::map<int32_t, std::array<int32_t, 5>>& bounds);
+    void takeTurns(const std::vector<std::pair<int32_t, Layer*>>& layers, const std::map<int32_t, std::array<int32_t, 5>>& bounds,
+                   const std::map<int64_t, const char*>& reasons);
+    // what the turns cost since the last summary of them: frames with windows mixed, those of a window's left out though it had
+    // something new, the longest a window waited, and why the layers of the ones left out are in the client target
+    struct TurnsCost {
+        int64_t since = 0, longest = 0;   // since 0: none
+        uint64_t frames = 0, leftOut = 0;
+        size_t windows = 0;   // mixed at once, at most
+        std::map<std::string_view, uint64_t> kinds;
+    } turnsCost;
+    int64_t turnsToldEvery = 10000000000;   // the first after 10 s, later ones a minute apart
+    void tellTurns(int64_t now);
     std::map<int64_t, const char*> why;
     std::set<int32_t> removed;   // tasks the broker removed or named home: their layers make no (new) window
     // app id and title of the tasks the broker told as apps, until it removes them or names them home: a task whose layers
