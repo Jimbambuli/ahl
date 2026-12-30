@@ -39,6 +39,8 @@ final class DesktopIdle {
         power = ctx.getSystemService(PowerManager.class);
         inhibits.setKeepAliveTime(10, TimeUnit.SECONDS);
         inhibits.allowCoreThreadTimeOut(true);
+        docks.setKeepAliveTime(10, TimeUnit.SECONDS);
+        docks.allowCoreThreadTimeOut(true);
     }
 
     static void start(Context ctx) {
@@ -47,6 +49,10 @@ final class DesktopIdle {
         d.logind();
         d.screenSaver();
         d.keepAwake();
+        // the display's wake ends JobScheduler's dock state too: told again, behind that broadcast
+        ctx.registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(Context c, android.content.Intent i) { d.docks.execute(() -> { if (!d.appOpen) d.dock(); }); }
+        }, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_ON));
         boolean b;
         synchronized (DesktopIdle.class) { instance = d; b = bootCompleted; }
         if (b) d.booted();
@@ -79,6 +85,23 @@ final class DesktopIdle {
         synchronized (DesktopIdle.class) { d = instance; }
         if (d == null) return false;
         synchronized (d) { return d.asleep; }
+    }
+
+    /** Whether an app is open (ahl.DeviceLife). With none nobody uses Android, though the desktop's session is active and Android's display on: AOSP's state for that is a dock's that shows its clock. JobScheduler counts the time from
+     *  there as from the display's sleep, and stops the jobs of an idle device when the first app opens. */
+    static void apps(boolean open) {
+        final DesktopIdle d;
+        synchronized (DesktopIdle.class) { d = instance; }
+        if (d == null) return;
+        d.docks.execute(() -> { if (d.appOpen != open) { d.appOpen = open; d.dock(); } });
+    }
+    private boolean appOpen = true;   // (as JobScheduler begins) docks' thread only
+    /** off the callers' threads: they may hold ActivityTaskManagerService's lock, and a broadcast takes ActivityManagerService's */
+    private final ScheduledThreadPoolExecutor docks = new ScheduledThreadPoolExecutor(1);
+    private void dock() {
+        D.log("broker: desktop idle: " + (appOpen ? "an app is open" : "no app is open: Android rests"));
+        ctx.sendBroadcastAsUser(new android.content.Intent(appOpen ? android.content.Intent.ACTION_DOCK_ACTIVE : android.content.Intent.ACTION_DOCK_IDLE)
+                .addFlags(android.content.Intent.FLAG_RECEIVER_REGISTERED_ONLY | android.content.Intent.FLAG_RECEIVER_FOREGROUND), android.os.UserHandle.ALL);
     }
 
     static void beforeBoot(Context ctx) {
