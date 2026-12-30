@@ -3,8 +3,8 @@
     <string name="back">Zpět</string>
     <string name="search">Hledat aplikace</string>
     <string name="install_apk">Instalovat APK</string>
-    <string name="no_file_picker">V systému není výběr souborů: soubor APK nelze vybrat.</string>
-    <string name="no_system_page">Pro toto není stránka systému: žádná aktivita systému ji nezobrazuje.</string>
+    <string name="no_file_picker">Výběr souborů není k dispozici.</string>
+    <string name="no_system_page">Android pro to nemá žádnou stránku.</string>
     <string name="sort">Řadit</string>
     <string name="sort_name">Název</string>
     <string name="sort_installed">Naposledy nainstalováno</string>
@@ -18,6 +18,8 @@
     <string name="background_hint_always">AHL běží dál. Trvale to vyžaduje trochu paměti.</string>
     <string name="start_boot">Spouštět AHL při přihlášení</string>
     <string name="start_boot_hint">AHL se spustí na pozadí a běží dál i bez otevřené aplikace (nahoře: „Vždy“). Trvale to zabírá paměť.</string>
+    <string name="wake">Probouzet počítač kvůli budíkům</string>
+    <string name="wake_hint">Kvůli budíku aplikace pro Android se počítač probudí ze spánku a spustí se AHL, pokud neběží. Ne když je počítač vypnutý nebo usnul se zavřeným víkem a na baterii. Notebook, který se zavře nebo odpojí až potom, se přesto probudí.</string>
     <string name="about">O aplikaci AHL</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">nebyly hlášeny žádné hodnoty</string>
@@ -44,6 +46,11 @@
     <string name="mouse_as_touch_hint">Levé tlačítko myši je prst. U her zapnuto od začátku.</string>
     <string name="mouse_gestures">Zkratky myši jako dotyková gesta</string>
     <string name="mouse_gestures_hint">Ctrl + kolečko přibližuje dvěma prsty, Ctrl + Shift + kolečko je otáčí, kolem ukazatele. Vypnuto: aplikace dostává kolečko.</string>
+    <string name="app_computer">Povolit služby tohoto počítače</string>
+    <string name="app_computer_hint">Aplikace pak dosáhne i na to, co tento počítač nabízí jen sám sobě, například na vlastní server hesel.</string>
+    <string name="computer_refused">%1$s: služba tohoto počítače nebyla dostupná</string>
+    <string name="computer_refused_text">Je určena jen pro tento počítač. Po povolení to v aplikaci zkuste znovu.</string>
+    <string name="computer_allow">Povolit</string>
     <string name="debug">Ladění</string>
     <string name="debug_hint">Vždy jen jedna aplikace, jako «Vybrat aplikaci k ladění» ve vývojářských možnostech Androidu. Android aplikaci ukončí; od dalšího spuštění běží jako ladicí aplikace.</string>
     <string name="installing">Instalace…</string>
@@ -87,7 +94,7 @@
     <string name="limits">AHL běží s omezeními: %1$s.</string>
     <string name="limit_sound">žádný zvuk (chybí PipeWire i PulseAudio)</string>
     <string name="limit_gpu">žádná grafická akcelerace (chybí GPU)</string>
-    <string name="limit_isolated">omezená ochrana izolovaných procesů</string>
+    <string name="limit_isolated">webové stránky v aplikacích hůře chráněné</string>
     <string name="limit_apps">aplikace s přístupem k internetu hůře oddělené od plochy</string>
     <string name="report">Hlášení o chybě</string>
     <string name="report_text">Archiv zip s verzemi AHL a Androidu, funkcemi systému, protokoly a pády. Domovská složka, uživatelské jméno, název počítače, hesla, e-mailové a síťové adresy jsou odstraněny, pokud je AHL rozpozná; protokol aplikace může přesto obsahovat osobní údaje. Hlášení o AHL uvádí všechny nainstalované aplikace. Před sdílením jej zkontrolujte:</string>
@@ -99,20 +106,17 @@
     <string name="open_logs">Otevřít složku protokolů</string>
     <string name="cannot_open_logs">Nelze otevřít složku protokolů</string>
     <string name="crashed">%1$s neočekávaně skončila.</string>
-    <string name="exit_10">Návratový kód 10: pád (výjimka, kterou aplikace nezachytila)</string>
-    <string name="sig_segv">Chyba programu (SIGSEGV)</string>
-    <string name="sig_abrt">SIGABRT: přerušeno běhovým prostředím nebo knihovnou</string>
-    <string name="sig_other">Signál %1$d</string>
-    <string name="crash_anr">Nereaguje: Android aplikaci ukončil (ANR)</string>
+    <string name="exit_10">Aplikace spadla.</string>
+    <string name="sig_other">Aplikace spadla (signál %1$d).</string>
+    <string name="crash_anr">Aplikace přestala reagovat. Android ji ukončil.</string>
     <string name="crash_low_memory">Android aplikaci ukončil během používání: nedostatek paměti</string>
     <string name="menu_entry">Položka v nabídce</string>
     <string name="menu_add">Přidat do nabídky</string>
-    <string name="menu_remove">Odebrat z nabídky</string>
     <string name="menu_updating">Aktualizace položky nabídky…</string>
     <string name="menu_failed">Položku v nabídce pro %1$s nelze změnit</string>
     <string name="drag_no_entry">%1$s nemá položku v nabídce</string>
     <string name="preparing">Příprava…</string>
-    <string name="installing_app">Instaluje se %1$s a připravuje se na rychlé spouštění. U velkých aplikací to chvíli trvá.</string>
+    <string name="installing_app">Instaluje se %1$s…</string>
     <string name="install_q">Nainstalovat %1$s?</string>
     <string name="update_q">Aktualizovat %1$s?</string>
     <string name="install">Nainstalovat</string>
@@ -277,6 +281,9 @@
     <string name="privacy_desktop_text">Tato rozhodnutí uchovává pracovní plocha. Mění se v nastavení pracovní plochy pro aplikace a jejich oprávnění.</string>
     <string name="privacy_android">Soukromí</string>
     <string name="privacy_android_hint">Stránka Androidu o soukromí: panel soukromí s nedávnými přístupy aplikací, správce oprávnění</string>
+    <string name="internet">Internet</string>
+    <string name="certificate_list">Rozpoznávat podvržené servery</string>
+    <string name="certificate_list_hint">Pomáhá aplikacím poznat, když se server jen vydává za pravý. K tomu se každý den načte malý seznam od Googlu. Vypnuto: žádný seznam se nenačítá a aplikace se připojují bez této kontroly.</string>
     <string name="screen_lock">Zámek obrazovky</string>
     <string name="screen_lock_hint">Zámek obrazovky Androidu je klíč plochy: odemknutí plochy odemkne Android. Chrání přístupové klíče a klíče, které k němu aplikace vážou</string>
     <!-- Google services -->
@@ -375,7 +382,7 @@
     <string name="perf_window_value">%1$s px · %2$s× · %3$s Hz</string>
     <string name="perf_more">Síť, úložiště, stabilita, pozadí</string>
     <string name="perf_network">Síť</string>
-    <string name="perf_network_none">Nepočítá se podle aplikací: AHL nevede statistiku provozu (NetworkStats Androidu není součástí světa)</string>
+    <string name="perf_network_none">Nepočítá se podle aplikací</string>
     <string name="perf_storage">Úložiště (aplikace, data, cache)</string>
     <string name="perf_storage_value">%1$s · %2$s · %3$s</string>
     <string name="perf_crashes">Pády a zamrznutí (Java, nativní, neodpovídá)</string>
@@ -423,6 +430,10 @@
     <string name="perf_scale">Rozlišení ve hře</string>
     <string name="perf_scale_hint">Od příštího spuštění aplikace</string>
     <string name="perf_no_game">Android nabízí herní režimy jen aplikacím, které se označují za hry. %1$s to nedělá.</string>
+    <string name="perf_card">Grafická karta</string>
+    <string name="perf_card_desktop">jako plocha (%1$s)</string>
+    <string name="perf_card_hint">Pro hry ta rychlejší, jinak karta plochy, která šetří energii. Od příštího spuštění aplikace.</string>
+    <string name="perf_card_gone">Zvolená karta teď není k dispozici: aplikace kreslí kartou plochy.</string>
     <string name="perf_vsync_on">Zapnuto</string>
     <string name="perf_vsync_fast">Rychle</string>
     <string name="perf_vsync_hint">Rychle: aplikace kreslí častěji, než plocha zobrazuje snímky, a reaguje dříve, bez tearingu. Spotřebuje více energie.</string>
@@ -498,7 +509,7 @@
     <string name="storage_cache">Mezipaměť</string>
     <string name="storage_clear_all">Vymazat mezipaměť všech aplikací</string>
     <string name="storage_clear_all_text">Uvolní %1$s. Data aplikací zůstanou.</string>
-    <string name="storage_world_cache">Vlastní mezipaměť světa</string>
+    <string name="storage_world_cache">Vlastní mezipaměť AHL</string>
     <string name="storage_world_cache_text">Zkompilovaný kód všech aplikací, s restartem: na stránce Řešení potíží</string>
     <string name="storage_clearing">Mazání mezipaměti…</string>
     <string name="storage_cleared">Mezipaměti vymazány. Aplikací: %1$d</string>
@@ -506,11 +517,7 @@
     <string name="storage_no_apps">Žádné nainstalované aplikace.</string>
     <string name="storage_backup">Záloha</string>
     <string name="storage_where">Kde AHL ukládá data</string>
-    <string name="storage_backup_text">Všechna data aplikací tohoto světa leží v této složce na ploše. Pro zálohu zavřete AHL a složku zkopírujte, nebo ji zahrňte do zálohovacího programu plochy.</string>
-    <string name="storage_android_backup">Vlastní záloha Androidu</string>
-    <string name="storage_android_backup_yes">V tomto světě je</string>
-    <string name="storage_android_backup_no">Není součástí tohoto světa</string>
-    <string name="storage_android_backup_text">Vlastní záloha Androidu ukládá data aplikace u poskytovatele zálohy (např. Google nebo Seedvault). Bez poskytovatele je zálohou složka výše.</string>
+    <string name="storage_backup_text">V této složce leží data všech aplikací. Než ji ručně zkopírujete, ukončete AHL.</string>
     <string name="app_storage">Úložiště</string>
     <string name="app_clear_cache">Vymazat mezipaměť</string>
     <string name="app_cache_cleared">Mezipaměť vymazána</string>
@@ -647,6 +654,7 @@
     <string name="check_gc_none">Jádro nenabízí userfaultfd: Android se spouští pomalu a potřebuje více paměti. Použijte jádro, které ho má.</string>
     <string name="check_landlock_less">Izolované procesy, například webové stránky, jsou chráněny o něco méně (Landlock verze %1$s); vše ostatní funguje. Novější jádro přinese zbytek.</string>
     <string name="check_landlock_open">S tímto jádrem jsou aplikace s přístupem k internetu hůře odděleny od plochy (Landlock verze %1$s); méně chráněné jsou i izolované procesy, například webové stránky. Vše ostatní funguje. Jádro od verze Linux 6.12 s Landlock tuto mezeru uzavírá.</string>
+    <string name="check_landlock_around">Aplikace nemají přístup k tomu, co tento počítač nabízí jen sám sobě. Na tomto jádře se k části z toho škodlivá aplikace přesto dostane (Landlock verze %1$s); o něco méně jsou chráněny i webové stránky. Vše ostatní funguje. Novější jádro mezeru uzavře.</string>
     <string name="check_sound_none">Neběží PipeWire ani PulseAudio: aplikace jsou němé. Nainstalujte a spusťte PipeWire.</string>
     <string name="check_portals_none">Portál plochy neodpovídá: žádný dialog souborů, žádné odkazy do prohlížeče, žádné sdílení obrazovky. Nainstalujte xdg-desktop-portal a část pro svou plochu.</string>
     <string name="check_portals_less">Portálu plochy chybí %1$s; aplikace se bez toho obejdou. Část xdg-desktop-portal pro vaši plochu to může doplnit.</string>

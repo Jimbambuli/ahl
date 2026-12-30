@@ -52,7 +52,6 @@
     <item name="storage_world_cache" type="id" />
     <item name="storage_app_first" type="id" />
     <item name="storage_data_dir" type="id" />
-    <item name="storage_android_backup" type="id" />
     <item name="update_ahl" type="id" />
     <item name="update_runtime" type="id" />
     <item name="update_aurora" type="id" />
@@ -61,6 +60,7 @@
     <item name="app_locale" type="id" />
     <item name="app_storage_values" type="id" />
     <item name="clear_cache" type="id" />
+    <item name="app_computer" type="id" />
     <item name="uninstall" type="id" />
     <item name="app_start" type="id" />
     <item name="window_width" type="id" />
@@ -101,6 +101,8 @@
     <item name="background_hint" type="id" />
     <item name="running_why" type="id" />
     <item name="start_boot" type="id" />
+    <item name="wake" type="id" />
+    <item name="certificate_list" type="id" />
     <item name="reserve" type="id" />
     <item name="tray" type="id" />
     <item name="splash_screen" type="id" />
@@ -124,6 +126,7 @@
     <item name="perf_latency" type="id" />
     <item name="perf_record" type="id" />
     <item name="perf_modes" type="id" />
+    <item name="perf_card" type="id" />
     <item name="perf_overlay" type="id" />
     <item name="perf_overlay_shows" type="id" />
     <item name="perf_rate" type="id" />

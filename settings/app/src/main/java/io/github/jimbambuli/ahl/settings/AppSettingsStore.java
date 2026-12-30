@@ -22,12 +22,18 @@ final class AppSettingsStore {
                 !"0".equals(b.getString("gestures")),
                 (Boolean) b.get("menu_entry"), b.getBoolean("preparing"), b.getString("bar"), b.getString("backswipe") != null,
                 b.getString("backkey"), "1".equals(b.getString("fullscreen")),
-                !"off".equals(b.getString("remember")), !"off".equals(b.getString("place")), window(b));
+                !"off".equals(b.getString("remember")), !"off".equals(b.getString("place")), window(b),
+                b.getString("computer") == null ? null : (Boolean) "1".equals(b.getString("computer")));
     }
 
     /** All of the app's values by their key; null: not here. */
     Bundle all(String pkg) {
         return call("get", pkg, null);
+    }
+
+    /** The graphics cards the app may draw with: "ids", "names", and "world", the id of the desktop's; empty where there is no choice, null: not here. The drivers are asked: it takes a while. */
+    Bundle cards(String pkg) {
+        return call("cards", pkg, null);
     }
 
     private static AppSettings.Window window(Bundle b) {
@@ -273,7 +279,7 @@ final class AppSettingsStore {
         }
     }
 
-    /** AHL's own updates: "possible", "often" (daily, weekly, monthly; null: never) and what broker/update.sh says ("state", "why", "checked" ...); null: not here. */
+    /** AHL's own updates: "possible", "often" (daily, weekly, monthly; null: never) and what the update program says ("state", "why", "checked" ...); null: not here. */
     Bundle updates(String starter) {
         return call("updates", starter, null);
     }
@@ -324,6 +330,26 @@ final class AppSettingsStore {
 
     void tray(String starter, boolean on) {
         put(starter, "tray", on ? null : "off");
+    }
+
+    /** Android's daily list of certificate logs from Google (Certificate Transparency); null: not known (an older runtime). */
+    Boolean certificateList(String starter) {
+        Bundle b = call("get", starter, null);
+        return b == null || !b.containsKey("ctlist") ? null : (Boolean) !"off".equals(b.getString("ctlist"));
+    }
+
+    void certificateList(String starter, boolean on) {
+        put(starter, "ctlist", on ? null : "off");
+    }
+
+    /** The computer wakes for an alarm clock; null: nothing here can wake it. */
+    Boolean wake(String starter) {
+        Bundle b = call("get", starter, null);
+        return b == null || !b.containsKey("wake") ? null : (Boolean) "on".equals(b.getString("wake"));
+    }
+
+    void wake(String starter, boolean on) {
+        put(starter, "wake", on ? "on" : "off");
     }
 
     /** A sandbox kept ready for the next app's start; null: not here. */

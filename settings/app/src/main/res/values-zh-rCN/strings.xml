@@ -3,8 +3,8 @@
     <string name="back">返回</string>
     <string name="search">搜索应用</string>
     <string name="install_apk">安装 APK</string>
-    <string name="no_file_picker">系统中没有文件选择器：无法选择 APK 文件。</string>
-    <string name="no_system_page">系统中没有对应页面：系统中没有可显示它的活动。</string>
+    <string name="no_file_picker">文件选择不可用。</string>
+    <string name="no_system_page">Android 没有对应的页面。</string>
     <string name="sort">排序</string>
     <string name="sort_name">名称</string>
     <string name="sort_installed">最近安装</string>
@@ -18,6 +18,8 @@
     <string name="background_hint_always">AHL 会一直运行。会持续占用一些内存。</string>
     <string name="start_boot">登录时启动 AHL</string>
     <string name="start_boot_hint">AHL 在后台启动并一直运行，即使没有打开的应用（上方设为“始终”）。会持续占用内存。</string>
+    <string name="wake">为闹钟唤醒电脑</string>
+    <string name="wake_hint">Android 应用的闹钟到时，电脑会从睡眠中唤醒；如果 AHL 未运行，则会启动。电脑已关机，或在合盖且使用电池时进入睡眠，则不会唤醒。睡眠之后才合盖或拔掉电源的笔记本电脑仍会被唤醒。</string>
     <string name="about">关于 AHL</string>
     <string name="self_test">自检</string>
     <string name="self_test_none">未报告任何值</string>
@@ -44,6 +46,11 @@
     <string name="mouse_as_touch_hint">鼠标左键相当于手指。游戏默认开启。</string>
     <string name="mouse_gestures">将鼠标快捷方式用作触摸手势</string>
     <string name="mouse_gestures_hint">Ctrl + 滚轮以指针为中心用两指缩放，Ctrl + Shift + 滚轮旋转。关闭：应用收到滚轮。</string>
+    <string name="app_computer">允许访问本机的服务</string>
+    <string name="app_computer_hint">应用还可以访问这台电脑仅供自己使用的服务,例如自建的密码服务器。</string>
+    <string name="computer_refused">%1$s 无法访问本机的一项服务</string>
+    <string name="computer_refused_text">该服务仅供这台电脑自己使用。允许后,请在应用中重试。</string>
+    <string name="computer_allow">允许</string>
     <string name="debug">调试</string>
     <string name="debug_hint">一次只能一个应用，与 Android 开发者选项中的“选择调试应用”相同。Android 会停止该应用；从下次启动起，它将作为调试应用运行。</string>
     <string name="installing">正在安装…</string>
@@ -81,7 +88,7 @@
     <string name="limits">AHL 在受限状态下运行：%1$s。</string>
     <string name="limit_sound">没有声音(没有 PipeWire 或 PulseAudio)</string>
     <string name="limit_gpu">没有图形加速(没有 GPU)</string>
-    <string name="limit_isolated">隔离进程的保护降低</string>
+    <string name="limit_isolated">应用中的网页保护较弱</string>
     <string name="limit_apps">可访问互联网的应用与桌面的隔离较弱</string>
     <string name="report">错误报告</string>
     <string name="report_text">一个 zip，包含 AHL 和 Android 的版本、系统的功能、日志和崩溃。您的主文件夹、用户名、计算机名、密码、电子邮件地址和网络地址已在 AHL 能识别的范围内移除；应用的日志仍可能包含个人数据。AHL 的报告会列出所有已安装的应用。分享前请先检查：</string>
@@ -93,20 +100,17 @@
     <string name="open_logs">打开日志文件夹</string>
     <string name="cannot_open_logs">无法打开日志文件夹</string>
     <string name="crashed">%1$s 意外退出。</string>
-    <string name="exit_10">退出代码 10：崩溃（应用未捕获的异常）</string>
-    <string name="sig_segv">程序错误（SIGSEGV）</string>
-    <string name="sig_abrt">SIGABRT：被运行时或库中止</string>
-    <string name="sig_other">信号 %1$d</string>
-    <string name="crash_anr">无响应：Android 已结束该应用 (ANR)</string>
+    <string name="exit_10">应用已崩溃。</string>
+    <string name="sig_other">应用已崩溃（信号 %1$d）。</string>
+    <string name="crash_anr">应用不再响应，Android 已将其关闭。</string>
     <string name="crash_low_memory">使用期间 Android 结束了该应用：内存不足</string>
     <string name="menu_entry">菜单项</string>
     <string name="menu_add">添加到菜单</string>
-    <string name="menu_remove">从菜单中移除</string>
     <string name="menu_updating">正在更新菜单项…</string>
     <string name="menu_failed">无法更改 %1$s 的菜单项</string>
     <string name="drag_no_entry">%1$s 没有菜单项</string>
     <string name="preparing">正在准备…</string>
-    <string name="installing_app">正在安装 %1$s 并为快速启动做准备。大型应用需要一些时间。</string>
+    <string name="installing_app">正在安装 %1$s…</string>
     <string name="install_q">安装 %1$s？</string>
     <string name="update_q">更新 %1$s？</string>
     <string name="install">安装</string>
@@ -271,6 +275,9 @@
     <string name="privacy_desktop_text">这些决定由桌面保存。可在桌面针对应用程序及其权限的设置中更改。</string>
     <string name="privacy_android">隐私</string>
     <string name="privacy_android_hint">Android 的隐私页面：显示应用近期访问记录的隐私信息中心、权限管理器</string>
+    <string name="internet">互联网</string>
+    <string name="certificate_list">识别假冒服务器</string>
+    <string name="certificate_list_hint">帮助应用发现冒充真实服务器的服务器。为此每天会从 Google 下载一个小列表。关闭后不再下载列表，应用连接时不做此项检查。</string>
     <string name="screen_lock">屏幕锁定</string>
     <string name="screen_lock_hint">Android 的屏幕锁定就是桌面的密钥：解锁桌面即解锁 Android。它保护通行密钥以及应用绑定到它的密钥</string>
     <!-- Google services -->
@@ -369,7 +376,7 @@
     <string name="perf_window_value">%1$s px · %2$s× · %3$s Hz</string>
     <string name="perf_more">网络、存储、稳定性、后台</string>
     <string name="perf_network">网络</string>
-    <string name="perf_network_none">不按应用统计：AHL 不保存流量统计（Android 的 NetworkStats 不属于这个世界）</string>
+    <string name="perf_network_none">不按应用统计</string>
     <string name="perf_storage">存储（应用、数据、缓存）</string>
     <string name="perf_storage_value">%1$s · %2$s · %3$s</string>
     <string name="perf_crashes">崩溃和卡死（Java、原生、无响应）</string>
@@ -417,6 +424,10 @@
     <string name="perf_scale">游戏内分辨率</string>
     <string name="perf_scale_hint">应用下次启动时生效</string>
     <string name="perf_no_game">Android 仅为声明自己是游戏的应用提供游戏模式，%1$s 没有这样声明。</string>
+    <string name="perf_card">显卡</string>
+    <string name="perf_card_desktop">与桌面相同 (%1$s)</string>
+    <string name="perf_card_hint">游戏适合用更快的显卡,其他应用适合用桌面的显卡,更省电。在应用下次启动时生效。</string>
+    <string name="perf_card_gone">所选显卡当前不存在:应用使用桌面的显卡绘制。</string>
     <string name="perf_vsync_on">开启</string>
     <string name="perf_vsync_fast">快速</string>
     <string name="perf_vsync_hint">快速：应用绘制的频率高于桌面显示帧的频率，响应更快，没有 tearing。耗电更多。</string>
@@ -492,7 +503,7 @@
     <string name="storage_cache">缓存</string>
     <string name="storage_clear_all">清除所有应用的缓存</string>
     <string name="storage_clear_all_text">释放 %1$s。应用的数据保留。</string>
-    <string name="storage_world_cache">世界自身的缓存</string>
+    <string name="storage_world_cache">AHL 自身的缓存</string>
     <string name="storage_world_cache_text">所有应用的编译代码(会重启):在“故障排除”页面</string>
     <string name="storage_clearing">正在清除缓存…</string>
     <string name="storage_cleared">缓存已清除。应用数:%1$d</string>
@@ -500,11 +511,7 @@
     <string name="storage_no_apps">没有已安装的应用。</string>
     <string name="storage_backup">备份</string>
     <string name="storage_where">AHL 保存数据的位置</string>
-    <string name="storage_backup_text">此世界所有应用的数据都在桌面上的这个文件夹中。要备份,请关闭 AHL 并复制该文件夹,或将其加入桌面的备份程序。</string>
-    <string name="storage_android_backup">Android 自带的备份</string>
-    <string name="storage_android_backup_yes">此世界中可用</string>
-    <string name="storage_android_backup_no">不属于此世界</string>
-    <string name="storage_android_backup_text">Android 自带的备份会把应用的数据存到备份提供方(例如 Google 或 Seedvault)。没有提供方时,上面的文件夹就是备份。</string>
+    <string name="storage_backup_text">此文件夹包含所有应用的数据。手动复制前请先退出 AHL。</string>
     <string name="app_storage">存储</string>
     <string name="app_clear_cache">清除缓存</string>
     <string name="app_cache_cleared">缓存已清除</string>
@@ -641,6 +648,7 @@
     <string name="check_gc_none">内核不提供 userfaultfd:Android 启动慢,并占用更多内存。请使用支持它的内核。</string>
     <string name="check_landlock_less">网页等隔离进程的保护略弱 (Landlock 版本 %1$s),其他一切正常。较新的内核会补上其余部分。</string>
     <string name="check_landlock_open">在此内核上,可访问互联网的应用与桌面的隔离较弱 (Landlock 版本 %1$s);网页等隔离进程的保护也较弱。其他一切正常。带有 Landlock 的 Linux 6.12 或更高版本内核可弥补这一不足。</string>
+    <string name="check_landlock_around">应用无法访问这台电脑仅供自己使用的服务。在此内核上,恶意应用仍可能访问其中一部分(Landlock 版本 %1$s);网页的保护也略有减弱。其他一切正常。更新的内核会消除这一缺口。</string>
     <string name="check_sound_none">PipeWire 和 PulseAudio 都没有运行:应用没有声音。请安装并启动 PipeWire。</string>
     <string name="check_portals_none">桌面的门户没有响应:没有文件对话框、浏览器链接和屏幕共享。请安装 xdg-desktop-portal 以及适合你桌面的部分。</string>
     <string name="check_portals_less">桌面的门户缺少 %1$s,应用将无法使用它。适合你桌面的 xdg-desktop-portal 部分可能会补上。</string>

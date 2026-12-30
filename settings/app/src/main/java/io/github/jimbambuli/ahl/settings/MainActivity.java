@@ -634,11 +634,7 @@ public class MainActivity extends AppCompatActivity {
             case "low_memory": return getString(R.string.crash_low_memory);
             case "native":
                 if (signal <= 0 && exitCode > 128) signal = exitCode - 128;
-                switch (signal) {
-                    case 11: return getString(R.string.sig_segv);
-                    case 6: return getString(R.string.sig_abrt);
-                    default: return getString(R.string.sig_other, signal);
-                }
+                return getString(R.string.sig_other, signal);
             default: return null;
         }
     }

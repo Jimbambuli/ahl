@@ -136,7 +136,11 @@ final class AppDetailPage extends Page {
         LinearLayout facts = Ui.card(column);
         Ui.fact(facts, a.getString(R.string.version), p.versionName + " (" + p.getLongVersionCode() + ")");
         Ui.fact(facts, a.getString(R.string.target_sdk), String.valueOf(ai.targetSdkVersion));
-        Ui.fact(facts, a.getString(R.string.architecture), Apps.architecture(a, ai));
+        TextView architecture = Ui.fact(facts, a.getString(R.string.architecture), "…");
+        MainActivity.work.execute(() -> {   // (reads the app's files)
+            String s = Apps.architecture(a, ai);
+            a.ui.post(() -> architecture.setText(s));
+        });
         Ui.fact(facts, a.getString(R.string.installed), date(p.lastUpdateTime));
         boolean usage = Apps.usageAccess(a);
         Ui.fact(facts, a.getString(R.string.last_started), !usage ? a.getString(R.string.unknown)
@@ -250,6 +254,12 @@ final class AppDetailPage extends Page {
             LinearLayout card = Ui.card(own);
             if (entry) menuEntry(card, s);
             if (bar) bar(card, s);
+        }
+
+        if (s.computer() != null) {
+            MaterialSwitch computer = Ui.toggle(Ui.card(own), a.getString(R.string.app_computer), a.getString(R.string.app_computer_hint), s.computer(),
+                    on -> save("computer", on ? "1" : null));
+            ((View) computer.getParent()).setId(R.id.app_computer);
         }
 
         Ui.heading(own, R.string.app_gestures);

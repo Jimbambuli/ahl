@@ -3,8 +3,8 @@
     <string name="back">戻る</string>
     <string name="search">アプリを検索</string>
     <string name="install_apk">APK をインストール</string>
-    <string name="no_file_picker">システムにファイル選択がありません: APK ファイルを選べません。</string>
-    <string name="no_system_page">このためのシステムのページがありません: 表示するシステムのアクティビティがありません。</string>
+    <string name="no_file_picker">ファイル選択を利用できません。</string>
+    <string name="no_system_page">Android にはこのためのページがありません。</string>
     <string name="sort">並べ替え</string>
     <string name="sort_name">名前</string>
     <string name="sort_installed">最終インストール</string>
@@ -18,6 +18,8 @@
     <string name="background_hint_always">AHL は動作し続けます。常に少しメモリを使用します。</string>
     <string name="start_boot">ログイン時に AHL を起動</string>
     <string name="start_boot_hint">AHL はバックグラウンドで起動し、開いているアプリがなくても動作し続けます（上の設定は「常に」になります）。常にメモリを使用します。</string>
+    <string name="wake">アラームのためにコンピューターを起こす</string>
+    <string name="wake_hint">Android アプリのアラームの時刻に、コンピューターがスリープから復帰し、AHL が動作していなければ起動します。電源が切れている場合や、ふたを閉じてバッテリー駆動でスリープした場合は復帰しません。スリープ後にふたを閉じたり電源を外したりしたノートパソコンは復帰します。</string>
     <string name="about">AHL について</string>
     <string name="self_test">セルフテスト</string>
     <string name="self_test_none">報告された値はありません</string>
@@ -44,6 +46,11 @@
     <string name="mouse_as_touch_hint">マウスの左ボタンが指になります。ゲームでは最初からオンです。</string>
     <string name="mouse_gestures">マウスのショートカットをタッチ操作として使う</string>
     <string name="mouse_gestures_hint">Ctrl + ホイールでポインタを中心に 2 本指でズーム、Ctrl + Shift + ホイールで回転します。オフ: アプリはホイールを受け取ります。</string>
+    <string name="app_computer">このコンピューターのサービスを許可</string>
+    <string name="app_computer_hint">このコンピューターが自分専用に提供しているもの、たとえば自前のパスワードサーバーにもアプリが接続できるようになります。</string>
+    <string name="computer_refused">%1$s はこのコンピューターのサービスに接続できませんでした</string>
+    <string name="computer_refused_text">このコンピューター専用のサービスです。許可したあと、アプリでもう一度お試しください。</string>
+    <string name="computer_allow">許可</string>
     <string name="debug">デバッグ</string>
     <string name="debug_hint">Android の開発者向けオプションの「デバッグアプリを選択」と同じく、一度に 1 つのアプリだけです。Android はアプリを停止し、次回の起動からデバッグアプリとして実行します。</string>
     <string name="installing">インストール中…</string>
@@ -81,7 +88,7 @@
     <string name="limits">AHL は制限付きで動作しています: %1$s。</string>
     <string name="limit_sound">音声なし(PipeWire / PulseAudio なし)</string>
     <string name="limit_gpu">グラフィックアクセラレーションなし(GPU なし)</string>
-    <string name="limit_isolated">分離プロセスの保護が低下しています</string>
+    <string name="limit_isolated">アプリ内のウェブページの保護が弱くなっています</string>
     <string name="limit_apps">インターネットにアクセスできるアプリとデスクトップの分離が弱くなっています</string>
     <string name="report">エラーレポート</string>
     <string name="report_text">AHL と Android のバージョン、システムの機能、ログ、クラッシュを含む zip です。ホームフォルダー、ユーザー名、コンピューター名、パスワード、メールアドレス、ネットワークアドレスは、AHL が認識できる範囲で削除されています。アプリのログには個人情報が残っている場合があります。AHL のレポートにはインストール済みのすべてのアプリ名が含まれます。共有する前に確認してください:</string>
@@ -93,20 +100,17 @@
     <string name="open_logs">ログフォルダーを開く</string>
     <string name="cannot_open_logs">ログフォルダーを開けません</string>
     <string name="crashed">%1$s が予期せず終了しました。</string>
-    <string name="exit_10">終了コード 10: クラッシュ（アプリが捕捉しなかった例外）</string>
-    <string name="sig_segv">プログラムエラー (SIGSEGV)</string>
-    <string name="sig_abrt">SIGABRT: ランタイムまたはライブラリによる中止</string>
-    <string name="sig_other">シグナル %1$d</string>
-    <string name="crash_anr">応答なし: Android がアプリを終了しました (ANR)</string>
+    <string name="exit_10">アプリがクラッシュしました。</string>
+    <string name="sig_other">アプリがクラッシュしました（シグナル %1$d）。</string>
+    <string name="crash_anr">アプリが応答しなくなったため、Android が終了しました。</string>
     <string name="crash_low_memory">使用中に Android がアプリを終了しました: メモリ不足</string>
     <string name="menu_entry">メニュー項目</string>
     <string name="menu_add">メニューに追加</string>
-    <string name="menu_remove">メニューから削除</string>
     <string name="menu_updating">メニュー項目を更新中…</string>
     <string name="menu_failed">%1$s のメニュー項目を変更できません</string>
     <string name="drag_no_entry">%1$s にはメニュー項目がありません</string>
     <string name="preparing">準備中…</string>
-    <string name="installing_app">%1$s をインストールし、すばやく起動できるように準備しています。大きなアプリは時間がかかります。</string>
+    <string name="installing_app">%1$s をインストール中…</string>
     <string name="install_q">%1$s をインストールしますか?</string>
     <string name="update_q">%1$s を更新しますか?</string>
     <string name="install">インストール</string>
@@ -271,6 +275,9 @@
     <string name="privacy_desktop_text">これらの決定はデスクトップが保持します。変更は、デスクトップのアプリケーションと権限の設定で行います。</string>
     <string name="privacy_android">プライバシー</string>
     <string name="privacy_android_hint">Android のプライバシー ページ: アプリの最近のアクセスを表示するプライバシー ダッシュボード、権限マネージャー</string>
+    <string name="internet">インターネット</string>
+    <string name="certificate_list">偽のサーバーを見分ける</string>
+    <string name="certificate_list_hint">サーバーが本物になりすましている場合に、アプリが気付きやすくなります。そのために毎日、小さなリストを Google から読み込みます。オフにすると、リストは読み込まれず、アプリはこの確認なしで接続します。</string>
     <string name="screen_lock">画面ロック</string>
     <string name="screen_lock_hint">Android の画面ロックはデスクトップの鍵です: デスクトップのロックを解除すると Android も解除されます。パスキーとアプリが画面ロックに関連付けた鍵を保護します</string>
     <!-- Google services -->
@@ -369,7 +376,7 @@
     <string name="perf_window_value">%1$s px · %2$s× · %3$s Hz</string>
     <string name="perf_more">ネットワーク、ストレージ、安定性、バックグラウンド</string>
     <string name="perf_network">ネットワーク</string>
-    <string name="perf_network_none">アプリごとには集計されません: AHL はトラフィック統計を保持しません（Android の NetworkStats はこの世界の一部ではありません）</string>
+    <string name="perf_network_none">アプリごとには集計されません</string>
     <string name="perf_storage">ストレージ（アプリ、データ、キャッシュ）</string>
     <string name="perf_storage_value">%1$s · %2$s · %3$s</string>
     <string name="perf_crashes">クラッシュとハング（Java、ネイティブ、応答なし）</string>
@@ -417,6 +424,10 @@
     <string name="perf_scale">ゲーム内の解像度</string>
     <string name="perf_scale_hint">アプリの次回起動から</string>
     <string name="perf_no_game">Android のゲームモードは、ゲームとして宣言されたアプリでのみ使えます。%1$s は宣言していません。</string>
+    <string name="perf_card">グラフィックカード</string>
+    <string name="perf_card_desktop">デスクトップと同じ (%1$s)</string>
+    <string name="perf_card_hint">ゲームには高速なカード、それ以外には省電力なデスクトップのカードが適しています。アプリの次回起動時に反映されます。</string>
+    <string name="perf_card_gone">選択したカードは現在ありません。アプリはデスクトップのカードで描画します。</string>
     <string name="perf_vsync_on">オン</string>
     <string name="perf_vsync_fast">高速</string>
     <string name="perf_vsync_hint">高速: アプリはデスクトップの表示より多く描画し、反応が早くなります。tearing は起きません。消費電力は増えます。</string>
@@ -492,7 +503,7 @@
     <string name="storage_cache">キャッシュ</string>
     <string name="storage_clear_all">すべてのアプリのキャッシュを消去</string>
     <string name="storage_clear_all_text">%1$s を解放します。アプリのデータは残ります。</string>
-    <string name="storage_world_cache">ワールド自身のキャッシュ</string>
+    <string name="storage_world_cache">AHL 自身のキャッシュ</string>
     <string name="storage_world_cache_text">全アプリのコンパイル済みコード(再起動あり):「トラブルシューティング」ページ</string>
     <string name="storage_clearing">キャッシュを消去しています…</string>
     <string name="storage_cleared">キャッシュを消去しました。アプリ数: %1$d</string>
@@ -500,11 +511,7 @@
     <string name="storage_no_apps">インストール済みのアプリはありません。</string>
     <string name="storage_backup">バックアップ</string>
     <string name="storage_where">AHL がデータを置く場所</string>
-    <string name="storage_backup_text">このワールドのすべてのアプリのデータは、デスクトップ上のこのフォルダにあります。バックアップするには AHL を終了してフォルダをコピーするか、デスクトップのバックアッププログラムに含めてください。</string>
-    <string name="storage_android_backup">Android 標準のバックアップ</string>
-    <string name="storage_android_backup_yes">このワールドで利用可能</string>
-    <string name="storage_android_backup_no">このワールドには含まれません</string>
-    <string name="storage_android_backup_text">Android 標準のバックアップは、アプリのデータをバックアップ プロバイダ(Google や Seedvault など)に保存します。プロバイダがなければ、上のフォルダがバックアップです。</string>
+    <string name="storage_backup_text">このフォルダにすべてのアプリのデータがあります。手動でコピーする前に AHL を終了してください。</string>
     <string name="app_storage">ストレージ</string>
     <string name="app_clear_cache">キャッシュを消去</string>
     <string name="app_cache_cleared">キャッシュを消去しました</string>
@@ -641,6 +648,7 @@
     <string name="check_gc_none">カーネルに userfaultfd がありません。Android の起動が遅く、メモリを多く使います。対応したカーネルを使ってください。</string>
     <string name="check_landlock_less">ウェブページなどの分離されたプロセスの保護が少し弱くなります (Landlock バージョン %1$s)。ほかはすべて動作します。新しいカーネルで補われます。</string>
     <string name="check_landlock_open">このカーネルでは、インターネットにアクセスできるアプリとデスクトップの分離が弱くなります (Landlock バージョン %1$s)。ウェブページなどの分離されたプロセスの保護も弱くなります。ほかはすべて動作します。Landlock を備えた Linux 6.12 以降のカーネルで解消されます。</string>
+    <string name="check_landlock_around">アプリは、このコンピューターが自分専用に提供しているものには接続できません。このカーネルでは、悪意のあるアプリがその一部に接続できる場合があります(Landlock バージョン %1$s)。ウェブページの保護も少し弱くなります。ほかはすべて動作します。新しいカーネルでこの隙間はなくなります。</string>
     <string name="check_sound_none">PipeWire も PulseAudio も動作していません。アプリの音が出ません。PipeWire をインストールして起動してください。</string>
     <string name="check_portals_none">デスクトップのポータルが応答しません。ファイルのダイアログ、ブラウザへのリンク、画面共有が使えません。xdg-desktop-portal とお使いのデスクトップ用の部品をインストールしてください。</string>
     <string name="check_portals_less">デスクトップのポータルに %1$s がありません。アプリはこれを使えません。お使いのデスクトップ用の xdg-desktop-portal の部品で追加できる場合があります。</string>

@@ -3,8 +3,8 @@
     <string name="back">Назад</string>
     <string name="search">Поиск приложений</string>
     <string name="install_apk">Установить APK</string>
-    <string name="no_file_picker">В системе нет выбора файлов: невозможно выбрать файл APK.</string>
-    <string name="no_system_page">Нет страницы системы для этого: ни одна активность системы её не показывает.</string>
+    <string name="no_file_picker">Выбор файлов недоступен.</string>
+    <string name="no_system_page">В Android нет страницы для этого.</string>
     <string name="sort">Сортировка</string>
     <string name="sort_name">Название</string>
     <string name="sort_installed">Последняя установка</string>
@@ -18,6 +18,8 @@
     <string name="background_hint_always">AHL продолжает работать. Постоянно требуется немного памяти.</string>
     <string name="start_boot">Запускать AHL при входе в систему</string>
     <string name="start_boot_hint">AHL запускается в фоне и продолжает работать даже без открытых приложений (выше: «Всегда»). Это постоянно занимает память.</string>
+    <string name="wake">Пробуждать компьютер для будильников</string>
+    <string name="wake_hint">Для будильника приложения Android компьютер выходит из сна, и AHL запускается, если не работает. Не когда компьютер выключен или заснул с закрытой крышкой и от батареи. Ноутбук, который закрыли или отключили от сети уже после этого, всё равно проснётся.</string>
     <string name="about">О приложении AHL</string>
     <string name="self_test">Самопроверка</string>
     <string name="self_test_none">значения не сообщены</string>
@@ -44,6 +46,11 @@
     <string name="mouse_as_touch_hint">Левая кнопка мыши становится пальцем. В играх включено с самого начала.</string>
     <string name="mouse_gestures">Сочетания мыши как жесты касания</string>
     <string name="mouse_gestures_hint">Ctrl + колесо масштабирует двумя пальцами, Ctrl + Shift + колесо поворачивает их вокруг указателя. Выкл.: приложение получает колесо.</string>
+    <string name="app_computer">Разрешить службы этого компьютера</string>
+    <string name="app_computer_hint">Тогда приложению доступно и то, что компьютер предоставляет только самому себе, например собственный сервер паролей.</string>
+    <string name="computer_refused">%1$s: служба этого компьютера недоступна</string>
+    <string name="computer_refused_text">Она предназначена только для самого компьютера. После разрешения повторите попытку в приложении.</string>
+    <string name="computer_allow">Разрешить</string>
     <string name="debug">Отладка</string>
     <string name="debug_hint">Только одно приложение одновременно, как «Выбрать приложение для отладки» в параметрах разработчика Android. Android останавливает приложение; со следующего запуска оно работает как приложение для отладки.</string>
     <string name="installing">Установка…</string>
@@ -87,7 +94,7 @@
     <string name="limits">AHL работает с ограничениями: %1$s.</string>
     <string name="limit_sound">нет звука (нет ни PipeWire, ни PulseAudio)</string>
     <string name="limit_gpu">нет графического ускорения (нет GPU)</string>
-    <string name="limit_isolated">сниженная защита изолированных процессов</string>
+    <string name="limit_isolated">веб-страницы в приложениях защищены слабее</string>
     <string name="limit_apps">приложения с доступом в интернет хуже отделены от рабочего стола</string>
     <string name="report">Отчёт об ошибке</string>
     <string name="report_text">Архив zip с версиями AHL и Android, возможностями системы, журналами и сбоями. Домашняя папка, имя пользователя, имя компьютера, пароли, адреса электронной почты и сетевые адреса удалены, насколько AHL их распознаёт; журнал приложения всё же может содержать личные данные. В отчёте об AHL перечислены все установленные приложения. Проверьте его, прежде чем делиться:</string>
@@ -99,20 +106,17 @@
     <string name="open_logs">Открыть папку журналов</string>
     <string name="cannot_open_logs">Не удалось открыть папку журналов</string>
     <string name="crashed">%1$s неожиданно завершилось.</string>
-    <string name="exit_10">Код выхода 10: сбой (исключение, которое приложение не перехватило)</string>
-    <string name="sig_segv">Ошибка программы (SIGSEGV)</string>
-    <string name="sig_abrt">SIGABRT: прервано средой выполнения или библиотекой</string>
-    <string name="sig_other">Сигнал %1$d</string>
-    <string name="crash_anr">Не отвечает: Android завершил приложение (ANR)</string>
+    <string name="exit_10">В приложении произошёл сбой.</string>
+    <string name="sig_other">В приложении произошёл сбой (сигнал %1$d).</string>
+    <string name="crash_anr">Приложение перестало отвечать. Android закрыл его.</string>
     <string name="crash_low_memory">Android завершил приложение во время работы: недостаточно памяти</string>
     <string name="menu_entry">Пункт меню</string>
     <string name="menu_add">Добавить в меню</string>
-    <string name="menu_remove">Убрать из меню</string>
     <string name="menu_updating">Обновление пункта меню…</string>
     <string name="menu_failed">Не удаётся изменить пункт меню %1$s</string>
     <string name="drag_no_entry">У %1$s нет пункта меню</string>
     <string name="preparing">Подготовка…</string>
-    <string name="installing_app">%1$s: установка и подготовка к быстрому запуску. Для больших приложений нужно время.</string>
+    <string name="installing_app">Установка: %1$s…</string>
     <string name="install_q">Установить %1$s?</string>
     <string name="update_q">Обновить %1$s?</string>
     <string name="install">Установить</string>
@@ -277,6 +281,9 @@
     <string name="privacy_desktop_text">Эти решения хранит рабочий стол. Их можно изменить в настройках рабочего стола для приложений и их разрешений.</string>
     <string name="privacy_android">Конфиденциальность</string>
     <string name="privacy_android_hint">Страница конфиденциальности Android: панель управления конфиденциальностью с последними обращениями приложений, менеджер разрешений</string>
+    <string name="internet">Интернет</string>
+    <string name="certificate_list">Распознавать поддельные серверы</string>
+    <string name="certificate_list_hint">Помогает приложениям заметить, что сервер лишь выдаёт себя за настоящий. Для этого каждый день с серверов Google загружается небольшой список. Выключено: список не загружается, и приложения подключаются без этой проверки.</string>
     <string name="screen_lock">Блокировка экрана</string>
     <string name="screen_lock_hint">Блокировка экрана Android — это ключ рабочего стола: разблокировка рабочего стола разблокирует Android. Она защищает ключи доступа и ключи, которые приложения к ней привязывают</string>
     <!-- Google services -->
@@ -375,7 +382,7 @@
     <string name="perf_window_value">%1$s px · %2$s× · %3$s Hz</string>
     <string name="perf_more">Сеть, хранилище, стабильность, фон</string>
     <string name="perf_network">Сеть</string>
-    <string name="perf_network_none">Не считается по приложениям: AHL не ведёт статистику трафика (NetworkStats из Android не входит в этот мир)</string>
+    <string name="perf_network_none">Не считается по приложениям</string>
     <string name="perf_storage">Хранилище (приложение, данные, кэш)</string>
     <string name="perf_storage_value">%1$s · %2$s · %3$s</string>
     <string name="perf_crashes">Сбои и зависания (Java, нативные, не отвечает)</string>
@@ -423,6 +430,10 @@
     <string name="perf_scale">Разрешение в игре</string>
     <string name="perf_scale_hint">Со следующего запуска приложения</string>
     <string name="perf_no_game">Android предлагает игровые режимы только приложениям, которые называют себя играми. %1$s этого не делает.</string>
+    <string name="perf_card">Видеокарта</string>
+    <string name="perf_card_desktop">как у рабочего стола (%1$s)</string>
+    <string name="perf_card_hint">Для игр более быстрая, в остальных случаях карта рабочего стола: она экономит энергию. Со следующего запуска приложения.</string>
+    <string name="perf_card_gone">Выбранной карты сейчас нет: приложение рисует картой рабочего стола.</string>
     <string name="perf_vsync_on">Вкл.</string>
     <string name="perf_vsync_fast">Быстро</string>
     <string name="perf_vsync_hint">Быстро: приложение рисует чаще, чем рабочий стол показывает кадры, и реагирует раньше, без tearing. Расходует больше энергии.</string>
@@ -498,7 +509,7 @@
     <string name="storage_cache">Кэш</string>
     <string name="storage_clear_all">Очистить кэш всех приложений</string>
     <string name="storage_clear_all_text">Освободит %1$s. Данные приложений сохранятся.</string>
-    <string name="storage_world_cache">Собственный кэш мира</string>
+    <string name="storage_world_cache">Собственный кэш AHL</string>
     <string name="storage_world_cache_text">Скомпилированный код всех приложений, с перезапуском: на странице «Устранение неполадок»</string>
     <string name="storage_clearing">Очистка кэша…</string>
     <string name="storage_cleared">Кэши очищены. Приложений: %1$d</string>
@@ -506,11 +517,7 @@
     <string name="storage_no_apps">Нет установленных приложений.</string>
     <string name="storage_backup">Резервная копия</string>
     <string name="storage_where">Где AHL хранит данные</string>
-    <string name="storage_backup_text">Все данные приложений этого мира лежат в этой папке на рабочем столе. Чтобы сделать копию, закройте AHL и скопируйте папку или включите её в программу резервного копирования рабочего стола.</string>
-    <string name="storage_android_backup">Собственное резервное копирование Android</string>
-    <string name="storage_android_backup_yes">Есть в этом мире</string>
-    <string name="storage_android_backup_no">Не входит в этот мир</string>
-    <string name="storage_android_backup_text">Собственное резервное копирование Android сохраняет данные приложения у поставщика копий (например, Google или Seedvault). Без поставщика копией служит папка выше.</string>
+    <string name="storage_backup_text">В этой папке лежат данные всех приложений. Перед копированием вручную закройте AHL.</string>
     <string name="app_storage">Хранилище</string>
     <string name="app_clear_cache">Очистить кэш</string>
     <string name="app_cache_cleared">Кэш очищен</string>
@@ -647,6 +654,7 @@
     <string name="check_gc_none">Ядро не предлагает userfaultfd: Android запускается медленно и занимает больше памяти. Используйте ядро, в котором он есть.</string>
     <string name="check_landlock_less">Изолированные процессы, например веб-страницы, защищены чуть слабее (Landlock версии %1$s); всё остальное работает. Более новое ядро добавит остальное.</string>
     <string name="check_landlock_open">На этом ядре приложения с доступом в интернет хуже отделены от рабочего стола (Landlock версии %1$s); изолированные процессы, например веб-страницы, тоже защищены слабее. Всё остальное работает. Ядро Linux начиная с 6.12 с Landlock закрывает этот пробел.</string>
+    <string name="check_landlock_around">Приложениям недоступно то, что компьютер предоставляет только самому себе. С этим ядром вредоносное приложение всё же может получить доступ к части этого (Landlock версии %1$s); веб-страницы тоже защищены чуть слабее. Всё остальное работает. Более новое ядро закроет этот пробел.</string>
     <string name="check_sound_none">Не запущены ни PipeWire, ни PulseAudio: приложения без звука. Установите и запустите PipeWire.</string>
     <string name="check_portals_none">Портал рабочего стола не отвечает: нет диалога файлов, ссылок в браузер и показа экрана. Установите xdg-desktop-portal и часть для вашего рабочего стола.</string>
     <string name="check_portals_less">Порталу рабочего стола не хватает %1$s; приложения обходятся без этого. Часть xdg-desktop-portal для вашего рабочего стола может это добавить.</string>

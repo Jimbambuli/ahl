@@ -3,8 +3,8 @@
     <string name="back">Indietro</string>
     <string name="search">Cerca app</string>
     <string name="install_apk">Installa APK</string>
-    <string name="no_file_picker">Nessun selettore di file nel sistema: impossibile scegliere un file APK.</string>
-    <string name="no_system_page">Nessuna pagina del sistema per questo: nessuna attività del sistema la mostra.</string>
+    <string name="no_file_picker">Il selettore di file non è disponibile.</string>
+    <string name="no_system_page">Android non ha una pagina per questo.</string>
     <string name="sort">Ordina</string>
     <string name="sort_name">Nome</string>
     <string name="sort_installed">Ultima installazione</string>
@@ -18,6 +18,8 @@
     <string name="background_hint_always">AHL resta attivo. Richiede sempre un po\' di memoria.</string>
     <string name="start_boot">Avvia AHL all\'accesso</string>
     <string name="start_boot_hint">AHL si avvia in background e resta attivo, anche senza app aperte (sopra: «Sempre»). Occupa sempre memoria.</string>
+    <string name="wake">Riattiva il computer per le sveglie</string>
+    <string name="wake_hint">Per la sveglia di un\'app Android il computer esce dalla sospensione e AHL si avvia se non è attivo. Non se il computer è spento o è andato in sospensione con il coperchio chiuso e a batteria. Un portatile chiuso o scollegato solo dopo si riattiva comunque.</string>
     <string name="about">Informazioni su AHL</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">nessun valore segnalato</string>
@@ -44,6 +46,11 @@
     <string name="mouse_as_touch_hint">Il tasto sinistro del mouse è un dito. Nei giochi è attivo dall’inizio.</string>
     <string name="mouse_gestures">Scorciatoie del mouse come gesti touch</string>
     <string name="mouse_gestures_hint">Ctrl + rotellina ingrandisce con due dita, Ctrl + Maiusc + rotellina le ruota, attorno al puntatore. Disattivato: l’app riceve la rotellina.</string>
+    <string name="app_computer">Consenti i servizi di questo computer</string>
+    <string name="app_computer_hint">L’app raggiunge così anche ciò che questo computer offre solo a sé stesso, per esempio un proprio server di password.</string>
+    <string name="computer_refused">%1$s non ha potuto raggiungere un servizio di questo computer</string>
+    <string name="computer_refused_text">È destinato solo a questo computer. Dopo averlo consentito, riprova nell’app.</string>
+    <string name="computer_allow">Consenti</string>
     <string name="debug">Debug</string>
     <string name="debug_hint">Un\'app alla volta, come «Seleziona app di cui eseguire il debug» nelle opzioni sviluppatore di Android. Android chiude l\'app; dal prossimo avvio viene eseguita come app di debug.</string>
     <string name="installing">Installazione…</string>
@@ -85,7 +92,7 @@
     <string name="limits">AHL funziona con limitazioni: %1$s.</string>
     <string name="limit_sound">nessun audio (nessun PipeWire né PulseAudio)</string>
     <string name="limit_gpu">nessuna accelerazione grafica (nessuna GPU)</string>
-    <string name="limit_isolated">protezione ridotta dei processi isolati</string>
+    <string name="limit_isolated">pagine web nelle app meno protette</string>
     <string name="limit_apps">app con accesso a Internet separate meno bene dal desktop</string>
     <string name="report">Rapporto errori</string>
     <string name="report_text">Uno zip con le versioni di AHL e Android, le funzionalità del sistema, i log e gli arresti anomali. La cartella home, il nome utente, il nome del computer, le password, gli indirizzi e-mail e di rete sono rimossi per quanto AHL li riconosce; il log di un\'app può comunque contenere dati personali. Il rapporto su AHL elenca tutte le app installate. Controllalo prima di condividerlo:</string>
@@ -97,20 +104,17 @@
     <string name="open_logs">Apri cartella dei registri</string>
     <string name="cannot_open_logs">Impossibile aprire la cartella dei registri</string>
     <string name="crashed">%1$s si è chiusa in modo imprevisto.</string>
-    <string name="exit_10">Codice di uscita 10: arresto anomalo (un’eccezione non gestita dall’app)</string>
-    <string name="sig_segv">Errore del programma (SIGSEGV)</string>
-    <string name="sig_abrt">SIGABRT: interrotta dal runtime o da una libreria</string>
-    <string name="sig_other">Segnale %1$d</string>
-    <string name="crash_anr">Non risponde: Android ha chiuso l\'app (ANR)</string>
+    <string name="exit_10">L\'app si è arrestata in modo anomalo.</string>
+    <string name="sig_other">L\'app si è arrestata in modo anomalo (segnale %1$d).</string>
+    <string name="crash_anr">L\'app non rispondeva più. Android l\'ha chiusa.</string>
     <string name="crash_low_memory">Android ha chiuso l\'app mentre la usavi: memoria insufficiente</string>
     <string name="menu_entry">Voce di menu</string>
     <string name="menu_add">Aggiungi al menu</string>
-    <string name="menu_remove">Rimuovi dal menu</string>
     <string name="menu_updating">Aggiornamento della voce di menu…</string>
     <string name="menu_failed">Impossibile modificare la voce di menu di %1$s</string>
     <string name="drag_no_entry">%1$s non ha una voce di menu</string>
     <string name="preparing">Preparazione…</string>
-    <string name="installing_app">Installazione di %1$s e preparazione per avvii rapidi. Le app grandi richiedono un po\' di tempo.</string>
+    <string name="installing_app">Installazione di %1$s…</string>
     <string name="install_q">Installare %1$s?</string>
     <string name="update_q">Aggiornare %1$s?</string>
     <string name="install">Installa</string>
@@ -275,6 +279,9 @@
     <string name="privacy_desktop_text">Il desktop conserva queste decisioni. Si modificano nelle impostazioni del desktop per le applicazioni e le relative autorizzazioni.</string>
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">La pagina della privacy di Android: la dashboard della privacy con gli accessi recenti delle app, la gestione delle autorizzazioni</string>
+    <string name="internet">Internet</string>
+    <string name="certificate_list">Riconosci i server falsi</string>
+    <string name="certificate_list_hint">Aiuta le app a notare quando un server si spaccia per quello vero. Per questo ogni giorno viene scaricato un piccolo elenco da Google. Disattivato: nessun elenco viene scaricato e le app si collegano senza questo controllo.</string>
     <string name="screen_lock">Blocco schermo</string>
     <string name="screen_lock_hint">Il blocco schermo di Android è la chiave del desktop: sbloccare il desktop sblocca Android. Protegge le passkey e le chiavi che le app vi associano</string>
     <!-- Google services -->
@@ -373,7 +380,7 @@
     <string name="perf_window_value">%1$s px · %2$s× · %3$s Hz</string>
     <string name="perf_more">Rete, archiviazione, stabilità, background</string>
     <string name="perf_network">Rete</string>
-    <string name="perf_network_none">Non contato per app: AHL non tiene statistiche di traffico (NetworkStats di Android non fa parte del mondo)</string>
+    <string name="perf_network_none">Non contato per app</string>
     <string name="perf_storage">Archiviazione (app, dati, cache)</string>
     <string name="perf_storage_value">%1$s · %2$s · %3$s</string>
     <string name="perf_crashes">Arresti anomali e blocchi (Java, nativi, non risponde)</string>
@@ -421,6 +428,10 @@
     <string name="perf_scale">Risoluzione nel gioco</string>
     <string name="perf_scale_hint">Dal prossimo avvio dell\'app</string>
     <string name="perf_no_game">Android offre le modalità di gioco solo alle app che si dichiarano giochi. %1$s non lo fa.</string>
+    <string name="perf_card">Scheda grafica</string>
+    <string name="perf_card_desktop">come il desktop (%1$s)</string>
+    <string name="perf_card_hint">Per i giochi la più veloce, altrimenti quella del desktop, che risparmia energia. Al prossimo avvio dell\'app.</string>
+    <string name="perf_card_gone">La scheda scelta non è presente: l\'app disegna con quella del desktop.</string>
     <string name="perf_vsync_on">Attivo</string>
     <string name="perf_vsync_fast">Veloce</string>
     <string name="perf_vsync_hint">Veloce: l\'app disegna più spesso di quanto il desktop mostri fotogrammi e reagisce prima, senza tearing. Consuma più energia.</string>
@@ -496,7 +507,7 @@
     <string name="storage_cache">Cache</string>
     <string name="storage_clear_all">Svuota la cache di tutte le app</string>
     <string name="storage_clear_all_text">Libera %1$s. I dati delle app restano.</string>
-    <string name="storage_world_cache">Cache propria del mondo</string>
+    <string name="storage_world_cache">Cache propria di AHL</string>
     <string name="storage_world_cache_text">Il codice compilato di tutte le app, con riavvio: nella pagina Risoluzione dei problemi</string>
     <string name="storage_clearing">Svuotamento della cache…</string>
     <string name="storage_cleared">Cache svuotate. App: %1$d</string>
@@ -504,11 +515,7 @@
     <string name="storage_no_apps">Nessuna app installata.</string>
     <string name="storage_backup">Backup</string>
     <string name="storage_where">Dove AHL conserva i dati</string>
-    <string name="storage_backup_text">Tutti i dati delle app di questo mondo si trovano in questa cartella sul desktop. Per salvarli, chiudi AHL e copia la cartella, oppure includila nel programma di backup del desktop.</string>
-    <string name="storage_android_backup">Backup proprio di Android</string>
-    <string name="storage_android_backup_yes">Presente in questo mondo</string>
-    <string name="storage_android_backup_no">Non fa parte di questo mondo</string>
-    <string name="storage_android_backup_text">Il backup proprio di Android salva i dati di un\'app presso un fornitore di backup (come Google o Seedvault). Senza fornitore, la cartella qui sopra è il backup.</string>
+    <string name="storage_backup_text">In questa cartella si trovano i dati di tutte le app. Prima di copiarla a mano, chiudi AHL.</string>
     <string name="app_storage">Archiviazione</string>
     <string name="app_clear_cache">Svuota la cache</string>
     <string name="app_cache_cleared">Cache svuotata</string>
@@ -645,6 +652,7 @@
     <string name="check_gc_none">Il kernel non offre userfaultfd: Android si avvia lentamente e usa più memoria. Usa un kernel che lo ha.</string>
     <string name="check_landlock_less">I processi isolati, come le pagine web, sono un po\' meno protetti (Landlock versione %1$s); tutto il resto funziona. Un kernel più recente porta il resto.</string>
     <string name="check_landlock_open">Con questo kernel le app con accesso a Internet sono separate meno bene dal desktop (Landlock versione %1$s); anche i processi isolati, come le pagine web, sono meno protetti. Tutto il resto funziona. Un kernel da Linux 6.12 in poi con Landlock colma la lacuna.</string>
+    <string name="check_landlock_around">Le app non raggiungono ciò che questo computer offre solo a sé stesso. Con questo kernel un’app dannosa può ancora raggiungerne una parte (Landlock versione %1$s); anche le pagine web sono un po’ meno protette. Tutto il resto funziona. Un kernel più recente chiude la falla.</string>
     <string name="check_sound_none">Non è attivo né PipeWire né PulseAudio: le app sono mute. Installa e avvia PipeWire.</string>
     <string name="check_portals_none">Il portale del desktop non risponde: niente finestra dei file, niente link al browser, niente condivisione dello schermo. Installa xdg-desktop-portal e la parte per il tuo desktop.</string>
     <string name="check_portals_less">Al portale del desktop manca %1$s; le app ne fanno a meno. La parte di xdg-desktop-portal per il tuo desktop può aggiungerlo.</string>

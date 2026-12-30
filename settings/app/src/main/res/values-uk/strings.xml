@@ -3,8 +3,8 @@
     <string name="back">Назад</string>
     <string name="search">Пошук застосунків</string>
     <string name="install_apk">Встановити APK</string>
-    <string name="no_file_picker">У системі немає вибору файлів: неможливо вибрати файл APK.</string>
-    <string name="no_system_page">Немає сторінки системи для цього: жодна активність системи її не показує.</string>
+    <string name="no_file_picker">Вибір файлів недоступний.</string>
+    <string name="no_system_page">В Android немає сторінки для цього.</string>
     <string name="sort">Сортувати</string>
     <string name="sort_name">Назва</string>
     <string name="sort_installed">Останнє встановлення</string>
@@ -18,6 +18,8 @@
     <string name="background_hint_always">AHL працює далі. Постійно потрібно трохи пам’яті.</string>
     <string name="start_boot">Запускати AHL під час входу в систему</string>
     <string name="start_boot_hint">AHL запускається у фоні й працює далі навіть без відкритих застосунків (вище: «Завжди»). Це постійно займає пам’ять.</string>
+    <string name="wake">Пробуджувати комп’ютер для будильників</string>
+    <string name="wake_hint">Для будильника застосунку Android комп’ютер виходить зі сну, і AHL запускається, якщо не працює. Не коли комп’ютер вимкнений або заснув із закритою кришкою та від батареї. Ноутбук, який закрили або від’єднали від мережі вже після цього, усе одно прокинеться.</string>
     <string name="about">Про AHL</string>
     <string name="self_test">Самоперевірка</string>
     <string name="self_test_none">значення не повідомлено</string>
@@ -44,6 +46,11 @@
     <string name="mouse_as_touch_hint">Ліва кнопка миші стає пальцем. В іграх увімкнено від початку.</string>
     <string name="mouse_gestures">Сполучення миші як жести дотику</string>
     <string name="mouse_gestures_hint">Ctrl + коліщатко масштабує двома пальцями, Ctrl + Shift + коліщатко обертає їх навколо вказівника. Вимк.: застосунок отримує коліщатко.</string>
+    <string name="app_computer">Дозволити служби цього комп’ютера</string>
+    <string name="app_computer_hint">Тоді застосунку доступне й те, що комп’ютер надає лише собі, наприклад власний сервер паролів.</string>
+    <string name="computer_refused">%1$s: служба цього комп’ютера недоступна</string>
+    <string name="computer_refused_text">Вона призначена лише для самого комп’ютера. Після дозволу повторіть спробу в застосунку.</string>
+    <string name="computer_allow">Дозволити</string>
     <string name="debug">Налагодження</string>
     <string name="debug_hint">Лише один застосунок одночасно, як «Вибрати застосунок для налагодження» в параметрах розробника Android. Android зупиняє застосунок; з наступного запуску він працює як застосунок для налагодження.</string>
     <string name="installing">Встановлення…</string>
@@ -87,7 +94,7 @@
     <string name="limits">AHL працює з обмеженнями: %1$s.</string>
     <string name="limit_sound">немає звуку (немає ні PipeWire, ні PulseAudio)</string>
     <string name="limit_gpu">немає графічного прискорення (немає GPU)</string>
-    <string name="limit_isolated">знижений захист ізольованих процесів</string>
+    <string name="limit_isolated">вебсторінки в застосунках захищені слабше</string>
     <string name="limit_apps">застосунки з доступом до інтернету гірше відокремлені від робочого столу</string>
     <string name="report">Звіт про помилку</string>
     <string name="report_text">Архів zip з версіями AHL та Android, можливостями системи, журналами та збоями. Домашню теку, ім’я користувача, назву комп’ютера, паролі, адреси електронної пошти та мережеві адреси вилучено, наскільки AHL їх розпізнає; журнал застосунку все одно може містити особисті дані. Звіт про AHL називає всі встановлені застосунки. Перевірте його, перш ніж ділитися:</string>
@@ -99,20 +106,17 @@
     <string name="open_logs">Відкрити теку журналів</string>
     <string name="cannot_open_logs">Не вдалося відкрити теку журналів</string>
     <string name="crashed">%1$s неочікувано завершився.</string>
-    <string name="exit_10">Код виходу 10: збій (виняток, який застосунок не перехопив)</string>
-    <string name="sig_segv">Помилка програми (SIGSEGV)</string>
-    <string name="sig_abrt">SIGABRT: перервано середовищем виконання або бібліотекою</string>
-    <string name="sig_other">Сигнал %1$d</string>
-    <string name="crash_anr">Не відповідає: Android завершив застосунок (ANR)</string>
+    <string name="exit_10">У застосунку стався збій.</string>
+    <string name="sig_other">У застосунку стався збій (сигнал %1$d).</string>
+    <string name="crash_anr">Застосунок перестав відповідати. Android закрив його.</string>
     <string name="crash_low_memory">Android завершив застосунок під час роботи: замало пам’яті</string>
     <string name="menu_entry">Пункт меню</string>
     <string name="menu_add">Додати до меню</string>
-    <string name="menu_remove">Прибрати з меню</string>
     <string name="menu_updating">Оновлення пункту меню…</string>
     <string name="menu_failed">Не вдається змінити пункт меню %1$s</string>
     <string name="drag_no_entry">%1$s не має пункту меню</string>
     <string name="preparing">Підготовка…</string>
-    <string name="installing_app">%1$s: встановлення й підготовка до швидкого запуску. Для великих застосунків потрібен час.</string>
+    <string name="installing_app">Встановлення: %1$s…</string>
     <string name="install_q">Встановити %1$s?</string>
     <string name="update_q">Оновити %1$s?</string>
     <string name="install">Встановити</string>
@@ -277,6 +281,9 @@
     <string name="privacy_desktop_text">Ці рішення зберігає робочий стіл. Їх змінюють у налаштуваннях робочого столу для застосунків і їхніх дозволів.</string>
     <string name="privacy_android">Конфіденційність</string>
     <string name="privacy_android_hint">Сторінка конфіденційності Android: панель конфіденційності з останніми зверненнями застосунків, менеджер дозволів</string>
+    <string name="internet">Інтернет</string>
+    <string name="certificate_list">Розпізнавати підроблені сервери</string>
+    <string name="certificate_list_hint">Допомагає застосункам помітити, що сервер лише видає себе за справжній. Для цього щодня із серверів Google завантажується невеликий список. Вимкнено: список не завантажується, і застосунки з’єднуються без цієї перевірки.</string>
     <string name="screen_lock">Блокування екрана</string>
     <string name="screen_lock_hint">Блокування екрана Android — це ключ робочого столу: розблокування робочого столу розблоковує Android. Воно захищає ключі доступу та ключі, які застосунки до нього прив\'язують</string>
     <!-- Google services -->
@@ -375,7 +382,7 @@
     <string name="perf_window_value">%1$s px · %2$s× · %3$s Hz</string>
     <string name="perf_more">Мережа, сховище, стабільність, тло</string>
     <string name="perf_network">Мережа</string>
-    <string name="perf_network_none">Не рахується за застосунками: AHL не веде статистику трафіку (NetworkStats з Android не входить до цього світу)</string>
+    <string name="perf_network_none">Не рахується за застосунками</string>
     <string name="perf_storage">Сховище (застосунок, дані, кеш)</string>
     <string name="perf_storage_value">%1$s · %2$s · %3$s</string>
     <string name="perf_crashes">Збої та зависання (Java, нативні, не відповідає)</string>
@@ -423,6 +430,10 @@
     <string name="perf_scale">Роздільність у грі</string>
     <string name="perf_scale_hint">З наступного запуску застосунку</string>
     <string name="perf_no_game">Android пропонує ігрові режими лише застосункам, що називають себе іграми. %1$s цього не робить.</string>
+    <string name="perf_card">Відеокарта</string>
+    <string name="perf_card_desktop">як у робочого столу (%1$s)</string>
+    <string name="perf_card_hint">Для ігор швидша, інакше карта робочого столу: вона заощаджує енергію. З наступного запуску застосунку.</string>
+    <string name="perf_card_gone">Вибраної карти зараз немає: застосунок малює картою робочого столу.</string>
     <string name="perf_vsync_on">Увімк.</string>
     <string name="perf_vsync_fast">Швидко</string>
     <string name="perf_vsync_hint">Швидко: застосунок малює частіше, ніж стільниця показує кадри, і реагує раніше, без tearing. Споживає більше енергії.</string>
@@ -498,7 +509,7 @@
     <string name="storage_cache">Кеш</string>
     <string name="storage_clear_all">Очистити кеш усіх застосунків</string>
     <string name="storage_clear_all_text">Звільнить %1$s. Дані застосунків залишаться.</string>
-    <string name="storage_world_cache">Власний кеш світу</string>
+    <string name="storage_world_cache">Власний кеш AHL</string>
     <string name="storage_world_cache_text">Скомпільований код усіх застосунків, із перезапуском: на сторінці «Усунення несправностей»</string>
     <string name="storage_clearing">Очищення кешу…</string>
     <string name="storage_cleared">Кеші очищено. Застосунків: %1$d</string>
@@ -506,11 +517,7 @@
     <string name="storage_no_apps">Немає встановлених застосунків.</string>
     <string name="storage_backup">Резервна копія</string>
     <string name="storage_where">Де AHL зберігає дані</string>
-    <string name="storage_backup_text">Усі дані застосунків цього світу лежать у цій теці на робочому столі. Щоб зробити копію, закрийте AHL і скопіюйте теку або додайте її до програми резервного копіювання робочого столу.</string>
-    <string name="storage_android_backup">Власне резервне копіювання Android</string>
-    <string name="storage_android_backup_yes">Є в цьому світі</string>
-    <string name="storage_android_backup_no">Не входить до цього світу</string>
-    <string name="storage_android_backup_text">Власне резервне копіювання Android зберігає дані застосунку в постачальника копій (наприклад, Google або Seedvault). Без постачальника копією є тека вище.</string>
+    <string name="storage_backup_text">У цій теці лежать дані всіх застосунків. Перед копіюванням вручну закрийте AHL.</string>
     <string name="app_storage">Сховище</string>
     <string name="app_clear_cache">Очистити кеш</string>
     <string name="app_cache_cleared">Кеш очищено</string>
@@ -647,6 +654,7 @@
     <string name="check_gc_none">Ядро не пропонує userfaultfd: Android запускається повільно й потребує більше пам\'яті. Використайте ядро, яке його має.</string>
     <string name="check_landlock_less">Ізольовані процеси, як-от вебсторінки, захищені трохи менше (Landlock версії %1$s); усе інше працює. Новіше ядро додасть решту.</string>
     <string name="check_landlock_open">На цьому ядрі застосунки з доступом до інтернету гірше відокремлені від робочого столу (Landlock версії %1$s); ізольовані процеси, як-от вебсторінки, теж захищені слабше. Усе інше працює. Ядро Linux від 6.12 з Landlock закриває цю прогалину.</string>
+    <string name="check_landlock_around">Застосункам недоступне те, що комп’ютер надає лише собі. З цим ядром шкідливий застосунок усе ж може отримати доступ до частини цього (Landlock версії %1$s); вебсторінки теж захищені трохи слабше. Усе інше працює. Новіше ядро закриє цю прогалину.</string>
     <string name="check_sound_none">Не працює ні PipeWire, ні PulseAudio: застосунки без звуку. Установіть і запустіть PipeWire.</string>
     <string name="check_portals_none">Портал робочого столу не відповідає: немає діалогу файлів, посилань у браузер і показу екрана. Установіть xdg-desktop-portal і частину для вашого робочого столу.</string>
     <string name="check_portals_less">Порталу робочого столу бракує %1$s; застосунки обходяться без цього. Частина xdg-desktop-portal для вашого робочого столу може це додати.</string>

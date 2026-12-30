@@ -14,12 +14,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/** How any app's frames reach the desktop, and the overlay of measured values in its window (AppConfig vsync, overlay, overlayshows). The rows follow the setting, also when Shift+F12 changes it. */
+/** The graphics card any app draws with, where the machine has several, how its frames reach the desktop, and the overlay of measured values in its window (AppConfig card, vsync, overlay, overlayshows). The rows follow the setting, also when Shift+F12 changes it. */
 final class DisplayChoices extends ContentObserver {
     private static final List<String> VALUES = List.of("fps", "time", "cpu", "gpu", "ram"), NAMES = List.of("FPS", "Frametime", "CPU", "GPU", "RAM");
     private final MainActivity a;
     private final String pkg;
     private final LinearLayout card;
+    private Bundle cards;   // the machine's (AppSettingsStore.cards), asked once
 
     DisplayChoices(MainActivity a, String pkg, LinearLayout card) {
         super(a.ui);
@@ -48,6 +49,7 @@ final class DisplayChoices extends ContentObserver {
     private void read() {
         MainActivity.config.execute(() -> {
             Bundle b = a.settings.all(pkg);
+            if (cards == null) cards = a.settings.cards(pkg);
             a.ui.post(() -> {
                 if (!a.isDestroyed() && b != null) show(b);
             });
@@ -60,6 +62,7 @@ final class DisplayChoices extends ContentObserver {
 
     private void show(Bundle b) {
         card.removeAllViews();
+        graphicsCard(b.getString("card"));
         boolean fast = "fast".equals(b.getString("vsync"));
         String[] names = {a.getString(R.string.perf_vsync_on), a.getString(R.string.perf_vsync_fast)};
         String hint = a.getString(R.string.perf_vsync_hint);
@@ -88,6 +91,28 @@ final class DisplayChoices extends ContentObserver {
                         else put("overlayshows", l.size() == VALUES.size() ? null : String.join(",", l));
                     }).setNegativeButton(android.R.string.cancel, null).show();
         }).setId(R.id.perf_overlay_shows);
+    }
+
+    /** chosen: the id; null: the desktop's. One that is not there stays chosen. */
+    private void graphicsCard(String chosen) {
+        String[] ids = cards == null ? null : cards.getStringArray("ids"), names = cards == null ? null : cards.getStringArray("names");
+        if (ids == null || names == null || ids.length < 2) return;
+        String desktop = cards.getString("world");
+        List<String> values = new ArrayList<>(), texts = new ArrayList<>();
+        for (int i = 0; i < ids.length; i++) {
+            // two of the same model: with their slots
+            String name = names[i];
+            for (int j = 0; j < ids.length; j++) if (j != i && names[j].equals(name)) { name += " (" + ids[i].substring(ids[i].indexOf('@') + 1) + ")"; break; }
+            boolean its = ids[i].equals(desktop);
+            values.add(its ? 0 : values.size(), its ? null : ids[i]);
+            texts.add(its ? 0 : texts.size(), its ? a.getString(R.string.perf_card_desktop, name) : name);
+        }
+        int at = chosen == null || chosen.equals(desktop) ? 0 : values.indexOf(chosen);
+        Ui.row(card, a.getString(R.string.perf_card), a.getString(at < 0 ? R.string.perf_card_gone : R.string.perf_card_hint), value(texts.get(Math.max(at, 0))),
+                v -> new MaterialAlertDialogBuilder(a).setTitle(R.string.perf_card).setSingleChoiceItems(texts.toArray(new String[0]), at, (d, i) -> {
+                    d.dismiss();
+                    if (i != at) put("card", values.get(i));
+                }).setNegativeButton(android.R.string.cancel, null).show()).setId(R.id.perf_card);
     }
 
     private TextView value(String s) {

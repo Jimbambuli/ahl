@@ -15,7 +15,7 @@ import androidx.core.widget.NestedScrollView;
 import com.google.android.material.button.MaterialButton;
 
 final class PrivacyPage extends Page {
-    private LinearLayout desktop, lock;
+    private LinearLayout desktop, internet, lock;
 
     PrivacyPage(MainActivity activity) {
         super(activity);
@@ -38,6 +38,9 @@ final class PrivacyPage extends Page {
         Ui.heading(column, R.string.privacy_desktop);
         desktop = Ui.card(column);
         Ui.note(desktop, a.getString(R.string.loading));
+        Ui.heading(column, R.string.internet);
+        internet = Ui.card(column);
+        Ui.note(internet, a.getString(R.string.loading));
         Ui.heading(column, R.string.screen_lock);
         lock = Ui.card(column);
         lock.setId(R.id.screen_lock_card);
@@ -60,6 +63,7 @@ final class PrivacyPage extends Page {
         MainActivity.config.execute(() -> {
             LocationState loc = a.settings.location();
             String autostart = a.settings.autostart(a.getPackageName());
+            Boolean list = a.settings.certificateList(a.getPackageName());
             Bundle key = a.settings.desktopKey(a.getPackageName());
             a.ui.post(() -> {
                 if (a.isDestroyed() || a.page() != this) return;
@@ -73,6 +77,11 @@ final class PrivacyPage extends Page {
                         }));
                 Ui.fact(desktop, a.getString(R.string.privacy_autostart), a.getString(autostart(autostart)));
                 Ui.note(desktop, a.getString(R.string.privacy_desktop_text));
+                internet.removeAllViews();
+                if (list == null) Ui.note(internet, a.getString(R.string.unknown));
+                else ((View) Ui.toggle(internet, a.getString(R.string.certificate_list), a.getString(R.string.certificate_list_hint), list,
+                        on -> MainActivity.config.execute(() -> a.settings.certificateList(a.getPackageName(), on)))
+                        .getParent()).setId(R.id.certificate_list);
                 showLock(key);
             });
         });
