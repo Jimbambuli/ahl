@@ -24,8 +24,22 @@ server() { local p i; i=$(stat -Lc %i /proc/$(pid $1)/root/dev/socket/venus 2> /
 # the allocators' programs, without the sandboxes around them
 allocators() { local p n=0; for p in $(below -f '^/vendor/bin/hw/android.hardware.graphics.allocator'); do n=$((n + 1)); done; echo $n; }
 seen_colour() { screenshot $O/shot-$1.png; python3 -I $B/windowshot.py $O/shot-$1.png $2 > $O/areas-$1.txt 2>&1; grep -q '^area ' $O/areas-$1.txt; }   # NAME RRGGBB
-printf '#!/bin/bash\ncd %s; while [ ! -e done ]; do if [ -e ask ]; then rm ask; { time /app/ahl/own/bin/ahl sandbox cards; } > cards.new 2> cards-time.txt; mv cards.new cards.txt; fi; sleep 0.2; done\n' $O > $O/ask.sh
+printf '#!/bin/bash\ncd %s; while [ ! -e done ]; do if [ -e ask ]; then rm ask; { time /app/ahl/own/bin/ahl sandbox cards; } > cards.new 2> cards-time.txt; mv cards.new cards.txt; fi; if [ -e codec ]; then AHL_GPU_CARD=$(cat codec) python3 -I codec.py > codec.new 2> codec-err.txt; rm codec; mv codec.new codec.txt; fi; sleep 0.2; done\n' $O > $O/ask.sh
 
+cat > $O/codec.py <<'E'
+import os, socket, subprocess, time
+ours, its = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+box = subprocess.Popen(["/app/ahl/own/bin/ahl", "sandbox", "codec"], stdin=its)
+for _ in range(100):   # the program in the sandbox, not the sandbox' own processes
+    for p in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            if open(f"/proc/{p}/comm").read().strip() == "ahl_vaapi_codec":
+                print(*sorted(os.listdir(f"/proc/{p}/root/dev/dri")))
+                raise SystemExit(box.kill())
+        except OSError: pass
+    time.sleep(0.05)
+box.kill()
+E
 # cards ROUND: a world whose desktop draws with the card D1 (its slot; its nodes S1), beside the card D2 (S2); AR: the world's further arguments
 cards() {
 R=$1; rm -f $O/cards.txt $O/ask; WORLD_MAX_S=${GPUCHOICE_MAX:-380} world_start --bind $O/drm /sys/class/drm "${AR[@]}" "${SB_ARGS[@]}" --setenv AHL_WORLD_IN "bash $O/ask.sh"; cp $O/broker.log $O/broker-$R.log
@@ -44,8 +58,10 @@ chk "... its window is on the desktop in its colour" "seen_colour other 3366cc"
 BUFFERS=$(tail -n +$LN $L | grep -oE 'ahl_[a-z_]+\([0-9]+\)\]: AB24 [0-9x]+ .*' | sed -E 's/\([0-9]+\)\]//; s/ in .*(: modifier|: strides)/\1/' | sort | uniq -c | sort -rn | head -3 | tr -s ' \n' ' ')
 chk "... in linear buffers with rows for every card ($BUFFERS)" "tail -n +$LN $L | grep -aE 'ahl_layout.*AB24 [0-9]+x[0-9]+ in ' | grep -oE 'strides [0-9]+' | awk '{n++; bad += \$2 % 256} END {exit !(n && !bad)}'"
 chk "... the other app has the desktop's still" "[ '$(server $A)' = '$S1' ]"
-VC=$(below -x ahl_vaapi_codec | head -1); [ -z "$VC" ] || VC=$(ls /proc/$VC/root/dev/dri | paste -sd ' ')
-chk "videos are the desktop's card's for every app (${VC:-no video hardware})" "[ -z '$VC' ] || [ '$VC' = '$S1' ]"
+# the codec service's helper has the world's card, and a codec process as it starts them sees that one alone
+VP=$(below -x ahl_vaapi | head -1); if [ -z "$VP" ]; then echo "ok   no VA-API helper in this tree: videos not tested" >> $O/summary.txt; else
+  VC=$(tr '\0' '\n' < /proc/$VP/environ | sed -n 's/^AHL_GPU_CARD=//p'); rm -f $O/codec.txt; echo $VC > $O/codec; await 20 test -s $O/codec.txt
+  chk "videos are the desktop's card's for every app ($VC; $(cat $O/codec.txt))" "[ -n '$FIRST' ] && [ '$VC' = '$FIRST' ] && [ \"\$(cat $O/codec.txt)\" = '$S1' ]"; fi
 PG=$(pid $G); config put $G card; sleep 1; start still $G/.Main; sleep 1
 chk "another choice while its window is open ends nothing" "[ -n '$PG' ] && [ '$(pid $G)' = '$PG' ]"
 sh activity force-stop $G; sleep 1; start back $G/.Main; sleep 3; S=$(server $G)
