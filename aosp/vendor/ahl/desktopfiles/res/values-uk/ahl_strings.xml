@@ -10,4 +10,6 @@
     <string name="key_password_not_confirmed">Пароль робочого столу не підтверджено</string>
     <string name="key_try_again">Повторити</string>
     <string name="pick_audio_not_in_library">Цього файлу немає в медіатеці. Виберіть інший.</string>
+    <string name="open_desktop">Програма робочого столу</string>
+    <string name="mail_desktop">Пошта (робочий стіл)</string>
 </resources>

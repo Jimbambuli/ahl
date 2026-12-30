@@ -10,4 +10,6 @@
     <string name="key_password_not_confirmed">Hasło pulpitu nie zostało potwierdzone</string>
     <string name="key_try_again">Spróbuj ponownie</string>
     <string name="pick_audio_not_in_library">Tego pliku nie ma w bibliotece multimediów. Wybierz inny.</string>
+    <string name="open_desktop">Program pulpitu</string>
+    <string name="mail_desktop">E-mail (pulpit)</string>
 </resources>

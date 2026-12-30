@@ -10,4 +10,6 @@
     <string name="key_password_not_confirmed">Bureaubladwachtwoord niet bevestigd</string>
     <string name="key_try_again">Opnieuw</string>
     <string name="pick_audio_not_in_library">Dit bestand staat niet in de mediabibliotheek. Kies een ander bestand.</string>
+    <string name="open_desktop">Bureaubladprogramma</string>
+    <string name="mail_desktop">E-mail (bureaublad)</string>
 </resources>
