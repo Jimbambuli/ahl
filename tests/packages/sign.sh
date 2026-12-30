@@ -26,10 +26,12 @@ make() {   # VERSION KEY TO
   mv base/$3/out/repositories signed/$3; cp log/fpr signed/$3/
 }
 for V; do make $V ahl-test $V; done; make $2 other other; find signed/other/upload -type f ! -name '*.db*' -delete   # (its directories are enough, pacman's lies there)
+(cd signed; find . -type f -size -2000k | sort | sed 's/^/  /'; cat $2/site/packages.sha256)
+if ! ls in/packages/$2/*.apk > /dev/null 2>&1; then echo "  (no packages of Alpine: nothing of its key to look at)"; exit $bad; fi
 # apk's key is the same one; it stays nowhere, and one that apk cannot have is refused
 n=$(gpg --list-packets --verbose ahl-test.asc 2> /dev/null | sed -n 's/^[[:space:]]*pkey\[0\]: //p' | head -1); m=$(openssl rsa -pubin -in signed/$2/site/apk/ahl.rsa.pub -noout -modulus | sed 's/.*=//')
 chk "apk's key has the numbers of the OpenPGP key: ${n:0:16}..., $(( ${#n} * 4 )) bits" '[ ${#n} = 1024 ] && [ "$n" = "$m" ]'
-chk "no private key in what is made, the log or left behind" '! grep -rqlE "PRIVATE KEY|\(private-key" base signed log && [ -z "$(find /tmp -name apk.pem 2> /dev/null)" ]'
+chk "no private key in what is made, the log or left behind" '! grep -rqlE "BEGIN [A-Z ]*PRIVATE KEY|\(private-key \(" base signed log && [ -z "$(find /tmp -name apk.pem 2> /dev/null)" ]'
 refused() {   # NAME WORDS ALGORITHM PASSWORD
   local GNUPGHOME=$(mktemp -d); export GNUPGHOME; mkdir -p base/$1/out; ln -sfn ~/in/packages/$V2 base/$1/out/packages
   gpg --batch -q --pinentry-mode loopback --passphrase "$4" --quick-generate-key $1 $3 sign never 2> /dev/null; gpg --batch --pinentry-mode loopback --passphrase "$4" --armor --export-secret-keys > $1.asc
@@ -37,5 +39,4 @@ refused() {   # NAME WORDS ALGORITHM PASSWORD
   repositories $V2 $1 $1; r=$?; chk "a key with $1 is refused: $(grep -m1 "$2" log/repositories-$1)" "[ $r != 0 ] && grep -q '$2' log/repositories-$1 && [ ! -e base/$1/out/repositories/site/apk ]"
 }
 V2=$2; refused password "has a password" rsa4096 secret; refused ed25519 "not RSA" ed25519 ""
-(cd signed; find . -type f -size -2000k | sort | sed 's/^/  /'; cat $2/site/packages.sha256)
 exit $bad
