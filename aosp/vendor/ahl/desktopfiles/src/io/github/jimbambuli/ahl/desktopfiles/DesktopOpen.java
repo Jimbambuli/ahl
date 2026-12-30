@@ -2,6 +2,7 @@ package io.github.jimbambuli.ahl.desktopfiles;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.ConnectivityManager;
 import android.net.Uri;
@@ -18,7 +19,8 @@ import java.util.ArrayList;
 /**
  * "Desktop application": a link (VIEW of http, https) or a file (VIEW of a content Uri or a medium's path, SEND of one) in the desktop's
  * program for it. The intent's file is read here, with the rights this target got (the sender's Uri grant, as for any
- * other target of a chooser): without them nothing is opened. The broker hands it to the desktop's OpenURI portal
+ * other target of a chooser), if the app that sent it may read it too: this package reads media and documents that app may
+ * not. The broker hands it to the desktop's OpenURI portal
  * (ahl.app_config "desktop": OpenURI, OpenFile, where the desktop asks which program).
  * The sign-in page of a captive portal (ACTION_CAPTIVE_PORTAL_SIGN_IN, which ConnectivityService starts for the network's
  * monitor, ahl.NetworkStack): the desktop signs in, in its browser (OpenURI); this world has no CaptivePortalLogin.
@@ -53,10 +55,12 @@ public final class DesktopOpen extends Activity {
         }
         if (u == null) { Log.w(TAG, "desktop open: no data"); return; }
         boolean path = "file".equals(u.getScheme());
-        if (path && !shared(u)) { Log.w(TAG, "desktop open: not a file of the shared storage"); return; }
         if (path || "content".equals(u.getScheme())) {
-            if (!file(this, u, x)) return;
-            if (path) x.putString("type", i.getType());   // a resolver knows no type of a path
+            Uri f = path ? medium(u) : u;
+            if (f == null) { Log.w(TAG, "desktop open: not a medium of the shared storage"); return; }
+            if (!(path ? launcherReads(f) : senderReads(this, f))) { Log.w(TAG, "desktop open: the sender may not read " + u); return; }
+            if (!file(this, f, x)) return;
+            if (path && i.getType() != null) x.putString("type", i.getType());
             Log.i(TAG, "desktop open: file " + x.getString("name"));
             call("desktop", "file", x);
         } else if ("http".equals(u.getScheme()) || "https".equals(u.getScheme())) {
@@ -66,10 +70,25 @@ public final class DesktopOpen extends Activity {
         } else Log.w(TAG, "desktop open: not a link or a file: " + u.getScheme());
     }
 
-    /** a file: Uri of the shared storage, not of this package's own data */
-    private static boolean shared(Uri u) {
-        try { return u.getPath() != null && new java.io.File(u.getPath()).getCanonicalPath().startsWith("/storage/"); }
-        catch (java.io.IOException e) { return false; }
+    /** MediaStore's Uri of a file: Uri of the shared storage, whose rights are MediaProvider's to tell; null: it knows none */
+    private Uri medium(Uri u) {
+        try {
+            java.io.File f = u.getPath() == null ? null : new java.io.File(u.getPath()).getCanonicalFile();
+            return f == null || !f.getPath().startsWith("/storage/") ? null : android.provider.MediaStore.scanFile(getContentResolver(), f);
+        } catch (java.io.IOException e) { return null; }
+    }
+
+    /** a path is no Uri the system checked at the start (senderReads): asked for the app that started this activity */
+    private boolean launcherReads(Uri u) {
+        int uid = getLaunchedFromUid();
+        return uid != android.os.Process.INVALID_UID
+                && checkContentUriPermissionFull(u, -1, uid, Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** whether the app that sent a's intent could read u of it when it did; through a chooser that is the app, not the chooser */
+    static boolean senderReads(Activity a, Uri u) {
+        try { return a.getInitialCaller().checkContentUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED; }
+        catch (SecurityException | IllegalArgumentException e) { Log.w(TAG, "desktop open: no access to " + u + ": " + e.getMessage()); return false; }
     }
 
     /** the file of u, read with this activity's rights, into x: fd (read only), name, type; false if it may not be read */
