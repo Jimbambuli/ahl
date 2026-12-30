@@ -55,13 +55,22 @@ pub fn run(args: Vec<OsString>) -> Result<()> {
     }
 }
 
-/// init.rc's nofile limit, which every process inherits: a desktop session's soft limit of 1024 makes the bionic linker answer EMFILE with
-/// "library ... not found" (hwui's EGL wrapper, the broker aborts); the broker also holds every session's descriptors. And the kernel refuses to
-/// send a descriptor (ETOOMANYREFS) while the user's programs have more than this under way, all of them together: Binder calls fail then.
+/// How many files an app may have open, init.rc's nofile.
+const FILES: u64 = 32768;
+
+/// Every process inherits it: a desktop session's soft limit of 1024 makes the bionic linker answer EMFILE with "library ... not found" (hwui's EGL wrapper, the broker
+/// aborts); the broker also holds every session's descriptors. And the kernel refuses a sender (ETOOMANYREFS: Binder calls fail) while the user's programs, all of them
+/// together, have more descriptors under way than his own limit: twice an app's (app_files), for apps alone cannot come that far.
 pub fn open_files() -> Result<()> {
     let files = getrlimit(Resource::Nofile);
-    let most = Some(files.maximum.map_or(32768, |m| m.min(32768)));
+    let most = Some(files.maximum.map_or(2 * FILES, |m| m.min(2 * FILES)));
     setrlimit(Resource::Nofile, Rlimit { current: most, ..files }).about("the limit of open files")
+}
+
+/// An app's: hard as init's, it cannot raise it.
+pub fn app_files() -> Result<()> {
+    let most = Some(getrlimit(Resource::Nofile).maximum.map_or(FILES, |m| m.min(FILES)));
+    setrlimit(Resource::Nofile, Rlimit { current: most, maximum: most }).about("an app's limit of open files")
 }
 
 /// Where everything is.

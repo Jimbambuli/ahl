@@ -67,6 +67,9 @@ run $A2 --es step away --ei port $PORT --es abstract $ABS > /dev/null 2>&1; awai
 run $A --es step away --ei port $PORT --es abstract $ABS > /dev/null 2>&1; await 30 eval "said_by $A 'done away' | grep -q ."
 said_by $A2 'away' > $O/away-none.txt; said_by $A 'away' > $O/away-inet.txt
 NET="$(readlink /proc/self/ns/net) $(readlink /proc/$(up $(apps $A))/ns/net) $(readlink /proc/$(up $(apps $A2))/ns/net)"
+# --- how many files each may have open, soft and hard, by which the kernel also counts descriptors under way
+files() { awk '/^Max open files/ { print $4, $5 }' /proc/$1/limits; }
+FA=$(files $(apps $A)) FB=$(files $BP); echo "app $FA, broker $FB, this session's hard limit $(ulimit -Hn)" > $O/files.txt
 # --- orphans, signals
 run $A2 --es step orphans > /dev/null 2>&1; await 40 eval "said_by $A2 'done orphans' | grep -q ."; said_by $A2 'orphans' > $O/orphans.txt; AFTER=$(up $(apps $A2))
 # --- a sandbox that is an app's, once more: another's data into it
@@ -127,6 +130,7 @@ conf reserve on; await 20 have && CHOSEN=one || CHOSEN=none; Z=$KP1
 conf reserve; await 20 eval "[ ! -d /proc/${Z:-self} ]" && BACK=none || BACK=one
 world_stop
 
+[ "$(ulimit -Hn)" != unlimited ] && [ $(ulimit -Hn) -lt 65536 ] || chk "an app may have as many files open as on a device and cannot raise it, the broker twice as many ($(cat $O/files.txt))" "[ '$FA' = '32768 32768' ] && [ '${FB% *}' = 65536 ]"
 chk "one waits, with no uid, and nothing in it but its zygote and the process that waits for the native one ($(tr -s ' \n' ' ' < $O/kept-children.txt))" "[ \$(wc -l < $O/kept-children.txt) = 1 ] && grep -q 'zygote_next-ini' $O/kept-children.txt"
 chk "nothing of any app is mounted in it" "[ \$(wc -l < $O/kept-mounts.txt) -ge 20 ] && ! grep -qE '/apps/|/data/data/|/storage/emulated|\.uid-' $O/kept-mounts.txt"
 chk "ActivityManagerService knows no process of it" "[ '$KNOWN' = 0 ]"
