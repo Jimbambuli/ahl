@@ -156,6 +156,24 @@ final class DesktopDrag {
         end();
     }
 
+    /** The desktop's files dropped in the world, as documents: each has a descriptor (ONE) */
+    private static final List<android.net.Uri> DROPPED = new ArrayList<>();
+
+    /** Those no app may read are closed. An app takes a drop's grant while it handles the drop and has it until it gives it back or its activity is destroyed (UriGrantsManager) */
+    private static void forgetDropped() {
+        if (DROPPED.isEmpty()) return;
+        java.util.Set<Integer> uids = new java.util.HashSet<>();
+        for (android.content.pm.ApplicationInfo a : SystemServices.ctx.getPackageManager().getInstalledApplications(0)) uids.add(a.uid);
+        int all = DROPPED.size();
+        DROPPED.removeIf(u -> {
+            for (int uid : uids)
+                if (SystemServices.ctx.checkUriPermission(u, -1, uid, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED) return false;
+            AppConfig.forgetDocument(u);
+            return true;
+        });
+        D.log("desktop drag: of " + all + " files dropped before, apps may still read " + DROPPED.size() + ": the others are closed");
+    }
+
     private static void drop(String n, float x, float y) {
         if (!n.equals(inNo)) { DesktopTasks.dragLine("drag done " + n + " 0", null); return; }
         if (inApp != null) {
@@ -166,6 +184,7 @@ final class DesktopDrag {
             wm.dropExternalDrag(token, clip, x, y);
             return;
         }
+        forgetDropped();
         List<ClipData.Item> items = new ArrayList<>();
         if (inUris != null) {
             for (String u : inUris) {
@@ -173,7 +192,9 @@ final class DesktopDrag {
                 String path = android.net.Uri.parse(u).getPath();
                 try {
                     android.os.ParcelFileDescriptor fd = AppConfig.desktopFile(path);
-                    items.add(new ClipData.Item(AppConfig.document(fd, new java.io.File(path).getName())));
+                    android.net.Uri doc = AppConfig.document(fd, new java.io.File(path).getName());
+                    DROPPED.add(doc);
+                    items.add(new ClipData.Item(doc));
                 } catch (java.io.IOException | RuntimeException e) {
                     D.warn("desktop drag: the desktop's drag " + n + ": the file " + path + ": " + e);
                 }
@@ -200,6 +221,7 @@ final class DesktopDrag {
         if (n.equals(inNo)) { inNo = null; inToken = null; }
         D.log("desktop drag: the desktop's drag " + n + " ended: " + (consumed ? "consumed" : "not consumed"));
         DesktopTasks.dragLine("drag done " + n + (consumed ? " 1" : " 0"), null);
+        if (!consumed) forgetDropped();
     }
 
     private static void end() {
