@@ -1,10 +1,15 @@
 From: dimitry <dimitry@google.com>
 
-Add support for execveat syscall emulation
+kernel_api: answer execveat, a path through the host's execve
 
 Bug: 536871772
 Test: Run bionic-unit-tests for guest architecture
 Change-Id: I5431e79965a93fcf6041f4db370e816951021847
+
+A path goes through the host's execve: the execve() of Android 17 QPR2's bionic is
+execveat(AT_FDCWD, path, argv, envp, 0). Emulated as a raw system call it leaves out the host's
+libc, which execve of the guest went through before; a preloaded library that answers for execve()
+no longer saw it. Without a directory and flags both calls are the same.
 
 diff --git a/kernel_api/arm/syscall_emulation.cc b/kernel_api/arm/syscall_emulation.cc
 index 777d1763093bfef00cd1685c2d5168e37ce255c1..f0d89717e0301fb2ace05eb1a10aa9c498c253f2 100644
@@ -24,6 +29,84 @@ index 777d1763093bfef00cd1685c2d5168e37ce255c1..f0d89717e0301fb2ace05eb1a10aa9c4
  long RunGuestSyscall___NR_fcntl64(long arg_1, long arg_2, long arg_3) {
    return berberis::GuestFcntl(arg_1, arg_2, arg_3);
  }
+diff --git a/kernel_api/arm64/syscall_abi_test.cc b/kernel_api/arm64/syscall_abi_test.cc
+index 86b1d337b1fb2addb70a9302c6f1c6ffd8bd2994..5191643c54f28355a35dfaad7d8a5daf761d421c 100644
+--- a/kernel_api/arm64/syscall_abi_test.cc
++++ b/kernel_api/arm64/syscall_abi_test.cc
+@@ -16,7 +16,9 @@
+ 
+ #include "gtest/gtest.h"
+ 
++#include <fcntl.h>
+ #include <sys/syscall.h>
++#include <sys/wait.h>
+ #include <unistd.h>
+ 
+ #include <cerrno>
+@@ -33,8 +35,14 @@ namespace {
+ 
+ constexpr uint64_t kArm64NrPrctl = 167;
+ constexpr uint64_t kArm64NrGettid = 178;
++constexpr uint64_t kArm64NrExecveat = 281;
+ 
+-int64_t Syscall(uint64_t x8, uint64_t arg0 = 0, uint64_t arg1 = 0) {
++int64_t Syscall(uint64_t x8,
++                uint64_t arg0 = 0,
++                uint64_t arg1 = 0,
++                uint64_t arg2 = 0,
++                uint64_t arg3 = 0,
++                uint64_t arg4 = 0) {
+   ThreadState state{};
+   std::unique_ptr<GuestThread, decltype(&GuestThread::Destroy)> guest_thread(
+       GuestThread::CreateForTest(&state), GuestThread::Destroy);
+@@ -42,6 +50,9 @@ int64_t Syscall(uint64_t x8, uint64_t arg0 = 0, uint64_t arg1 = 0) {
+   state.cpu.x[8] = x8;
+   state.cpu.x[0] = arg0;
+   state.cpu.x[1] = arg1;
++  state.cpu.x[2] = arg2;
++  state.cpu.x[3] = arg3;
++  state.cpu.x[4] = arg4;
+   RunGuestSyscall(&state);
+   return static_cast<int64_t>(state.cpu.x[0]);
+ }
+@@ -60,6 +71,37 @@ TEST(Arm64SyscallAbiTest, TaggedAddressAbiStaysOff) {
+   EXPECT_EQ(Syscall(kArm64NrPrctl, kSetTaggedAddrCtrl, 1), -EINVAL);
+ }
+ 
++// The execve() of Android 17 QPR2's bionic is execveat(AT_FDCWD, path, argv, envp, 0), its
++// fexecve() execveat(fd, "", argv, envp, AT_EMPTY_PATH).
++TEST(Arm64SyscallAbiTest, ExecveatRunsProgram) {
++  int fd = open("/bin/sh", O_RDONLY | O_CLOEXEC);
++  ASSERT_GE(fd, 0);
++  const struct {
++    int dirfd;
++    const char* path;
++    int flags;
++  } kCases[] = {{AT_FDCWD, "/bin/sh", 0}, {fd, "", AT_EMPTY_PATH}};
++  for (const auto& c : kCases) {
++    pid_t pid = fork();
++    ASSERT_GE(pid, 0);
++    if (pid == 0) {
++      const char* argv[] = {"sh", "-c", "exit $CODE", nullptr};
++      const char* envp[] = {"CODE=42", nullptr};
++      Syscall(kArm64NrExecveat,
++              static_cast<int64_t>(c.dirfd),
++              reinterpret_cast<uint64_t>(c.path),
++              reinterpret_cast<uint64_t>(argv),
++              reinterpret_cast<uint64_t>(envp),
++              c.flags);
++      _exit(1);
++    }
++    int status;
++    ASSERT_EQ(waitpid(pid, &status, 0), pid);
++    EXPECT_TRUE(WIFEXITED(status) && WEXITSTATUS(status) == 42) << c.path << " " << status;
++  }
++  close(fd);
++}
++
+ }  // namespace
+ 
+ }  // namespace berberis
 diff --git a/kernel_api/arm64/syscall_emulation.cc b/kernel_api/arm64/syscall_emulation.cc
 index 939fb329b3a1d8cd7793f0d6d492405807e0cf8e..6f8a47720086703db73e8d96b1be35b545655ddc 100644
 --- a/kernel_api/arm64/syscall_emulation.cc
@@ -43,18 +126,21 @@ index 939fb329b3a1d8cd7793f0d6d492405807e0cf8e..6f8a47720086703db73e8d96b1be35b5
  #ifdef __x86_64__
  long RunGuestSyscall___NR_fadvise64(long arg_1, long arg_2, long arg_3, long arg_4) {
 diff --git a/kernel_api/exec_emulation.cc b/kernel_api/exec_emulation.cc
-index 049d60f406f23eb0ee1be7872573cc2b2f9e5c90..d2d44a9ce6fb3946b6dc38884fbf00578d982794 100644
+index 049d60f406f23eb0ee1be7872573cc2b2f9e5c90..cf928ec8bfbb544463221c91b5e973739771f1e1 100644
 --- a/kernel_api/exec_emulation.cc
 +++ b/kernel_api/exec_emulation.cc
-@@ -16,6 +16,7 @@
+@@ -16,6 +16,10 @@
  
  #include "berberis/kernel_api/exec_emulation.h"
  
++// region digitalis
++#include <fcntl.h>  // AT_FDCWD
++// endregion
 +#include <sys/syscall.h>
  #include <unistd.h>
  
  #include <cstring>
-@@ -116,4 +117,13 @@ int ExecveForGuest(const char* filename, char* const argv[], char* const envp[])
+@@ -116,4 +120,19 @@ int ExecveForGuest(const char* filename, char* const argv[], char* const envp[])
    return execve(filename, argv, MangleGuestEnvp(&new_envp, envp));
  }
  
@@ -63,6 +149,12 @@ index 049d60f406f23eb0ee1be7872573cc2b2f9e5c90..d2d44a9ce6fb3946b6dc38884fbf0057
 +                     char* const argv[],
 +                     char* const envp[],
 +                     int flags) {
++  // region digitalis
++  // bionic's execve() is this: take the way of ExecveForGuest(), through the host's libc.
++  if (dirfd == AT_FDCWD && flags == 0) {
++    return ExecveForGuest(pathname, argv, envp);
++  }
++  // endregion
 +  ScopedMmap new_envp;
 +  return syscall(__NR_execveat, dirfd, pathname, argv, MangleGuestEnvp(&new_envp, envp), flags);
 +}
