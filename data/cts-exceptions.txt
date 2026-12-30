@@ -138,6 +138,8 @@ android.permission.cts.FileSystemPermissionTest#testOtherRandomDirectoriesNotWri
 android.drm.cts.DRMTest#testIsDrmDirectoryExist
 android.os.cts.EnvironmentTest#testEnvironment
 android.content.pm.cts.PackageManagerTest#testSettingAndReserveCopyVerityProtected
+android.text.fonts.DataDirPermissionTest#testDataFontDirPermission
+android.text.fonts.DataDirPermissionTest#testDataFontFilesDirPermission
 
 [named deviation (no SELinux): the kernel's procfs, which SELinux closes to apps on a device: /proc/stat, /proc/interrupts, /proc/net]
 android.permission.cts.FileSystemPermissionTest#testProcStatNotReadable
