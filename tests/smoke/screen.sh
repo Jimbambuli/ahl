@@ -84,13 +84,13 @@ if [ $DESK = kde ]; then   # the product's settings upgrade (ahl.SettingsUpgrade
   # put VALUE: written as the shell; returns once SettingsProvider has written its file
   put() { touch $O/put.ref; sh settings put system screen_off_timeout $1
     for i in $(seq 100); do [ $H/broker/system/users/0/settings_system.xml -nt $O/put.ref ] && return 0; sleep 0.1; done; return 1; }
-  chk "a new world: the product's screen-off timeout, its settings at the product's version 3" "[ \"\$(tmo)\" = 2147483647 ] && [ \"\$(cat $SV)\" = 3 ]"
+  chk "a new world: the product's screen-off timeout, its settings at the product's version 2" "[ \"\$(tmo)\" = 2147483647 ] && [ \"\$(cat $SV)\" = 2 ]"
   # as a world set up before: AOSP's default of 60 s stored, the download of the list of certificate logs off, no product steps
   CT="network_security CertificateTransparencyLogList__service_enabled"; sh device_config put $CT false; echo "ct $(sh device_config get $CT)" > $O/ct.txt
   chk "60 s stored as the shell (SettingsProvider wrote its file)" "put 60000"; cp $O/broker.log $O/broker-1.log; cp $L $O/logcat-1.txt; WKEEP=1 world_stop; rm -f $SV
   WH=$H world_start
   chk "a world set up before (60 s stored): the product's timeout once" \
-    "[ \"\$(tmo)\" = 2147483647 ] && [ \"\$(cat $SV)\" = 3 ] && grep -q 'settings of user 0: screen_off_timeout 60000 -> 2147483647' $O/broker.log"
+    "[ \"\$(tmo)\" = 2147483647 ] && [ \"\$(cat $SV)\" = 2 ] && grep -q 'settings of user 0: screen_off_timeout 60000 -> 2147483647' $O/broker.log"
   echo "ct $(sh device_config get $CT)" >> $O/ct.txt; chk "... and the download of the list of certificate logs on ($(tr '\r\n' '  ' < $O/ct.txt))" "[ \"\$(tr -d '\r' < $O/ct.txt | tr '\n' ' ')\" = 'ct false ct null ' ]"
   chk "60 s chosen as the shell (SettingsProvider wrote its file)" "put 60000"; cp $O/broker.log $O/broker-2.log; cp $L $O/logcat-2.txt; WKEEP=1 world_stop
   WH=$H world_start

@@ -55,6 +55,7 @@ The programs of the Linux side have their own tests: `cargo test` in `rust/` (ne
 | `tests/backup.sh` | `ahl backup` and `ahl restore`, on a made-up data directory |
 | `tests/sandbox-args.sh` | what a change does to the sandboxes: `compare REV` shows each argument that differs |
 | `tests/webview-choice.sh` | which WebView a build takes |
+| `tests/alarm.sh` | the timer that wakes the computer for an alarm, with a real systemd: in a virtual machine only, which it puts to sleep |
 | `tests/redaction.sh` | what the error report leaves out |
 | `tests/aosp-series.sh` | how patches are put on the AOSP tree and taken off again |
 | `tests/aosp-same.sh` | whether two patch series give the same AOSP tree: for work on the patches that must change nothing |

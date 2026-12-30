@@ -284,7 +284,8 @@ step ready              lock settings ready, the system context's configuration,
 #                       answers "not supported" (ro.tether.denied), sharing the network is the desktop's
 step boot               the first idle of the home activity (ActivityTaskSupervisor.checkFinishBootingLocked): stand-in, no home app
 step desktopidle        AHL: Android's display follows the desktop session (logind IdleHint/LockedHint/PrepareForSleep, org.freedesktop.ScreenSaver)
-#                       and keeps it awake while Android keeps its display on (portal Inhibit, org.freedesktop.ScreenSaver.Inhibit): ahl.DesktopIdle
+#                       and keeps it awake while Android keeps its display on (portal Inhibit, org.freedesktop.ScreenSaver.Inhibit): ahl.DesktopIdle;
+#                       the computer wakes for the next alarm clock, by a timer of the user's systemd (ahl.DesktopAlarm)
 step desktopkey         AHL: the desktop is the key of the screen lock: the Secret portal's secret, the lock set once, verified at the start and when the desktop unlocks
 step desktopstate       AHL: the desktop's time zone (timedated), dark theme (Settings portal color-scheme) and language, set through
 #                       TimeManager, UiModeManager and updatePersistentConfiguration as Settings sets them: ahl.DesktopState

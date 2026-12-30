@@ -123,8 +123,11 @@ radio 'From the system'; awaitv "cfg $P bar" system 20 && note "bar all system"
 # --- Devices: All features
 page devices de-; taprow all_features && waitany button1 10 && { shot features; tap id/button1; gone button1 && note "all features shown"; }
 
-# --- no download of the list of certificate logs: its service has no receiver for the daily alarm
-dumpsys activity broadcasts > $O/broadcasts.txt 2>&1
+# --- Privacy: the list of certificate logs off and on: its service's receiver for the daily alarm (what is asked of the network: ctlist.sh)
+ctjob() { dumpsys activity broadcasts 2> /dev/null | grep -q 'Action: "android.intent.action.UPDATE_CT_LOGS"' && echo there || echo gone; }
+page privacy pr-; note "ct at first $(cfg $P ctlist) $(ctjob)"
+taprow certificate_list; awaitv "cfg $P ctlist" off 20; awaitv ctjob gone 10; note "ct off $(cfg $P ctlist) $(ctjob)"; shot privacy
+taprow certificate_list; awaitv "cfg $P ctlist" null 20; awaitv ctjob there 10; note "ct on $(cfg $P ctlist) $(ctjob)"
 
 # --- Google services: the question to set up microG, Not now
 page google go-; taprow microg_setup && waitany button2 10 && { shot microg; tap id/button2; gone button2 && note "microg not now"; }
@@ -242,7 +245,7 @@ for f in wifi bluetooth bluetooth_le camera.any camera camera.front microphone l
   chk "Devices: the feature $f ($e) as the package manager has it" "[ \"\$(fv $f devices)\" = $e ]"; done
 chk "Devices: «All features» shows them" "st 'all features shown'"
 chk "Privacy: the location's answer (not asked: no desktop's location service in the test), autostart (none), screen lock (not set)" "[ \"\$(fv Location privacy)\" = 'Not asked yet' ] && [ \"\$(fv 'Start with the desktop session' privacy)\" = No ] && grep -qx 'screen_lock_state TextView Not set yet' $O/texts-privacy.txt"
-chk "Android's daily download of the list of certificate logs (Certificate Transparency) is on" "grep -q 'Action: \"android.intent.action.UPDATE_CT_LOGS\"' $O/broadcasts.txt"
+chk "Privacy: the switch for the list of certificate logs: on at first, off, on again, at once" "st 'ct at first null there' && st 'ct off off gone' && st 'ct on null there'"
 chk "Google services: microG not installed (none in the world), «Set up microG…» asks, «Not now»" "[ \"\$(fv 'microG Services' google)\" = 'Not installed' ] && [ \"\$(fv 'microG Companion' google)\" = 'Not installed' ] && st 'microg not now'"
 chk "Desktop: Downloads off and on (the starter's downloads), the row tells the change from Android's next start" "st 'downloads off' && st 'downloads on' && grep -q '^downloads after .*From the next start of Android: Android.s own folder' $O/steps.txt"
 chk "Desktop: Documents: the desktop has none (the test sets no XDG_DOCUMENTS_DIR)" "grep -q '^documents Documents|Now Android.s own folder.nThe desktop has no such folder.' $O/steps.txt"

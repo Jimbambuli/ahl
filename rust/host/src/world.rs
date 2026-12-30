@@ -2,6 +2,7 @@
 //! own; it ends with the broker. Of the desktop AHL's data, its folders switched on in AHL Settings, and the sockets
 //! of Wayland, PipeWire or PulseAudio, pcscd, sensord and the filtered buses.
 
+use crate::alarm::{self, Alarm};
 use crate::autostart::Autostart;
 use crate::buses::Filter;
 use crate::data::Lock;
@@ -34,7 +35,7 @@ pub struct Outside<'a> {
 const FOLDERS: [(&str, &str); 5] = [("DOWNLOAD", "downloads"), ("DOCUMENTS", "documents"), ("PICTURES", "pictures"), ("MUSIC", "music"), ("VIDEOS", "videos")];
 
 /// Does a variable of the desktop's session reach the world? What the session and graphics drivers need, nothing else (tokens, agents' sockets).
-fn session_variable(name: &str) -> bool {
+pub(crate) fn session_variable(name: &str) -> bool {
     const EXACT: [&str; 12] =
         ["HOME", "PATH", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "TZ", "WAYLAND_DISPLAY", "PULSE_SERVER", "LD_LIBRARY_PATH", "DRI_PRIME"];
     const LIKE: [&str; 16] =
@@ -50,8 +51,17 @@ impl Variables {
     /// ... without what the start says anew, or the world has no use for.
     fn of_session() -> Variables {
         let mut all = Variables(std::env::vars_os().filter(|(n, _)| n.to_str().is_some_and(session_variable)).collect());
-        const NOT: [&str; 8] =
-            ["AHL_PIPEWIRE", "AHL_PULSE", "AHL_DESKTOP_DATA", "AHL_AUTOSTART", "AHL_CGROUP", "AHL_APP_MEMORY", "VK_ICD_FILENAMES", "VK_DRIVER_FILES"];
+        const NOT: [&str; 9] = [
+            "AHL_PIPEWIRE",
+            "AHL_PULSE",
+            "AHL_DESKTOP_DATA",
+            "AHL_AUTOSTART",
+            "AHL_ALARM",
+            "AHL_CGROUP",
+            "AHL_APP_MEMORY",
+            "VK_ICD_FILENAMES",
+            "VK_DRIVER_FILES",
+        ];
         NOT.iter().for_each(|n| all.remove(n));
         all
     }
@@ -79,6 +89,7 @@ impl<'a> Outside<'a> {
         // what is asked beside the start. The document portal gets 1 s at most: no files through it then, until the next start
         let sound = sound::ask(ahl);
         let mut documents = ahl.ask(1, &["documents"]).spawn().about("ahl_desktop")?;
+        let wakes = alarm::ask(ahl);
         let asked = Instant::now();
         let instance = format!("ahl-{}", std::process::id());
         let buses = Filter::start(ahl, &instance)?;
@@ -128,6 +139,10 @@ impl<'a> Outside<'a> {
         if let Some(autostart) = &autostart {
             vars.set("AHL_AUTOSTART", autostart.dir());
         }
+        let alarm = Alarm::new(ahl, wakes)?;
+        if let Some(alarm) = &alarm {
+            vars.set("AHL_ALARM", alarm.dir());
+        }
         if let Some(scope) = &self.scope {
             a.rw(&scope.cgroup, "/run/ahl/cgroup");
             vars.set("AHL_CGROUP", "/run/ahl/cgroup");
@@ -169,15 +184,16 @@ impl<'a> Outside<'a> {
         let mut world = world?;
         drop(held);
         let process = pidfd_open(Pid::from_child(&world), PidfdFlags::empty()).about("the world's sandbox")?;
-        self.beside(&process, autostart, entries);
+        self.beside(&process, autostart, alarm, entries);
         world.wait().about("the world's sandbox")?;
         Ok(())
     }
 
-    /// While the world runs the session's autostart entry and the menu follow the broker's, and the broker's what the user removes from the menu.
-    fn beside(&self, world: &OwnedFd, autostart: Option<Autostart>, mut entries: Option<Entries>) {
+    /// While the world runs the session's autostart entry, the timer of the next alarm and the menu follow the broker's, and the broker's what the user removes from the menu.
+    fn beside(&self, world: &OwnedFd, autostart: Option<Autostart>, mut alarm: Option<Alarm>, mut entries: Option<Entries>) {
         use inotify::WatchFlags as W;
-        let dirs: Vec<PathBuf> = autostart.iter().map(|a| a.dir().to_path_buf()).chain(entries.iter().flat_map(Entries::watched)).collect();
+        let own = autostart.iter().map(Autostart::dir).chain(alarm.iter().map(Alarm::dir)).map(Path::to_path_buf);
+        let dirs: Vec<PathBuf> = own.chain(entries.iter().flat_map(Entries::watched)).collect();
         // (a user has few inotify instances, 128 with some systems: without one they follow at the next look)
         let watch = inotify::init(inotify::CreateFlags::CLOEXEC | inotify::CreateFlags::NONBLOCK).ok().filter(|w| {
             let changes = W::CLOSE_WRITE | W::DELETE | W::MOVED_TO | W::MOVED_FROM;
@@ -191,6 +207,7 @@ impl<'a> Outside<'a> {
             let mut events = [0u8; 4096];
             while watch.as_ref().is_some_and(|w| rustix::io::read(w, &mut events[..]).is_ok_and(|n| n > 0)) {}
             let followed = autostart.as_ref().map_or(Ok(()), Autostart::follow);
+            let followed = followed.and(alarm.as_mut().map_or(Ok(()), Alarm::follow));
             let followed = followed.and(entries.as_mut().map_or(Ok(()), |e| e.follow(self.ahl)));
             // (a disk that is full, a directory that is closed: tried again, said once)
             if let (Err(e), false) = (&followed, failed) {
