@@ -693,7 +693,9 @@ the desktop's key of an earlier start gets its code at its next start with the k
 
 Named deviations and limits:
 
-- No trusted environment (keystore): the gatekeeper is software in a process of the world, its password key is
+- No trusted environment (keystore): KeyMint states the security level SOFTWARE for itself, for every key
+  (`KeyInfo.getSecurityLevel`) and in attestations. Keys of an AHL that still stated TRUSTED_ENVIRONMENT are moved over at
+  their first use (`KEY_REQUIRES_UPGRADE`); an AHL from before that does not read them any more. The gatekeeper is software in a process of the world, its password key is
   AOSP's fixed one and its failure records are in memory (a new world counts afresh; LockSettingsService's own limits stay);
   the credential's handle and the keys' blobs are files of the world's data, which only the user's account reads. No Weaver
   (AOSP's path without it), no file-based encryption: CE storage is locked and unlocked as AOSP's state, its files are not

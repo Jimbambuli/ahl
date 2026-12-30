@@ -1,0 +1,52 @@
+keymint reference: a KeyMint that says it is software
+
+The non-secure reference is a plain process, yet it states the security level
+TRUSTED_ENVIRONMENT, for itself and in every key. Apps then read of their keys that
+hardware keeps them (KeyInfo.getSecurityLevel), which is not so. It states SOFTWARE, as
+AOSP's own software KeyMint does on a device without a trusted environment. Keys made
+before stay usable: they are upgraded at their next use (system/keymint
+software-security-level).
+
+The reference of Android 17 also acts as a device whose attestation keys come from the
+maker's server alone (remote key provisioning) and has no batch keys. There is no such
+server here, so a key with an attestation challenge could not be made at all: the app got
+a ProviderException. It takes the keys published with AOSP again (ta/attest.rs, "Android
+Keystore Software Attestation Root"), as the reference of Android 16 did. No server
+trusts them.
+
+What the keys can do and how they are kept stays the same. Both are fixed in the code:
+there is no configuration for them.
+
+diff --git a/security/keymint/aidl/default/ta/lib.rs b/security/keymint/aidl/default/ta/lib.rs
+--- a/security/keymint/aidl/default/ta/lib.rs
++++ b/security/keymint/aidl/default/ta/lib.rs
+@@ -58,7 +58,8 @@ pub fn build_ta_with(rpc: Box<dyn kmr_ta::device::RetrieveRpcArtifacts>) -> kmr_
+     info!("Building NON-SECURE KeyMint Rust TA");
+     let hw_info = HardwareInfo {
+         version_number: 1,
+-        security_level: SecurityLevel::TrustedEnvironment,
++        // A plain process: nothing isolates it from the system.
++        security_level: SecurityLevel::Software,
+         impl_name: "Rust reference implementation",
+         author_name: "Google",
+         unique_id: "NON-SECURE KeyMint TA",
+@@ -73,8 +74,8 @@ pub fn build_ta_with(rpc: Box<dyn kmr_ta::device::RetrieveRpcArtifacts>) -> kmr_
+     let keys: Box<dyn kmr_ta::device::RetrieveKeyMaterial> = Box::new(soft::Keys);
+     let dev = Implementation {
+         keys,
+-        // Act as an RKP-only device that has no batch attestation keys.
+-        sign_info: None,
++        // No server provisions this device: AOSP's published software attestation keys.
++        sign_info: Some(Box::new(attest::CertSignInfo::new())),
+         // HAL populates attestation IDs from properties.
+         attest_ids: None,
+         sdd_mgr: None,
+@@ -89,6 +90,8 @@ pub fn build_ta_with(rpc: Box<dyn kmr_ta::device::RetrieveRpcArtifacts>) -> kmr_
+         rpc,
+     };
+     let mut config = kmr_ta::Config::default();
++    // What it called itself before: the keys made then stay usable.
++    config.previous_security_level = Some(SecurityLevel::TrustedEnvironment);
+     config.allowed_aidl_versions = vec![
+         kmr_ta::KeyMintHalVersion::V5,
+         kmr_ta::KeyMintHalVersion::V6,
