@@ -43,6 +43,17 @@ without entries from a file (AOSP's `UrlReplacement`, `tradefed.sh`), and the su
 `build --cts` does the same.
 Long modules (camera, codecs, security, keystore, views, window manager) are not in it: run them by name.
 
+## The modules of a change
+
+```
+./cts touched                     # the files changed since main
+./cts touched audio midi          # places with these words
+./cts run $(./cts touched)
+```
+
+`data/cts-areas.txt` names the modules for the places of the repository and, for a patch, of the AOSP tree. Between releases these
+are enough; the whole suite runs before a release. Files without an entry are named on stderr.
+
 ## A sample
 
 ```
@@ -110,6 +121,7 @@ the worlds' own logs in `RUN/KIND/wN`.
   the cases of a parameterized test count under the method's name. Remove a test when it passes.
 - `data/cts-unreliable.txt`: tests with a race, seen both red and green on one build. `result` names and counts the red ones, but not
   as new. A test that depends on the selection or the order does not belong here.
+- `data/cts-areas.txt`: the modules to run for a changed place (`cts touched`). Add a module that turned red and was not named.
 - `data/cts-modules.txt`: the modules that need a world with test networks or Bluetooth, the ones that run alone, the ones left out
   of `--group` and `--all` (a module you name runs anyway), the short selection, and the options Tradefed gets, all with reasons.
 

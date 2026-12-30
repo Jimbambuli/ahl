@@ -452,9 +452,35 @@ def compare(a):
     return 1 if diff else 0
 
 
+# touched
+
+def aosp_paths(patch):
+    """The files of the AOSP tree that a patch of aosp/patches changes"""
+    project = next((l.split()[0] for l in (ROOT / 'aosp/patches/series').read_text().splitlines() if len(l.split()) > 1 and l.split()[1] == patch.name), None)
+    if not project or not patch.exists(): return []
+    return [f'{project}/{f}' for f in dict.fromkeys(re.findall(r'^(?:---|\+\+\+) [ab]/(\S+)', patch.read_text(errors='replace'), re.M))]
+
+
+def touched(a):
+    """The modules of data/cts-areas.txt for changed paths, or for a word in its places ("audio")"""
+    def git(*args): return subprocess.run(['git', '-C', ROOT, *args], check=True, capture_output=True, text=True).stdout.splitlines()
+    areas = heads(ROOT / 'data/cts-areas.txt'); out = {}
+    names = a.places or [*git('diff', '--name-only', '--no-renames', *git('merge-base', a.since, 'HEAD')), *git('ls-files', '--others', '--exclude-standard')]
+    for name in names:
+        paths = [name] + (aosp_paths(ROOT / name) if name.startswith('aosp/patches/') else [])
+        hits = [h for h, place in areas if any(fnmatch.fnmatchcase(p, place) for p in paths) or '/' not in name and name.lower() in place.lower()]
+        if not hits and not name.startswith(('tests/', 'docs/', 'data/cts-')): print(f'cts: no module named for {name}', file=sys.stderr)
+        for h in hits:
+            for m in h.split(): out.setdefault(m, []).append(name)
+    have = sorted(c.stem for c in (CTS / 'android-cts/testcases').glob('*/*.config')); skip = module_list()['skip']; found = {}
+    for pattern in sorted(out):
+        for m in [m for m in have if fnmatch.fnmatchcase(m, pattern) and not match(m, skip)] or [pattern]: found[m] = None
+    for m in sorted(found): print(m)
+
+
 def main():
     p = argparse.ArgumentParser(prog='cts', description=__doc__)
-    s = p.add_subparsers(required=True, metavar='build|run|result|why|compare')
+    s = p.add_subparsers(required=True, metavar='build|run|result|why|compare|touched')
     b = s.add_parser('build', help='the suite from the AOSP tree: these modules (none: all), their helper APKs and media files')
     b.add_argument('--default', action='store_true', help='the short selection of data/cts-modules.txt')
     b.add_argument('modules', nargs='*', metavar='MODULE'); b.set_defaults(f=build)
@@ -474,6 +500,9 @@ def main():
     w = s.add_parser('why', help='messages and stacks of the failed tests, grouped by cause')
     w.add_argument('--run', type=Path); w.add_argument('tests', nargs='*', metavar='TEST', help='part of a module or test name'); w.set_defaults(f=why)
     c = s.add_parser('compare', help='the tests whose result differs'); c.add_argument('run1', type=Path); c.add_argument('run2', type=Path); c.set_defaults(f=compare)
+    t = s.add_parser('touched', help='the modules a change can break (data/cts-areas.txt)')
+    t.add_argument('--since', default='main', metavar='REV', help='the files changed since the branch left REV (default main), with those not committed')
+    t.add_argument('places', nargs='*', metavar='PATH|WORD', help='these paths, or places with this word, instead'); t.set_defaults(f=touched)
     argv = sys.argv[1:]; cut = argv.index('--') if '--' in argv else len(argv)
     a = p.parse_args(argv[:cut]); a.tradefed = argv[cut + 1:]
     os.environ['PATH'] = f'{BASE}/bin:' + os.environ['PATH']   # rmtree
