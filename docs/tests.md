@@ -58,4 +58,5 @@ The programs of the Linux side have their own tests: `cargo test` in `rust/` (ne
 | `tests/aosp-series.sh` | how patches are put on the AOSP tree and taken off again |
 | `tests/aosp-same.sh` | whether two patch series give the same AOSP tree: for work on the patches that must change nothing |
 | `tests/cells.sh` | which parts of a window the composer shows where other windows' layers lie over it, also with very many layers |
+| `tests/pdu.sh` | the SMS of the radio HAL, also malformed ones of an app |
 | `tests/vaapi.sh` | the Codec2 HAL with a VA-API helper that stops answering |
