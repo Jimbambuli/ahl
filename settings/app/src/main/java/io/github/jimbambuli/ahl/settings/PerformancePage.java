@@ -3,7 +3,6 @@ package io.github.jimbambuli.ahl.settings;
 import android.app.ActivityManager;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
-import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.icu.text.MeasureFormat;
 import android.icu.util.Measure;
@@ -40,13 +39,13 @@ final class PerformancePage extends Page {
     private String pkg;
     private Monitor monitor;
     private PerformanceDetails single;
-    private Hero hero;
+    private LinearLayout hero;
     private TextView about, fps, average, low, latency, load, latencyText, fpsText;
     private MaterialButton record;
     private Ring gpu, cpu, vram, ram, temp, power;
     private Curve fpsCurve, timeCurve, loadCurve, latencyCurve;
     private String facts = "";   // what the head says of the app
-    private int asked, seconds;
+    private boolean asked;
 
     PerformancePage(MainActivity activity) {
         super(activity);
@@ -167,7 +166,7 @@ final class PerformancePage extends Page {
         pkg = chosen(a);
         monitor = Monitor.of(a, pkg != null ? pkg : a.getPackageName());
         facts = "";
-        asked = seconds = 0;
+        asked = false;
         int first = first(a), second = second(a), amber = strong(a, 40), red = strong(a, 12);
         NestedScrollView page = Ui.page(a);
         LinearLayout column = Ui.column(page);
@@ -284,7 +283,11 @@ final class PerformancePage extends Page {
 
     /** The app, its frame rate large, average, 1 % low and latency, the button to record. */
     private void head(LinearLayout column) {
-        hero = new Hero(a);
+        hero = new LinearLayout(a);
+        android.graphics.drawable.GradientDrawable card = new android.graphics.drawable.GradientDrawable();
+        card.setColor(Ui.color(a, com.google.android.material.R.attr.colorSurfaceContainer));
+        card.setCornerRadius(Ui.size(a, R.dimen.card_corner));
+        hero.setBackground(card);
         hero.setGravity(Gravity.BOTTOM);
         hero.setPadding(Ui.dp(a, 20), Ui.dp(a, 20), Ui.dp(a, 20), Ui.dp(a, 18));
         LinearLayout app = new LinearLayout(a);
@@ -333,11 +336,6 @@ final class PerformancePage extends Page {
             record.setTextColor(MaterialColors.isColorLight(first(a)) ? 0xff101010 : 0xffffffff);
             record.setOnClickListener(v -> record());
             hero.addView(record);
-            try {
-                hero.icon(a.getPackageManager().getApplicationIcon(pkg));
-            } catch (PackageManager.NameNotFoundException e) {
-                // uninstalled meanwhile
-            }
         }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = Ui.dp(a, 12);
@@ -351,7 +349,6 @@ final class PerformancePage extends Page {
     /** The head's parts beside each other, or one below the other. */
     private void arrange(boolean wide) {
         hero.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        hero.setMinimumHeight(Ui.dp(a, pkg == null ? 120 : wide ? 188 : 0));
         for (int i = 0; i < hero.getChildCount(); i++) {
             boolean last = i > 0 && i == hero.getChildCount() - 1;
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
@@ -440,16 +437,14 @@ final class PerformancePage extends Page {
         Monitor.Sample s = monitor.last();
         if (s == null) return;
         if (single != null) single.second(monitor.answer, s);
-        // what does not change while the app runs: once per page, again for an app that has not drawn yet
-        if (pkg != null && s.pss < 0 || asked > 0 && (pkg == null || hero.pictured()) || asked > 4 || seconds++ % 5 != 0) return;
-        asked++;
+        // what does not change while the app runs: once per page
+        if (pkg != null && s.pss < 0 || asked) return;
+        asked = true;
         String p = pkg;
         measure.execute(() -> {
             if (chip == null) chip = chip(PerformanceDetails.renderer());
             String f = "";
-            Bitmap b = null;
             if (p != null) {
-                b = a.settings.picture(p);
                 try {
                     String code = Apps.architecture(a, a.getPackageManager().getApplicationInfo(p, 0));
                     if (!code.equals(a.getString(R.string.java_only))) f = code;
@@ -458,11 +453,9 @@ final class PerformancePage extends Page {
                 }
             }
             String said = f;
-            Bitmap picture = b;
             a.ui.post(() -> {
                 if (!p(p)) return;
                 facts = said;
-                if (picture != null) hero.picture(picture);
                 show();
             });
         });
