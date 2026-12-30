@@ -25,6 +25,15 @@ final class DesktopTasks {
     private static OutputStream bridge;
     private static LocalSocket bridgeSocket;
     private static final java.util.Set<Integer> untold = new java.util.HashSet<>();
+    /** The task a new one was started behind (ActivityOptions.setLaunchTaskBehind), with the desktop's token for the user's last input there, and when the new one was shown (0: not yet) */
+    private static final class Behind {
+        final int front;
+        final String token;
+        volatile long shown;
+        Behind(int front, String token) { this.front = front; this.token = token; }
+    }
+    private static final java.util.Map<Integer, Behind> behind = new java.util.concurrent.ConcurrentHashMap<>();
+
     // when a task was made (uptime, on TASKS); a new one waits up to OLDER ms for an app's older one to show its window first
     private static final java.util.Map<Integer, Long> made = new java.util.HashMap<>();
     private static final long OLDER = 1000;
@@ -177,6 +186,7 @@ final class DesktopTasks {
                     focus.removed(id);
                     made.remove(id);
                     waiting.remove(id);
+                    behind.remove(id);
                     tellUntold(atm, ctx);
                     hidden.remove(id);
                     leaving.remove(id);
@@ -221,7 +231,11 @@ final class DesktopTasks {
                 final ActivityManager.RunningTaskInfo by = home ? null : activeTask(atm);
                 final boolean front = (info.getIntent().getFlags() & android.content.Intent.FLAG_ACTIVITY_NEW_TASK) != 0;
                 final boolean up = raised.remove(id);
-                TASKS.execute(() -> { if (of != null) tellParent(id, started); if (home) home(id); else launched(atm, ctx, id, pkg, forApp != null ? forApp : caller, by, clicked, front, up); });
+                // (as ActivityStarter takes it: a document's task of its own)
+                final android.app.ActivityOptions options = info.getCheckedOptions();
+                final boolean back = options != null && options.getLaunchTaskBehind() && by != null && by.taskId != id && !shownTasks.contains(id)
+                        && (info.getIntent().getFlags() & android.content.Intent.FLAG_ACTIVITY_NEW_DOCUMENT) != 0;
+                TASKS.execute(() -> { if (of != null) tellParent(id, started); if (home) home(id); else if (back) launchedBehind(id, by.taskId); else launched(atm, ctx, id, pkg, forApp != null ? forApp : caller, by, clicked, front, up); });
             }
         });
         D.thread("desktop-tasks", () -> {
@@ -265,6 +279,8 @@ final class DesktopTasks {
                         Splash.tell("done");
                         shownTasks.add(id);
                         focus.shown(id);
+                        Behind b = behind.get(id);
+                        if (b != null) b.shown = android.os.SystemClock.uptimeMillis();
                         final int shownId = id;
                         TASKS.execute(() -> {
                             tellUntold(atm, ctx);
@@ -344,7 +360,11 @@ final class DesktopTasks {
                         leaving.remove(id);
                         TASKS.execute(() -> kept = 0);
                         WindowBar.focus(id, true);
-                        focus.active(id);
+                        Behind b = behind.remove(id);   // (at its first frame; later it is the user's word)
+                        if (b != null && b.shown != 0 && android.os.SystemClock.uptimeMillis() - b.shown < 500) {
+                            focus.behind(id, b.front);
+                            send("activate " + b.front + " " + b.token);
+                        } else focus.active(id);
                         raised.remove(id);
                         hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_TASK);
                         OverlayArea.follow(id);
@@ -778,6 +798,13 @@ final class DesktopTasks {
         if (id == 0) return null;
         long token = Binder.clearCallingIdentity();
         try { return info(atm, id); } finally { Binder.restoreCallingIdentity(token); }
+    }
+
+    /** The desktop puts a new window in front whatever Android says: the one it was started behind is activated again with the user's input there. Without any the desktop decides */
+    private static void launchedBehind(int id, int front) {
+        String token = ask("token", tokens, front);
+        D.log("desktop tasks: task " + id + " started behind task " + front + (token == null ? ", no input of the user there" : ""));
+        if (token != null) behind.put(id, new Behind(front, token));
     }
 
     /** an activity of pkg started into task id by uid caller: from the launcher or a notification "activate ID TOKEN"; by the app of the active task b "launched ID BY" (also its system dialog); else nothing, or "attention ID" for a window the desktop does not show */

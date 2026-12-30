@@ -30,6 +30,7 @@
         <activity android:name="io.github.jimbambuli.ahl.win.Older" android:exported="true"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation" />
         <activity android:name="io.github.jimbambuli.ahl.win.Newer" android:process=":slow" />
+        <activity android:name="io.github.jimbambuli.ahl.win.Front" android:exported="true" />
         <!-- app widgets (W3): this app is a widget host (WidgetHost) and the provider of the widget it hosts -->
         <activity android:name="io.github.jimbambuli.ahl.win.WidgetHost" />
         <activity android:name="io.github.jimbambuli.ahl.win.WidgetConfig" android:exported="true">

@@ -46,6 +46,16 @@ final class DesktopFocus {
         if (by != 0) D.log("desktop tasks: the focus of task " + id + " held: task " + by + " is starting");
     }
 
+    /** the desktop shows the new window of task id active, which its app started behind task before: that one is asked for again, its word comes or this one holds */
+    void behind(int id, int before) {
+        synchronized (atm.getGlobalLock()) {
+            active = id;
+            held = id;
+            newer = before;
+            plan(until = SystemClock.uptimeMillis() + ANSWER);
+        }
+    }
+
     /** a task was started without the user while task before was active: that one keeps the focus, unless the desktop has shown another one active since */
     boolean keep(int before) {
         synchronized (atm.getGlobalLock()) {

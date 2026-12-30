@@ -47,6 +47,11 @@ ms() { grep -E "$2" $O/$1.txt | head -1 | awk '{split($2, t, "[:.]"); print ((t[
 older first --ei ms 300; S7=$S; E7=$(app); KF=$(grep -oE 'broker: focus [0-9]+' $O/first.txt | tail -1 | awk '{print $3}'); W1=$(line first "broker: shown $A\$"); W2=$(line first "broker: shown $S\$")
 WAIT=$(grep -oE "task $A: waits for its restored size" $O/first.txt | head -1); over
 older slow --ei ms 6000; T1=$(($(ms slow "broker: shown $S\$") - $(ms slow 'WINT newer created')))
+over
+# a window started behind the one the user clicked in
+NL=$(wc -l < $L); sh activity start-activity -W -f 0x18000000 -n $P/.Front > $O/start-front.txt 2>&1; A=$(since | grep -a 'WINT front created' | tail -1 | grep -oE '[0-9]+$'); await 10 told $A; sleep 1
+drive $P fake:at,100,200,sleep,100,btn,272,1,sleep,50,btn,272,0; await 10 eval "since | grep -q 'WINT newer created'"; S=$(since | grep -a 'WINT newer created' | tail -1 | grep -oE '[0-9]+$')
+await 10 eval "since | grep -q 'broker: shown $S\$'"; SH=$?; sleep 2; since > $O/behind.txt; E8=$(app); KB2=$(grep -oE 'broker: focus [0-9]+' $O/behind.txt | tail -1 | awk '{print $3}'); AW=$(grep -c "broker: state $S.*away" $O/behind.txt)
 world_stop
 chk "the desktop's word for the first window comes after the next one's start, before its window (twice)" "[ $OR3 = 0 ] && [ $W4 = 1 ]"
 chk "... the window before does not come over the starting one ($N1 times in front again); the new one has the focus (${E1:-none})" "[ $N1 = 0 ] && [ '$E1' = $P/.Slow ]"
@@ -60,4 +65,5 @@ chk "... it does not take the focus from that window (the desktop: task ${KB:-no
 chk "an app's second window is shown after its first one, which draws later (${WAIT:-no wait})" "[ -n '$WAIT' ] && [ ${W1:-0} -gt 0 ] && [ ${W2:-0} -gt ${W1:-0} ]"
 chk "... it stays in front (the desktop: task ${KF:-none}, the second one's $S7): ${E7:-none}" "[ -n '$S7' ] && [ '$KF' = '$S7' ] && [ '$E7' = $P/.Newer ]"
 chk "... a first one whose app stands still for 6 s does not hold it that long ($T1 ms after its start)" "[ ${T1:-9999} -gt 0 ] && [ $T1 -le 1700 ]"
+chk "a window started behind another one (setLaunchTaskBehind) is shown, not minimized, and that one stays in front (the desktop: task ${KB2:-none}, it is ${A:-none}): ${E8:-none}" "[ $SH = 0 ] && [ $AW = 0 ] && [ -n '$A' ] && [ '$KB2' = '$A' ] && [ '$E8' = $P/.Front ]"
 world_end
