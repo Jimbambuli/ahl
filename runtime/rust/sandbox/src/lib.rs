@@ -6,7 +6,8 @@
 //!   adbd                          AOSP's adbd in the shell's sandbox, only in a CTS test world
 //!   reader SOCK                   read-only views of the storage and the apps' data
 //!   driver                        what the graphics driver says (ahl_check vulkan), asked in a render server's sandbox
-//!   cards                         the graphics cards an app may draw with, "ID NAME" a line, where there is a choice (ahl.Cards)
+//!   cards                         the graphics cards an app may draw with, "ID card NAME" (or "ID processor NAME": in it) a line, where there is a choice (ahl.Cards)
+//!   cardname                      the name alone, of the card the environment has
 //!   card ID                       the id of the card a choice names, if it is there and not the world's
 //!   connect SOCKET                beside a helper's sandbox: its connections to a service of the desktop
 //!   helper NAME [ARG...]         a helper of a HAL that has a sandbox of its own: what the desktop has for it
@@ -51,6 +52,7 @@ pub fn run(args: Vec<OsString>) -> Result<()> {
         ("reader", [sock]) => reader::run(&w, Path::new(sock)),
         ("driver", []) => render::driver(&w),
         ("cards", []) => render::cards(&w),
+        ("cardname", []) => render::name(&w),
         ("card", [id]) => {
             render::chosen(id.to_str().unwrap_or(""));
             Ok(())

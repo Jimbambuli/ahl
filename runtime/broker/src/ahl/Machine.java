@@ -31,8 +31,8 @@ final class Machine {
     private static final Map<String, Card> CARDS = new HashMap<>();   // by PCI slot; "": the one without
     private static String cpuTemp;
 
-    /** Everything of the machine, and of the app with that uid (-1: none) what the graphics driver counts. */
-    static synchronized Bundle read(int uid) {
+    /** Everything of the machine, and of the app with that uid what the graphics driver counts; the graphics card is the one it draws with (draws false: it has no window, so none). */
+    static synchronized Bundle read(int uid, boolean draws) {
         Bundle r = new Bundle();
         String[] cpu = words(line("/proc/stat"));
         if (cpu.length > 8) {
@@ -43,31 +43,43 @@ final class Machine {
         }
         if (cpuTemp == null) cpuTemp = cpuSensor();
         put(r, "cpu_temp", cpuTemp.isEmpty() ? -1 : number(cpuTemp));
-        String slot = drm(r, uid);
+        if (!draws) return r;
+        String id = Cards.now(uid), slot = drm(r, uid, slot(id));
         Card c = CARDS.computeIfAbsent(slot, Machine::card);
         if (c.device != null) card(r, c);
+        Cards.Name name = r.getBoolean("gpu_asleep") ? null : Cards.name(id);
+        if (name != null) { r.putString("gpu_name", name.text); r.putBoolean("gpu_processor", name.processor); }
         return r;
     }
 
-    private static String slot;   // of the card the apps draw with, once one drew (load)
+    /** The PCI slot in a card's id (Cards); "": it has none, or there is one card */
+    private static String slot(String id) { int at = id.indexOf('@'); return at < 0 ? "" : id.substring(at + 1); }
 
-    /** For the overlay (Meter), twice a second: the processors' busy and all ticks, and the card's load in %, -1 where its driver does not tell it */
-    static synchronized long[] load() {
+    /** For the overlay (Meter), twice a second: the processors' busy and all ticks */
+    static long[] load() {
         String[] cpu = words(line("/proc/stat"));
-        long[] r = {0, 0, -1};
+        long[] r = {0, 0};
         if (cpu.length > 8) {
             for (int i = 1; i <= 8; i++) r[1] += Long.parseLong(cpu[i]);
             r[0] = r[1] - Long.parseLong(cpu[4]) - Long.parseLong(cpu[5]);
         }
-        if (slot == null || slot.isEmpty()) slot = drm(new Bundle(), -1);
-        Card c = CARDS.computeIfAbsent(slot, Machine::card);
-        if (c.device != null) r[2] = number(c.device + "/gpu_busy_percent");
         return r;
     }
 
+    private static String drawn;   // the slot of the only card, once an app drew
+    /** The load in % of a card (its id), -1 where its driver does not tell it or it sleeps */
+    static synchronized long load(String id) {
+        String slot = slot(id);
+        if (slot.isEmpty()) slot = drawn == null || drawn.isEmpty() ? drawn = drm(new Bundle(), -1, "") : drawn;
+        Card c = CARDS.computeIfAbsent(slot, Machine::card);
+        return c.device == null || asleep(c) ? -1 : number(c.device + "/gpu_busy_percent");
+    }
+
+    private static boolean asleep(Card c) { return "suspended".equals(line(c.device + "/power/runtime_status")); }
+
     private static void card(Bundle r, Card c) {
         // asleep (a laptop's second card): reading its sensors would wake it
-        if ("suspended".equals(line(c.device + "/power/runtime_status"))) { r.putBoolean("gpu_asleep", true); return; }
+        if (asleep(c)) { r.putBoolean("gpu_asleep", true); return; }
         put(r, "gpu_busy", number(c.device + "/gpu_busy_percent"));
         put(r, "vram_total", number(c.device + "/mem_info_vram_total"));
         put(r, "vram_used", number(c.device + "/mem_info_vram_used"));
@@ -89,8 +101,8 @@ final class Machine {
         if (c.freq == null) put(r, "gpu_hz", number(h + "freq1_input"));
     }
 
-    /** The driver's count per render server (Documentation/gpu/drm-usage-stats.rst) into r; the PCI slot of the card it draws on ("": none, or not known yet). */
-    private static String drm(Bundle r, int uid) {
+    /** The driver's count per render server (Documentation/gpu/drm-usage-stats.rst) on the card in a slot into r; the slot, which for "" (one card) is the one it draws on ("": none, or not known yet). */
+    private static String drm(Bundle r, int uid, String card) {
         long now = android.os.SystemClock.elapsedRealtime();
         if (now - scanned > RESCAN_MS) { clients = scan(); scanned = now; }
         Map<String, long[]> engines = new HashMap<>();   // name: the app's busy time, that of all Android apps, the time that passed
@@ -100,7 +112,7 @@ final class Machine {
         for (Client c : clients) {
             Map<String, String> f = fields(c.info);
             String id = f.get("drm-client-id"), at = f.getOrDefault("drm-pdev", "");
-            if (id == null || !seen.add(at + " " + id)) continue;   // (one client, many descriptors)
+            if (id == null || !card.isEmpty() && !at.equals(card) || !seen.add(at + " " + id)) continue;   // (one client, many descriptors)
             boolean app = uid >= 0 && c.uid == uid;
             if (app) its = at; else if (slot.isEmpty()) slot = at;
             boolean resident = f.keySet().stream().anyMatch(k -> k.startsWith("drm-resident-"));   // (else its older name)
@@ -122,7 +134,7 @@ final class Machine {
         r.putLongArray("engines_app", app);
         r.putLongArray("engines_all", all);
         r.putLongArray("engines_total", total);
-        return its != null ? its : slot;
+        return !card.isEmpty() ? card : its != null ? its : slot;
     }
 
     private static void add(Map<String, long[]> m, String name, boolean app, long busy, long total) {
@@ -156,14 +168,12 @@ final class Machine {
         return l;
     }
 
-    /** The card at a PCI slot; "": the world's (Cards), on a machine with one the first with a render node. */
+    /** The card at a PCI slot; "": the first with a render node. */
     private static Card card(String slot) {
-        String world = System.getenv(Cards.CARD);
-        if (slot.isEmpty() && world != null && world.indexOf('@') > 0) slot = world.substring(world.indexOf('@') + 1);
         Card c = new Card();
-        if (!slot.isEmpty()) c.device = "/sys/bus/pci/devices/" + slot;
-        else for (File d : files("/sys/class/drm"))
-            if (d.getName().startsWith("renderD") && new File(d, "device").exists()) { c.device = d + "/device"; break; }
+        for (File d : files("/sys/class/drm"))
+            if (d.getName().startsWith("renderD") && new File(d, "device").exists() && (slot.isEmpty() || link(d + "/device").endsWith("/" + slot))) { c.device = d + "/device"; break; }
+        if (c.device == null && !slot.isEmpty()) c.device = "/sys/bus/pci/devices/" + slot;
         if (c.device == null) return c;
         for (File h : files(c.device + "/hwmon")) c.hwmon = h.getPath();
         if (c.hwmon == null && slot.isEmpty()) c.hwmon = sensor("gpu");   // (a phone's: the thermal zone gpu...)

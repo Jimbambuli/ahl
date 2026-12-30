@@ -613,7 +613,7 @@ final class AppConfig {
         android.content.pm.ApplicationInfo s = info(SystemServices.ctx.getPackageManager(), STARTER);
         return s != null && s.uid == uid && s.isPrivilegedApp();
     }
-    private static android.content.pm.ApplicationInfo info(android.content.pm.PackageManager pm, String pkg) {
+    static android.content.pm.ApplicationInfo info(android.content.pm.PackageManager pm, String pkg) {
         try { return pkg == null ? null : pm.getApplicationInfo(pkg, 0); }
         catch (android.content.pm.PackageManager.NameNotFoundException e) { return null; }
     }
