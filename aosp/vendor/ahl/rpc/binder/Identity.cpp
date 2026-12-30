@@ -88,9 +88,10 @@ bool RpcExtension::mayAddConnection(RpcSession& session, int fd, const sockaddr*
     ucred peer{};
     const bool hasPeer = getPeer(fd, addr, &peer);
     bool same = hasPeer && peer.pid == x.peerPid;
-    if (same && x.peerPidFd.ok()) {
+    if (same) {
+        RpcMutexLockGuard _l(session.mMutex); // shutDown closes it
         pollfd ended{.fd = x.peerPidFd.get(), .events = POLLIN, .revents = 0};
-        same = TEMP_FAILURE_RETRY(poll(&ended, 1, 0)) == 0;
+        same = !x.ended && (!x.peerPidFd.ok() || TEMP_FAILURE_RETRY(poll(&ended, 1, 0)) == 0);
     }
     if (!same) {
         ALOGE("Connection of pid %d for the session of pid %d refused", hasPeer ? peer.pid : -1, x.peerPid);

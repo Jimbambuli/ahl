@@ -97,7 +97,10 @@ void RpcExtension::setUp(RpcSession& session, size_t outgoingLimit) {
 }
 
 void RpcExtension::shutDown(RpcSession& session) {
-    of(session).waitingCommands.clear();
+    RpcSessionExtension& x = of(session);
+    x.waitingCommands.clear();
+    x.ended = true;
+    x.peerPidFd.reset(); // the session itself lives as long as somebody holds one of its binders
 }
 
 size_t RpcExtension::WaitingCommand::size() const {
