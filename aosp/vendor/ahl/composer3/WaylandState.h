@@ -995,6 +995,7 @@ struct WaylandFrameComposer::State {
     void tellState(Task* t);
     void resize(Task* t);
     void answer(Task* t);
+    void overlaysFollow();
     void askDisplay();
     void placeShadow(Task* t, int32_t margin);
     void dropShadow(Task* t);

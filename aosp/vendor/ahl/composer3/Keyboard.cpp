@@ -25,6 +25,13 @@ void keyboardEnter(void* data, wl_keyboard*, uint32_t serial, wl_surface* s, wl_
     st->keyboardFocus = true;
     st->seatSerial = serial;
     st->seatFocus();
+    // a compositor may leave a window behind another one activated (phoc): no configure tells then that it is in front again
+    if (t != nullptr && t->activated && st->activeTask != t->id) {
+        st->activeTask = t->id;
+        st->tell("focus %d", t->id);
+        std::scoped_lock l(st->mu);
+        st->overlaysFollow();
+    }
     // the modifiers held already: the next key or click is with them. Not Meta: its release alone is Android's Home
     const auto* held = static_cast<const uint32_t*>(keys->data);
     for (size_t i = 0; i < keys->size / sizeof(uint32_t); i++) {

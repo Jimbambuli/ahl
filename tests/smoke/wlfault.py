@@ -3,7 +3,8 @@
 desktop's compositor: LISTEN stays while the compositor behind it (UPSTREAM) ends and is started again; a client that comes while there
 is none is let go. Everything passes both ways unchanged. A line "closelayer" on the FIFO CONTROL: the client's last layer surface is
 closed, as a compositor closes it when its output goes; printed "closed ID" or "no layer". "refuse W H": from now on the compositor
-cannot read dma-bufs of that size (it gets them with a format there is none of), as one whose GPU is another than the world's; "refuse 0 0": none."""
+cannot read dma-bufs of that size (it gets them with a format there is none of), as one whose GPU is another than the world's; "refuse 0 0": none.
+"keepactive": from now on a toplevel once activated is told so in every configure, as phoc leaves the windows behind activated."""
 import array, os, select, socket, struct, sys
 
 LISTEN, UPSTREAM, CONTROL = sys.argv[1:4]
@@ -27,7 +28,7 @@ class Conn:
     def __init__(self, c):
         self.c, self.u = c, socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.u.connect(UPSTREAM)
-        self.kind, self.buf, self.back, self.layers = {1: "wl_display"}, bytearray(), b"", []
+        self.kind, self.buf, self.back, self.layers, self.active = {1: "wl_display"}, bytearray(), b"", [], set()
 
     def client(self):
         data, fds = recv(self.c)
@@ -43,6 +44,9 @@ class Conn:
             elif kind == "wl_registry" and op == 0:
                 n = struct.unpack_from("<I", body, 4)[0]
                 self.kind[struct.unpack_from("<I", body, 8 + ((n + 3) & ~3) + 4)[0]] = body[8:8 + n - 1].decode()
+            elif kind == "xdg_wm_base" and op == 2: self.kind[struct.unpack_from("<I", body)[0]] = "xdg_surface"
+            elif kind == "xdg_surface" and op == 1: self.kind[struct.unpack_from("<I", body)[0]] = "xdg_toplevel"
+            elif kind in ("xdg_surface", "xdg_toplevel") and op == 0: del self.kind[obj]; self.active.discard(obj)
             elif kind == "zwlr_layer_shell_v1" and op == 0: self.layers.append(struct.unpack_from("<I", body)[0])
             elif kind == "zwp_linux_dmabuf_v1" and op == 1: self.kind[struct.unpack_from("<I", body)[0]] = "params"
             elif kind == "params" and op in (2, 3):   # create, create_immed (its new id first)
@@ -59,10 +63,16 @@ class Conn:
         data, fds = recv(self.u)
         if not data: return False
         self.back += data
-        whole = 0   # whole messages, so that one of the proxy's own fits between
+        whole, out = 0, b""   # whole messages, so that one of the proxy's own fits between
         while len(self.back) - whole >= 8 and len(self.back) - whole >= struct.unpack_from("<I", self.back, whole + 4)[0] >> 16:
-            whole += struct.unpack_from("<I", self.back, whole + 4)[0] >> 16
-        send(self.c, self.back[:whole], fds)
+            obj, so = struct.unpack_from("<II", self.back, whole)
+            m = self.back[whole:whole + (so >> 16)]; whole += so >> 16
+            if self.kind.get(obj) == "xdg_toplevel" and so & 0xffff == 0:   # configure: width, height, states (4: activated)
+                n = struct.unpack_from("<I", m, 16)[0]
+                if 4 in struct.unpack_from("<%dI" % (n // 4), m, 20): self.active.add(obj)
+                elif keep and obj in self.active: m = struct.pack("<II", obj, len(m) + 4 << 16) + m[8:16] + struct.pack("<I", n + 4) + m[20:] + struct.pack("<I", 4)
+            out += m
+        send(self.c, out, fds)
         self.back = self.back[whole:]
         return True
 
@@ -71,7 +81,7 @@ except FileNotFoundError: pass
 L = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 L.bind(LISTEN); L.listen(8)
 ctl = os.open(CONTROL, os.O_RDWR | os.O_NONBLOCK)
-conns, refused = [], (0, 0)
+conns, refused, keep = [], (0, 0), False
 print("ready", flush=True)
 while True:
     r, _, _ = select.select([L, ctl] + [s for c in conns for s in (c.c, c.u)], [], [])
@@ -85,6 +95,7 @@ while True:
     if ctl in r:
         w = os.read(ctl, 4096).decode().split()
         if w[0] == "refuse": refused = (int(w[1]), int(w[2])); print("refuse", *refused, flush=True); continue
+        if w[0] == "keepactive": keep = True; print("keepactive", flush=True); continue
         x = next((x for x in reversed(conns) if x.layers), None)
         if x is None: print("no layer", flush=True); continue
         i = x.layers.pop()

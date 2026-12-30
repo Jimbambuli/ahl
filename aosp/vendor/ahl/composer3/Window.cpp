@@ -183,11 +183,7 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
             t->st->keepPlace(t);   // (back before the desktop told that it was away)
             t->st->resize(t);
         }
-        if (t->st->activeTask != wasActive) {   // the overlays go with the active window (placeOverlays), also when no app draws
-            t->st->overlayFocus = 0;   // (told above: Android's focus is the window's)
-            if (t->st->display != nullptr && std::any_of(t->st->tasks.begin(), t->st->tasks.end(), [](const auto& o) { return o.second->overlay; }))
-                t->st->display->refresh();
-        }
+        if (t->st->activeTask != wasActive) t->st->overlaysFollow();   // (told above: Android's focus is the window's)
     }
 }
 // The desktop closes a window: a task's is removed (the broker); a system dialog's gets Back, as its Escape key does
@@ -329,6 +325,12 @@ void exportedHandle(void* data, zxdg_exported_v2*, const char* handle) {
 const zxdg_exported_v2_listener kExported = {exportedHandle};
 
 }  // namespace
+
+// the overlays go with the active window (placeOverlays), also when no app draws (mu held)
+void State::overlaysFollow() {
+    overlayFocus = 0;
+    if (display != nullptr && std::any_of(tasks.begin(), tasks.end(), [](const auto& o) { return o.second->overlay; })) display->refresh();
+}
 
 int32_t State::Task::inset() const { return framed && !maximized && !fullscreen && !tiled ? kMargin : 0; }
 
