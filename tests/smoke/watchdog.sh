@@ -5,6 +5,7 @@ chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi 
 P=io.github.jimbambuli.ahl.hello; BL=$AHL_HOME.outside/log/broker.log; export AHL_AUTOSTART=
 await() { local t=$((SECONDS + $1)); shift; until "$@"; do [ $SECONDS -lt $t ] || return 1; sleep 0.2; done; }
 served() { grep -qs 'broker: serving /' $BL; }
+told() { grep -c "NOTIFY [0-9]* AHL|AHL|$1" $O/notify.log; }   # what the desktop's notifications say
 runs() { ! flock -n $AHL_HOME/broker.lock true; }
 broker() { local p; for p in $(mine '^ahl.D|app_process64'); do [ "$(cat /proc/$p/comm)" = main ] && { echo $p; return; }; done; }
 hang() {   # NAME: until the next world serves or none runs; ms in TOOK
@@ -18,9 +19,11 @@ chk "a broker that stood still for 75 s goes on (pid $B1)" "[ -n '$B1' ] && [ \"
 hang 1; B2=$(broker)
 chk "services that block each other: the next world comes by itself (pid $B2, $TOOK ms)" "[ -n '$B2' ] && [ '$B2' != '$B1' ] && [ $TOOK -ge 60000 ] && [ $TOOK -lt 150000 ]"
 chk "... which the log says" "grep -qs 'the Android services did not answer any more' $BL.1"
+chk "... and the user is told once ($(told 'Android stopped working and was started again'))" "[ $(told 'Android stopped') = 1 ] && [ $(told 'Android stopped working and was started again') = 1 ]"
 chk "the app opens again" "$CLI $P > $O/start2.txt 2>&1"
 hang 2; chk "a second time ($TOOK ms)" "[ -n \"\$(broker)\" ]"
 hang 3; chk "not after the third in a short while ($TOOK ms)" "! runs && grep -q 'stopped answering 3 times' $BL"
+chk "... which the user is told in place of a new start, until he closes it" "await 10 eval '[ \$(told \"Android stopped working several times.*urgency=2\") = 1 ]' && [ $(told 'Android stopped working and was') = 2 ]"
 chk "the next app starts the services" "$CLI $P > $O/start3.txt 2>&1"
 $CLI stop > $O/stop.txt 2>&1; sleep 3; chk "ahl stop ends the world for good" "! runs"
 cat $O/summary.txt; [ $ok = 0 ]

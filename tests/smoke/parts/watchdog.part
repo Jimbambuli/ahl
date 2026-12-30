@@ -6,5 +6,5 @@ limit=600
 files="watchdog.sh notifyd.py pkg.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-watchdog   # services that block each other
-  if guard $O env bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/watchdog.sh > $O.txt 2>&1; then echo "watchdog ok $(( $(date +%s)-T0 )) s ($O)"; else echo "watchdog FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed watchdog; fi
+  if guard $O env -u LC_ALL -u LC_MESSAGES LANG=C.UTF-8 bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/watchdog.sh > $O.txt 2>&1; then echo "watchdog ok $(( $(date +%s)-T0 )) s ($O)"; else echo "watchdog FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed watchdog; fi
 }

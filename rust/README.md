@@ -25,6 +25,7 @@ and a library of the desktop is loaded where it is needed alone.
 | `broker`, `broker-next` | beside the world as long as it runs: holds `broker.lock`, makes the world's sandbox, starts the next world | `ahl`, `host` |
 | `world` | init's part in that sandbox | `world` |
 | `sandbox ROLE ...` | a process of the world in its own sandbox | `sandbox` |
+| `not-started LABEL` | the broker's word to the user that an app he opened did not start | `host` |
 | `update serve`, `update-job ...` | beside the world: AHL's updates; one look or one load of it | `update` |
 | `check`, `check serve` | the user's command; beside the world: the answers for AHL Settings (`check.fifo` beside the data) | `checks` |
 | `backup [--without-data] FILE`, `restore FILE`, `backup-box ...` | the user's commands; what they do with the apps' files, in a sandbox | `backup` |
