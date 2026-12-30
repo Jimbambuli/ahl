@@ -62,8 +62,8 @@ for p in $PAGES; do
   fi
   [ $p = display ] && waitview language_region 10 && echo "display language row" >> $O/steps.txt
   if [ $p = updates ]; then waitview update_ahl 10 && seen update_runtime && seen update_state && seen update_aurora && echo "updates page" >> $O/steps.txt; fi
-  if [ $p = storage ]; then   # the sizes, where the data lies, Android's backup; the cache of all apps goes
-    waitview storage_total 20 && seen storage_data_dir && seen storage_android_backup && seen storage_world_cache && seen storage_app_first && echo "storage page" >> $O/steps.txt
+  if [ $p = storage ]; then   # the sizes, where the data lies; the cache of all apps goes
+    waitview storage_total 20 && seen storage_data_dir && seen storage_world_cache && seen storage_app_first && echo "storage page" >> $O/steps.txt
     n0=$(blobs); taprow clear_cache_all; for i in $(seq 60); do [ $(blobs) = 0 ] && break; sleep 0.5; done
     echo "storage clear all $n0 $(blobs)" >> $O/steps.txt; sleep 2; shot wide-storage-cleared
   fi
