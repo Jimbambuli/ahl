@@ -146,6 +146,9 @@ screenshot() {
 }
 
 sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (uid 2000)
+own_network() { [ "$AHL_OWN_NETWORK" = 1 ]; }   # each app in a network namespace of its own, its sockets by rust/appnet
+# PACKAGE [off]: it may reach this computer's services at localhost, where a test's server is (AHL Settings' switch; without a network of its own an app does anyway)
+computer() { timeout 60 $T/own/bin/ahl sandbox am config put $1 computer $([ "$2" = off ] || echo 1); }
 dumpsys() { timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys "$@"; }
 install_apks() { local a; for a; do sh package install $INSTALL_ARGS -S $(stat -c %s $a) < $a; done >> $O/install.txt 2>&1; }   # APK... (INSTALL_ARGS: pm's, e.g. --abi arm64-v8a)
 uidof() { sh package list packages -U $1 | sed -n "s/^package:$1 uid:\([0-9]*\)$/\1/p"; }
