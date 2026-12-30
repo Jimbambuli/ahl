@@ -1,4 +1,5 @@
 # Smoke test "install", part two (sourced by pkg.sh, AHL_TEST_CLI: the AppImage): menu entries and icons as the desktop finds them, entries of apps never offered, a start that fails, a data directory that was moved
+[ -n "$AHL_TEST_CLI" ] || { echo "FAIL AHL_TEST_CLI names no AppImage: a tree alone has no menu entries of AHL and no AHL Settings" | tee $O/summary.txt; exit 2; }
 unset AHL_HOME LANGUAGE LC_ALL LC_MESSAGES; export AHL_SPLASH=1 LANG=C.UTF-8; P=io.github.jimbambuli.ahl.hello K=$XDG_DATA_HOME/ahl D=$XDG_DATA_HOME ID=io.github.Jimbambuli.AHL ok=0; : > $O/summary.txt
 mkdir -p $O/bin; for x in pkexec sudo; do printf '#!/bin/bash\nexit 1\n' > $O/bin/$x; chmod 755 $O/bin/$x; done; export PATH=$O/bin:$PATH
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }

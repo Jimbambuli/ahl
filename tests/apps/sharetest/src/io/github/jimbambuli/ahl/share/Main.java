@@ -61,6 +61,8 @@ public class Main extends Activity {
                         catch (java.io.IOException | RuntimeException e) { log("may not read " + u); }
                         i = (path ? new Intent(Intent.ACTION_VIEW).setDataAndType(u, "image/png") : new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, u))
                                 .setComponent(new ComponentName(D, D + "." + to));
+                        // (a clip of its own: else startActivity makes a grant of the stream, which UriGrantsManagerService refuses this app)
+                        i.setClipData(ClipData.newPlainText("", ""));
                         android.os.StrictMode.setVmPolicy(android.os.StrictMode.VmPolicy.LAX);   // (a file: Uri leaves this app)
                         try { startActivity(i); log("started foreign " + to + " " + u); } catch (RuntimeException e) { log("FAILED foreign " + e); }
                         try { Thread.sleep(1500); } catch (InterruptedException e) { }

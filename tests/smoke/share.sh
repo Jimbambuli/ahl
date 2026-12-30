@@ -24,11 +24,12 @@ python3 -I $B/portalfake.py $O/pf > $O/portal.log 2>&1 & PF=$!
 for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q true && break; sleep 0.1; done
 world_start
 install_apks $B/sharetest.apk
-# (the picture: made by the shell, so another app's to MediaStore)
-F=/storage/emulated/0/Pictures/foreign.png; am() { timeout 120 $T/own/bin/ahl sandbox am cmd "$@"; }
-await 60 storage_mounted; am sh -c "mkdir -p ${F%/*} && echo foreign > $F" > $O/foreign.txt 2>&1
-am content call --uri content://media --method scan_file --arg $F >> $O/foreign.txt 2>&1
-FU=$(sed -n 's/.*\(content:\/\/media\/[a-z0-9_]*\/[a-z]*\/media\/[0-9]*\|content:\/\/media\/[a-z0-9_]*\/file\/[0-9]*\).*/\1/p' $O/foreign.txt | head -1)
+# (the picture: made by the shell, a test's executeShellCommand with uid 2000, so another app's to MediaStore)
+install_apks $B/shell.apk; F=/storage/emulated/0/Pictures/foreign.png
+shrun() { echo "$1: $(timeout 60 $T/own/bin/ahl sandbox am cmd instrument -w --no-hidden-api-checks -e run "$1" io.github.jimbambuli.ahl.shell/.Shell 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p')"; }
+await 60 storage_mounted
+{ shrun "mkdir -p ${F%/*}"; shrun "cp /system/etc/hosts $F"; shrun "ls -l $F"; shrun "content query --uri content://media/external/file --projection _id --where _data='$F'"; } > $O/foreign.txt 2>&1
+FU=$(sed -n 's/.*Row: 0 _id=\([0-9]*\).*/content:\/\/media\/external\/file\/\1/p' $O/foreign.txt)
 start share $A/.Main --es foreign "$FU,content://$D.documents/document/f%3A1,file://$F" --es go link,file,nogrant,foreign,mail,sharetext,sharelink,sharefile,mailfile,chooser
 waitfor 'SH done' 90
 for i in $(seq 100); do [ $(grep -cE '^(OpenURI|OpenFile|ComposeEmail) ' $O/portal.log) -ge 7 ] && break; sleep 0.1; done; sleep 1
@@ -50,7 +51,7 @@ c "a link to the desktop (OpenURI)" "^OpenURI https://example.org/a\\?b=c \\{\\}
 c "a file to the desktop: a copy with its name, its bytes, the desktop asks for the program" "^OpenFile /.*/desktop-open/[a-z0-9]+/picture.png same=True bytes=b'.x89PNG' \\{'ask': True\\}" $P
 c "... read with the target's grant" "broker: desktop open: OpenFile picture.png from uid" $O/broker.log
 c "no file without a grant: the target may not read it" "desktop open: no access to content://$A.files/picture.png" $L
-c "a picture of another app is there" "^content://media/" <(echo "$FU")
+c "a picture of another app is there" "^content://media/external/file/[0-9]+$" <(echo "$FU")
 c "what the app itself may not read: the picture, by its Uri" "SH may not read $FU" $X
 c "... a program of the desktop does not get it" "desktop open: the sender may not read $FU" $L
 c "... nor by its path" "desktop open: the sender may not read file://$F" $L
