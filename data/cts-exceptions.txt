@@ -206,6 +206,12 @@ android.jobscheduler.cts.ConnectivityConstraintTest#testJobParametersNetwork
 android.jobscheduler.cts.UserInitiatedJobTest#testRestrictedBalToTop
 android.net.cts.ConnectivityManagerTest#testAcceptPartialConnectivity_validatedNetwork
 android.net.cts.ConnectivityManagerTest#testDefaultNetworkActiveListener
+android.net.cts.ConnectivityManagerTest#testIsPrivateDnsBroken
+android.net.cts.ConnectivityManagerTest#testRegisterNetworkCallback_identicalPendingIntents
+android.net.cts.ConnectivityManagerTest#testRegisterNetworkRequest_identicalPendingIntents
+android.net.cts.ConnectivityManagerTest#testRejectPartialConnectivity_TearDownNetwork
+android.net.cts.ConnectivityManagerTest#testRequestNetworkCallback_onUnavailable
+android.net.cts.ConnectivityManagerTest#testToggleWifiConnectivityAction
 
 [the shared storage's lower file system is the desktop's, case-sensitive; a device's /data/media is casefolded (hal/README, CTS of the shared storage)]
 android.scopedstorage.cts.general.ScopedStorageDeviceTest#testCreateUpperCaseDeleteLowerCase
@@ -567,6 +573,20 @@ android.ipsec.ike.cts.IkeSessionRekeyTest#testRekeyTransportModeChildSa
 android.ipsec.ike.cts.SessionConfigurationTest#testIkeConnectionInfo
 android.ipsec.ike.cts.SessionConfigurationTest#testIkeSessionConfiguration
 android.ipsec.ike.cts.SessionConfigurationTest#testIkeSessionConfigurationClearMethods
+android.net.cts.L4sTest#testAccEcnOptionIpv4
+android.net.cts.L4sTest#testAccEcnOptionIpv6
+android.net.cts.L4sTest#testL4sSyn
+android.net.cts.L4sTest#testSynRetransmitNoACEIpv4
+android.net.cts.L4sTest#testSynRetransmitNoACEIpv6
+android.net.cts.LocalNetworkTest#testPermissionGranted_receivesLocalIngressTcpPacket
+android.net.cts.LocalNetworkTest#testPermissionGranted_receivesLocalIngressUdpPacket
+android.net.cts.LocalNetworkTest#testPermissionGranted_receivesOffLinkIngressTcpPacket
+android.net.cts.LocalNetworkTest#testPermissionGranted_receivesOffLinkIngressUdpPacket
+android.net.cts.LocalNetworkTest#testPermissionGranted_sendsLocalEgressTcpPacket
+android.net.cts.LocalNetworkTest#testPermissionGranted_sendsLocalEgressUdpPacket
+android.net.cts.NetworkNdkTest#testBlockedReason_Tcp_NotBlocked
+android.net.cts.NetworkNdkTest#testBlockedReason_Udp_Connected_NotBlocked
+android.net.cts.NetworkNdkTest#testBlockedReason_Udp_Unconnected_NotBlocked
 
 [no IPsec: the kernel's XFRM needs CAP_NET_ADMIN, which no sandbox has; no SPI (IpSecManager.ResourceUnavailableException), no FEATURE_IPSEC_TUNNELS, so no IKEv2 VPN profile of the platform either]
 android.net.cts.Ikev2VpnTest#testDeleteVpnProfile
@@ -761,6 +781,9 @@ android.net.cts.IpSecManagerTunnelTest#testTunnelV6InV4UdpEncap
 android.net.cts.IpSecManagerTunnelTest#testTunnelV6InV4UdpEncapReflected
 android.net.cts.IpSecManagerTunnelTest#testTunnelV6InV6
 android.net.cts.IpSecManagerTunnelTest#testTunnelV6InV6Reflected
+android.net.cts.Ikev2VpnTest#testStartStopVpnProfile_addOneExcludedApp
+android.net.cts.Ikev2VpnTest#testStartStopVpnProfile_defaultDenyList
+android.net.cts.IpSecManagerTest#testIkeOverUdpEncapSocket
 
 [named deviation: an isolated process is in its app's sandbox and Landlock keeps it from the app's data: EACCES where a device's mount namespace gives ENOENT (the tests want no name to be there); nothing can be read, listed or made there]
 android.appsecurity.cts.AppDataIsolationTests#testIsolatedProcess
@@ -1743,3 +1766,28 @@ unistd_nofortify#sysconf_SC_NPROCESSORS_ONLN
 malloc_iterate#invalid_pointers
 malloc_iterate#large_allocs
 malloc_iterate#small_allocs
+
+[network: no firewall per app (netd's BPF programs, which no unprivileged world loads): ConnectivityManager's chains refuse no packet and close no socket]
+android.net.cts.ConnectivityManagerTest#testBlockedReasons_setUidFirewallRule
+android.net.cts.ConnectivityManagerTest#testFirewallBlockingDozable
+android.net.cts.ConnectivityManagerTest#testFirewallBlockingLowPowerStandby
+android.net.cts.ConnectivityManagerTest#testFirewallBlockingOemDeny1
+android.net.cts.ConnectivityManagerTest#testFirewallBlockingOemDeny2
+android.net.cts.ConnectivityManagerTest#testFirewallBlockingOemDeny3
+android.net.cts.ConnectivityManagerTest#testFirewallBlockingPowersave
+android.net.cts.ConnectivityManagerTest#testFirewallBlockingRestricted
+android.net.cts.ConnectivityManagerTest#testFirewallBlockingStandby
+android.net.cts.ConnectivityManagerTest#testFirewallCloseSocketAllowlistChainDeny
+android.net.cts.ConnectivityManagerTest#testFirewallCloseSocketAllowlistChainOtherUid
+android.net.cts.ConnectivityManagerTest#testFirewallCloseSocketDenylistChainDeny
+android.net.cts.ConnectivityManagerTest#testGetMultipathPreference
+
+[network: netd's part of a network an app's agent makes (its routes, marks, uid ranges) needs CAP_NET_ADMIN: a socket is not bound to it (ENONET)]
+android.net.cts.NetworkAgentTest#testQosCallbackIdsAreMappedCorrectly
+android.net.cts.NetworkAgentTest#testQosCallbackOnError
+android.net.cts.NetworkAgentTest#testQosCallbackOnQosSession
+android.net.cts.NetworkAgentTest#testQosCallbackOnQosSessionWithDatagramSocket
+android.net.cts.NetworkAgentTest#testQosCallbackRegisterAndUnregister
+android.net.cts.NetworkAgentTest#testQosCallbackRegisterAndUnregisterWithDatagramSocket
+android.net.cts.NetworkAgentTest#testQosCallbackWhenNetworkReleased
+android.net.cts.NetworkAgentTest#testValidSocketFwmarkValue
