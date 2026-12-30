@@ -160,7 +160,7 @@ chk "whoever asks the waiting zygote without an assignment, or half of one, gets
 chk "... and the next start has another" "[ \$(cat $O/start-request.txt $O/start-nothing.txt $O/start-half.txt | grep -c '^Status: ok') = 3 ]"
 chk "an assigner that fails half way ends the sandbox" "grep -q '^rc [1-9]' $O/half.txt && grep -q '^ended' $O/half.txt"
 chk "an app sees nothing of another's after the assignment" "[ \$(grep -c '=e2' $O/look.txt) = 4 ] && grep 'look:own' $O/look.txt | grep -q OPEN"
-chk "an app whose uid has lost INTERNET: its sandbox ends, the next is without the network" "grep -qE 'zygote of uid $UQ ended: its app has other (rights|code)' $O/broker-1.log && grep -q '^Status: ok' $O/start-q2.txt && [ '$NQ1' = '${NET%% *}' ] && [ -n '$NQ2' ] && [ '$NQ2' != '$NQ1' ]"
+chk "an app whose uid has lost INTERNET: its sandbox ends, the next is without the network" "grep -qE 'zygote of uid $UQ ended: its app has other (rights|code)' $O/broker-1.log && grep -q '^Status: ok' $O/start-q2.txt && { own_network || [ '$NQ1' = '${NET%% *}' ]; } && [ -n '$NQ1' ] && [ -n '$NQ2' ] && [ '$NQ2' != '$NQ1' ]"
 chk "a sandbox that cannot be made: two tries, then the log says so ($(grep -oE 'no sandbox for [^)]*\)' $O/broker-1.log | head -1)); mended the app starts" "[ '$AGAINST' = 2 ] && grep -q 'no sandbox for $A2' $O/broker-1.log && [ -z '$STRAY' ] && grep -q '^Status: ok' $O/start-mended.txt"
 chk "while memory is short none is kept, afterwards again" "[ $SHORT = 0 ] && [ -z '$STILL' ] && [ $ENOUGH = 0 ]"
 chk "... the same where another waits for it as well ($BOTH tries, said $SAID times)" "[ -n '$HELD' ] && [ '$BOTH' = 2 ] && [ $SAID -ge 1 ]"
