@@ -30,6 +30,7 @@ const LIMITS: u32 = 11;
 const LOST: u32 = 12;
 
 const FLAG_EOS: u32 = 1;
+const FLAG_DONE_DELAY: u32 = 1;
 const FLAG_FRAME_10BIT: u32 = 1;
 const FLAG_OUTPUT_P010: u32 = 1;
 const FLAG_OPEN_ENCODER: u32 = 1;
@@ -285,6 +286,10 @@ pub enum Tell {
         tag: u64,
         status: i32,
     },
+    /// a DECODE is done; the inputs its stream has the decoder hold back at most, once that is known
+    Decoded {
+        delay: Option<u32>,
+    },
     Limits {
         tag: u64,
         limits: Limits,
@@ -317,6 +322,9 @@ impl Tell {
     pub fn bytes(&self) -> [u8; SIZE] {
         let m = match *self {
             Tell::Done { tag, status } => Message { kind: DONE, tag, status, ..Message::default() },
+            Tell::Decoded { delay } => {
+                Message { kind: DONE, size: delay.unwrap_or(0), flags: if delay.is_some() { FLAG_DONE_DELAY } else { 0 }, ..Message::default() }
+            }
             Tell::Limits { tag, limits: Limits { min, max } } => {
                 Message { kind: DONE, tag, width: min.0, height: min.1, max_width: max.0, max_height: max.1, ..Message::default() }
             }
@@ -497,6 +505,9 @@ mod tests {
         let at = |b: &[u8], at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
         let done = Tell::Done { tag: 5, status: -22 }.bytes();
         assert_eq!((at(&done, 0), at(&done, 4), at(&done, 8)), (DONE, -22i32 as u32, 5));
+        let decoded = |delay| Tell::Decoded { delay }.bytes();
+        assert_eq!([0, 4, 20, 24].map(|o| at(&decoded(Some(15)), o)), [DONE, 0, 15, 1]);
+        assert_eq!([0, 4, 20, 24].map(|o| at(&decoded(None), o)), [DONE, 0, 0, 0]);
         let limits = Tell::Limits { tag: 1, limits: Limits { min: (2, 3), max: (4, 5) } }.bytes();
         assert_eq!([28, 32, 96, 100].map(|o| at(&limits, o)), [2, 3, 4, 5]);
         let hdr = Hdr { xy: [1; 8], max_luminance: 6, min_luminance: 7, max_cll: 8, max_fall: 9 };
@@ -533,6 +544,7 @@ mod tests {
             is(name, value);
         }
         is("FLAG_PACKET_CONFIG", FLAG_PACKET_CONFIG);
+        is("FLAG_DONE_DELAY", FLAG_DONE_DELAY);
         is("MAX_SIZE", MAX_SIZE);
         is("MAX_DECODERS", MAX_DECODERS as u32);
         is("MAX_ENCODERS", MAX_ENCODERS as u32);

@@ -1,7 +1,7 @@
 //! A session: one decoder or one encoder and its socket, of which it owns everything until the HAL closes its end.
 
 use crate::ffi::{within, Decoder, Device, Display, Encoder, Frame, Packet, Processor, Surface, LIMIT};
-use crate::stream::{has_sps, Sequence, NO_TRANSFER};
+use crate::stream::{fields, has_sps, Sequence, NO_TRANSFER};
 use base::message;
 use rustix::fs::{memfd_create, MemfdFlags};
 use rustix::io::Errno;
@@ -18,8 +18,12 @@ fn tell(socket: &OwnedFd, tell: &Tell, fd: Option<BorrowedFd>) -> std::result::R
     message::send(socket, &tell.bytes(), fd.as_slice()).map_err(|_| End)
 }
 
+fn done(result: Result<()>) -> Tell {
+    Tell::Done { tag: 0, status: result.map_or_else(|e| -e.raw_os_error(), |()| 0) }
+}
+
 /// ANSWER to each message, until the HAL closes the socket or says what a session does not know.
-fn serve(socket: &OwnedFd, mut answer: impl FnMut(Ask) -> Option<Result<()>>) {
+fn serve(socket: &OwnedFd, mut answer: impl FnMut(Ask) -> Option<Tell>) {
     let mut buffer = [0; SIZE];
     // (an error: a message that is too long)
     while let Ok(Some((n, fds))) = message::receive(socket, &mut buffer) {
@@ -30,9 +34,8 @@ fn serve(socket: &OwnedFd, mut answer: impl FnMut(Ask) -> Option<Result<()>>) {
                 return;
             }
         };
-        let Some(result) = answer(ask) else { continue };
-        let status = result.map_or_else(|e| -e.raw_os_error(), |()| 0);
-        if tell(socket, &Tell::Done { tag: 0, status }, None).is_err() {
+        let Some(said) = answer(ask) else { continue };
+        if tell(socket, &said, None).is_err() {
             return;
         }
     }
@@ -71,6 +74,8 @@ struct Decoding<'a> {
     pictures: [Option<Frame>; PICTURES],
     next: usize,
     sequence: Sequence,
+    /// H.264: a picture may come as two fields, each an input of its own
+    fields: bool,
 }
 
 pub fn decoder(socket: &OwnedFd, device: &Device, kind: Kind) {
@@ -87,14 +92,15 @@ pub fn decoder(socket: &OwnedFd, device: &Device, kind: Kind) {
         pictures: [const { None }; PICTURES],
         next: 0,
         sequence: Sequence::default(),
+        fields: false,
     };
     serve(socket, |ask| match ask {
         Ask::Input(file, size) => {
             d.input = Some((file, size));
             None
         }
-        Ask::Decode { size, tag, eos } => Some(d.decode(size, tag, eos)),
-        Ask::Output { id, buffer, layout } => Some(d.output(id, &buffer, &layout)),
+        Ask::Decode { size, tag, eos } => Some(d.decode(size, tag, eos).map_or_else(|e| done(Err(e)), |()| Tell::Decoded { delay: d.delay() })),
+        Ask::Output { id, buffer, layout } => Some(done(d.output(id, &buffer, &layout))),
         Ask::Drop { id } => {
             d.take(id);
             None
@@ -102,9 +108,9 @@ pub fn decoder(socket: &OwnedFd, device: &Device, kind: Kind) {
         Ask::Flush => {
             d.pictures = [const { None }; PICTURES];
             d.decoder.flush();
-            Some(Ok(()))
+            Some(done(Ok(())))
         }
-        Ask::Encode { .. } | Ask::Refused => Some(Err(Errno::INVAL)),
+        Ask::Encode { .. } | Ask::Refused => Some(done(Err(Errno::INVAL))),
     });
 }
 
@@ -112,6 +118,9 @@ impl Decoding<'_> {
     fn decode(&mut self, size: u32, tag: u64, eos: bool) -> Result<()> {
         if size > 0 {
             let packet = self.packet(size, tag)?;
+            if self.kind == Kind::Avc {
+                self.fields = fields(packet.data()).unwrap_or(self.fields);
+            }
             if self.kind == Kind::Av1 && self.sequence.changes(packet.data()) {
                 self.decoder.flush(); // (every picture before is out)
                 self.decoder.forget_format();
@@ -125,6 +134,14 @@ impl Decoding<'_> {
             self.decoder.flush(); // ready for more input after the end
         }
         Ok(())
+    }
+
+    /// The inputs the stream has the decoder hold back at most.
+    fn delay(&self) -> Option<u32> {
+        match self.kind {
+            Kind::Avc | Kind::Hevc => self.decoder.reorders().map(|n| if self.fields { 2 * n } else { n }),
+            Kind::Vp9 | Kind::Av1 => None,
+        }
     }
 
     /// The first SIZE bytes of the input: a copy, which the HAL cannot change while it is read.
@@ -223,7 +240,7 @@ pub fn encoder(socket: &OwnedFd, device: &Device, kind: Kind) {
         if let Err(e) = result {
             eprintln!("ahl_vaapi: encode: {e}");
         }
-        Some(result)
+        Some(done(result))
     });
 }
 

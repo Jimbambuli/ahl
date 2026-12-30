@@ -37,6 +37,7 @@ const MEMBERS: &[[&str; 4]] = &[
     ["AVCodecContext", "framerate", "AVRational", "AVRational"],
     ["AVCodecContext", "width", "int", "i32"],
     ["AVCodecContext", "height", "int", "i32"],
+    ["AVCodecContext", "has_b_frames", "int", "i32"],
     ["AVCodecContext", "pix_fmt", "enum AVPixelFormat", "i32"],
     ["AVCodecContext", "color_primaries", "enum AVColorPrimaries", "i32"],
     ["AVCodecContext", "color_trc", "enum AVColorTransferCharacteristic", "i32"],

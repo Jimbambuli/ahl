@@ -34,7 +34,8 @@ enum ahl_vaapi_type {
     AHL_VAAPI_OUTPUT = 6,  /* session: picture id into the dma-buf (fd: NV12, or P010 with flags OUTPUT_P010; offset/pitch
                               of Y and CbCr); reply DONE. Without fd the picture is dropped (no reply) */
     AHL_VAAPI_FLUSH = 7,   /* session: all pictures dropped, the decoder starts over; reply DONE */
-    AHL_VAAPI_DONE = 8,    /* helper: status 0, or a negative errno */
+    AHL_VAAPI_DONE = 8,    /* helper: status 0, or a negative errno; a DECODE's with flags DONE_DELAY: size = the inputs the stream has
+                              the decoder hold back at most before a picture comes out (H.264 and H.265 reorder pictures) */
     AHL_VAAPI_ENCODE = 9,  /* encoder session: the picture in the dma-buf (fd: fourcc, width, height, offset/pitch of each
                               plane) with tag, flags (EOS: the last; SYNC: a sync frame) and the encoder's settings (taken
                               at the session's first picture, bit rate and frame rate with every one); without fd only the end of the
@@ -55,6 +56,7 @@ enum ahl_vaapi_type {
 #define AHL_VAAPI_MAX_ENCODERS 8u         /* encoder sessions at once, of both kinds (media_codecs.xml: concurrent-instances) */
 #define AHL_VAAPI_10BIT 4                 /* PROBE: the shift of the 10-bit kinds in the mask */
 #define AHL_VAAPI_FLAG_EOS 1u             /* DECODE: no more input; every picture comes out */
+#define AHL_VAAPI_FLAG_DONE_DELAY 1u      /* DONE: size is known (of H.264 and H.265, from the first picture on) */
 #define AHL_VAAPI_FLAG_FRAME_10BIT 1u     /* FRAME: the picture has 10 bit per sample */
 #define AHL_VAAPI_FLAG_OUTPUT_P010 1u     /* OUTPUT: the dma-buf is P010 (else NV12; a 10-bit picture is then rounded to 8 bit) */
 #define AHL_VAAPI_ENCODES 8               /* PROBE: the shift of the kinds the GPU encodes in the mask */

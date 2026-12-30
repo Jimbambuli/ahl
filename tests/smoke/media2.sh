@@ -82,6 +82,19 @@ hwtype 0 avc video/avc b-avc.mp4 c2.android.avc.decoder -c:v libx264 -profile:v 
 hwtype 1 hevc video/hevc b-hevc.mp4 c2.android.hevc.decoder -c:v libx265 -preset ultrafast -x265-params bframes=3:log-level=error -tag:v hvc1
 hwtype 2 vp9 video/x-vnd.on2.vp9 b-vp9.webm c2.android.vp9.decoder -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -b:v 4M
 hwtype 3 av1 video/av01 b-av1.mp4 c2.android.av1.decoder -c:v libsvtav1 -preset 10
+# a stream that reorders 15 pictures: the framework gives a decoder only as many inputs without a picture as the output delay it says, and 4
+hwreorder() {   # hwreorder BIT TYPE MIME FFMPEG_ENCODER_ARGS...
+  local t=$2 mime=$3 f=$O/reorder; [ -n "$VA" ] && [ $(( 0x$VA >> $1 & 1 )) = 1 ] || return; shift 3
+  $F -f lavfi -i "testsrc2=s=640x360:r=30:d=2" "$@" -pix_fmt yuv420p $f-2.$t && python3 -I $B/reorder.py $f-2.$t $f-15.$t 15 &&
+    $F -r 30 -i $f-15.$t -c copy -bsf:v "setts=ts=N/30/TB" $f-$t.mp4
+  local ref=$(ffmpeg -hide_banner -loglevel error -i $f-$t.mp4 -map 0:v:0 -fps_mode passthrough -f rawvideo -pix_fmt yuv420p - | sha256sum | cut -c1-64)
+  play $f-$t.mp4 reorder-$t
+  chk "$t with 15 pictures reordered ($(ffprobe -v error -show_entries stream=has_b_frames -of csv=p=0 $f-$t.mp4)): the hardware decoder gives all 60 frames, bit-exact against ffmpeg" \
+    "grep -q 'mediaplay: c2.ahl.${t/h264/avc}.decoder $mime: 60 frames in' $O/reorder-$t.txt && [ '$(sha256sum < $O/reorder-$t/video.i420 2>/dev/null | cut -c1-64)' = '$ref' ]"
+  rm -f $O/reorder-$t/video.i420
+}
+hwreorder 0 h264 video/avc -c:v libx264
+hwreorder 1 hevc video/hevc -c:v libx265 -preset ultrafast -x265-params bframes=3:b-adapt=0:log-level=error
 # 10 bit (Main10, VP9 profile 2, AV1): P010 is bit-exact against ffmpeg; YUV420Flexible gives 8 bit rounded by the video processor (at most 1 off)
 hwtype10() {   # hwtype10 BIT TYPE MIME FILE SOFTWARE_DECODER|- FFMPEG_ENCODER_ARGS...
   local bit=$(( $1 + 4 )) t=$2 mime=$3 f=$O/$4 sw=$5; shift 5

@@ -31,7 +31,7 @@ using ::aidl::android::hardware::graphics::common::PlaneLayoutComponentType;
 namespace {
 
 constexpr size_t kMinInputBufferSize = 2 * 1024 * 1024;
-constexpr uint32_t kDefaultOutputDelay = 8;
+constexpr uint32_t kDefaultOutputDelay = 8;   // until a stream says its own, as AOSP's software decoders have it
 constexpr ahl_vaapi_hdr kNoHdr = {};
 constexpr uint32_t kMaxOutputDelay = 34;   // as c2.android.avc.decoder: 16 frames as 32 fields, and 2 more
 
@@ -154,6 +154,7 @@ public:
                 .build());
     }
 
+    uint32_t getOutputDelay_l() const { return mActualOutputDelay->value; }
     std::shared_ptr<C2StreamPixelFormatInfo::output> getPixelFormat_l() const { return mPixelFormat; }
     std::shared_ptr<C2StreamColorAspectsInfo::output> getColorAspects_l() const { return mColorAspects; }
     std::shared_ptr<C2StreamHdrStaticInfo::output> getHdrStaticInfo_l() const { return mHdrStaticInfo; }   // none: no 10 bit
@@ -293,6 +294,10 @@ public:
 protected:
     c2_status_t onInit() override {
         mP010 = isHalPixelFormatSupported((AHardwareBuffer_Format)HAL_PIXEL_FORMAT_YCBCR_P010);
+        {
+            Intf::Lock lock = mIntf->lock();
+            mOutputDelay = mIntf->getOutputDelay_l();
+        }
         mSession = std::make_unique<VaapiSession>(mKind.kind, false);
         // C2_NO_MEMORY with too many decoders: MediaCodec has one of a less important app reclaimed, or tells the app
         return mSession->ok() ? C2_OK : mSession->error() == -ENOSPC ? C2_NO_MEMORY : C2_CORRUPTED;
@@ -336,7 +341,8 @@ protected:
         const bool eos = (work->input.flags & C2FrameData::FLAG_END_OF_STREAM) != 0;
         const uint64_t index = work->input.ordinal.frameIndex.peeku();
         std::vector<VaapiSession::Picture> pictures;
-        if (int32_t r = mSession->decode(data, size, index, eos, &pictures); r != 0) {
+        uint32_t delay = mOutputDelay;
+        if (int32_t r = mSession->decode(data, size, index, eos, &pictures, &delay); r != 0) {
             ALOGE("decode: %s", strerror(-r));
             fail(work, C2_CORRUPTED);
             return;
@@ -349,6 +355,7 @@ protected:
             (size == 0 || eos || (work->input.flags & C2FrameData::FLAG_CODEC_CONFIG) != 0)) {
             fillEmpty(work);
         }
+        if (delay != mOutputDelay) announceDelay(delay, work);
     }
 
     c2_status_t drain(uint32_t drainMode, const std::shared_ptr<C2BlockPool>& pool) override {
@@ -378,6 +385,34 @@ private:
         const auto hdr = mIntf->getHdrStaticInfo_l();
         mClientHdr = hdr ? static_cast<const C2HdrStaticMetadataStruct&>(*hdr) : C2HdrStaticMetadataStruct{};
         mHdr = mClientHdr;
+    }
+
+    // The framework gives no more inputs than the output delay, and 4, before a picture comes out. So a stream's own goes to it at once: with
+    // the work if that is finished, else ahead of it (C2SoftHevcDec does so)
+    void announceDelay(uint32_t delay, const std::unique_ptr<C2Work>& work) {
+        C2PortActualDelayTuning::output tuning(c2_min(delay, kMaxOutputDelay));
+        std::vector<std::shared_ptr<C2Param>> updates;
+        if (!update(tuning, &updates)) {
+            ALOGE("cannot set the output delay %u", tuning.value);
+            fail(work, C2_CORRUPTED);
+            return;
+        }
+        mOutputDelay = delay;
+        auto announce = [updates](const std::unique_ptr<C2Work>& w) {
+            for (const auto& u : updates) w->worklets.front()->output.configUpdate.push_back(C2Param::Copy(*u));
+        };
+        if (work->workletsProcessed != 0u) {
+            announce(work);
+            return;
+        }
+        const C2WorkOrdinalStruct ordinal = work->input.ordinal;
+        cloneAndSend(ordinal.frameIndex.peeku(), work, [announce, ordinal](const std::unique_ptr<C2Work>& w) {
+            announce(w);
+            w->worklets.front()->output.flags = C2FrameData::FLAG_INCOMPLETE;
+            w->worklets.front()->output.ordinal = ordinal;
+            w->workletsProcessed = 1u;
+            w->result = C2_OK;
+        });
     }
 
     // sets p of the interface; it goes to the client with the picture it is for
@@ -531,6 +566,7 @@ private:
     bool mPoolLogged = false;
     uint32_t mHalPixelFormat = HAL_PIXEL_FORMAT_YCBCR_420_888;
     bool mSignalledError = false;
+    uint32_t mOutputDelay = kDefaultOutputDelay;   // as the framework has it
     uint32_t mWidth = 0, mHeight = 0;
     bool mColourKnown = false;
     VaapiSession::Colour mColour;
