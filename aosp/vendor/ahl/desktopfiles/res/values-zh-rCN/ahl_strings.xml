@@ -10,4 +10,6 @@
     <string name="key_password_not_confirmed">桌面密码未确认</string>
     <string name="key_try_again">重试</string>
     <string name="pick_audio_not_in_library">此文件不在媒体库中。请选择其他文件。</string>
+    <string name="open_desktop">桌面应用</string>
+    <string name="mail_desktop">电子邮件（桌面）</string>
 </resources>

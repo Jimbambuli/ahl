@@ -284,8 +284,15 @@ final class GattBinder extends IBluetoothGatt.Stub {
                 if (c.direct) fail(c, GATT_ERROR); else again = true;
             }
             for (ServerUse u : new ArrayList<>(link.servers.values())) fail(u, GATT_ERROR);
-            if (again) mService.runOnMainDelayed(() -> { if (link.state == LinkState.IDLE && !link.users.isEmpty()) ask(link); }, RETRY_MS);
+            if (again) retry(link);
         }, Protocol.device(link.address));
+    }
+
+    /** The clients that wait for the link try again: a device BlueZ has dropped meanwhile is searched for, an opportunistic one asks for no link */
+    private void retry(Link link) {
+        mService.runOnMainDelayed(() -> {
+            if (link.state == LinkState.IDLE) for (Client c : new ArrayList<>(link.users)) connect(c);
+        }, RETRY_MS);
     }
 
     private void up(Client c) {
@@ -408,7 +415,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
             if (was) tell(() -> c.connection.onConnectionState(status, false, c.device));
         }
         if (link.users.isEmpty()) mLinks.remove(link.address, link);
-        else mService.runOnMainDelayed(() -> { if (link.state == LinkState.IDLE && !link.users.isEmpty()) ask(link); }, RETRY_MS);
+        else retry(link);
     }
 
     /** StackService: Android's Bluetooth goes off, the session with the helper ends (and with it the world's links) */

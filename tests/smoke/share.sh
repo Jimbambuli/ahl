@@ -7,8 +7,10 @@
 #   file     its file (a content Uri of its provider, with a read grant): OpenFile of a copy with the file's name, the
 #            desktop asks for the program (ask), the copy's bytes are the file's
 #   nogrant  the same file without a grant: the target may not read it, nothing goes to the desktop
+#   foreign  a picture of the shell's in MediaStore, by its Uri and by its path, and a document of the desktop files' provider, neither of which the
+#            app may read, though the target may: nothing goes to the desktop, nor into an e-mail
 #   mail     a mailto: link with a text: ComposeEmail with address, subject, body
-#   sharetext, sharefile, mailfile  shared text as an e-mail; a shared file to a desktop program; a shared file as an
+#   sharetext, sharelink, sharefile, mailfile  shared text as an e-mail; the link in a shared text; a shared file to a desktop program; a shared file as an
 #            attachment of an e-mail
 #   chooser  shared text with Intent.createChooser: it resolves and its window (AOSP's IntentResolver) is there
 # The choosers' own windows (ResolverActivity, IntentResolver) are AOSP's and not driven here (CtsSharesheetTestCases does) (world.sh's views carry no text).
@@ -22,9 +24,14 @@ python3 -I $B/portalfake.py $O/pf > $O/portal.log 2>&1 & PF=$!
 for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q true && break; sleep 0.1; done
 world_start
 install_apks $B/sharetest.apk
-start share $A/.Main --es go link,file,nogrant,mail,sharetext,sharefile,mailfile,chooser
-waitfor 'SH done' 60
-for i in $(seq 100); do [ $(grep -cE '^(OpenURI|OpenFile|ComposeEmail) ' $O/portal.log) -ge 6 ] && break; sleep 0.1; done; sleep 1
+# (the picture: made by the shell, so another app's to MediaStore)
+F=/storage/emulated/0/Pictures/foreign.png; am() { timeout 120 $T/own/bin/ahl sandbox am cmd "$@"; }
+await 60 storage_mounted; am sh -c "mkdir -p ${F%/*} && echo foreign > $F" > $O/foreign.txt 2>&1
+am content call --uri content://media --method scan_file --arg $F >> $O/foreign.txt 2>&1
+FU=$(sed -n 's/.*\(content:\/\/media\/[a-z0-9_]*\/[a-z]*\/media\/[0-9]*\|content:\/\/media\/[a-z0-9_]*\/file\/[0-9]*\).*/\1/p' $O/foreign.txt | head -1)
+start share $A/.Main --es foreign "$FU,content://$D.documents/document/f%3A1,file://$F" --es go link,file,nogrant,foreign,mail,sharetext,sharelink,sharefile,mailfile,chooser
+waitfor 'SH done' 90
+for i in $(seq 100); do [ $(grep -cE '^(OpenURI|OpenFile|ComposeEmail) ' $O/portal.log) -ge 7 ] && break; sleep 0.1; done; sleep 1
 waitfor 'Displayed com.android.intentresolver/.ChooserActivity' 30
 world_stop
 kill $PF $BD 2>/dev/null; wait $PF $BD 2>/dev/null
@@ -43,7 +50,15 @@ c "a link to the desktop (OpenURI)" "^OpenURI https://example.org/a\\?b=c \\{\\}
 c "a file to the desktop: a copy with its name, its bytes, the desktop asks for the program" "^OpenFile /.*/desktop-open/[a-z0-9]+/picture.png same=True bytes=b'.x89PNG' \\{'ask': True\\}" $P
 c "... read with the target's grant" "broker: desktop open: OpenFile picture.png from uid" $O/broker.log
 c "no file without a grant: the target may not read it" "desktop open: no access to content://$A.files/picture.png" $L
+c "a picture of another app is there" "^content://media/" <(echo "$FU")
+c "what the app itself may not read: the picture, by its Uri" "SH may not read $FU" $X
+c "... a program of the desktop does not get it" "desktop open: the sender may not read $FU" $L
+c "... nor by its path" "desktop open: the sender may not read file://$F" $L
+c "... nor an e-mail" "desktop mail: the sender may not read $FU" $L
+[ $(grep -cE "desktop (open|mail): (the sender may not read|no access to) content://$D.documents/document/f%3A1" $L) = 2 ] && echo "ok   ... nor a document of the desktop files' provider" >> $O/summary.txt || { echo "FAIL a document of the desktop files' provider" >> $O/summary.txt; ok=1; }
+grep -q foreign $P && { echo "FAIL the picture of another app is at the desktop" >> $O/summary.txt; ok=1; } || echo "ok   nothing of it is at the desktop" >> $O/summary.txt
 c "a mailto: link as an e-mail" "^ComposeEmail  \\{'addresses': \\['a@example.org'\\], 'body': 'Text', 'subject': 'Greetings'\\}" $P
+c "the link in a shared text to the desktop, without the sentence's full stop" "^OpenURI https://example.org/article \\{\\}" $P
 c "shared text as an e-mail" "^ComposeEmail  \\{'body': 'Hello world', 'subject': 'Subject'\\}" $P
 c "a shared file to a desktop program" "^OpenFile /.*/desktop-open/[a-z0-9]+/picture.png same=True .*\\{'ask': True\\}" $P
 c "a shared file as an attachment of an e-mail" "^ComposeEmail  \\{'attachment_fds': \\[.*/desktop-open/[a-z0-9]+/picture.png same=True bytes=b'.*x89PNG'.*\\], 'body': 'Picture'\\}" $P

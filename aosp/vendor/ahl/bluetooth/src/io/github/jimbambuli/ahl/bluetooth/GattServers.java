@@ -99,6 +99,10 @@ final class GattServers {
         try { callback.asBinder().linkToDeath(s, 0); } catch (RemoteException e) { return; }
         mServers.put(callback.asBinder(), s);
         tell(() -> callback.onServerRegistered(BluetoothGatt.GATT_SUCCESS));
+        // the devices connected already, as AOSP's stack tells a new server (GATT_StartIf)
+        for (Protocol.Device d : mService.devices()) {
+            if (d.is(Protocol.DEVICE_CONNECTED) && d.is(Protocol.DEVICE_LE)) connected(callback, mService.remote(d));
+        }
     }
 
     /** The server and its services go */

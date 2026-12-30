@@ -77,7 +77,7 @@ int32_t fail(const std::string& what) {
     return 1;
 }
 
-// «Verbose logs» (the starter's setting logs, ahl.AppConfig): ahl.logs, before it is set AHL_LOGS (ahl world)
+// «Verbose logs» (the setting logs of AHL Settings, ahl.AppConfig): ahl.logs, before it is set AHL_LOGS (ahl world)
 bool verbose() {
     char v[PROP_VALUE_MAX] = "";
     if (__system_property_get("ahl.logs", v) <= 0) { const char* e = getenv("AHL_LOGS"); return e != nullptr && strcmp(e, "verbose") == 0; }
@@ -228,11 +228,24 @@ bool checkControlPerms(const android::properties::PropertyInfoArea* info, const 
     return checkMacPerms(target, source);
 }
 
+// init's IsLegalPropertyName
+bool isLegalName(const std::string& name) {
+    if (name.empty() || name.front() == '.' || name.back() == '.') return false;
+    char before = 0;
+    for (const char c : name) {
+        const bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+        if (c == '.' ? before == '.' : !letter && c != '_' && c != '-' && c != '@' && c != ':') return false;
+        before = c;
+    }
+    return true;
+}
+
 // init's PropertySet: ro. properties only once, others updated or added; a control message for the broker, if the sender may;
 // any other property, if the sender may (init's CheckPermissions) or is of the world's own sandbox (own, above)
 uint32_t setProperty(const android::properties::PropertyInfoArea* info, const std::string& name, const std::string& value,
                      const std::string& source, bool own, const ucred& cr) {
-    if (name.empty() || (value.size() >= PROP_VALUE_MAX && !android::base::StartsWith(name, "ro."))) return PROP_ERROR_INVALID_VALUE;
+    if (!isLegalName(name)) return PROP_ERROR_INVALID_NAME;
+    if (value.size() >= PROP_VALUE_MAX && !android::base::StartsWith(name, "ro.")) return PROP_ERROR_INVALID_VALUE;
     if (android::base::StartsWith(name, "ctl.")) {
         if (!checkControlPerms(info, name, value, source)) {
             std::cerr << "ahl_property_area: invalid permissions to perform '" << name.substr(4) << "' on '" << value

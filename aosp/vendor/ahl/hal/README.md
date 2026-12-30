@@ -532,8 +532,11 @@ Each mount has a page cache and names of its own. What one app removes, moves or
 answers, and what MediaProvider tells is gone it has looked up again.
 
 Named deviations: what a program of the desktop changes shows after 1 s at most (`stat`; an open reads the file as it is);
-inotify/FileObserver tells what the sandbox itself does; a read-only descriptor of a file in the shared storage which one app hands another
-goes as a copy, since any call at the sender's mount has the sender's rights; AppFuse (`openProxyFileDescriptor`) has no mount yet.
+inotify/FileObserver tells what the sandbox itself does; AppFuse (`openProxyFileDescriptor`) has no mount yet.
+
+A read-only descriptor of a file in the shared storage which one app hands another is, as on a device, one of the file itself and no copy: what is
+written later is read through it. It is the reader's (above), since any call at the sender's mount has the sender's rights. Content that MediaProvider
+changes for the sender (location taken out, video converted) goes as the sender's own descriptor, through which the receiver can only read.
 
 ### CTS of the shared storage
 
@@ -560,7 +563,7 @@ the file picker (DocumentsUI), its answer handed to the app as MediaStore's audi
   into it, is cleared with each window (`IActivityTaskManager.clearLaunchParamsForPackages`).
 - An app that is not resizable (resizeableActivity false, a fixed orientation: a game as Unity builds one) is a window of the
   desktop. AOSP's freeform launch maximizes such an app when its orientation is the display's (TaskLaunchParamsModifier
-  "unresizable-forced-maximize"); `ahl.DesktopTasks` moves it into a window as AOSP 16's desktop windowing does
+  "unresizable-forced-maximize"); `ahl.DesktopTasks` moves it into a window as AOSP's desktop windowing does
   (freeform, 75 % of the display). Sized by the user, WindowManager keeps the app's own size and scales it into the window,
   letterboxed (size compatibility mode); the input follows the scale. `config_supportsNonResizableMultiWindow` 1: also on
   a display under 600 dp. Started again, such an app gets the size its window had last as its own (no scaling): the task has it before the app's first frame. Between the world's bars a scaled app

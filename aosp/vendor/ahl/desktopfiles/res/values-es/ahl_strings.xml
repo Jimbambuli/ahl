@@ -10,4 +10,6 @@
     <string name="key_password_not_confirmed">Contraseña del escritorio no confirmada</string>
     <string name="key_try_again">Reintentar</string>
     <string name="pick_audio_not_in_library">Este archivo no está en la biblioteca multimedia. Elige otro.</string>
+    <string name="open_desktop">Aplicación del escritorio</string>
+    <string name="mail_desktop">Correo (escritorio)</string>
 </resources>

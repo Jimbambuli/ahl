@@ -352,8 +352,7 @@ final class BluetoothBinder extends IBluetooth.Stub {
     @Override public int getLeMaximumAdvertisingDataLength() {
         Protocol.Adapter a = mService.adapter(); return a == null || a.advertisingLength == 0 ? 31 : a.advertisingLength;
     }
-    /** BlueZ keeps no device metadata */
-    // a device's metadata, kept by this app as the Bluetooth app keeps it (Metadata); the checks are AdapterServiceBinder's
+    /** A device's metadata, for which BlueZ has no place, is kept by this app as the Bluetooth app keeps it (Metadata); the checks are AdapterServiceBinder's */
     @Override public boolean registerMetadataListener(IBluetoothMetadataListener listener, BluetoothDevice device,
             AttributionSource attributionSource) {
         java.util.Objects.requireNonNull(device);

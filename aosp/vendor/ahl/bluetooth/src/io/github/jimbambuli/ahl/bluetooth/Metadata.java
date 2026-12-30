@@ -78,12 +78,14 @@ final class Metadata {
             listeners = mListeners.get(device);
         }
         if (listeners == null) return true;
-        int n = listeners.beginBroadcast();
-        for (int i = 0; i < n; i++) {
-            try { listeners.getBroadcastItem(i).onMetadataChanged(device, key, value); }
-            catch (RemoteException e) { Log.w(TAG, "metadata listener: " + e); }
+        synchronized (listeners) {   // a list takes one broadcast at a time, and two binder threads may set
+            int n = listeners.beginBroadcast();
+            for (int i = 0; i < n; i++) {
+                try { listeners.getBroadcastItem(i).onMetadataChanged(device, key, value); }
+                catch (RemoteException e) { Log.w(TAG, "metadata listener: " + e); }
+            }
+            listeners.finishBroadcast();
         }
-        listeners.finishBroadcast();
         return true;
     }
 

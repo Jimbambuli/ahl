@@ -329,17 +329,18 @@ public:
             return events;
         }
         if (takeControllers(events)) return events;
-        pollfd p[3] = {{mWake.get(), POLLIN, 0}, {mListen.get(), POLLIN, 0}, {mClient.get(), POLLIN, 0}};
-        if (poll(p, mClient.ok() ? 3 : 2, timeoutMillis) <= 0) return events;
+        const bool bridge = mClient.ok();   // the next bridge waits at the socket until the end of this one is read
+        pollfd p[2] = {{mWake.get(), POLLIN, 0}, {bridge ? mClient.get() : mListen.get(), POLLIN, 0}};
+        if (poll(p, 2, timeoutMillis) <= 0) return events;
         if (p[0].revents) { uint64_t v; (void)read(mWake.get(), &v, sizeof(v)); }
-        if (p[1].revents & POLLIN) {
+        if (!bridge && (p[1].revents & POLLIN)) {
             std::scoped_lock l(mClientLock);
             mClient.reset(accept4(mListen.get(), nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK));
             LOG(INFO) << "event hub source: the bridge connected";
             sendPointerLocked();
             if (mCapture != 0) sendCaptureLocked();
         }
-        if (mClient.ok() && (p[2].revents & (POLLIN | POLLHUP))) {
+        if (bridge && (p[1].revents & (POLLIN | POLLHUP))) {
             WireEvent w[64];
             iovec v{.iov_base = w, .iov_len = sizeof(w)};
             alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))] = {};

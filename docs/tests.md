@@ -62,4 +62,5 @@ The programs of the Linux side have their own tests: `cargo test` in `rust/` (ne
 | `tests/zygote.sh` | that a refusal of the kernel counts as done for the zygote alone, not for an app |
 | `tests/seal.sh` | that a process confined as an isolated one changes nothing about a file, by no call |
 | `tests/cells.sh` | which parts of a window the composer shows where other windows' layers lie over it, also with very many layers |
+| `tests/pdu.sh` | the SMS of the radio HAL, also malformed ones of an app |
 | `tests/vaapi.sh` | the Codec2 HAL with a VA-API helper that stops answering |

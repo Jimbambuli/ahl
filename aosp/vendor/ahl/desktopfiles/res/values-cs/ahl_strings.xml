@@ -10,4 +10,6 @@
     <string name="key_password_not_confirmed">Heslo plochy nebylo potvrzeno</string>
     <string name="key_try_again">Zkusit znovu</string>
     <string name="pick_audio_not_in_library">Tento soubor není v knihovně médií. Vyberte jiný.</string>
+    <string name="open_desktop">Program na ploše</string>
+    <string name="mail_desktop">E-mail (plocha)</string>
 </resources>

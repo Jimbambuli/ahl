@@ -10,4 +10,6 @@
     <string name="key_password_not_confirmed">Mot de passe du bureau non confirmé</string>
     <string name="key_try_again">Réessayer</string>
     <string name="pick_audio_not_in_library">Ce fichier ne figure pas dans la bibliothèque multimédia. Choisissez-en un autre.</string>
+    <string name="open_desktop">Application du bureau</string>
+    <string name="mail_desktop">E-mail (bureau)</string>
 </resources>

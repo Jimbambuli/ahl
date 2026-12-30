@@ -55,11 +55,15 @@ public class PowerObserver extends Service {
     private void watch() {
         try {
             IBluetoothHelper service = Helper.service();
-            if (service == null) { Log.e(TAG, "observer: no service " + Helper.SERVICE); return; }
+            if (service == null) { Log.e(TAG, "observer: no service " + Helper.SERVICE); again(); return; }
             service.asBinder().linkToDeath(() -> new Thread(this::watch, "watch").start(), 0);
             service.watch(mCallback);
         } catch (RemoteException | RuntimeException e) {
             Log.e(TAG, "observer: " + e);
+            again();
         }
     }
+
+    /** Nothing is watched: the next start of this service tries it anew */
+    private synchronized void again() { mWatching = false; }
 }
