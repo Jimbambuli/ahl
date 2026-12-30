@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
-"""holdthread.py ANCESTOR COMM LOG PATTERN: holds the thread named COMM of a process below the process ANCESTOR (a test's own world) until a new line
-of LOG matches PATTERN, 15 s at most: what it would do meanwhile comes late, right after that line. Prints "held TID", then "released"."""
+"""holdthread.py ANCESTOR COMM LOG PATTERN [N]: holds the thread named COMM of a process below the process ANCESTOR (a test's own world) until a new line
+(N: that many) of LOG matches PATTERN, 15 s at most: what it would do meanwhile comes late, right after that line. Prints "held TID", then "released"."""
 import ctypes, glob, os, re, sys, time
 
 SEIZE, INTERRUPT, DETACH, WALL = 0x4206, 0x4207, 17, 0x40000000
@@ -25,10 +25,11 @@ for request in (SEIZE, INTERRUPT):
     if libc.ptrace(request, tids[0], None, None) < 0: sys.exit("holdthread: ptrace: " + os.strerror(ctypes.get_errno()))
 os.waitpid(tids[0], WALL)
 print("held", tids[0], flush=True)
-log.seek(0, os.SEEK_END); end = time.monotonic() + 15; rest = b""
+log.seek(0, os.SEEK_END); end = time.monotonic() + 15; rest = b""; left = int(sys.argv[5]) if len(sys.argv) > 5 else 1
 while time.monotonic() < end:
     *lines, rest = (rest + log.read()).split(b"\n")
-    if any(pattern.search(l) for l in lines): break
+    left -= sum(bool(pattern.search(l)) for l in lines)
+    if left <= 0: break
     time.sleep(0.0005)
 libc.ptrace(DETACH, tids[0], None, None)
 print("released", flush=True)
