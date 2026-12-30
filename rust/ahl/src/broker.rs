@@ -28,7 +28,7 @@ pub fn run(next: bool) -> Result<()> {
     let outside = &ahl.at.outside;
     let earlier = ahl.earlier_runs();
     let mut lock = match next {
-        false => first_lock(&ahl)?,
+        false => free_lock(&ahl)?.ok_or_else(|| Failed::new(""))?,
         true => match next_lock(&ahl)? {
             Some(l) => l,
             None => return Ok(()),
@@ -62,14 +62,14 @@ pub fn run(next: bool) -> Result<()> {
     removal(&ahl, outside.lock)
 }
 
-fn first_lock(ahl: &Install) -> Result<Lock> {
+/// The lock of a world, where none runs; none: one does.
+pub fn free_lock(ahl: &Install) -> Result<Option<Lock>> {
     // (a command that looks whether one runs has the lock for a moment)
     let until = Instant::now() + Duration::from_millis(300);
     loop {
         match ahl.lock_broker(FlockOperation::NonBlockingLockExclusive)? {
-            Some(l) => return Ok(l),
             None if Instant::now() < until => std::thread::sleep(Duration::from_millis(5)),
-            None => return Err(Failed::new("")),
+            lock => return Ok(lock),
         }
     }
 }
@@ -136,7 +136,7 @@ fn worlds(o: &Outside) {
             backup(o);
         }
         if reason != "zygote" && reason != "watchdog" {
-            // from AHL Settings: with the starter app shown
+            // asked for in AHL Settings, which is shown again
             let ahl = ahl.clone();
             std::thread::spawn(move || show_starter(&ahl));
         }

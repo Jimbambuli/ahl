@@ -1,4 +1,4 @@
-usage: ahl                     the starter app
+usage: ahl                     AHL Settings
        ahl [OPTIONS] FILE|PACKAGE [-- ARGS]   start an app; a file is installed first, unless this version is
          --uri URI                     open a link in the app
          --size WxH                    the size of its windows (remembered)
