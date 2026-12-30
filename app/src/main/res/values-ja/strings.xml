@@ -419,6 +419,10 @@
     <string name="perf_scale">ゲーム内の解像度</string>
     <string name="perf_scale_hint">アプリの次回起動から</string>
     <string name="perf_no_game">Android のゲームモードは、ゲームとして宣言されたアプリでのみ使えます。%1$s は宣言していません。</string>
+    <string name="perf_card">グラフィックカード</string>
+    <string name="perf_card_desktop">デスクトップと同じ (%1$s)</string>
+    <string name="perf_card_hint">ゲームには高速なカード、それ以外には省電力なデスクトップのカードが適しています。アプリの次回起動時に反映されます。</string>
+    <string name="perf_card_gone">選択したカードは現在ありません。アプリはデスクトップのカードで描画します。</string>
     <string name="perf_vsync_on">オン</string>
     <string name="perf_vsync_fast">高速</string>
     <string name="perf_vsync_hint">高速: アプリはデスクトップの表示より多く描画し、反応が早くなります。tearing は起きません。消費電力は増えます。</string>

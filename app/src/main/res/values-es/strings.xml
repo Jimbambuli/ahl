@@ -423,6 +423,10 @@
     <string name="perf_scale">Resolución en el juego</string>
     <string name="perf_scale_hint">Desde el próximo inicio de la aplicación</string>
     <string name="perf_no_game">Android solo ofrece modos de juego a las aplicaciones que se declaran juegos. %1$s no lo hace.</string>
+    <string name="perf_card">Tarjeta gráfica</string>
+    <string name="perf_card_desktop">como el escritorio (%1$s)</string>
+    <string name="perf_card_hint">Para juegos la más rápida; si no, la del escritorio, que ahorra energía. En el próximo inicio de la aplicación.</string>
+    <string name="perf_card_gone">La tarjeta elegida no está presente: la aplicación dibuja con la del escritorio.</string>
     <string name="perf_vsync_on">Activado</string>
     <string name="perf_vsync_fast">Rápido</string>
     <string name="perf_vsync_hint">Rápido: la aplicación dibuja más a menudo de lo que el escritorio muestra fotogramas y reacciona antes, sin tearing. Consume más energía.</string>

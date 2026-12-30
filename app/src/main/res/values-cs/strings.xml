@@ -425,6 +425,10 @@
     <string name="perf_scale">Rozlišení ve hře</string>
     <string name="perf_scale_hint">Od příštího spuštění aplikace</string>
     <string name="perf_no_game">Android nabízí herní režimy jen aplikacím, které se označují za hry. %1$s to nedělá.</string>
+    <string name="perf_card">Grafická karta</string>
+    <string name="perf_card_desktop">jako plocha (%1$s)</string>
+    <string name="perf_card_hint">Pro hry ta rychlejší, jinak karta plochy, která šetří energii. Od příštího spuštění aplikace.</string>
+    <string name="perf_card_gone">Zvolená karta teď není k dispozici: aplikace kreslí kartou plochy.</string>
     <string name="perf_vsync_on">Zapnuto</string>
     <string name="perf_vsync_fast">Rychle</string>
     <string name="perf_vsync_hint">Rychle: aplikace kreslí častěji, než plocha zobrazuje snímky, a reaguje dříve, bez tearingu. Spotřebuje více energie.</string>

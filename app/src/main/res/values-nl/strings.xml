@@ -421,6 +421,10 @@
     <string name="perf_scale">Resolutie in het spel</string>
     <string name="perf_scale_hint">Vanaf de volgende start van de app</string>
     <string name="perf_no_game">Android biedt spelmodi alleen aan voor apps die zich als spel aanmelden. %1$s doet dat niet.</string>
+    <string name="perf_card">Grafische kaart</string>
+    <string name="perf_card_desktop">zoals het bureaublad (%1$s)</string>
+    <string name="perf_card_hint">Voor games de snellere, anders die van het bureaublad, dat spaart stroom. Bij de volgende start van de app.</string>
+    <string name="perf_card_gone">De gekozen kaart is er nu niet: de app tekent met die van het bureaublad.</string>
     <string name="perf_vsync_on">Aan</string>
     <string name="perf_vsync_fast">Snel</string>
     <string name="perf_vsync_hint">Snel: de app tekent vaker dan het bureaublad frames toont en reageert eerder, zonder tearing. Gebruikt meer stroom.</string>
