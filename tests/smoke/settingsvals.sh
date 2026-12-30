@@ -242,7 +242,7 @@ for f in wifi bluetooth bluetooth_le camera.any camera camera.front microphone l
   chk "Devices: the feature $f ($e) as the package manager has it" "[ \"\$(fv $f devices)\" = $e ]"; done
 chk "Devices: «All features» shows them" "st 'all features shown'"
 chk "Privacy: the location's answer (not asked: no desktop's location service in the test), autostart (none), screen lock (not set)" "[ \"\$(fv Location privacy)\" = 'Not asked yet' ] && [ \"\$(fv 'Start with the desktop session' privacy)\" = No ] && grep -qx 'screen_lock_state TextView Not set yet' $O/texts-privacy.txt"
-chk "no download of the list of certificate logs (Certificate Transparency)" "grep -q 'Action: \"android.intent.action.SCREEN_OFF' $O/broadcasts.txt && ! grep -q UPDATE_CT_LOGS $O/broadcasts.txt"
+chk "Android's daily download of the list of certificate logs (Certificate Transparency) is on" "grep -q 'Action: \"android.intent.action.UPDATE_CT_LOGS\"' $O/broadcasts.txt"
 chk "Google services: microG not installed (none in the world), «Set up microG…» asks, «Not now»" "[ \"\$(fv 'microG Services' google)\" = 'Not installed' ] && [ \"\$(fv 'microG Companion' google)\" = 'Not installed' ] && st 'microg not now'"
 chk "Desktop: Downloads off and on (the starter's downloads), the row tells the change from Android's next start" "st 'downloads off' && st 'downloads on' && grep -q '^downloads after .*From the next start of Android: Android.s own folder' $O/steps.txt"
 chk "Desktop: Documents: the desktop has none (the test sets no XDG_DOCUMENTS_DIR)" "grep -q '^documents Documents|Now Android.s own folder.nThe desktop has no such folder.' $O/steps.txt"
