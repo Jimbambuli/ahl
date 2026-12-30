@@ -11,6 +11,8 @@ PRODUCT_MODEL := AOSP on x86_64
 # proxies of the NDK's libraries and the guest's side (bionic, linker and the NDK's libraries as arm64 code in
 # /system/lib64/arm64, /system/bin/arm64); the board names the guest architecture, which adds arm64-v8a to the ABI list.
 $(call inherit-product, frameworks/libs/binary_translation/enable_arm64_to_x86_64.mk)
+# (and the guest's libgui and libm: vendor/ahl/nativebridge)
+PRODUCT_PACKAGES += ahl_arm64_guest_libraries
 # ... all of it on the system partition, as on such a device (its files are on that product file's allowed list): AOSP's
 # products with a native bridge do not enforce generic_system.mk's artifact paths at all (sdk_phone64_x86_64_riscv64);
 # this one keeps the check and allows what the bridge adds: its properties, the guest's libraries (that file's list
