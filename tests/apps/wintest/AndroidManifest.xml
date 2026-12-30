@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.DISABLE_KEYGUARD" />
     <uses-permission android:name="android.permission.DETECT_SCREEN_CAPTURE" />
     <uses-permission android:name="android.permission.DETECT_SCREEN_RECORDING" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <application android:label="Window test" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
         <activity android:name="io.github.jimbambuli.ahl.win.Main" android:exported="true">
             <intent-filter>
@@ -13,8 +15,10 @@
             </intent-filter>
         </activity>
         <activity android:name="io.github.jimbambuli.ahl.win.Asks" android:theme="@style/Through" />
-        <activity android:name="io.github.jimbambuli.ahl.win.Over" android:theme="@style/Through" />
-        <activity android:name="io.github.jimbambuli.ahl.win.Floats" android:theme="@style/Floating" />
+        <activity android:name="io.github.jimbambuli.ahl.win.Over" android:exported="true" android:theme="@style/Through" />
+        <activity android:name="io.github.jimbambuli.ahl.win.Floats" android:exported="true" android:theme="@style/Floating" />
+        <activity android:name="io.github.jimbambuli.ahl.win.Dialogs" android:exported="true" android:launchMode="singleTop" />
+        <activity android:name="io.github.jimbambuli.ahl.win.Grows" android:theme="@style/Floating" />
         <activity android:name="io.github.jimbambuli.ahl.win.StepB" />
         <activity android:name="io.github.jimbambuli.ahl.win.StepC" />
         <activity android:name="io.github.jimbambuli.ahl.win.Glass" />
