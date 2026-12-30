@@ -8,6 +8,9 @@ case " $(. /etc/os-release; echo $ID $ID_LIKE) " in
   *" fedora "*) KIND=rpm
     add() { $SU dnf -q install -y "$@"; }; add_files() { add "${@/#/./}"; }; drop() { $SU dnf -q remove -y "$@"; }
     installed() { rpm -qa --qf '%{NAME} %{VERSION}-%{RELEASE}\n' | sort; }; TOOLS="rpm-build";;
+  *" suse "*) KIND=zyp
+    add() { $SU zypper -n -q install -y --allow-unsigned-rpm "$@"; }; add_files() { add --oldpackage "${@/#/./}"; }; drop() { $SU zypper -n -q remove -u "$@"; }
+    installed() { rpm -qa --qf '%{NAME} %{VERSION}-%{RELEASE}\n' | sort; }; TOOLS="rpm-build";;
   *" arch "*) KIND=pkg
     add() { $SU pacman -Sy --noconfirm --needed "$@"; }; add_files() { $SU pacman -U --noconfirm "$@"; }; drop() { $SU pacman -Rns --noconfirm "$@"; }
     installed() { pacman -Q; }; TOOLS="base-devel";;
@@ -16,3 +19,12 @@ case " $(. /etc/os-release; echo $ID $ID_LIKE) " in
     installed() { apk info -v | sort; }; TOOLS="alpine-sdk pigz";;
 esac
 bad=0; chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; bad=1; fi; }
+# beside the packages only for the test: a compositor, a session at the seat (a login at tty1), a Vulkan driver where the package only names it
+gear() {
+  case $KIND in deb) g="weston dbus-user-session fonts-dejavu-core";; rpm) g="weston dbus-daemon dejavu-sans-fonts";; zyp) g="weston dbus-1-daemon dejavu-fonts Mesa-vulkan-device-select libvulkan_lvp";; pkg) g="weston ttf-dejavu vulkan-swrast";; apk) g="weston weston-backend-headless weston-shell-desktop dbus font-dejavu mesa-vulkan-swrast";; esac
+  add $g > $O/gear 2>&1 || { echo "FAIL the compositor"; tail -5 $O/gear; return 1; }
+  if command -v systemctl > /dev/null; then
+    $SU mkdir -p /etc/systemd/system/getty@tty1.service.d; printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin %s --noclear tty1 linux\n' $(id -un) | $SU tee /etc/systemd/system/getty@tty1.service.d/a.conf > /dev/null
+    $SU systemctl daemon-reload; $SU systemctl restart getty@tty1; sleep 4
+  fi
+}

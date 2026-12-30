@@ -46,6 +46,18 @@ jobs:
               *) echo "$url/$f: HTTP $code"; exit 1;;
             esac
           done
+          code=$(curl -sSL --retry 3 -o directories -w '%{http_code}' "${url%/}/directories.txt")
+          case $code in
+            200) while read -r f; do test -s "site/$f" || { echo "published now and missing in the new site: $f"; exit 1; }; done < directories;;
+            404) ;;
+            *) echo "$url/directories.txt: HTTP $code"; exit 1;;
+          esac
+      - name: Every package the directories name is there
+        run: |
+          [ -f site/packages.sha256 ] || exit 0
+          while read -r sum address; do
+            [ "$(curl -sSfL --retry 3 "$address" | sha256sum | cut -d' ' -f1)" = "$sum" ] || { echo "missing at its release, or another file: $address"; exit 1; }
+          done < site/packages.sha256
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
         with:
           path: site

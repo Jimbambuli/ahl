@@ -67,20 +67,25 @@ package_deb() {
   mv $work/ahl/*.deb $to/
 }
 package_rpm() {
+  local dist=; ! grep -q '^ID=.*tumbleweed' /etc/os-release || dist=tumbleweed   # (openSUSE's rpm has no name for it)
   FILL[SOURCES]=$(awk '{print "Source" NR - 1 ": " $0}' <<< "${FILL[SOURCES]}")
   cp $R/packaging/ahl.spec $work/; fill $work/ahl.spec
   rpmbuild -bb --define "_topdir $work/rpm" --define "_sourcedir $from" --define "_rpmdir $to" --define "_rpmfilename %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm" \
-    ${AHL_LEVEL:+--define "ahl_level $AHL_LEVEL"} $work/ahl.spec
+    ${dist:+--define "dist .$dist"} ${AHL_LEVEL:+--define "ahl_level $AHL_LEVEL"} $work/ahl.spec
 }
+arch_version() { sed 's/-beta/beta/; s/-rc/rc/; s/-/./g' <<< $1; }   # VERSION: as pacman orders it
 package_arch() {
   # makepkg finds no libraries: the packages they are built with, which there are the libraries' own
   FILL[RUN]+=" $(WHAT='^pc:' names 2 ' ' both linux codecs | sed 's/ [^ ]*-\(protocols\|headers\|icd-loader\)//g')"
-  FILL[VERSION]=$(sed 's/-beta/beta/; s/-rc/rc/; s/-/./g' <<< $version) FILL[WANTS]=$(sed "s/[^ ]*/'&'/g" <<< "${FILL[WANTS]}")
+  FILL[VERSION]=$(arch_version $version) FILL[WANTS]=$(sed "s/[^ ]*/'&'/g" <<< "${FILL[WANTS]}")
   mkdir $work/arch; cp $R/packaging/PKGBUILD $work/arch/; fill $work/arch/PKGBUILD
   (cd $work/arch && SRCDEST=$from PKGDEST=$to makepkg -f)
 }
+alpine_version() { sed 's/-beta\./_beta/; s/-rc\./_rc/; s/-dev+/~/' <<< $1; }   # VERSION: as apk orders it
 package_alpine() {
-  FILL[VERSION]=$(sed 's/-beta\./_beta/; s/-rc\./_rc/; s/-dev+/~/' <<< $version)
+  FILL[VERSION]=$(alpine_version $version)
   mkdir $work/ahl-apk; cp $R/packaging/{APKBUILD,ahl.post-install} $work/ahl-apk/; fill $work/ahl-apk/APKBUILD
-  (cd $work/ahl-apk && export SRCDEST=$from REPODEST=$to && abuild checksum && abuild -d)
+  (cd $work/ahl-apk && export SRCDEST=$from REPODEST=$work/apk && abuild checksum && abuild -d)
+  # (named after the Alpine they are for, as the others' names say it by themselves)
+  local f; for f in $(find $work/apk -name '*.apk'); do f=${f%.apk}; mv $f.apk $to/${f##*/}.alpine$(. /etc/os-release; echo ${VERSION_ID%.*}).$ARCH.apk; done
 }

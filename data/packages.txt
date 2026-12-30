@@ -1,5 +1,6 @@
 # What building and running AHL takes of the system, and the package that has it (make-ahl check, make-ahl linux check). Several: with commas; -: not known
 # USE: linux (make-ahl linux alone), aosp (make-ahl setup, build, package), both, codecs (make-ahl linux builds the video codecs' helper with it),
+#      repositories (make-ahl repositories, on the machine that makes a release),
 #      run (AHL runs with it: a package depends on it; the libraries its programs link are not here, the package tools find them),
 #      wants (a package recommends it: AHL starts without, or another one does it too). Beside these: the kernel's FUSE
 # WHAT: a command, pc:MODULE of pkg-config, py:MODULE of Python, lib:LIBRARY that is loaded by its name alone (Venus' render server); of wants only what it is for
@@ -18,6 +19,7 @@ both    patch                patch                 patch                     pat
 both    xz                   xz-utils              xz                        xz                                  xz                    xz
 both    zstd                 zstd                  zstd                      zstd                                zstd                  zstd
 both    pc:vulkan            libvulkan-dev         vulkan-loader-devel       vulkan-icd-loader,vulkan-headers    vulkan-loader-dev     vulkan-devel
+both    pc:libdrm            libdrm-dev            libdrm-devel              libdrm                              libdrm-dev            libdrm-devel
 both    pc:libcap            libcap-dev            libcap-devel              libcap                              libcap-dev            libcap-devel
 codecs  pc:libva             libva-dev             libva-devel               libva                               libva-dev             libva-devel
 codecs  pc:libavcodec        libavcodec-dev        libavcodec-free-devel     ffmpeg                              ffmpeg-dev            ffmpeg-7-libavcodec-devel
@@ -34,6 +36,13 @@ aosp    flock                util-linux            util-linux                -  
 aosp    findmnt              util-linux            util-linux                -                                   -                     -
 aosp    flatpak              flatpak               flatpak                   -                                   -                     -
 aosp    mksquashfs           squashfs-tools        squashfs-tools            -                                   -                     -
+repositories apt-ftparchive  apt-utils             apt-utils                 -                                   -                     -
+repositories createrepo_c    createrepo-c          createrepo_c              createrepo_c                        -                     -
+repositories rpmsign         rpm                   rpm-sign                  rpm-tools                           -                     -
+repositories repo-add        pacman-package-manager pacman                   pacman                              -                     -
+repositories apk             -                     apk-tools                 -                                   -                     -
+repositories openssl         openssl               openssl                   openssl                             -                     -
+repositories gpg             gpg                   gnupg2                    gnupg                               -                     -
 run     xdg-dbus-proxy       xdg-dbus-proxy        xdg-dbus-proxy            xdg-dbus-proxy                      xdg-dbus-proxy        xdg-dbus-proxy
 run     lib:libvulkan.so.1   libvulkan1            vulkan-loader             vulkan-icd-loader                   vulkan-loader         libvulkan1
 wants   vulkan-driver        mesa-vulkan-drivers|vulkan-icd mesa-vulkan-drivers       vulkan-driver                       -                     -

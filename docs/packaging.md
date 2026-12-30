@@ -43,8 +43,8 @@ DESTDIR=$pkg PREFIX=/usr runtime/make-ahl install ahl-android-VERSION-ARCH.tar.z
 - An update while AHL runs replaces the files below it. AHL sees it once the package manager is done: with no app open it starts anew by itself; else
   the open apps go on, and the next start asks to restart AHL (its open apps are closed). In a terminal: `ahl stop`.
 
-The recipes for Debian and Ubuntu, Fedora, Alpine and Arch are in `packaging/`. On the distribution itself, with its packaging tools (`build-essential debhelper dh-apparmor`,
-`rpm-build`, `alpine-sdk`, `base-devel`), in about a minute and without the network once the archives of `LINUX_SOURCES` are there:
+The recipes for Debian and Ubuntu, Fedora and openSUSE, Alpine and Arch are in `packaging/`. On the distribution itself, with its packaging tools (`build-essential debhelper dh-apparmor`,
+`rpm-build` (Fedora, openSUSE), `alpine-sdk`, `base-devel`), in about a minute and without the network once the archives of `LINUX_SOURCES` are there:
 
 ```
 runtime/make-ahl packages check                                   # what is missing
@@ -61,6 +61,73 @@ runtime/make-ahl packages ahl-android-VERSION-ARCH.tar.zst        # out/packages
 - `abuild` needs a key (`abuild-keygen -a -i`), as for any package.
 - `tests/packages/run.sh` builds and tries them in a VM of each distribution: installed by the package manager alone, started, updated, removed.
 
+## The package sources
+
+With them the system's package manager installs AHL and updates it with everything else. For x86_64. On Arch and Alpine add a Vulkan driver and PipeWire yourself (above).
+
+Debian 13, Ubuntu 24.04 and Ubuntu 26.04:
+
+```
+sudo wget -P /etc/apt/sources.list.d "https://jimbambuli.github.io/ahl/apt/$(. /etc/os-release; echo $ID$VERSION_ID)/ahl.sources"
+sudo apt update
+sudo apt install ahl
+```
+
+Fedora 45 (dnf shows the key once and asks; it is the fingerprint below):
+
+```
+sudo curl -sSfo /etc/pki/rpm-gpg/RPM-GPG-KEY-ahl https://jimbambuli.github.io/ahl/ahl.asc
+sudo dnf config-manager addrepo --from-repofile=https://jimbambuli.github.io/ahl/rpm/fedora/ahl.repo
+sudo dnf install ahl
+```
+
+openSUSE Tumbleweed:
+
+```
+sudo curl -sSfo /etc/pki/rpm-gpg/RPM-GPG-KEY-ahl --create-dirs https://jimbambuli.github.io/ahl/ahl.asc
+sudo rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-ahl
+sudo zypper addrepo --refresh https://jimbambuli.github.io/ahl/rpm/tumbleweed/ahl.repo
+sudo zypper install ahl
+```
+
+Arch Linux:
+
+```
+curl -sSf https://jimbambuli.github.io/ahl/ahl.asc | sudo pacman-key --add -
+sudo pacman-key --lsign-key e3c9f85d790483b65e6a921f13d2ca038cf2670c
+curl -sSf https://jimbambuli.github.io/ahl/arch/ahl.conf | sudo tee -a /etc/pacman.conf
+sudo pacman -Syu ahl
+```
+
+Alpine 3.24:
+
+```
+doas wget -P /etc/apk/keys https://jimbambuli.github.io/ahl/apk/ahl.rsa.pub
+echo "v3 https://jimbambuli.github.io/ahl/apk/alpine$(. /etc/os-release; echo ${VERSION_ID%.*})" | doas tee -a /etc/apk/repositories
+doas apk add -U ahl
+```
+
+- The key is the one of the updates (apk's is another, below), `updates` in `data/release-keys.txt`: E3C9 F85D 7904 83B6 5E6A 921F 13D2 CA03 8CF2 670C. For apt it is in `ahl.sources` and counts for this source alone.
+- To get rid of a source again: remove `/etc/apt/sources.list.d/ahl.sources`, `/etc/yum.repos.d/ahl.repo` (openSUSE: `/etc/zypp/repos.d/ahl.repo`), the lines `[ahl]` in `/etc/pacman.conf` or AHL's line in `/etc/apk/repositories`.
+- After an upgrade of Debian or Ubuntu to its next release, remove `ahl.sources` and add it again; on Alpine change the number in AHL's line: `ahl` is another package there.
+
+How they are made: `runtime/make-ahl repositories`, on one machine, from the packages of all distributions in `out/packages` (`repositories check` names the tools it needs; Fedora has them all). The directories
+are signed and go onto the update site (`make-ahl pages` takes them along); the packages stay files of the releases on GitHub.
+
+- A directory names the files at the release's own tag, and a release's files are never removed or replaced: a directory somebody read before the next release still finds its packages.
+  So each release needs its packages in place before the directories (below).
+- apt knows only addresses below its source. `apt/mirrors.txt` (apt-transport-mirror) gives the directories one place and the packages another, so `ahl-android` is there once for Debian and both Ubuntus.
+- dnf and zypper read the same kind of directory. dnf takes the packages' address from it (`xml:base`); zypper does not, so its `ahl.repo` has the releases as the second address, where it looks
+  for what the first lacks. `ahl-android` is there once for both.
+- apk's directory (`Packages.adb`, apk 3) has a rule for the packages' addresses. An Alpine package does not say for which Alpine it is, so `make-ahl packages` names the file after it.
+- pacman knows a second place too (`CacheServer`), but one without the version in it: all of Arch's packages are at the one release with the tag `arch`, under names that have the version.
+- GitHub turns a `~` in a file's name into a dot. The files in `out/repositories/upload` have the names they get there.
+- RPMs are signed themselves too: dnf's default is to check each package (`pkg_gpgcheck`). So are Arch's (pacman's default), with a `.sig` beside each. A `.deb` is covered by the directory's checksum.
+- `1.0.0-beta.2` is `1.0.0~beta.2` for apt, dnf and zypper and `1.0.0beta.2` for pacman, `1.0.0_beta2` for apk: each has it before `rc.1`, and that before `1.0.0`.
+- arm64: the directories take its packages in the same way (`aarch64` beside `x86_64`, apt in the same file), once they are in `out/packages`.
+
+`tests/packages/repositories.sh` tries it all in the VMs, against a GitHub made up in the VM: set up as above, installed, forgeries refused, updated with the system, removed.
+
 ## A release
 
 From a clone of the released state, without uncommitted changes, `VERSION` (`1.0.0-beta.1`, `1.0.0-rc.1`, `1.0.0`) and the metainfo's `<release>` (date; type `development` for a beta or rc, else `stable`) set, tag `vVERSION` (another one: `AHL_TAG`). The keys and what each
@@ -74,13 +141,17 @@ variable means: [signing.md](signing.md).
    and ends if so, or if they do not answer (to make an old release once more: `AHL_RELEASE_PINNED=1`); checks the signatures, looks for code that is not 64-bit (`tools/abis.py`, as every build does) and for paths and
    names of the build machine (`tools/buildpaths.py`); a finding ends it
 4. `runtime/make-ahl sources`
-5. `runtime/make-ahl pages`: the one update site of both architectures. It ends if a part of the other architecture is missing (its installations would
+5. `runtime/make-ahl packages` on each distribution, all results together in `out/packages` of this machine (of `ahl-android` one for each format), then
+   `runtime/make-ahl repositories`. Not again once its files are uploaded: the new signatures make them other files
+6. `runtime/make-ahl pages`: the one update site of both architectures, with the package sources. It ends if a part of the other architecture is missing (its installations would
    lose their updates)
-6. start `out/ahl-x86_64.AppImage` (and `ahl-aarch64.AppImage` on an ARM machine)
-7. a release on GitHub with the state's tag and, from `out/`: for each architecture the AppImage with its `.asc`, `ahl-android-VERSION-ARCH.tar.zst` with its `.sha256` and `.asc`, the packages (`out/packages`, made on each distribution), everything in `sources/`, `ahl-VERSION-pages.tar` and
+7. start `out/ahl-x86_64.AppImage` (and `ahl-aarch64.AppImage` on an ARM machine)
+8. a release on GitHub with the state's tag and, from `out/`: for each architecture the AppImage with its `.asc`, `ahl-android-VERSION-ARCH.tar.zst` with its `.sha256` and `.asc`, everything in `repositories/upload/vVERSION` (the packages), everything in `sources/`, `ahl-VERSION-pages.tar` and
    `ahl-VERSION-pages.tar.sha256`
-8. start the workflow "Publish updates" with the tag: from then on `AppImageUpdate` gets the release. It ends if something published now is missing in the new site. Only now, so that nobody gets an update whose
-   sources are not there yet
+9. the files of `repositories/upload/arch` into the release with the tag `arch`, beside those of the versions before. The first time make it: a release of its own, not the latest one,
+   whose text says that it only holds pacman's files
+10. start the workflow "Publish updates" with the tag: from then on `AppImageUpdate` and the package managers get the release. It ends if something published now is missing in the new site,
+    or if a package its directories name is not at its address or is another file. Only now, so that nobody gets an update whose files or sources are not there yet
 
 ## Licences
 
