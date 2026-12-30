@@ -43,6 +43,7 @@ check_tree() {
 }
 desktop_files() {
   cp $R/data/desktop/$ID.desktop $R/data/desktop/$ID.svg $A/; ln -s $ID.svg $A/.DirIcon
+  sed -i "/^\[Desktop Entry\]$/a X-AppImage-Version=$(cat $T/data/version)" $A/$ID.desktop   # what AppImage managers show and compare
   install -Dm644 $R/data/desktop/$ID.metainfo.xml $A/usr/share/metainfo/$ID.appdata.xml
   sed -i "s|@VERSION@|$(cat $T/data/version)|" $A/usr/share/metainfo/$ID.appdata.xml
   ln -s ahl/own/bin/ahl $A/AppRun   # AHL's command is a program: no shell
