@@ -394,9 +394,9 @@ pages_repositories() {
   grep -q " $RELEASES/$(release_tag)/" $from/packages.sha256 || die "$from is not of the release $(release_tag): make-ahl repositories"
   cp -r $from/. $site/
 }
-# pages_index VERSION: the page
+# pages_index VERSION: the page; its downloads are GitHub's latest release
 pages_index() {
-  sed "/pending/d; s|@VERSION@|$1|g; s|@SITE@|${AHL_UPDATE_URL%/}|g; s|@RELEASE@|$RELEASES/$(release_tag)|g" $R/tools/pages/index.html
+  sed "/pending/d; s|@VERSION@|$1|g; s|@SITE@|${AHL_UPDATE_URL%/}|g; s|@RELEASE@|${RELEASES%/download}/latest/download|g" $R/tools/pages/index.html
 }
 
 # --- sources: the archives beside a release, of every delivered part whose licence asks for its source (tools/sources.py)
