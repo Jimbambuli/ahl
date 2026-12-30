@@ -309,6 +309,8 @@ static void own_uid_is(uid_t r) {   // the shared sandbox: the uid this process 
 
 // Only a zygote's specialization is reported as done (a child zygote's fork: its isolated uid); after it an app gets the kernel's refusal
 static int32_t specializing(void) { return zygote_process && (!specialized || (child_zygote && isolated < 0)); }
+// ... to its end, the context: AOSP sets the capabilities after the uid
+static int32_t before_context(void) { return specializing() || (zygote_process && !in_context); }
 // the native zygote forks with clone3, which the sandbox' filter answers with ENOSYS (its flags are in memory): the same fork by clone, whose flags the filter reads
 int clone3(struct clone_args* a, size_t size, int (*fn)(void*), void* arg) {
     if (NEXT(clone3) == NULL) { errno = ENOSYS; return -1; }
@@ -448,21 +450,21 @@ int setresgid(gid_t r, gid_t e, gid_t s) {
 }
 int setgroups(size_t n, const gid_t* list) {
     int32_t rc = (int32_t)syscall(SYS_setgroups, n, list);
-    if (rc == 0 || errno != EPERM) return rc;
+    if (rc == 0 || errno != EPERM || !before_context()) return rc;
     tell(2, "setgroups refused by the sandbox, reported as done");
     errno = 0;
     return 0;
 }
 int unshare(int flags) {
     int32_t rc = NEXT(unshare)(flags);
-    if (rc == 0 || errno != EPERM || flags != CLONE_NEWNS) return rc;
+    if (rc == 0 || errno != EPERM || flags != CLONE_NEWNS || !before_context()) return rc;
     tell(3, "unshare(CLONE_NEWNS) refused by the sandbox, reported as done");
     errno = 0;
     return 0;
 }
 int mount(const char* src, const char* target, const char* type, unsigned long flags, const void* data) {
     int32_t rc = NEXT(mount)(src, target, type, flags, data);
-    if (rc == 0 || errno != EPERM || target == NULL || strcmp(target, "/") != 0 || flags != (MS_SLAVE | MS_REC)) return rc;
+    if (rc == 0 || errno != EPERM || target == NULL || strcmp(target, "/") != 0 || flags != (MS_SLAVE | MS_REC) || !before_context()) return rc;
     tell(4, "mount(/, MS_SLAVE|MS_REC) refused by the sandbox, reported as done");
     errno = 0;
     return 0;
@@ -515,7 +517,7 @@ int chmod(const char* p, mode_t m) {
 }
 int capset(cap_user_header_t h, const cap_user_data_t d) {
     int32_t rc = (int32_t)syscall(SYS_capset, h, d);   // bionic: a plain system call as well
-    if (rc == 0 || errno != EPERM) return rc;
+    if (rc == 0 || errno != EPERM || !before_context()) return rc;
     // a set with more than the process has (an app's child zygote's, for the uids of its isolated processes, which this sandbox has not): none of it, so that nothing the caller gave up stays
     struct __user_cap_header_struct v = {_LINUX_CAPABILITY_VERSION_3, 0};
     struct __user_cap_data_struct has[2] = {{0}};
