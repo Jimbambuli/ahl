@@ -1695,3 +1695,7 @@ android.app.cts.sysui.StatusBarManagerTest#testShowPowerMenu_hasPermissionRole_s
 
 [named deviation: android.hardware.location.network is declared on every desktop, also without a source of positions, as in the CTS setup (vendor/ahl/hal/README.md)]
 android.app.cts.SystemFeaturesTest#testLocationFeatures
+
+[the desktop decides which window comes to the front: without a click or key of the user before it, it refuses the activation the app asks for (composer3: refused), and Android leaves the active task where it is (ahl.DesktopTasks)]
+android.app.cts.AppTaskTests#testMoveToFront
+android.app.cts.service.ServiceTest#testLruWhenSwitchingBetweenAppsInFreeFormWindows
