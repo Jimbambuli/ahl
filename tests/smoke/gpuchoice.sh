@@ -70,10 +70,10 @@ sh activity force-stop $G; sleep 1; start back $G/.Main; sleep 3; S=$(server $G)
 chk "... it is for the next start ($S), and the other card's allocator ended" "[ '$S' = '$S1' ] && [ $(allocators) = 1 ]"
 
 if [ -n "$GPUCHOICE_S" ]; then
-  rate() { local n=$(applog $PF | grep -c 'perftest: drawn '); start $1 $PF/.Main --ez gl true --ei work ${GPUCHOICE_WORK:-1} --ei swap 0; sleep $GPUCHOICE_S
+  rate() { local n=$(applog $PF | grep -c 'perftest: drawn '); start $1 $PF/.Main --ez gl true --ei work ${GPUCHOICE_WORK:-1} --ei swap 0; sleep $GPUCHOICE_S; spectacle -b -n -f -o $O/rate-$1.png > /dev/null 2>&1   # (with the overlay)
     applog $PF | grep -a 'perftest: drawn ' | tail -n +$((n + 3)) | sed -E 's/.*drawn ([0-9]+) in ([0-9]+) us.*/\1 \2/' | awk -v n="$1" '{f += $1; t += $2} END {printf "time   %s: %.0f frames a second drawn\n", n, f * 1e6 / t}' >> $O/times.txt
     sh activity force-stop $PF; sleep 2; }
-  config put $PF size ${GPUCHOICE_SIZE:-1200x1000}; config put $PF vsync fast
+  config put $PF size ${GPUCHOICE_SIZE:-1200x1000}; config put $PF vsync fast; config put $PF overlay 1
   for r in 1 2; do config put $PF card; rate $R-desktops-card-$r; config put $PF card $OTHER; rate $R-other-card-$r; done; config put $PF card
 fi
 
@@ -88,15 +88,15 @@ if [ -f "$AHL_SETTINGS_APK" ]; then
   under() { awk -v id="$1" '$1 == id {f = NR} f && NR == f + 3 {sub(/^[^ ]+ [^ ]+ /, ""); print; exit}' $O/texts.txt; }   # RING: the lines below its name
   value() { awk -v id="$1" '$1 == id {f = NR; v = $3} f && NR == f + 1 {$1 = $2 = ""; print v $0; exit}' $O/texts.txt; }   # RING: its value and unit
   total() { local f=$O/drm/$1/device/mem_info_vram_total; [ ! -r $f ] || awk '{printf "of %.1f GB", $1 / 2^30}' $f; }   # RENDER-NODE: as the page has it
-  page() { sleep 7; texts; cp $O/texts.txt $O/texts-$R-$1.txt; echo "$1: $(value ring_vram); $(under ring_gpu); $(txt perf_app | tail -1)" >> $O/page.txt; }   # NAME (the broker looks for the drivers' clients every 5 s)
+  page() { sleep 7; texts; cp $O/texts.txt $O/texts-$R-$1.txt; shot page-$R-$1; echo "$1: $(value ring_vram); $(under ring_gpu); $(txt perf_app | tail -1)" >> $O/page.txt; }   # NAME (the broker looks for the drivers' clients every 5 s)
   is() { texts; grep -qF "$(named $1)" <<< "$(under ring_gpu)" && [ -n "$2" ] && grep -qF "$2" <<< "$(value ring_vram)"; }   # SLOT TOTAL
-  none() { texts; [ "$(value ring_gpu | tr -d ' ')" = – ] && [ "$(value ring_vram | tr -d ' ')" = – ] && ! grep -qE 'app [0-9]' <<< "$(under ring_gpu)"; }
+  none() { texts; local r; for r in ring_gpu ring_vram ring_power; do awk -v id=$r '$1 == id {f = NR; v = $3} f && NR == f + 2 {exit !(v == "–" && $0 !~ /app [0-9]/)}' $O/texts.txt || return 1; done; }   # the three without a value (and why: the line after the name)
+  windowless() { ! dumpsys activity activities | grep -q "Task{.*$G"; }
   N1=$(total ${S1##* }) N2=$(total $K2); config put $G card $OTHER; sh activity force-stop $G; sleep 1; start values $G/.Main; window values 1300x1200; open_page performance
   page other; chk "the page's values are the other card's ($(value ring_vram); $(under ring_gpu))" "is $D2 '$N2'"
   config put $G card; page chosen; chk "... also once the desktop's is chosen for the next start ($(value ring_vram); $(under ring_gpu))" "is $D2 '$N2'"
-  TK=$(dumpsys activity activities | grep -oE "Task\\{[^}]*#[0-9]+ [^}]*$G" | grep -oE '#[0-9]+' | head -1 | tr -d '#'); PG=$(pid $G)
-  sh activity stack remove $TK >> $O/drive.txt 2>&1; [ -n "$(pid $G)" ] || sh activity broadcast -n $G/.None > /dev/null 2>&1; page closed
-  chk "its window closed: no values of a card, and the page says so ($(txt perf_app | tail -1))" "none && txt perf_app | grep -qE 'Background process|Not running'"
+  start front $G/.Main; sleep 1; key 4; await 10 windowless; page closed   # (Back: the activity ends, its process stays)
+  chk "its window closed: a background process without values of a card ($(txt perf_app | tail -1))" "[ -n '$(pid $G)' ] && none && txt perf_app | grep -q '^Background process'"
   sh activity force-stop $G; page ended; chk "ended: the same ($(txt perf_app | tail -1))" "none && txt perf_app | grep -q 'Not running'"
   start values2 $G/.Main; page again; chk "started again it is the desktop's ($(value ring_vram); $(under ring_gpu))" "is $D1 '$N1'"
 fi
