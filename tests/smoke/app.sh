@@ -55,6 +55,7 @@ chk "a tap into its text field and typed text arrive" "grep -q 'HELLO text \"abc
 chk "a tap on its button arrives (its click listener)" "grep -q 'HELLO click 1' $O/app.log"
 I=$(uname -m); I=${I/aarch64/arm64}
 chk "its JNI library ($I) from its native library directory" "grep -qE 'HELLO native $I .*add 42 dir /data/app/.*/lib/$I' $O/app.log"
+chk "Parcel.marshall of its Parcel: read back; one with a binder refused, as on a device" "grep -q 'HELLO marshall read back 42 forty-two, with a binder refused yes' $O/app.log"
 chk "its notification reaches NotificationManagerService" "grep -q 'HELLO notified' $O/app.log && grep -qE 'NotificationRecord.*pkg=$P' $O/notification.txt"
 if [ "$MODE" = notify ]; then
   kill $NP 2>/dev/null

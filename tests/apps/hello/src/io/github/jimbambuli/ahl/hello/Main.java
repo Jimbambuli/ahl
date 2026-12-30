@@ -15,6 +15,27 @@ import android.widget.TextView;
 public class Main extends Activity {
     static void log(String s) { System.err.println("HELLO " + s); }
 
+    /** Parcel.marshall of an app's Parcel, which is an RPC Parcel here (patch frameworks/base marshall-an-rpc-parcel): read back; one with a binder refused, as on a device. */
+    static String marshall() {
+        android.os.Parcel p = android.os.Parcel.obtain(), q = android.os.Parcel.obtain(), held = android.os.Parcel.obtain();
+        try {
+            p.writeInt(42);
+            p.writeString("forty-two");
+            byte[] bytes = p.marshall();
+            q.unmarshall(bytes, 0, bytes.length);
+            q.setDataPosition(0);
+            String back = q.readInt() + " " + q.readString();
+            held.writeStrongBinder(new android.os.Binder());
+            String refused;
+            try { held.marshall(); refused = "no"; } catch (RuntimeException e) { refused = "yes"; }
+            return "read back " + back + ", with a binder refused " + refused;
+        } catch (RuntimeException e) {
+            return "failed " + e;
+        } finally {
+            p.recycle(); q.recycle(); held.recycle();
+        }
+    }
+
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         log("onCreate " + getPackageName() + " uid " + Process.myUid() + " pid " + Process.myPid() + " app " + getApplication());
@@ -23,6 +44,10 @@ public class Main extends Activity {
         log("resource overlaid=" + (ov == 0 ? "-" : getString(ov)));
         try { System.loadLibrary("hellojni"); log("native " + Native.abi() + " add " + Native.add(40, 2) + " dir " + getApplicationInfo().nativeLibraryDir); }
         catch (Throwable t) { log("native failed " + t); }
+        // a library linked to eglCreateNativeClientBufferANDROID (arm64.sh: the native bridge's libEGL has it, patch native_bridge_support client-buffer-of-egl)
+        try { System.loadLibrary("helloegl"); log("egl client buffer library loaded"); }
+        catch (Throwable t) { log("egl client buffer library failed " + t); }
+        log("marshall " + marshall());
         if (getIntent().getBooleanExtra("io.github.jimbambuli.ahl.headless", false)) return;
         setTitle("Hello AHL");
         LinearLayout l = new LinearLayout(this);

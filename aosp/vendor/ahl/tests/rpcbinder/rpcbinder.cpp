@@ -89,6 +89,15 @@
  * while the binder is on its way again, and the new one's calls overtake each other: all arrive (patch
  * frameworks/native rpc-oneway-numbering-of-a-new-node).
  *
+ * refused oneway: a oneway call refused for its size, then numbered oneway calls on the same binder: all arrive, in their order (patch
+ * frameworks/native rpc-oneway-number-behind-the-checks).
+ *
+ * appended descriptor: of a Parcel with two descriptors, the range with the second appended to another Parcel: that one reads it back (patch
+ * frameworks/native rpc-append-fd-index).
+ *
+ * frozen callback: a frozen state callback on a proxy of a session is taken and removed, the process goes on (patch frameworks/native
+ * rpc-frozen-callback).
+ *
  * The program has to run where there is no /dev/binder, as the world's processes do.
  *
  * exit 0 if all of that holds; one line per case on stdout.
@@ -112,6 +121,7 @@
 #include <dirent.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 
@@ -618,6 +628,68 @@ bool large(const std::string& dir) {
     printf("rpcbinder large: a reply of %d bytes: %s; of %d bytes, more than the kernel's binder takes: %s; the next call: %s\n", kList,
            list == OK ? "arrived" : "failed", kBeyond, beyond == FAILED_TRANSACTION ? "refused" : "not refused", after == OK ? "answered" : "failed");
     return list == OK && beyond == FAILED_TRANSACTION && after == OK;
+}
+
+// a oneway call refused for its size (beyond kRpcTransactionLimitBytes), then numbered oneway calls on the same binder: all of these arrive, in
+// their order (patch frameworks/native rpc-oneway-number-behind-the-checks; a number taken by the refused call held back every later one)
+bool refusedOneway(const std::string& dir) {
+    constexpr int32_t kTooLarge = 2 * 1024 * 1024, kNotes = 4;
+    Pair p;
+    if (!p.connect(dir, "refused", ahl::kConnections)) return false;
+    Parcel big, reply;
+    big.markForBinder(p.remote);
+    const std::string x(kTooLarge, 'x');
+    const bool filled = big.writeInt32(0) == OK && big.write(x.data(), x.size()) == OK;
+    const status_t refused = p.remote->transact(NOTE, big, &reply, IBinder::FLAG_ONEWAY);
+    bool ok = filled;
+    for (int32_t i = 0; ok && i < kNotes; ++i) ok = send(p.remote, NOTE, i, IBinder::FLAG_ONEWAY);
+    Counts c;
+    for (int32_t i = 0; ok && i < 200 && c.notes < kNotes; ++i) {   // up to 2 s
+        ok = count(p.remote, &c);
+        if (c.notes < kNotes) std::this_thread::sleep_for(10ms);
+    }
+    printf("rpcbinder refused oneway: a oneway call of %d bytes: %s; then %d of %d oneway calls arrived, %s\n", kTooLarge,
+           refused == FAILED_TRANSACTION ? "refused" : "not refused", c.notes, kNotes, c.ordered ? "in order" : "out of order");
+    return ok && refused == FAILED_TRANSACTION && c.notes == kNotes && c.ordered;
+}
+
+// a range of a Parcel appended to another one with fewer descriptors than the whole (a Bundle still parcelled): its descriptor is the one the
+// range held (patch frameworks/native rpc-append-fd-index; the index was the source's last, beyond the target's list)
+bool appendedDescriptor(const std::string& dir) {
+    Pair p;
+    Pipe first, second;
+    if (!p.connect(dir, "append", ahl::kConnections) || !first.make(1) || !second.make(1)) return false;
+    Parcel source, target;
+    source.markForBinder(p.remote);
+    target.markForBinder(p.remote);
+    bool ok = source.writeInt32(1) == OK && source.writeFileDescriptor(first.in.get()) == OK;
+    const size_t start = source.dataPosition();
+    ok = ok && source.writeFileDescriptor(second.in.get()) == OK;
+    ok = ok && target.appendFrom(&source, start, source.dataPosition() - start) == OK;
+    target.setDataPosition(0);
+    const int fd = ok ? target.readFileDescriptor() : -1;
+    struct stat want = {}, got = {};
+    const bool same = fd >= 0 && fstat(second.in.get(), &want) == 0 && fstat(fd, &got) == 0 && want.st_ino == got.st_ino;
+    printf("rpcbinder appended descriptor: the second of two descriptors appended alone: %s\n",
+           same ? "read back" : fd < 0 ? "not readable" : "another file");
+    return same;
+}
+
+// a frozen state callback on a proxy of a session (CameraService's and SensorService's listeners): taken, and removed again, the process goes
+// on (patch frameworks/native rpc-frozen-callback; it aborted)
+bool frozenCallback(const std::string& dir) {
+    struct Frozen : IBinder::FrozenStateChangeCallback {
+        void onStateChanged(const wp<IBinder>&, State) override {}
+    };
+    Pair p;
+    if (!p.connect(dir, "frozen", ahl::kConnections)) return false;
+    const sp<Frozen> callback = sp<Frozen>::make();
+    const status_t added = p.remote->addFrozenStateChangeCallback(callback);
+    const status_t removed = p.remote->removeFrozenStateChangeCallback(callback);
+    const bool answered = send(p.remote, NOTE, 0, 0);
+    printf("rpcbinder frozen callback: added %s, removed %s, the next call %s\n", added == OK ? "ok" : statusToString(added).c_str(),
+           removed == OK ? "ok" : statusToString(removed).c_str(), answered ? "answered" : "failed");
+    return added == OK && removed == OK && answered;
 }
 
 bool withoutSession(const std::string& dir) {
@@ -1581,7 +1653,10 @@ int main(int argc, char** argv) {
     const bool againOk = sentAgain(dir);
     const bool callersOk = callers(dir);
     const bool renewedOk = renewed(dir, false) && renewed(dir, true) && renewedAtOnce(dir);
+    const bool refusedOk = refusedOneway(dir);
+    const bool appendedOk = appendedDescriptor(dir);
+    const bool frozenOk = frozenCallback(dir);
     const bool goneOk = sessionsGone(dir);
     rmdir(dir);
-    return goneOk && onewayOk && onDemandOk && nestedOk && !single && handWrittenOk && withoutSessionOk && largeOk && objectsOk && rootOk && deathOk && againOk && callersOk && renewedOk ? 0 : 1;
+    return goneOk && onewayOk && onDemandOk && nestedOk && !single && handWrittenOk && withoutSessionOk && largeOk && objectsOk && rootOk && deathOk && againOk && callersOk && renewedOk && refusedOk && appendedOk && frozenOk ? 0 : 1;
 }
