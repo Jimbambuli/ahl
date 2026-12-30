@@ -37,6 +37,9 @@ final class DesktopIdle {
     /** the inhibitor's calls and USER_PRESENT in order, off PowerManagerService's threads (a call may take its time) */
     private final ScheduledThreadPoolExecutor inhibits = new ScheduledThreadPoolExecutor(1);
     private static final long AGAIN_S = 10;
+    // Android's keyguard as WindowManager told it last, and USER_PRESENT held up by it (a lock of the user's own, a lost key: their prompt comes after the wake): inhibits' thread only
+    private boolean guarded, guardTold;
+    private String presentOnceUnlocked;
 
     private DesktopIdle(Context ctx) {
         this.ctx = ctx;
@@ -53,6 +56,7 @@ final class DesktopIdle {
         ctx.registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(Context c, android.content.Intent i) { d.goingOff = false; }
         }, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF));
+        d.keyguard();
         d.logind();
         DesktopAlarm.start(ctx);
         d.input();
@@ -306,6 +310,7 @@ final class DesktopIdle {
             toSleep();
             DesktopKey.desktop(locked || saver || sleeping, false);
             presentAtBoot = false;
+            inhibits.execute(() -> presentOnceUnlocked = null);
         } else {
             DesktopKey.beforeWake();
             power.wakeUp(SystemClock.uptimeMillis(), PowerManager.WAKE_REASON_APPLICATION, "ahl: desktop session active");
@@ -329,6 +334,18 @@ final class DesktopIdle {
         });
     }
 
+    private void keyguard() {
+        android.app.KeyguardManager m = ctx.getSystemService(android.app.KeyguardManager.class);
+        m.addKeyguardLockedStateListener(inhibits, on -> {
+            guarded = on; guardTold = true;
+            if (on || presentOnceUnlocked == null) return;
+            String from = presentOnceUnlocked;
+            presentOnceUnlocked = null;
+            present(from);
+        });
+        inhibits.execute(() -> { if (!guardTold) guarded = m.isKeyguardLocked(); });
+    }
+
     private boolean awayDesktop() { return idle || locked || saver || sleeping; }
 
     private synchronized void booted() {
@@ -343,21 +360,23 @@ final class DesktopIdle {
         userPresent("boot completed");
     }
 
-    /** The user is present (display woke, the desktop's lock screen is the only one): ACTION_USER_PRESENT as SystemUI's KeyguardViewMediator sends it, off the callers' threads */
+    /** The user is present (display woke, Android's keyguard gone): ACTION_USER_PRESENT as SystemUI's KeyguardViewMediator sends it, off the callers' threads */
     private static final android.content.Intent USER_PRESENT = new android.content.Intent(android.content.Intent.ACTION_USER_PRESENT)
             .addFlags(android.content.Intent.FLAG_RECEIVER_REPLACE_PENDING | android.content.Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT
                     | android.content.Intent.FLAG_RECEIVER_VISIBLE_TO_INSTANT_APPS);
     private synchronized void userPresent(String from) {
         if (!booted) { presentAtBoot = true; return; }
-        inhibits.execute(() -> {
-            int user = android.app.ActivityManager.getCurrentUser();
-            android.os.Bundle options = android.app.BroadcastOptions.makeBasic()
-                    .setDeferralPolicy(android.app.BroadcastOptions.DEFERRAL_POLICY_UNTIL_ACTIVE)
-                    .setDeliveryGroupPolicy(android.app.BroadcastOptions.DELIVERY_GROUP_POLICY_MOST_RECENT).toBundle();
-            for (int profile : ctx.getSystemService(android.os.UserManager.class).getProfileIdsWithDisabled(user))
-                ctx.sendBroadcastAsUser(USER_PRESENT, android.os.UserHandle.of(profile), null, options);
-            new com.android.internal.widget.LockPatternUtils(ctx).userPresent(user);
-            D.log("broker: desktop idle: " + from + ": the user is present (USER_PRESENT, user " + user + ")");
-        });
+        inhibits.execute(() -> { if (guarded) presentOnceUnlocked = from; else present(from); });
+    }
+
+    private void present(String from) {
+        int user = android.app.ActivityManager.getCurrentUser();
+        android.os.Bundle options = android.app.BroadcastOptions.makeBasic()
+                .setDeferralPolicy(android.app.BroadcastOptions.DEFERRAL_POLICY_UNTIL_ACTIVE)
+                .setDeliveryGroupPolicy(android.app.BroadcastOptions.DELIVERY_GROUP_POLICY_MOST_RECENT).toBundle();
+        for (int profile : ctx.getSystemService(android.os.UserManager.class).getProfileIdsWithDisabled(user))
+            ctx.sendBroadcastAsUser(USER_PRESENT, android.os.UserHandle.of(profile), null, options);
+        new com.android.internal.widget.LockPatternUtils(ctx).userPresent(user);
+        D.log("broker: desktop idle: " + from + ": the user is present (USER_PRESENT, user " + user + ")");
     }
 }
