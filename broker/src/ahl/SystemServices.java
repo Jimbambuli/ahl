@@ -31,7 +31,6 @@ final class SystemServices {
 
     interface Step { void run() throws Throwable; }
 
-    /** The steps of the list in its order on SystemServer's main thread; a failing step is logged and the next ones go on. The native services start before the steps, as init starts them before system_server. */
     /** Packages of hardware the world does not have are hidden (not installed for the user, their data stays) and shown again in a world that has it: those of the uid radio (TeleService, TelephonyProvider; a modem), the camera app and the NFC app (a contactless reader). Runs before ActivityManagerService starts the persistent apps. */
     static void hardwarePackages() throws android.os.RemoteException {
         android.content.pm.PackageManager pm = ctx.getPackageManager();
@@ -56,6 +55,7 @@ final class SystemServices {
     private static final java.util.Set<String> NEEDED = java.util.Set.of("ctx", "zygote", "compat", "installer", "urigrants", "access", "atms", "ams", "power",
             "display", "phase_display", "pms", "users", "setsys", "overlay", "resources", "providers", "content", "alarm", "input", "wms", "locksettings", "ready", "boot");
 
+    /** The steps of the list in its order on SystemServer's main thread; one that fails is logged and the next ones go on, unless it is NEEDED. The native services start before the steps, as init starts them before system_server. */
     static void boot(String list) throws Throwable {
         System.loadLibrary("android_servers");
         List<String> want = new java.util.ArrayList<>();
@@ -583,10 +583,11 @@ final class SystemServices {
             // startSystemUi: no SystemUI; WindowManager binds its keyguard (config_keyguardComponent: AhlDesktopFiles' DesktopKeyguard)
             wm.onSystemUiStarted();
         });
-        // No home activity whose first idle ends the boot (checkFinishBootingLocked -> postFinishBooting): AMS' entry of that path. finishBooting gives phase 1000 and unlocks user 0 if it has no credential; a secured user once DesktopKeyguard verified its credential. AHL: the product's upgrade steps of the settings of an older world.
+        // the product's upgrade steps of the settings of an older world
         steps.put("settingsupgrade", () -> SettingsUpgrade.run(ctx));
         // Android's colors from the desktop's accent color
         steps.put("desktoptheme", () -> DesktopTheme.start(ctx));
+        // No home activity whose first idle ends the boot (checkFinishBootingLocked -> postFinishBooting): AMS' entry of that path. finishBooting gives phase 1000 and unlocks user 0 if it has no credential; a secured user once DesktopKeyguard verified its credential.
         steps.put("boot", () -> {
             // The world starts with the app the user opens, not once a day as a device boots: ActivityManagerService ends processes over config_customizedMaxCachedProcesses from the start, not 10 minutes after unlock. AOSP has the value only as a device config flag, set here.
             call("android.provider.DeviceConfig", "setProperty", new Class<?>[] {String.class, String.class, String.class, boolean.class},
