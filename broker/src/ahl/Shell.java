@@ -139,6 +139,7 @@ final class Shell {
                 int parts = 1;
                 while (parts < a.length && !a[parts].equals("--")) parts++;
                 java.io.File tmp = null;
+                boolean committed = false;   // one that is not is abandoned, as `pm install` does: else what was written stays for days
                 if (a[0].equals("open")) {
                     tmp = new java.io.File("/data/local/tmp/open-" + android.os.Process.myPid());
                     tmp.mkdirs();
@@ -150,7 +151,7 @@ final class Shell {
                             PackageInfo x = pm.getPackageArchiveInfo(f.getPath(), 0);
                             if (x != null && file == null) file = x;
                         }
-                        if (file == null) { log("Failure [INSTALL_PARSE_FAILED_NOT_APK]"); pi.abandonSession(id); return 1; }
+                        if (file == null) { log("Failure [INSTALL_PARSE_FAILED_NOT_APK]"); return 1; }
                         try { have = pm.getPackageInfo(file.packageName, 0); } catch (PackageManager.NameNotFoundException e) { }
                         if (have == null || have.getLongVersionCode() != file.getLongVersionCode() || !java.util.Objects.equals(have.versionName, file.versionName)) {
                             Receiver rc = new Receiver();
@@ -159,11 +160,13 @@ final class Shell {
                                     in.transferTo(o); s.fsync(o);
                                 }
                                 s.commit(rc.sender());
+                                committed = true;
                             }
                             int rs = status(rc.result());
                             if (rs != 0) return rs;
-                        } else pi.abandonSession(id);
+                        }
                     } finally {
+                        if (!committed) pi.abandonSession(id);
                         java.io.File[] l = tmp.listFiles();
                         if (l != null) for (java.io.File f : l) f.delete();
                         tmp.delete();
@@ -180,7 +183,8 @@ final class Shell {
                         }
                     }
                     s.commit(rc.sender());
-                }
+                    committed = true;
+                } finally { if (!committed) pi.abandonSession(id); }
                 return status(rc.result());
             }
             case "uninstall": {
