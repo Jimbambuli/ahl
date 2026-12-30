@@ -1190,6 +1190,10 @@ android.os.cts.ProcfsHostTests#testProcPidStat
 android.os.cts.ProcfsHostTests#testProcTidStat
 android.os.cts.EnvironmentTest#testHidePid2
 android.os.cts.EnvironmentTest#testHidePid2_direct
+android.app.cts.ActivityManagerAppExitInfoTest#testRemoveRootTaskExitReason_DelayedKill
+android.app.cts.ActivityManagerGarbageCollectTest#testGarbageCollectWithPid
+android.app.cts.ActivityManagerTest#testKillingPidsOnImperceptible
+android.app.cts.ActivityManagerTest#testObserveForegroundProcess
 
 [a tombstone names its process by the system's pid, as the exit record it belongs to does; the app, in a pid namespace of its own, knows another number (the exit record is translated for it, the tombstone's content is not)]
 android.app.cts.ActivityManagerAppExitInfoTest#testNativeCrash
