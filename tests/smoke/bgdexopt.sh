@@ -12,8 +12,10 @@ python3 -I $B/deskfake.py gnome $O/bus < $O/desk.ctl > $O/deskfake.log 2>&1 & DF
 exec 7> $O/desk.ctl
 await 5 grep -q '^session ' $O/deskfake.log
 export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n 's/^system //p' $O/deskfake.log) DBUS_SESSION_BUS_ADDRESS=$(sed -n 's/^session //p' $O/deskfake.log)
-rm -rf $O/autostart; mkdir -p $O/autostart
-world_start --setenv AHL_AUTOSTART $O/autostart --setenv AHL_CLI ahl
+rm -rf $O/autostart $O/share.txt; mkdir -p $O/autostart
+rm -rf $O/cgroup; mkdir -p $O/cgroup; echo 100 > $O/cgroup/cpu.weight; echo default 100 > $O/cgroup/io.weight   # a stand-in for the files of the world's systemd scope
+world_start --setenv AHL_AUTOSTART $O/autostart --setenv AHL_CLI ahl --setenv AHL_CGROUP $O/cgroup
+share() { echo "$1 cpu $(cat $O/cgroup/cpu.weight) io $(cat $O/cgroup/io.weight)" >> $O/share.txt; }
 resting() { dumpsys jobscheduler | sed -n 's/^ *mDockIdle: //p' | head -1; }
 hold() { P=$(world_pids '^/apex/com.android.art/bin/artd'); kill -STOP $P; echo "artd $P" >> $O/cmd.txt; }   # the pass, so that what comes next finds it at work however fast the machine
 code() { sh package art dump $1 2>/dev/null | grep -oE '\[status=[^]]*\] \[reason=[^]]*\]' | head -1; }
@@ -33,9 +35,10 @@ sh package install-commit $id >> $O/install.txt 2>&1
 sh package compile -m speed -f $S >> $O/install.txt 2>&1   # as an earlier version of AHL installed it
 { echo "work $(code $W)"; echo "whole $(code $S)"; } > $O/code-installed.txt
 dumpsys jobscheduler > $O/jobs.txt 2>&1; job > $O/job-planned.txt
-# used: opened again and again, until its methods are warm and the process saves the profile by itself (ProfileSaver, 40 s at least)
+# used: opened again and again, until its methods are warm and the process saves the profile by itself (ProfileSaver, 40 s at least). Once a second,
+# as fast as a user may: ActivityManager ends a process whose activities start faster 200 times (rapidActivityLaunch), here before its 40 s
 start work $W/.Main; T0=$SECONDS; n=1
-until has_prof $W || [ $((SECONDS - T0)) -ge 150 ]; do sh activity start-activity -W -f 0x10008000 -n $W/.Main >> $O/cmd.txt 2>&1; n=$((n + 1)); done
+until has_prof $W || [ $((SECONDS - T0)) -ge 150 ]; do sh activity start-activity -W -f 0x10008000 -n $W/.Main >> $O/cmd.txt 2>&1; n=$((n + 1)); sleep 1; done
 echo "work $(prof $W) after $((SECONDS - T0)) s, $n times opened" > $O/prof.txt; sh package dump $W | grep -m1 primaryCpuAbi >> $O/prof.txt
 job > $O/job-active.txt; echo "before the rest $(passes)" > $O/passes.txt
 
@@ -45,12 +48,12 @@ echo lock false >&7; T0=$SECONDS; await 20 stopped 1; echo "back: $(stops) stopp
 kill -CONT $P; await 60 over 1; { echo "back $(passes)"; job; } > $O/job-back.txt
 # a transfer without a window is as an open app
 timeout 60 $T/own/bin/ahl sandbox am config put $A background 120 >> $O/cmd.txt 2>&1
-start mod $M/.Main --es url transfer,finish; sh activity force-stop $W >> $O/cmd.txt 2>&1; waitfor 'MOD transfer runs' 30; sleep 8; echo "transfer $(resting)" > $O/rest.txt
-waitfor 'MOD transfer done' 60; T0=$SECONDS; await 20 eval '[ "$(resting)" = true ]'; echo "no app $(resting) $(dumpsys power | sed -n 's/^ *mWakefulness=//p' | head -1)" >> $O/rest.txt
+start mod $M/.Main --es url transfer,finish; sh activity force-stop $W >> $O/cmd.txt 2>&1; waitfor 'MOD transfer runs' 30; sleep 8; echo "transfer $(resting)" > $O/rest.txt; share transfer
+waitfor 'MOD transfer done' 60; T0=$SECONDS; await 20 eval '[ "$(resting)" = true ]'; echo "no app $(resting) $(dumpsys power | sed -n 's/^ *mWakefulness=//p' | head -1)" >> $O/rest.txt; share rest
 # no app open, the user at the desktop
 await 100 passed 2; echo "no app: $(passes) after $((SECONDS - T0)) s" >> $O/passes.txt; hold
 T0=$(date +%s%N); start hello $H1/.Main & await 20 stopped 2; echo "app opened: $(stops) stopped after $(( ($(date +%s%N) - T0) / 1000000 )) ms" >> $O/passes.txt
-kill -CONT $P; wait $!; await 60 over 2; echo "app open $(resting)" >> $O/rest.txt
+kill -CONT $P; wait $!; await 60 over 2; echo "app open $(resting)" >> $O/rest.txt; share open
 sh activity force-stop $H1 >> $O/cmd.txt 2>&1; T0=$SECONDS   # the last app, for good: the world has 120 s, the pass is held for longer
 await 100 passed 3; echo "again: $(passes) after $((SECONDS - T0)) s" >> $O/passes.txt; hold
 while [ $((SECONDS - T0)) -lt 145 ]; do sleep 1; done; kill -0 $BW 2>/dev/null && echo "held past its time" > $O/end.txt
@@ -79,6 +82,7 @@ chk "the user is back: the job stops at once and is planned again" "grep -qE '^b
 chk "a transfer the user started, without a window, is as an open app: no rest; after it Android rests, its display on ($(tr '\n' ',' < $O/rest.txt))" "grep -qx 'transfer false' $O/rest.txt && grep -qx 'no app true Awake' $O/rest.txt"
 chk "no app open for a minute, the user at the desktop: the background dexopt runs" "within \"\$(time_of 'no app' 2)\" 55 85"
 chk "... an app opens: the job stops at once" "grep -qE '^app opened: 2 stopped after [0-9]{1,3} ms' $O/passes.txt && grep -qx 'app open false' $O/rest.txt"
+chk "the world's share beside the desktop's programs: a tenth without an app, its own again with one ($(tr '\n' ',' < $O/share.txt))" "[ \"\$(tr '\n' , < $O/share.txt)\" = 'transfer cpu 100 io default 100,rest cpu 10 io 10,open cpu 100 io default 100,' ]"
 chk "... the last app closed, a minute later it goes on" "within \"\$(time_of again 3)\" 55 85"
 chk "the world's time without an app (120 s) is over: it stays for the pass and ends by itself after it ($(tr '\n' ',' < $O/end.txt))" "grep -qx 'held past its time' $O/end.txt && grep -qE '^ended [0-9] s' $O/end.txt && grep -q 'broker: nothing to do for 120 s, ends' $O/broker1.log"
 n=$(( $(nproc) / 2 )); chk "dex2oat in the background uses half of the machine's processors ($n)" "grep -aE 'dex2oat64: .*--compilation-reason=bg-dexopt' $O/logcat1.txt > $O/dex2oat.txt && ! grep -avE -- ' -j$n( |\$)' $O/dex2oat.txt"
