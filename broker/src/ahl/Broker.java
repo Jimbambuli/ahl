@@ -158,7 +158,14 @@ final class Broker {
         public void registerForNotifications(String n, android.os.IServiceCallback c) {
             mayFind(n);
             if (Process.isIsolated(callerUid())) throw new SecurityException("isolated app");
-            Objects.requireNonNull(c, "Null callback"); Hals.registerForNotifications(n, c);
+            Objects.requireNonNull(c, "Null callback");
+            String card = n.equals(Hals.ALLOCATOR) ? SystemZygote.AppZygote.cardOf(callerUid()) : null;
+            if (card != null) {   // (never the world's, whose buffers its card may not take)
+                IBinder its = Hals.allocator(card);
+                if (its != null) try { c.onRegistration(n, its); } catch (android.os.RemoteException e) { }   // (the app is gone)
+                return;
+            }
+            Hals.registerForNotifications(n, c);
         }
         public void unregisterForNotifications(String n, android.os.IServiceCallback c) {
             mayFind(n); Objects.requireNonNull(c, "Null callback"); Hals.unregisterForNotifications(n, c);
