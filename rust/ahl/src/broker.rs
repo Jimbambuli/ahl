@@ -109,12 +109,13 @@ fn worlds(o: &Outside) -> Option<Message> {
     let ahl = o.ahl;
     let mut begun = Instant::now();
     let mut pause = Duration::ZERO;
-    let mut hangs = vec![];
+    let mut ends = vec![];
     world(o);
     while !o.ended() {
         let reason = ahl.asked("restart")?;
         let reason = reason.trim_end();
-        let mut tell = reason == "watchdog";
+        let by_itself = reason == "watchdog" || reason == "crash";
+        let mut tell = by_itself;
         if reason == "zygote" {
             // SurfaceFlinger ended (ahl.Hals): without a window, as a device comes back; again and again: ever later, as Hals
             if begun.elapsed() >= Duration::from_secs(240) {
@@ -127,8 +128,11 @@ fn worlds(o: &Outside) -> Option<Message> {
                 return None;
             }
         }
-        if reason == "watchdog" && !again(&mut hangs, Instant::now()) {
-            eprintln!("ahl: the Android services stopped answering {HANGS} times within {} minutes: they start with the next app", WITHIN.as_secs() / 60);
+        if by_itself && !again(&mut ends, Instant::now()) {
+            eprintln!(
+                "ahl: the Android services crashed or stopped answering {ENDS} times within {} minutes: they start with the next app",
+                WITHIN.as_secs() / 60
+            );
             return Some(Message::off());
         }
         if let Err(e) = new_logs(ahl) {
@@ -147,7 +151,7 @@ fn worlds(o: &Outside) -> Option<Message> {
         if reason == "backup" {
             backup(o);
         }
-        if reason != "zygote" && reason != "watchdog" {
+        if reason != "zygote" && !by_itself {
             // asked for in AHL Settings, which is shown again
             let ahl = ahl.clone();
             std::thread::spawn(move || show_starter(&ahl));
@@ -157,14 +161,14 @@ fn worlds(o: &Outside) -> Option<Message> {
     None
 }
 
-const HANGS: usize = 3;
+const ENDS: usize = 3;
 const WITHIN: Duration = Duration::from_secs(15 * 60);
 
-/// Whether another world follows one that hung NOW: not after the third in a short time.
-fn again(hangs: &mut Vec<Instant>, now: Instant) -> bool {
-    hangs.retain(|t| now.duration_since(*t) < WITHIN);
-    hangs.push(now);
-    hangs.len() < HANGS
+/// Whether another world follows one that hung or crashed NOW: not after the third in a short time.
+fn again(ends: &mut Vec<Instant>, now: Instant) -> bool {
+    ends.retain(|t| now.duration_since(*t) < WITHIN);
+    ends.push(now);
+    ends.len() < ENDS
 }
 
 fn world(o: &Outside) {
@@ -221,9 +225,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn hangs_in_a_row_end() {
-        let (start, mut hangs) = (Instant::now(), vec![]);
-        let mut at = |minutes: u64| again(&mut hangs, start + Duration::from_secs(minutes * 60));
+    fn ends_in_a_row_are_the_last() {
+        let (start, mut ends) = (Instant::now(), vec![]);
+        let mut at = |minutes: u64| again(&mut ends, start + Duration::from_secs(minutes * 60));
         assert!(at(0) && at(10)); // two within 15 minutes
         assert!(at(20)); // the first is long ago
         assert!(!at(22)); // three

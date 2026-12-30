@@ -132,6 +132,8 @@ fn start(p: &Paths, all: &mut Preparation) -> Result<Child> {
     classes.push(&all.classes.1);
     c.arg(classes).args(["/system/bin", "ahl.D", "broker"]).arg(p.w.at.run.join("sock"));
 
+    // (of one that crashed: whether this one serves is told by it)
+    let _ = std::fs::remove_file(p.w.at.run.join("sock/shell.sock"));
     let create = |f: &Path| File::create(f).about(f.display());
     dup2(create(&p.v.join("marker"))?, &mut all.numbers.marker).about("the marker")?;
     let alive = create(&p.w.at.run.join("alive.lock"))?;
@@ -167,6 +169,12 @@ fn end(p: &Paths, mut broker: Child, all: Preparation) -> Result<()> {
     if hung && broker.ended().is_some() {
         std::fs::write(p.w.at.run.join("restart"), "watchdog\n").about("restart")?;
         log("the Android services did not answer any more: the world starts anew");
+    }
+    // ... or it crashed, though it served: its end in order takes the socket away
+    let crashed = broker.ended().is_some_and(|e| e.status != 0) && p.w.at.run.join("sock/shell.sock").exists();
+    if crashed && !hung && power.is_empty() {
+        std::fs::write(p.w.at.run.join("restart"), "crash\n").about("restart")?;
+        log("the Android services crashed: the world starts anew");
     }
     let five = || Instant::now() + Duration::from_secs(5);
     // the broker gets SIGTERM, as init sends its services, and 5 s
