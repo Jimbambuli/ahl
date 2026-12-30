@@ -23,6 +23,9 @@ await 10 is $((AT * 1000)) && alarm=yes; cat $A/at > $O/at.txt
 desk lid true; desk mains true; desk sleep true; await 6 eval '[ $(held) = 1 ]'; is $((AT * 1000)) && mains=there; desk sleep false; sleep 2
 desk mains false; desk sleep true; await 6 eval '[ $(held) = 2 ]'; is none && [ "$(cat $A/set)" = none ] && bag=none; desk sleep false; await 5 is $((AT * 1000)) && back=yes; sleep 1
 config put $S wake off > /dev/null; await 5 is none && off=none; config put $S wake on > /dev/null; await 5 is $((AT * 1000)) && on=there
+# the time zone changes: the clock app rings at the same time of the day there, which is another instant
+Z0=$(readlink -f /etc/localtime | sed 's|.*/zoneinfo/||'); Z=America/New_York; ZT=$(TZ=$Z date -d "$(TZ=$Z date +%F) $(date -d @$AT +%H):00" +%s); [ $ZT -gt $(date +%s) ] || ZT=$((ZT + 86400))
+sh alarm set-timezone $Z > /dev/null 2>&1; await 10 is $((ZT * 1000)) && zone=there; sh alarm set-timezone $Z0 > /dev/null 2>&1; await 10 is $((AT * 1000)) && zone=$zone.back
 WKEEP=1 world_stop; WH=$H; cp $O/broker.log $O/broker-1.log; is $((AT * 1000)) && kept=yes; gone
 desktop true; world_start --setenv AHL_ALARM $A; await 60 grep -q 'the computer wakes for the alarm' $O/broker.log && again=yes; is $((AT * 1000)) && again=$again.same
 config put $S wake > /dev/null; await 10 is none && lid=none; config get $S > $O/config2.txt
@@ -34,6 +37,7 @@ chk "an alarm clock does, at its time ($(cat $O/at.txt))" "[ '$alarm' = yes ]"
 chk "asleep with the lid closed on mains: it stays" "[ '$mains' = there ]"
 chk "... on battery: it is gone before the computer sleeps, and back after" "[ '$bag' = none ] && [ '$back' = yes ]"
 chk "the switch: off, on" "[ '$off' = none ] && [ '$on' = there ]"
+chk "another time zone ($Z0, $Z: $ZT): the computer wakes when the alarm rings there, and back" "[ '$zone' = there.back ]"
 chk "the world ends: the alarm still wakes the computer; the next world keeps it" "[ '$kept' = yes ] && [ '$again' = yes.same ]"
 chk "a computer with a lid: off without a choice" "[ '$lid' = none ] && grep -q 'wake=off' $O/config2.txt"
 chk "the alarm is dismissed, soon after the start: nothing wakes the computer" "[ '$dismissed' = none ]"
