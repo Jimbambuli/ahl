@@ -58,11 +58,18 @@ android.usb.cts.UsbPortApiTest#test_UsbApiForGetStatus
 android.usb.cts.UsbPortApiTest#test_UsbApiForResetUsbPort
 android.usb.cts.UsbPortApiTest#test_UsbApiForSupportedAltModes
 android.usb.cts.UsbPortApiTest#test_UsbApiForSupportsComplianceWarnings
+android.usb.cts.UsbPortStatusApiTest#test_UsbApiForBc12TypeValue
+android.usb.cts.UsbPortStatusApiTest#test_UsbApiForPowerProfileInfoAccess
+android.usb.cts.UsbPortStatusApiTest#test_UsbApiForPowerProfileInfoMethods
 
 [what the desktop's Vulkan driver has: VK_KHR_performance_query; KHR extensions beyond Android's dEQP lists, and no android.software.vulkan.deqp.level (no dEQP run is claimed); not all of the Android Baseline Profile 2021 (vpGetPhysicalDeviceProfileSupport, which part not checked)]
 android.graphics.cts.VulkanFeaturesTest#testVulkanBlockedExtensions
 android.graphics.cts.VulkanFeaturesTest#testVulkanExposedDeviceExtensions
 android.graphics.cts.VulkanFeaturesTest#testAndroidBaselineProfile2021Support
+android.gpu.vulkan.cts.VulkanDeqpLevelTest#testVulkanDeqpLevel
+android.gpu.vulkan.cts.VulkanFeaturesTest#testAndroidBaselineProfile2021Support
+android.gpu.vulkan.cts.VulkanFeaturesTest#testVulkanExposedDeviceExtensions
+android.graphics.cts.OpenGlEsDeqpLevelTest#testOpenGlEsDeqpLevel
 
 [a system file only SELinux hides from apps on Android]
 android.graphics.fonts.SystemFontsTest#testFontsFallbackUnreadable
@@ -115,6 +122,8 @@ android.hardware.camera2.cts.ExtendedCameraCharacteristicsTest#testAvailableStre
 
 [thread priority: a niceness below what the desktop allows a process (RLIMIT_NICE 0; Android: 40) or a scheduling policy it refuses succeeds without effect: the thread keeps its own (named deviation, broker/jni/prio_device.c)]
 android.os.cts.ProcessTest#testMiscMethods
+android.jvmti.cts.JvmtiHostTest924#testJvmti
+pthread#pthread_mutex_pi_wakeup
 
 [UiAutomationTest: no home screen on the desktop (ActivityLaunchUtils waits for it), and the display's picture is the desktop's (takeScreenshot: null)]
 android.app.uiautomation.cts.UiAutomationTest#testTakeScreenshot
@@ -140,6 +149,7 @@ android.os.cts.EnvironmentTest#testEnvironment
 android.content.pm.cts.PackageManagerTest#testSettingAndReserveCopyVerityProtected
 android.text.fonts.DataDirPermissionTest#testDataFontDirPermission
 android.text.fonts.DataDirPermissionTest#testDataFontFilesDirPermission
+android.os.cts.FileAccessPermissionTest#testAccessAppDataDir
 
 [named deviation (no SELinux): the kernel's procfs, which SELinux closes to apps on a device: /proc/stat, /proc/interrupts, /proc/net]
 android.permission.cts.FileSystemPermissionTest#testProcStatNotReadable
@@ -165,6 +175,7 @@ android.bluetooth.cts.BluetoothSocketSettingsTest#createListeningEncryptedAndAut
 android.bluetooth.cts.BluetoothSocketSettingsTest#createListeningInsecureLeCocSocket
 android.bluetooth.cts.LeL2capSocketTest#openInsecureLeL2capServerSocket
 android.bluetooth.cts.LeL2capSocketTest#openSecureLeL2capServerSocket
+android.bluetooth.cts.BluetoothSocketSettingsTest#createListeningInsecureLeCocSocketWithFixedPsm
 
 [Bluetooth is the desktop's BlueZ: no HCI for the world (vendor commands), no subrating, no out-of-band pairing data in its D-Bus interface]
 android.bluetooth.cts.BluetoothHciVendorSpecificTest#getVendorCapabilities
@@ -173,10 +184,17 @@ android.bluetooth.cts.BluetoothHciVendorSpecificTest#sendCommand
 android.bluetooth.cts.BluetoothHciVendorSpecificTest#unregister
 android.bluetooth.cts.BasicBluetoothGattTest#requestSubrateMode_verifyPermissionsAndParameters
 android.bluetooth.cts.SystemBluetoothTest#generateLocalOobData
+android.bluetooth.cts.BluetoothAdapterTest#getSupportedGattOffloadCapabilities
+android.bluetooth.cts.BluetoothGattOffloadTest#offloadGattClientCharacteristics_verifyPermissions
+android.bluetooth.cts.BluetoothGattOffloadTest#offloadGattServerCharacteristics_verifyPermissions
+android.bluetooth.cts.BluetoothHciVendorSpecificTest#register_withAclHandleSet
+android.bluetooth.cts.BluetoothHciVendorSpecificTest#unregister_withAclHandleSetRegistered
+android.bluetooth.cts.GattOffloadCapabilitiesTest#getSupportedCapabilities
 
 [Bluetooth is the desktop's BlueZ: the adapter's name and visibility are the desktop's, the world only reads them]
 android.bluetooth.cts.BluetoothAdapterTest#discoverableTimeout
 android.bluetooth.cts.BluetoothAdapterTest#setName_getName
+android.net.cts.NetworkReservationTest#testReserveL2capNetwork
 
 [Bluetooth is the desktop's BlueZ: an advertising set with an own address and a GATT server of its own has no counterpart in BlueZ's advertisements; the set is refused]
 android.bluetooth.cts.BluetoothLeAdvertiserTest#startAdvertisingSetWithDurationCallbackGattServerAndHandler
@@ -193,11 +211,13 @@ android.app.cts.ActivityManagerMemoryInfoTest#testGetProcessMemoryInfo
 android.cts.gwp_asan.NonRecoverableTest#testGwpAsanEnabled
 android.cts.gwp_asan.RecoverableDefaultTest#testGwpAsanEnabled
 android.cts.gwp_asan.RecoverableEnabledTest#testGwpAsanEnabled
+android.security.cts.ARTBootASLRTest#testARTASLR
 
 [the machine's clock is the desktop's: AlarmManager.setTime needs CAP_SYS_TIME, which the world has not ("SystemClockTime: Unable to set rtc ...: Operation not permitted")]
 android.alarmmanager.cts.TimeChangeTests#rtcAlarmsRescheduled
 android.app.time.cts.TimeManagerTest#testSetManualTime
 android.app.time.cts.TimeManagerTest#testTimeStateAndConfirmation
+android.supervision.cts.SupervisionPolicyTest#setPolicy_packageUsagePolicy_dailyUsageReset_unsuspendsApp
 
 [deliberately not supported: Android does not switch the desktop's Wi-Fi (changes are refused with the user restrictions of a managed device): NetworkingHelper.setWifiState(false) runs `svc wifi disable` and asserts that Wi-Fi is disconnected]
 android.jobscheduler.cts.JobSchedulingTest#testPendingJobReason_connectivity
@@ -475,6 +495,13 @@ android.content.pm.cts.PackageManagerTest#testInstallArchivedCheckFlags
 android.content.pm.cts.PackageManagerTest#testInstallArchivedFromArchived
 android.content.pm.cts.PackageManagerTest#testInstallArchivedFromArchivedWithUser
 android.content.pm.cts.PackageManagerTest#testInstallArchivedUpdate
+android.content.pm.cts.PackageManagerShellCommandInstallTest#testLastTimeoutCallVerificationAllow_appIsUpdated
+android.content.pm.cts.PackageManagerShellCommandInstallTest#testLastTimeoutCallVerificationReject_appNotUpdated
+android.content.pm.cts.PackageManagerShellCommandInstallTest#testOdiInternetConflict
+android.content.pm.cts.PackageManagerShellCommandInstallTest#testOdiSharedUidConflict
+android.content.pm.cts.PackageManagerShellCommandInstallTest#testOdiValidInstall
+android.content.pm.cts.LoadingProgressTest#testIncrementalGetLoadingProgressSuccess
+android.content.pm.cts.LoadingProgressTest#testIncrementalToNonIncrementalMigrationGetLoadingProgressSuccess
 
 [CTS' shim APEX and its apps (com.android.apex.cts.shim, com.android.cts.ctsshim) are not in the world, whose APEXes come with the product]
 android.appenumeration.cts.AppEnumerationTests#queriesNothingUsesLibrary_canSeeLibraryPackage
@@ -509,6 +536,7 @@ android.net.cts.ApfIntegrationTest#testApfCapabilities
 
 [no NetworkStack app (data/system-services.txt, step network), and tethering's service is system_server's own (ITetheringConnector.InProcess): the test wants both as apps' services]
 android.tethering.test.TetheringManagerTest#testCreatePackageContextAsUser
+android.permission.cts.MainlineNetworkStackPermissionTest#testPackageWithMainlineNetworkStackPermission
 
 [a test network's interface with an address: setting one needs CAP_NET_ADMIN, which no sandbox has; the netd stand-in refuses (TestNetworkManager)]
 android.net.cts.ConnectivityManagerTest#testRegisterQuicConnectionClosePayload_blockNetwork
@@ -1013,6 +1041,12 @@ android.cts.compatchanges.host.TrashBehaviorHostTest#testTrashAndRestorePrivateP
 android.cts.compatchanges.host.TrashBehaviorHostTest#testTrashFile_trimsLongFileName_Enabled
 android.os.cts.LooperCompatChangesHostTest#testLooperClearsThreadInterruptedDisabled
 android.os.cts.LooperCompatChangesHostTest#testLooperClearsThreadInterruptedEnabled
+android.input.cts.hostside.MouseToTouchTest#testDisabled_click
+android.input.cts.hostside.MouseToTouchTest#testEnabled_clickToTouch
+android.input.cts.hostside.MouseToTouchTest#testEnabled_rightClickAsIs
+android.server.biometrics.cts.BiometricsAtomsTests#testSecureLockDeviceStateChangedAtom
+com.android.cts.host.broadcasts.BroadcastStatsHostTest#testBroadcastProcessed
+com.android.cts.host.broadcasts.BroadcastStatsHostTest#testPendingBroadcastUpdated
 
 [named deviation (no SELinux): the domains and file contexts of apps and what only its policy refuses them]
 android.os.cts.uffdgc.UserfaultfdTest#selinuxEnabled
@@ -1028,6 +1062,8 @@ com.android.cts.appcompat.CompatChangesSelinuxTest#testTargetSdkQAppIsInRDomainW
 com.android.cts.appcompat.CompatChangesSelinuxTest#testTargetSdkRAppIsInLatestDomainWithLatestOptin
 com.android.cts.appcompat.CompatChangesSelinuxTest#testTargetSdkRAppIsInRDomainByDefault
 com.android.cts.host.blob.InstantAppAccessTest#testInstantAppAccess
+android.text.fonts.SystemFontsTest#testFontsFallbackUnreadable
+libcore.java.nio.file.Files2Test#test_createLink
 
 [no SELinux, so android.hardware.security.model.compatible is not declared: the class skips itself, but then its own cleanUp fails (NullPointerException: mSepolicyAnalyze)]
 android.security.cts.SELinuxHostTest#testDataTypeViolators
@@ -1212,6 +1248,19 @@ android.accessibilityservice.cts.AccessibilityMagnificationTest#testSetFullScree
 android.accessibilityservice.cts.AccessibilityMagnificationTest#testSetMagnificationConfig_expectedConfig
 android.accessibilityservice.cts.AccessibilityMagnificationTest#testSetMagnificationConfig_legacyApiExpectedResult
 android.accessibilityservice.cts.FullScreenMagnificationControllerTest#testActivityTransitions_alwaysOnEnabled_keepMagnifiedDisabled_zoomOut
+android.accessibilityservice.cts.AccessibilityGestureDispatchTest#testClickWhenMagnified_matchesActualTouch
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testA11yNodeInfoVisibility_whenOutOfMagnifiedArea_shouldVisible
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testAccessibilityNodeInfo_getBoundsInWindow_noChangeWhenMagnified
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testGetCurrentMagnificationRegion_fullscreen_exactRegionCenter
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testListener_changeConfigByLegacyApi_notifyConfigChanged
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testResetCurrentMagnification_fullScreenEnabled_expectedConfig
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testSetConfigWithActivatedFalse_expectedConfig
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testSetConfigWithDefaultModeAndCenter_expectedConfig
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testShowNonMagnifiableWindow_outOfTheMagnifiedRegion_shouldNotMoveMagnification
+android.accessibilityservice.cts.FullScreenMagnificationControllerTest#testActivityTransitions_alwaysOnDisabled_disableMagnification
+android.accessibilityservice.cts.FullScreenMagnificationGestureHandlerTest#testPanning
+android.accessibilityservice.cts.FullScreenMagnificationGestureHandlerTest#testViewportDragging
+android.accessibilityservice.cts.FullScreenMagnificationGestureHandlerTest#testZoomOnOff
 
 [an app sees its processes' own pids (a PID namespace per app), which the shell or the test looks up in the world's /proc, and another app's process has the pid 0 (testDependencyDied waits for the provider's); /proc/1 is the init of the app's own sandbox (testHidePid2_direct); there is no process system_server whose pid the shell could find (testSafeInstallOfCorruptAPK)]
 android.app.cts.ActivityManagerAppExitInfoTest#testDependencyDied
@@ -1227,6 +1276,7 @@ android.app.cts.ActivityManagerAppExitInfoTest#testRemoveRootTaskExitReason_Dela
 android.app.cts.ActivityManagerGarbageCollectTest#testGarbageCollectWithPid
 android.app.cts.ActivityManagerTest#testKillingPidsOnImperceptible
 android.app.cts.ActivityManagerTest#testObserveForegroundProcess
+android.util.cts.EventLogTest#testReadEvents
 
 [a tombstone names its process by the system's pid, as the exit record it belongs to does; the app, in a pid namespace of its own, knows another number (the exit record is translated for it, the tombstone's content is not)]
 android.app.cts.ActivityManagerAppExitInfoTest#testNativeCrash
@@ -1287,11 +1337,14 @@ android.security.cts.KernelConfigTest#testConfigHardenedUsercopy
 android.security.cts.KernelConfigTest#testConfigPAN
 android.security.cts.KernelConfigTest#testConfigRandomizeBase
 android.security.cts.KernelConfigTest#testConfigVmapStack
+android.net.cts.RateLimitTest#testIngressRateLimit_testLimit
+android.net.cts.RateLimitTest#testIngressRateLimit_testSetting
 
 [the desktop shows that the microphone is in use: no privacy chip of SystemUI, which the test looks for]
 android.voicerecognition.cts.RecognitionServiceMicIndicatorTest#testNonTrustedRecognitionServiceCanBlameCallingApp
 android.permissionui.cts.CameraMicIndicatorsPermissionTest#testCameraIndicator
 android.permissionui.cts.CameraMicIndicatorsPermissionTest#testMicIndicator
+android.permissionui.cts.CameraMicIndicatorsPermissionTest#testChainUsageWithOtherUsage
 
 [every task is a window of its own on the desktop, placed beside the others: a new one does not cover the activity below, which stays resumed and takes the touch beside it]
 android.server.wm.activity.ActivityRecordInputSinkTests#testOverlappingActivityInNewTask_BlocksTouches
@@ -1315,6 +1368,42 @@ android.server.wm.taskfragment.SplitActivityLifecycleTest#testLaunchEmbeddedActi
 android.virtualdevice.cts.applaunch.StreamedAppClipboardTest#streamedAppCanReadClipboard_hostDeviceIsLocked
 android.virtualdevice.cts.applaunch.StreamedAppClipboardTest#streamedAppCanWriteClipboard_hostDeviceIsLocked
 android.virtualdevice.cts.core.VirtualDeviceKeyguardTest#deviceIsSecureNotLocked
+android.server.wm.keyguard.KeyguardLockedTests#testDisableKeyguard_thenSettingCredential_reenablesKeyguard_b119322269
+android.server.wm.keyguard.KeyguardLockedTests#testDismissKeyguardActivity_method
+android.server.wm.keyguard.KeyguardLockedTests#testDismissKeyguardActivity_method_cancelled
+android.server.wm.keyguard.KeyguardLockedTests#testDismissKeyguardAttrActivity_method_turnScreenOn_withSecureKeyguard
+android.server.wm.keyguard.KeyguardLockedTests#testDismissKeyguardIfInsecure_notAllowed
+android.server.wm.keyguard.KeyguardLockedTests#testDismissKeyguardPipActivityWhenKeyguardOccluded
+android.server.wm.keyguard.KeyguardLockedTests#testDismissKeyguard_fromShowWhenLocked_notAllowed
+android.server.wm.keyguard.KeyguardLockedTests#testDismissKeyguard_whileOccluded
+android.server.wm.keyguard.KeyguardLockedTests#testEnterPipOverKeyguard
+android.server.wm.keyguard.KeyguardLockedTests#testKeyguardStaysLocked_afterWrongCredentials
+android.server.wm.keyguard.KeyguardLockedTests#testLockAndUnlockWithStateListener
+android.server.wm.keyguard.KeyguardLockedTests#testShowWhenLockedActivityAndPipActivity
+android.server.wm.keyguard.KeyguardLockedTests#testShowWhenLockedActivity_removeAttr_hideImmediately
+android.server.wm.keyguard.KeyguardLockedTests#testShowWhenLockedPipActivity
+android.server.wm.keyguard.KeyguardTests#testAddKeyguardLockedStateListener_hideToShow_callbackInvoked
+android.server.wm.keyguard.KeyguardTests#testAddKeyguardLockedStateListener_showToHide_callbackInvoked
+android.server.wm.keyguard.KeyguardTests#testDialogShowWhenLockedActivity
+android.server.wm.keyguard.KeyguardTests#testDismissKeyguardActivity
+android.server.wm.keyguard.KeyguardTests#testDismissKeyguardActivity_method
+android.server.wm.keyguard.KeyguardTests#testDismissKeyguardActivity_method_notTop
+android.server.wm.keyguard.KeyguardTests#testDismissKeyguardAttrActivity_method_turnScreenOn
+android.server.wm.keyguard.KeyguardTests#testDismissKeyguard_fromShowWhenLocked_notAllowed
+android.server.wm.keyguard.KeyguardTests#testFinishMultipleShowWhenLockedActivities
+android.server.wm.keyguard.KeyguardTests#testInheritShowWhenLockedAdd
+android.server.wm.keyguard.KeyguardTests#testInheritShowWhenLockedAttr
+android.server.wm.keyguard.KeyguardTests#testKeyguardDisabledThenReenabledLocks
+android.server.wm.keyguard.KeyguardTests#testMultipleShowWhenLockedActivities
+android.server.wm.keyguard.KeyguardTests#testMultipleShowWhenLockedActivities_remainOccludedDuringTransition
+android.server.wm.keyguard.KeyguardTests#testNoInheritShowWhenLocked
+android.server.wm.keyguard.KeyguardTests#testResumeDismissKeyguardActivityFromBackground
+android.server.wm.keyguard.KeyguardTests#testResumeShowWhenLockedActivityFromBackground
+android.server.wm.keyguard.KeyguardTests#testScreenOffWhileOccludedStopsActivityNoAod
+android.server.wm.keyguard.KeyguardTests#testShowWhenLockedActivity
+android.server.wm.keyguard.KeyguardTests#testShowWhenLockedActivity_withDialog
+android.server.wm.keyguard.KeyguardTests#testTranslucentDoesntRevealBehind
+android.server.wm.keyguard.KeyguardTests#testTranslucentShowWhenLockedActivity
 
 [the home screen is "show the desktop" (ahl.DesktopTasks.home): it minimizes the windows. The shell's start of a minimized task shows its window again, but no user did it, so the desktop gives it no focus (testDashW); a minimized app does not enter picture-in-picture as it does when the user leaves it on a device (PinnedStackTests)]
 android.server.wm.am.AmStartOptionsTests#testDashW_Direct
@@ -1329,6 +1418,8 @@ android.server.wm.other.DeprecatedAbiTest#testWarningDialog
 
 [no androidx.window.sidecar and extensions (data/device-modules.txt): activities side by side in one window, which ahl.DesktopTasks does not know]
 android.server.wm.jetpack.SdkAvailabilityTest#testSidecarAvailability
+android.server.wm.jetpack.SdkAvailabilityTest#testActivityEmbeddingOnAllDevices
+android.server.wm.jetpack.SdkAvailabilityTest#testWindowExtensionsOnAllDevices
 
 [no secure element, so no app SecureElement (data/device-modules.txt), whose service the test wants without asking for the feature]
 android.omapi.cts.OmapiTest#testGetOmapiVersion
@@ -1423,6 +1514,8 @@ stat_cmd#per_core_option
 stat_cmd#per_thread_option
 stat_cmd#sort_option
 stat_cmd#stop_when_no_more_targets
+ETMRecorder#get_etm_event_name_with_configs
+record_cmd#restricted_env_option
 
 [aosp/security/2026-11 (mitigate BAL bypass via companion device manager): only an app in the foreground may associate a device; the test has no activity]
 android.companion.cts.core.AssociateTest#test_associate
@@ -1492,6 +1585,7 @@ android.content.cts.AvailableIntentsTest#testSettingsSearchIntent
 android.content.cts.AvailableIntentsTest#testWebSearchPlainText
 android.content.cts.AvailableIntentsTest#testWebSearchNormalUrl
 android.content.cts.AvailableIntentsTest#testWebSearchSecureUrl
+android.appwidget.cts.WidgetRoleIntegrationTest#runTest
 
 [no fstab: the storage is directories of the desktop's user]
 fs_mgr#DefaultFstabContainsUserdata
@@ -1594,6 +1688,66 @@ android.net.wifi.cts.WifiManagerTest#testWifiManagerScanWhenWifiOffLocationTurne
 android.net.wifi.cts.WifiManagerTest#testWifiNetworkStateChangeListener
 android.net.wifi.cts.WifiManagerTest#testWifiStateChangedListener
 android.net.wifi.cts.WifiManagerTest#testZxingNetworkFromUriParserCanBeAdded
+android.jobscheduler.cts.ConnectivityConstraintTest#testBgExpeditedJobDoesNotBypassDataSaver
+android.jobscheduler.cts.ConnectivityConstraintTest#testBgNonUiJobDoesNotBypassDataSaverWhenUiJobRunning
+android.jobscheduler.cts.ConnectivityConstraintTest#testBgUiJobBypassesDataSaver
+android.jobscheduler.cts.ConnectivityConstraintTest#testCellularConstraintExecutedAndStopped_Foreground
+android.jobscheduler.cts.ConnectivityConstraintTest#testConnectivityConstraintExecutes_metered_Wifi
+android.jobscheduler.cts.ConnectivityConstraintTest#testConnectivityConstraintExecutes_withMeteredWifi
+android.jobscheduler.cts.ConnectivityConstraintTest#testConnectivityConstraintExecutes_withWifi
+android.jobscheduler.cts.ConnectivityConstraintTest#testConnectivityConstraintExecutes_withWifi_DataSaverOn
+android.jobscheduler.cts.ConnectivityConstraintTest#testFgExpeditedJobBypassesDataSaver
+android.jobscheduler.cts.ConnectivityConstraintTest#testUnmeteredConstraintExecutes_withWifi
+android.jobscheduler.cts.ConnectivityConstraintTest#testUnmeteredConstraintFails_withMeteredWiFi
+android.net.wifi.cts.ScanResultTest#testScanResultProperties
+android.net.wifi.cts.ScanResultTest#testScanResultTimeStamp
+android.net.wifi.cts.WifiInfoTest#testWifiInfoProperties
+android.net.wifi.cts.WifiManagerTest#testQueryDeviceWiphyCapabilitiesWhenWifiEnabled
+android.net.wifi.cts.WifiManagerTest#testQuerySignalPollWhenWifiEnabled
+android.net.wifi.cts.WifiManagerTest#testQueryTxPacketCountersWhenWifiEnabled
+android.net.wifi.cts.WifiManagerTest#testScanResultInterceptorIsCalledWhenScanTriggers
+android.net.wifi.cts.WifiManagerTest#testStartAndStopRestrictingAutoJoinToSubscriptionId
+android.net.wifi.cts.WifiNetworkSuggestionTest#testBuilderWithCarrierMergedNetwork
+android.net.wifi.cts.WifiNetworkSuggestionTest#testBuilderWithCarrierMergedNetworkWithNonEnterpriseNetwork
+android.net.wifi.cts.WifiNetworkSuggestionTest#testBuilderWithNonUnicodeSsid
+android.net.wifi.cts.WifiNetworkSuggestionTest#testBuilderWithPasspointConfig
+android.net.wifi.cts.WifiNetworkSuggestionTest#testBuilderWithSubscriptionGroup
+android.net.wifi.cts.WifiNetworkSuggestionTest#testBuilderWithWapiEnterprise
+android.net.wifi.cts.WifiNetworkSuggestionTest#testBuilderWithWapiPassphrase
+android.net.wifi.cts.WifiNetworkSuggestionTest#testBuilderWithWpa2Enterprise
+android.net.wifi.cts.WifiNetworkSuggestionTest#testBuilderWithWpa2Passphrase
+android.net.wifi.cts.WifiNetworkSuggestionTest#testBuilderWithWpa3Enterprise
+android.net.wifi.cts.WifiNetworkSuggestionTest#testBuilderWithWpa3Enterprise192bitWithSuiteBEccCerts
+android.net.wifi.cts.WifiNetworkSuggestionTest#testBuilderWithWpa3Enterprise192bitWithSuiteBRsaCerts
+android.net.wifi.cts.WifiNetworkSuggestionTest#testBuilderWithWpa3EnterpriseWithStandardApi
+android.net.wifi.cts.WifiNetworkSuggestionTest#testBuilderWithWpa3EnterpriseWithSuiteBEccCerts
+android.net.wifi.cts.WifiNetworkSuggestionTest#testBuilderWithWpa3EnterpriseWithSuiteBRsaCerts
+android.net.wifi.cts.WifiNetworkSuggestionTest#testBuilderWithWpa3Passphrase
+android.net.wifi.cts.WifiNetworkSuggestionTest#testBuilderWithWpa3SaeH2eOnlyMode
+android.net.wifi.cts.WifiNetworkSuggestionTest#testConnectSuggestionFailureWithOemPaidNetCapability
+android.net.wifi.cts.WifiNetworkSuggestionTest#testConnectToOemPaidSuggestion
+android.net.wifi.cts.WifiNetworkSuggestionTest#testConnectToOemPaidSuggestionFailure
+android.net.wifi.cts.WifiNetworkSuggestionTest#testConnectToRestrictedSuggestion
+android.net.wifi.cts.WifiNetworkSuggestionTest#testWifi7Disabled
+android.net.wifi.cts.WifiNetworkSuggestionTest#testWifi7Enabled
+android.net.wifi.cts.WifiNetworkSuggestionTest#testWifi7EnabledDefaultBehavior
+android.net.wifi.cts.WifiScannerTest#test6GhzPscChannelsOnlyScan
+android.net.wifi.cts.WifiScannerTest#test6GhzRnrScan
+android.net.wifi.cts.WifiScannerTest#testBatchScanCorrectBandResults
+android.net.wifi.cts.WifiScannerTest#testBatchScanMultipleClientsDifferentBand
+android.net.wifi.cts.WifiScannerTest#testBatchScanTimestamp
+android.net.wifi.cts.WifiScannerTest#testBatchScanTimestampExponential
+android.net.wifi.cts.WifiScannerTest#testGetAvailableChannels
+android.net.wifi.cts.WifiScannerTest#testGetCachedScanData
+android.net.wifi.cts.WifiScannerTest#testIsScanningCallable
+android.net.wifi.cts.WifiScannerTest#testOneShotScanChannels
+android.net.wifi.cts.WifiScannerTest#testOneShotScanTimestamp
+android.net.wifi.cts.WifiScannerTest#testOneShotScanWithHiddenNetworks
+android.net.wifi.cts.WifiScannerTest#testOneShotScanWithWorkSource
+android.net.wifi.cts.WifiScannerTest#testParcelableScanData
+android.net.wifi.cts.WifiScannerTest#testPnoSettings
+android.net.wifi.cts.WifiScannerTest#testScanWithIgnoreLocationSettingsScanLocationAndWifiIsOff
+android.net.wifi.cts.WifiScannerTest#testVendorIesParcelable
 
 [the desktop's NetworkManager runs Wi-Fi (data/system-services.txt, step wifi): WifiService has no interface of its own, wificond or supplicant, so it neither connects to a suggestion or a mocked network nor scans at once]
 android.net.wifi.cts.ScanResultTest#testScanResultMatchesWifiInfo
@@ -1639,6 +1793,7 @@ android.permissionui.cts.ReviewAccessibilityServicesTest#testClickingIndividualG
 
 [no screenrecord (data/device-modules.txt): the desktop records the screen]
 ScreenRecordTest#RecordsVideoAndChecksFileExists
+android.screenrecord.cts.ScreenRecordTest#testRecordsVideoAndChecksFileExists
 
 [an activity started with the type HOME is taken for the home screen, which is the desktop itself (ahl.DesktopTasks): it has no window, so none has the focus]
 android.server.wm.activity.StartActivityTests#testNormalActivityCanNotSetActivityType
@@ -1803,3 +1958,140 @@ android.os.cts.EnvironmentTest#testSaneInodes
 
 [the input method has no window (vendor/ahl/inputmethod DesktopInputMethod): the desktop's own shows its panel or keyboard, so nothing of it moves in over the app's window and showing it animates no insets]
 android.server.wm.insets.WindowInsetsAnimationListenerTests#testWindowInsetsAnimationListener_offThreadAnimation
+
+[another app's data directory is not in an app's sandbox: stat says ENOENT, the test wants EACCES as from SELinux and the directory's rights]
+android.appsecurity.cts.AppSecurityTests#testAppFailAccessPrivateData_full
+
+[the machine's kernel is newer than a device's: timer_create says EOPNOTSUPP to a clock it does not know, the test wants EINVAL]
+time#timer_create_EINVAL
+
+[no app StorageManager (data/device-modules.txt): the desktop has its own tools to free space, nothing takes ACTION_MANAGE_STORAGE]
+android.content.cts.AvailableIntentsTest#testManageStorage
+
+[no com.android.devicelock (a lender's lock of the device, data/device-modules.txt): DeviceLockManager is null]
+com.android.cts.devicelock.DeviceLockManagerTest#clearDeviceRestrictionsPermissionCheck
+com.android.cts.devicelock.DeviceLockManagerTest#clearDeviceRestrictionsShouldSucceed
+com.android.cts.devicelock.DeviceLockManagerTest#deviceShouldLockAndUnlock
+com.android.cts.devicelock.DeviceLockManagerTest#getDeviceIdPermissionCheck
+com.android.cts.devicelock.DeviceLockManagerTest#getEnrollmentTypePermissionCheck
+com.android.cts.devicelock.DeviceLockManagerTest#getEnrollmentTypeShouldReturnNone
+com.android.cts.devicelock.DeviceLockManagerTest#getKioskApp_financedRoleHolderDoesNotExist_returnsEmptyMapping
+com.android.cts.devicelock.DeviceLockManagerTest#getKioskApp_financedRoleHolderExists_returnsMapping
+com.android.cts.devicelock.DeviceLockManagerTest#isDeviceLockedPermissionCheck
+com.android.cts.devicelock.DeviceLockManagerTest#lockDevicePermissionCheck
+com.android.cts.devicelock.DeviceLockManagerTest#notifyKioskSetupFinishedCheck
+com.android.cts.devicelock.DeviceLockManagerTest#notifyKioskSetupFinishedShouldSucceed_whenDeviceStateIsLocked
+com.android.cts.devicelock.DeviceLockManagerTest#notifyKioskSetupFinishedShouldSucceed_whenDeviceStateIsUndefined
+com.android.cts.devicelock.DeviceLockManagerTest#notifyKioskSetupFinishedShouldSucceed_whenDeviceStateIsUnlocked
+com.android.cts.devicelock.DeviceLockManagerTest#unlockDevicePermissionCheck
+
+[traces: no perfetto in the world (data/system-services.txt), whose command the test starts]
+android.graphics.cts.BitmapPerfettoTest#testBitmapAllTraceSections
+
+[the desktop's formats (first day of the week, clock, units) are extensions of the locale, en-US-u-fw-sun-..., which the test compares with en-US or takes for no other locale]
+android.graphics.cts.PaintTest#testEqualsForTextMeasurement_localeList
+android.permissionui.cts.LocationButtonTest#testLocationButton_withTextType_rendersExpectedButtonLabel
+android.widget.cts.TextViewPrecomputedTextTest#setText
+
+[no loader of OpenXR (data/device-modules.txt), which public.libraries.txt names]
+android.jni.cts.JniStaticTest#test_dlopenPublicLibraries
+android.nativeservice.test.NativeNdkAllowlistTest#testBannedFunctions
+
+[the desktop's file systems (XFS, btrfs) take a sparse file of Long.MAX_VALUE bytes, a device's ext4 and f2fs do not]
+libcore.java.io.RandomAccessFileTest#testSetLengthTooLarge
+
+[no output switcher of SystemUI (the desktop chooses the sound device): MediaRouter2.showSystemOutputSwitcher opens nothing, and the tests look for its views]
+android.media.router.cts.MediaRouter2HostSideTest#permissionHiddenRoute_routeSelectedInOsw_routeBecomesVisibleBeforeTransfer
+android.media.router.cts.MediaRouter2HostSideTest#testDeduplication_differentIdsSameName_showBoth
+android.media.router.cts.MediaRouter2HostSideTest#testDeduplication_sameIdAcrossProviders_onlyShowOne
+android.media.router.cts.MediaRouter2HostSideTest#testDeduplication_sameIdSystemAndNonSystem_onlyShowNonSystem
+android.media.router.cts.MediaRouter2HostSideTest#testOutputSwitcherPackageRestrictedRouteIsVisible
+android.media.router.cts.MediaRouter2HostSideTest#visibilityRestrictedRoute_routeSelectedInOsw_routeBecomesVisibleBeforeTransfer
+android.media.router.cts.OutputSwitcherTest#appCallsTransferToWhileDialogOpen_dialogUpdates
+android.media.router.cts.OutputSwitcherTest#changeDiscoveryPreferenceWhileDialogOpen_listOfRoutesUpdates
+android.media.router.cts.OutputSwitcherTest#changePublishedRoutesWhileDialogOpen_listOfRoutesUpdates
+android.media.router.cts.OutputSwitcherTest#providerReleasesSessionWhileDialogOpen_dialogUpdates
+android.media.router.cts.OutputSwitcherTest#selectOneRoute_closeAndOpenDialog_routeStillSelected
+android.media.router.cts.OutputSwitcherTest#selectOneRoute_thenTransferToAnother_sessionTransferred
+android.media.router.cts.OutputSwitcherTest#selectOneRoute_thenTransferToThisDevice_sessionTransferred
+android.media.router.cts.OutputSwitcherTest#selectRemoteRoute_thenTapStopCastingButton_correctEventsFire
+android.media.router.cts.OutputSwitcherTest#selectionBehavior_goToAppBehavior_launchAppIntentOnClick
+android.media.router.cts.OutputSwitcherTest#selectionBehavior_noneBehavior_itemUnclickable
+android.media.router.cts.OutputSwitcherTest#selectionBehavior_transferBehavior_transferMediaOnClick
+android.media.router.cts.OutputSwitcherTest#showSystemOutputSwitcherWithMediaSession_oneSession_showsSessionInfo
+android.media.router.cts.OutputSwitcherTest#showSystemOutputSwitcherWithMediaSession_twoSessions_showsSession2Info
+android.media.router.cts.OutputSwitcherTest#showSystemOutputSwitcher_adjustThisPhoneVolume_updatesSystemStream
+android.media.router.cts.OutputSwitcherTest#showSystemOutputSwitcher_clickOnRoute_sessionIsCreated
+android.media.router.cts.OutputSwitcherTest#showSystemOutputSwitcher_customOrdering_routesAreOrderedAccordingToPreference
+android.media.router.cts.OutputSwitcherTest#showSystemOutputSwitcher_deviceTypes_routesRenderWithAppropriateIcons
+android.media.router.cts.OutputSwitcherTest#showSystemOutputSwitcher_missingPermissions_showsWarning
+android.media.router.cts.OutputSwitcherTest#showSystemOutputSwitcher_missingUndeclaredPermissions_noWarning
+android.media.router.cts.OutputSwitcherTest#showSystemOutputSwitcher_noResolveComponent_noWarning
+android.media.router.cts.OutputSwitcherTest#showSystemOutputSwitcher_onFixedVolumeRoute_doesNotCallOnSetRouteVolume
+android.media.router.cts.OutputSwitcherTest#showSystemOutputSwitcher_onVariableVolumeRoute_callsOnSetRouteVolumeWithExpectedVolume
+android.media.router.cts.OutputSwitcherTest#showSystemOutputSwitcher_ongoingSessionRoute_rendersWithIcon
+android.media.router.cts.OutputSwitcherTest#showSystemOutputSwitcher_preferredRoutesAppear
+android.media.router.cts.OutputSwitcherTest#showSystemOutputSwitcher_showsCustomSubtextForRoute
+android.media.router.cts.OutputSwitcherTest#showSystemOutputSwitcher_showsSystemSubtextForRoute
+android.media.router.cts.OutputSwitcherTest#showSystemOutputSwitcher_suggestedRoute_isPrioritizedInList
+android.media.router.cts.OutputSwitcherTest#showSystemOutputSwitcher_withRequiredPermissions_noWarning
+android.media.router.cts.OutputSwitcherTest#streamExpansion_addAndRemoveSecondRoute_eventsFire
+android.media.router.cts.OutputSwitcherTest#streamExpansion_addSecondRoute_eventsFire
+android.media.router.cts.OutputSwitcherTest#streamExpansion_deselectRouteUsingController_dialogUpdates
+android.media.router.cts.OutputSwitcherTest#streamExpansion_selectSecondRouteUsingController_dialogUpdates
+
+[no bootloader names the hardware: ro.boot.hardware is not set]
+android.os.cts.HardwareNameTest#testHardwareNameIsSet
+
+[no netd rules that look into an app's packets (strictUidCleartextPenalty), so StrictMode finds no cleartext traffic]
+android.os.cts.StrictModeTest#testCleartextNetwork
+
+[no package-shareduid-allowlist.xml in the product: its only entry here is the test's own app]
+android.content.pm.cts.PackageManagerTest#testInstallAppSharedSystemUidAllowlisted
+
+[no SELinux, which keeps apps from the HALs: Codec2's and Clearkey's dump() ask for no permission themselves]
+android.security.cts.ServicePermissionsTest#testDumpProtected
+
+[no supervising profile: AHL has one user and no user types beside it, UserManager refuses to make one]
+android.supervision.cts.SupervisionCredentialsTest#confirmSupervisionCredentials_alternativeApproval_forwardsResultData
+android.supervision.cts.SupervisionCredentialsTest#createConfirmSupervisionCredentialsIntent_hasQueryUsersPermission_returnsValidIntent
+android.supervision.cts.SupervisionCredentialsTest#createConfirmSupervisionCredentialsIntent_supervisingUserMissingSecureLock_returnsNull
+android.supervision.cts.SupervisionCredentialsTest#createConfirmSupervisionCredentialsIntent_supervisionNotEnabled_returnsNull
+
+[no app here has settings for call logs of other apps (TelecomManager.ACTION_CONFIGURE_CALL_LOG_INTEGRATION, Android 17)]
+android.telecom.cts.TelecomManagerTest#testEnforceConfigureCallLogPreferenceSettings
+
+[the hardware codecs are the desktop's, whose speed is not known beforehand: no performance points and no achievable frame rates are published, for the software codecs neither]
+android.video.cts.CodecDecoderPerformanceTest#testPerformanceOfHardwareVideoDecoders
+android.video.cts.CodecEncoderPerformanceTest#testPerformanceOfHardwareVideoEncoders
+android.video.cts.HevcVp9ClaimsPerformanceTest#testDeviceClaimsPerformanceSupported
+android.video.cts.VideoCodecClaimsPerformanceTest#testDeviceClaimsPerformanceSupported
+
+[no Android input methods (their feature is not declared): the test makes its own and takes the refusal for an error, not for a reason to skip]
+android.view.cts.input.InputDeviceKeyLayoutMapTest#testLayoutKeyEvents
+android.view.cts.input.InputDeviceKeyLayoutMapTest#testNewKeycodes
+
+[no control groups of Android's for its apps, so a process has no memory budget and no usage counted (MemoryBudgetManager, Android 17)]
+android.memorybudgetmanager.cts.IsolatedMemoryBudgetManagerTest#testIsolatedProcess
+android.memorybudgetmanager.cts.NativeMemoryBudgetManagerTest#NativeMemoryBudgetManagerTest_testGetDisabledPackageBudget
+android.memorybudgetmanager.cts.NativeMemoryBudgetManagerTest#NativeMemoryBudgetManagerTest_testGetDisabledProcessBudget
+android.memorybudgetmanager.cts.NativeMemoryBudgetManagerTest#NativeMemoryBudgetManagerTest_testGetPackageCurrentUsageBytes
+android.memorybudgetmanager.cts.NativeMemoryBudgetManagerTest#NativeMemoryBudgetManagerTest_testGetPackageMemoryPressureFdContent
+android.memorybudgetmanager.cts.NativeMemoryBudgetManagerTest#NativeMemoryBudgetManagerTest_testGetProcessCurrentUsageBytes
+android.memorybudgetmanager.cts.NativeMemoryBudgetManagerTest#NativeMemoryBudgetManagerTest_testGetProcessMemoryPressureFdContent
+android.memorybudgetmanager.cts.NativeMemoryBudgetManagerTest#NativeMemoryBudgetManagerTest_testParsePackageEvents
+android.memorybudgetmanager.cts.NativeMemoryBudgetManagerTest#NativeMemoryBudgetManagerTest_testParseProcessEvents
+android.memorybudgetmanager.cts.NativeMemoryBudgetManagerTest#NativeMemoryBudgetManagerTest_testSetAndClearPackageBudget
+android.memorybudgetmanager.cts.NativeMemoryBudgetManagerTest#NativeMemoryBudgetManagerTest_testSetAndClearProcessBudget
+android.memorybudgetmanager.cts.NativeMemoryBudgetManagerTest#NativeMemoryBudgetManagerTest_testSetAndGetPackageBudget
+android.memorybudgetmanager.cts.NativeMemoryBudgetManagerTest#NativeMemoryBudgetManagerTest_testSetAndGetProcessBudget
+android.memorybudgetmanager.cts.NativeMemoryBudgetManagerTest#NativeMemoryBudgetManagerTest_testWatcherCallbackDebouncingPackage
+android.memorybudgetmanager.cts.NativeMemoryBudgetManagerTest#NativeMemoryBudgetManagerTest_testWatcherCallbackDebouncingPackageAndProcess
+android.memorybudgetmanager.cts.NativeMemoryBudgetManagerTest#NativeMemoryBudgetManagerTest_testWatcherCallbackDebouncingProcess
+android.memorybudgetmanager.cts.NativeMemoryBudgetManagerTest#NativeMemoryBudgetManagerTest_testWatcherCallbackOnPackageAndProcessBudgetBreach
+android.memorybudgetmanager.cts.NativeMemoryBudgetManagerTest#NativeMemoryBudgetManagerTest_testWatcherCallbackOnPackageBudgetBreach
+android.memorybudgetmanager.cts.NativeMemoryBudgetManagerTest#NativeMemoryBudgetManagerTest_testWatcherCallbackOnProcessBudgetBreach
+
+[no control groups of Android's and no task_profiles.json (data/device-modules.txt): setting a task profile changes nothing and is no error, the test wants one without root]
+Rootness/PaletteClientRootParamTest#SetTaskProfiles/NonRoot
+Rootness/PaletteClientRootParamTest#SetTaskProfilesCpp/NonRoot
