@@ -66,7 +66,11 @@ final class DevicesPage extends Page {
         Ui.android(a, bt, R.id.aosp_bluetooth, a.getString(R.string.devices_bluetooth), null, new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
 
         Ui.heading(column, R.string.devices_camera);
-        Ui.fact(Ui.card(column), a.getString(R.string.devices_cameras), cameras());
+        android.widget.TextView cameras = Ui.fact(Ui.card(column), a.getString(R.string.devices_cameras), a.getString(R.string.loading));
+        MainActivity.work.execute(() -> {   // the question starts the camera service
+            String c = cameras();
+            a.ui.post(() -> cameras.setText(c));
+        });
 
         Ui.heading(column, R.string.devices_microphone);
         Ui.fact(Ui.card(column), a.getString(R.string.devices_inputs), microphones());
