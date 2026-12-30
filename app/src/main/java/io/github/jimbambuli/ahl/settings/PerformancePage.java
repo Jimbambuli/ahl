@@ -118,17 +118,22 @@ final class PerformancePage extends Page {
 
     /** Chooses among the apps installed, those running first. */
     static void choose(MainActivity a, Runnable changed) {
-        List<String> run = running(a);
-        List<String> all = new ArrayList<>(run);
-        for (Apps.App x : Apps.load(a)) if (!all.contains(x.pkg())) all.add(x.pkg());
-        String[] names = new String[all.size()];
-        for (int i = 0; i < names.length; i++)
-            names[i] = label(a, all.get(i)) + (run.contains(all.get(i)) ? " · " + a.getString(R.string.perf_running) : "");
-        new MaterialAlertDialogBuilder(a).setTitle(R.string.perf_app)
-                .setItems(names, (d, w) -> {
-                    a.remembered().edit().putString("diagnosed", all.get(w)).apply();
-                    changed.run();
-                }).setNegativeButton(android.R.string.cancel, null).show();
+        MainActivity.work.execute(() -> {
+            List<String> run = running(a);
+            List<String> all = new ArrayList<>(run);
+            for (Apps.App x : Apps.load(a)) if (!all.contains(x.pkg())) all.add(x.pkg());
+            String[] names = new String[all.size()];
+            for (int i = 0; i < names.length; i++)
+                names[i] = label(a, all.get(i)) + (run.contains(all.get(i)) ? " · " + a.getString(R.string.perf_running) : "");
+            a.ui.post(() -> {
+                if (a.isDestroyed()) return;
+                new MaterialAlertDialogBuilder(a).setTitle(R.string.perf_app)
+                        .setItems(names, (d, w) -> {
+                            a.remembered().edit().putString("diagnosed", all.get(w)).apply();
+                            changed.run();
+                        }).setNegativeButton(android.R.string.cancel, null).show();
+            });
+        });
     }
 
     private static final float BLUE = 215, GREEN = 150;
