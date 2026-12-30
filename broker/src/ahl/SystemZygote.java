@@ -156,23 +156,28 @@ final class SystemZygote {
         // the new process may connect before its pid is known here: its connection waits (Rpc.forking)
         final long forking = Rpc.forking();
         int inner, pid;
+        byte[] end;
+        z.forked.asks();
         try {
             inner = how.in(z);
             if (inner <= 0) { D.log("system zygote: " + nice + " uid " + uid + " seq " + seq + ": the app's " + (child != null && child.real != null ? "child " : "") + "zygote answered " + inner); return -1; }
             // the zygote reports the pid in the app's pid namespace; AMS needs the one Binder.getCallingPid gives here
             pid = outerPid(z.pid, inner);
+            if (pid <= 0) { D.warn("system zygote: " + nice + " uid " + uid + " seq " + seq + ": pid " + inner + " of its sandbox ended at once"); return -1; }
             Rpc.forked(pid, uid);
             // before it can ask for anything (its connection waits)
             StorageProgram.process(pid, inner, uid, z.uids != null && StorageProgram.isMediaProvider(uid, nice));
+            end = z.forked.add(inner, pid, uid);
         } finally {
             Rpc.forkEnded(forking);
+            z.forked.answered();
         }
-        z.forked.put(inner, new int[] {pid, uid});
         LogReaders.forked(pid, uid, inner);
         AppLogs.forked(pid, pkg);
         if (child == null) Splash.appStep(pkg, 3, "app process");
         D.log("system zygote: " + nice + (child != null ? " isolated uid " + uid + " of " + pkg + " (code " + child.app.packageName + ")" : " uid " + uid)
                 + " seq " + seq + " forked by AOSP's " + (child != null && child.real != null ? "child zygote of the app" : "zygote") + " as pid " + inner + ", here " + pid + " (" + D.ms(t0) + " ms)");
+        if (end != null) z.ended(inner, pid, uid, end);
         return pid;
     }
 
@@ -260,6 +265,7 @@ final class SystemZygote {
             String pkg = uidPkgs.length > 0 ? uidPkgs[0] : all != null && all.length > 0 ? all[0] : null;
             if (pkg == null) throw new IllegalArgumentException("uid " + uid + ": no package");
             final AppZygote z = sandboxOf(pkg, appInet(pkg));
+            z.forked.asks();
             try {
                 if (child.nativeOnly) child.app = SystemServices.ctx.getPackageManager().getApplicationInfo(pkg, 0);   // (it is told no app: it preloads its library at its start)
                 int inner = how.in(z);
@@ -269,13 +275,15 @@ final class SystemZygote {
                 child.pid = pid;
                 child.real = z.sockets + CHILD_DIR.substring("/dev/socket/".length())
                         + child.name.substring(CHILD_DIR.length());
-                z.forked.put(inner, new int[] {pid, uid});
                 LogReaders.forked(pid, uid, inner);
                 AppLogs.forked(pid, pkg);
                 serveChild(child, inner);
+                byte[] end = z.forked.add(inner, pid, uid);
+                if (end != null) z.ended(inner, pid, uid, end);
                 D.log("system zygote: child zygote " + child.name + " of " + pkg + " uid " + uid + " forked by AOSP's " + (child.nativeOnly ? "native " : "") + "zygote as pid " + inner + ", here " + pid);
                 return pid;
             } finally {
+                z.forked.answered();
                 z.started();
             }
         } catch (Throwable e) {
@@ -400,7 +408,7 @@ final class SystemZygote {
         private final java.util.Set<Integer> served = new java.util.HashSet<>();
         private What what;   // null: the shared sandbox
         private String packages;
-        final java.util.Map<Integer, int[]> forked = new java.util.concurrent.ConcurrentHashMap<>();
+        final Forks forked = new Forks();
         final java.util.Map<Integer, Runnable> childEnds = new java.util.concurrent.ConcurrentHashMap<>();
         android.net.LocalSocket exits;
 
@@ -644,7 +652,7 @@ final class SystemZygote {
             synchronized (AppZygote.class) {
                 if (ended || starting > 0 || BY_UID.get(sandbox) != this) return;
                 if (android.os.SystemClock.uptimeMillis() - lastActive < GRACE_MS) return;
-                for (int[] f : forked.values()) if (StorageProgram.runs(f[0])) return;
+                for (int[] f : forked.all()) if (StorageProgram.runs(f[0])) return;
                 int left = appProcesses(zygote);
                 end("no process of its app left for " + GRACE_MS / 1000 + " s" + (left > 0 ? ", " + left + " it had started end with it" : ""));
             }
@@ -658,7 +666,7 @@ final class SystemZygote {
 
         /** an isolated process ended: its uid is no other's here, and neither is its socket */
         private synchronized void isolatedEnded(int uid) {
-            for (int[] f : forked.values()) if (f[1] == uid) return;
+            for (int[] f : forked.all()) if (f[1] == uid) return;
             String path = isolated + "/" + uid;
             if (isolatedServed.remove(path)) { Rpc.stop(path); new java.io.File(path).delete(); }
         }
@@ -816,31 +824,35 @@ final class SystemZygote {
             z.exits = s;
             Thread t = new Thread(() -> {
                 byte[] b = new byte[16];   // UnsolicitedZygoteMessageSigChld: type, pid, uid, status (native ints)
-                try (android.net.LocalSocket out = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_DGRAM)) {
-                    out.connect(new android.net.LocalSocketAddress("/data/system/unsolzygotesocket", android.net.LocalSocketAddress.Namespace.FILESYSTEM));
+                try {
                     java.io.InputStream in = s.getInputStream();
                     for (;;) {
                         int n = in.read(b);
                         if (n < 0) return;
                         if (n != b.length) continue;
                         z.idleLater();
-                        java.nio.ByteBuffer m = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.nativeOrder());
-                        Runnable ce = z.childEnds.remove(m.getInt(4));
-                        if (ce != null) ce.run();
-                        int[] here = z.forked.remove(m.getInt(4));
-                        if (here == null) continue;
-                        Rpc.forked(here[0], -1);
-                        Rpc.endSessions(null, here[0]);
-                        m.putInt(4, here[0]);
-                        m.putInt(8, here[1]);
-                        try { out.getOutputStream().write(b); }
-                        catch (java.io.IOException e) { D.warn("system zygote: end of pid " + here[0] + " not reported: " + e); }
-                        if (android.os.Process.isIsolated(here[1])) z.isolatedEnded(here[1]);
+                        int inner = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.nativeOrder()).getInt(4);
+                        int[] here = z.forked.ended(inner, b);
+                        if (here != null) z.ended(inner, here[0], here[1], b);
                     }
                 } catch (java.io.IOException e) { }
             }, "zygote ends " + pkg);
             t.setDaemon(true);
             t.start();
+        }
+
+        /** The process inner, pid here, that was forked for ActivityManager has ended: the zygote's report goes on to it */
+        private void ended(int inner, int pid, int uid, byte[] report) {
+            Runnable ce = childEnds.remove(inner);
+            if (ce != null) ce.run();
+            Rpc.forked(pid, -1);
+            Rpc.endSessions(null, pid);
+            java.nio.ByteBuffer.wrap(report).order(java.nio.ByteOrder.nativeOrder()).putInt(4, pid).putInt(8, uid);
+            try (android.net.LocalSocket out = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_DGRAM)) {
+                out.connect(new android.net.LocalSocketAddress("/data/system/unsolzygotesocket", android.net.LocalSocketAddress.Namespace.FILESYSTEM));
+                out.getOutputStream().write(report);
+            } catch (java.io.IOException e) { D.warn("system zygote: end of pid " + pid + " not reported: " + e); }
+            if (android.os.Process.isIsolated(uid)) isolatedEnded(uid);
         }
 
         /** ZygoteProcess' request on a connection of its own: the pid in the app's pid namespace, or -1 */
