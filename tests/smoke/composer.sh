@@ -1,11 +1,12 @@
 #!/bin/bash
 # Smoke test "composer": the desktop's windows whatever an app shows and whatever the desktop's compositor does, in a KWin test session behind wlfault.py.
 # Covers slow GPU work of one app, another app's task named on a layer, buffers the desktop or the GPU driver cannot read or of one memory described twice, many layers, buffers let go of
-# after resizes and turns, a layer closed by the desktop, a modifier held while the focus comes, a compositor that hangs and one that is started again.
+# after resizes and turns, a layer closed by the desktop, a modifier held while the focus comes, a compositor that hangs and one that is started again,
+# one that leaves the windows behind activated (phoc).
 # usage: composer.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt); env COMPOSER_STEPS: only these steps (default: all, in this order)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.hello; N=io.github.jimbambuli.ahl.ndktest; F=$T/own/bin/fakein; X=$XDG_RUNTIME_DIR
-STEPS=" ${COMPOSER_STEPS:-slow task refused odd same many buffers layer pip held hang restart} "; STEPS=${STEPS//,/ }
+STEPS=" ${COMPOSER_STEPS:-slow task refused odd same many buffers layer pip held hang restart focus} "; STEPS=${STEPS//,/ }
 step() { [[ $STEPS = *" $1 "* ]]; }
 rm -f $O/fault.in; mkfifo $O/fault.in
 python3 -I $B/wlfault.py $X/ahlfault $X/ahlworld $O/fault.in > $O/fault.txt 2>&1 & FP=$!
@@ -98,6 +99,13 @@ if step restart; then
   read -r _ x y w h < <(grep -m1 '^area' $O/areas-back.txt); k=$(cat $L $WL/*.log | grep -c 'HELLO key up KEYCODE_X')
   [ -z "$h" ] || $F abs $((x + 30)) $((y + h - 30)) sleep 80 btn 272 1 sleep 50 btn 272 0 sleep 500 key 45 1 sleep 40 key 45 0 sleep 300 >> $O/drive.txt 2>&1
   chk "... and takes a click and a key" "waitfor 'HELLO key up KEYCODE_X' 5 $((k + 1))"
+fi
+if step focus; then   # KWin tells wlfault.py's client nothing when it takes "activated" from a window: only the keyboard's focus tells which is in front
+  front() { drive $1 minimize:0; sleep 1.5; dumpsys window | grep -m1 'mCurrentFocus=' | tee -a $O/focus.txt | grep -q " $1/"; }
+  layers small; front $P; echo keepactive > $O/fault.in; await 5 grep -q '^keepactive' $O/fault.txt; front $N; front $P; A=$?; front $N; B1=$?; front $P; A2=$?
+  chk "windows behind stay activated: Android's focus follows the one in front, there and back ($(tail -3 $O/focus.txt | grep -oE '[^ ]*/[^ }]*|null' | tr '\n' ' '))" "[ $A$B1$A2 = 000 ]"
+  front $N; sh activity force-stop $N > /dev/null 2>&1; sleep 2; dumpsys window | grep -m1 'mCurrentFocus=' >> $O/focus.txt
+  chk "... the front one closed: Android's focus is the next one's ($(tail -1 $O/focus.txt))" "tail -1 $O/focus.txt | grep -q ' $P/'"
 fi
 world_stop
 kill $FP 2> /dev/null; wait $FP 2> /dev/null

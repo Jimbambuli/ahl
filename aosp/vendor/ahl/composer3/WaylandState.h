@@ -26,6 +26,7 @@
 #include <condition_variable>
 #include <deque>
 #include <map>
+#include <string_view>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -286,13 +287,17 @@ struct WaylandFrameComposer::State {
         int64_t seenAt = 0;         // its first frame with layers; it has no toplevel until the broker told its app
         bool overdue = false;       // not told within kToldWithinNs (logged once)
         std::string appId;          // its xdg_toplevel's
-        // the desktop's last configure that asks for another size (xdg_surface serial, 0: none open): acknowledged with the
-        // commit that shows the task at a new size (the size asked for, or the one Android gave it), or when the broker kept
-        // the task's size ("kept"), so the compositor places the window by the size it shows (xdg-shell: ack, then commit)
-        uint32_t configureSerial = 0;
+        // the desktop's configures that ask for another size (xdg_surface serial, logical size, the task's in pixels when it came),
+        // oldest first: each is acknowledged with the commit that shows its size, not a later one's (answer), the last also when Android
+        // gave the task another size or the broker kept the one it has ("kept"), so the compositor places the window by the size it
+        // shows (xdg-shell: ack, then commit; KWin takes the size of an answer for the window's and asks for it at a drag's end)
+        struct Configure {
+            uint32_t serial;
+            int32_t w, h, sinceW, sinceH;
+        };
+        std::vector<Configure> configures;
         int32_t askedW = 0, askedH = 0;   // the size it asked for (logical)
         int32_t boxW = 0, boxH = 0;   // ... before keepAspect, floating (logical): new bars fit the window into it anew
-        int32_t sinceW = 0, sinceH = 0;   // the task's size (pixels) when it came
         // a size told to the broker ("resize") and not yet answered: the window has not shown another size since (fromW,
         // fromH, pixels) and the broker did not keep the size ("kept"). The desktop's sizes meanwhile wait: the latest
         // of them is told with the answer (resize), so the task follows a drag with the size of its end, not every step
@@ -459,12 +464,24 @@ struct WaylandFrameComposer::State {
         uint64_t drew = 0;     // the frame (validated) that had its layers last
         bool owed = true;      // something of it may have changed since
         size_t layers = 0;     // its layers as they were then (their buffers, places)
+        int64_t waits = 0;     // since when it is left out with something new (0: not)
     };
     std::map<int32_t, Turn> turns;   // of the windows that are mixed now
     std::set<int32_t> waiting;       // not in this frame's client target
     uint64_t turn = 0;
     bool turnAsked = false;          // the next frame is the one asked for here, not one of a change
-    void takeTurns(const std::vector<std::pair<int32_t, Layer*>>& layers, const std::map<int32_t, std::array<int32_t, 5>>& bounds);
+    void takeTurns(const std::vector<std::pair<int32_t, Layer*>>& layers, const std::map<int32_t, std::array<int32_t, 5>>& bounds,
+                   const std::map<int64_t, const char*>& reasons);
+    // what the turns cost since the last summary of them: frames with windows mixed, those of a window's left out though it had
+    // something new, the longest a window waited, and why the layers of the ones left out are in the client target
+    struct TurnsCost {
+        int64_t since = 0, longest = 0;   // since 0: none
+        uint64_t frames = 0, leftOut = 0;
+        size_t windows = 0;   // mixed at once, at most
+        std::map<std::string_view, uint64_t> kinds;
+    } turnsCost;
+    int64_t turnsToldEvery = 10000000000;   // the first after 10 s, later ones a minute apart
+    void tellTurns(int64_t now);
     std::map<int64_t, const char*> why;
     std::set<int32_t> removed;   // tasks the broker removed or named home: their layers make no (new) window
     // app id and title of the tasks the broker told as apps, until it removes them or names them home: a task whose layers
@@ -990,6 +1007,8 @@ struct WaylandFrameComposer::State {
     void request(Task* t, const char* what, int32_t a, int32_t b);
     void tellState(Task* t);
     void resize(Task* t);
+    void answer(Task* t);
+    void overlaysFollow();
     void askDisplay();
     void placeShadow(Task* t, int32_t margin);
     void dropShadow(Task* t);

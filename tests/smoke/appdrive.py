@@ -203,6 +203,9 @@ def main():
                             open(seen % i, "w").close()
                     print("EDGE %d steps, %d lines, missed %d" % (steps, got, missed), flush=True)
                 drag.wait()
+                if not pat:   # let go at once: the width it settles at
+                    time.sleep(1); after = geometry()
+                    print("EDGE width %d by %d: %d" % (gw, n, after[-1][2] if after else -1), flush=True)
             step(a, bool(geo))
         elif kind == "dclick":   # double click (DocumentsUI with a mouse: a click selects, a double click opens)
             p = target(arg)

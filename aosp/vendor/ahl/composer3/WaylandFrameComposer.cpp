@@ -212,7 +212,7 @@ HWC3::Error WaylandFrameComposer::validateDisplay(Display* display, DisplayChang
         composed.emplace_back(id, layer);
         s.clientTasks.insert(id);
     }
-    s.takeTurns(composed, bounds);
+    s.takeTurns(composed, bounds, why);
     for (auto& [id, layer] : composed)   // (one that waits stays as it was asked for: nothing of it is drawn)
         if (id != 0 && s.waiting.count(id) == 0 && layer->getCompositionType() != Composition::CLIENT)
             outChanges->addLayerCompositionChange(display->getId(), layer->getId(), Composition::CLIENT);

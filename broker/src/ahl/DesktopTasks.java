@@ -31,6 +31,7 @@ final class DesktopTasks {
     // the launcher's activation token of a start under way (the shell's, AppConfig)
     private static final java.util.Map<String, String> launcherTokens = new java.util.concurrent.ConcurrentHashMap<>();
     private static volatile int active;
+    private static volatile DesktopFocus focus;
     // the task a user-wanted start is bringing up, until the desktop activates or refuses a window
     private static volatile int wanted;
     private static final java.util.Map<Integer, int[]> asked = new java.util.concurrent.ConcurrentHashMap<>();   // the size (W, H) the desktop asked for last
@@ -107,6 +108,7 @@ final class DesktopTasks {
         Broker.own(COMMANDS, new Commands());
         WindowBar.start(ctx);
         DesktopBack.start(ctx);
+        focus = new DesktopFocus(atm, TASKS, shownTasks::contains);
         atm.registerTaskStackListener(new android.app.TaskStackListener() {
             @Override public void onTaskCreated(int id, ComponentName c) {
                 final long at = android.os.SystemClock.uptimeMillis();
@@ -167,6 +169,7 @@ final class DesktopTasks {
                     grown.remove(id);
                     placed.remove(id);
                     shownTasks.remove(id);
+                    focus.removed(id);
                     hidden.remove(id);
                     leaving.remove(id);
                     raised.remove(id);
@@ -216,6 +219,7 @@ final class DesktopTasks {
                 D.log("desktop tasks: the Wayland bridge connected");
                 synchronized (DesktopTasks.class) { bridge = c.getOutputStream(); bridgeSocket = c; }
                 hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_UNKNOWN);
+                focus.forget();
                 for (int h : hidden) hidden(h, false);
                 for (int d : dialogs) WindowBar.removed(d);
                 dialogs.clear();
@@ -249,6 +253,7 @@ final class DesktopTasks {
                     if (w[0].equals("shown") && id > 0) {
                         Splash.tell("done");
                         shownTasks.add(id);
+                        focus.shown(id);
                         final int shownId = id;
                         TASKS.execute(() -> {
                             grow(atm, shownId);
@@ -327,7 +332,7 @@ final class DesktopTasks {
                         leaving.remove(id);
                         TASKS.execute(() -> kept = 0);
                         WindowBar.focus(id, true);
-                        atm.setFocusedTask(id);
+                        focus.active(id);
                         raised.remove(id);
                         hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_TASK);
                         OverlayArea.follow(id);
@@ -354,7 +359,7 @@ final class DesktopTasks {
                     } else if (w[0].equals("refused") && w.length > 2 && w[2].matches("[1-9][0-9]*")) {
                         // the desktop did not activate the task Android brought to the front: the active window keeps the focus
                         wanted = 0;
-                        atm.setFocusedTask(Integer.parseInt(w[2]));
+                        focus.refused(id, Integer.parseInt(w[2]));
                     }
                 } catch (RuntimeException e) {
                     D.warn("desktop tasks: " + line + ": " + e);
@@ -847,6 +852,7 @@ final class DesktopTasks {
     /** HOME on the desktop is "show the desktop": every world window is minimized (the home activity is no window); activating a window brings its task back */
     private static void home(int id) {
         int n = 0;
+        focus.forget();
         for (java.util.Map.Entry<Integer, String> e : told.entrySet())
             // (not the window of a task that has just ended, the home app's own among them: the desktop would restore it minimized)
             if (e.getValue().startsWith("app ") && (served == null || info(served, e.getKey()) != null)) {

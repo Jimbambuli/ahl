@@ -225,7 +225,7 @@ void State::layout(Display* display, int64_t now) {
         }
         if (t->awaitsSize != 0 && resized) {   // the size restored, or the one Android gave it: this frame is its window's first
             t->resizing = false;
-            configureFirst(t.get(), t->configureSerial);
+            configureFirst(t.get(), t->configures.back().serial);
         }
         if (t->hidden) {   // Android shows the hidden task again: its window shows its frames again
             t->hidden = false;
@@ -338,7 +338,8 @@ void State::dropSheets(Task* t) {
 // Which windows' layers this frame's client target has (validateDisplay; mu held): all, unless one's that are not opaque lie over
 // another's. The one that waited longest goes first, of the same the upper one; with it who is not mixed with it. A window
 // SurfaceFlinger composes a layer of itself is in every frame. bounds: the windows' places
-void State::takeTurns(const std::vector<std::pair<int32_t, Layer*>>& layers, const std::map<int32_t, std::array<int32_t, 5>>& bounds) {
+void State::takeTurns(const std::vector<std::pair<int32_t, Layer*>>& layers, const std::map<int32_t, std::array<int32_t, 5>>& bounds,
+                      const std::map<int64_t, const char*>& reasons) {
     waiting.clear();
     const bool asked = std::exchange(turnAsked, false);
     const auto drawn = [&] {
@@ -422,8 +423,35 @@ void State::takeTurns(const std::vector<std::pair<int32_t, Layer*>>& layers, con
         turnAsked = true;
         display->refresh();
     }
+    const int64_t at = nowNs();
+    if (turnsCost.since == 0) turnsCost.since = at;
+    turnsCost.frames++, turnsCost.windows = std::max(turnsCost.windows, order.size());
+    for (int32_t id : order) {
+        Turn& t = turns[id];
+        if (t.waits != 0) turnsCost.longest = std::max(turnsCost.longest, at - t.waits);
+        if (waiting.count(id) == 0 || !t.owed) {
+            t.waits = 0;
+            continue;
+        }
+        if (t.waits == 0) t.waits = at;
+        turnsCost.leftOut++;
+        for (const auto& [window, layer] : layers)
+            if (auto r = reasons.find(layer->getId()); window == id && r != reasons.end() && r->second != nullptr) turnsCost.kinds[r->second]++;
+    }
     clientLayers.clear();
     drawn();
+}
+
+// a rare line of what the turns cost, nothing of the windows' contents or apps (mu held)
+void State::tellTurns(int64_t now) {
+    if (now - turnsCost.since < turnsToldEvery) return;
+    std::string kinds;
+    for (const auto& [kind, n] : turnsCost.kinds) kinds += (kinds.empty() ? "; layers: " : ", ") + std::to_string(n) + " " + std::string(kind);
+    ALOGI("hwc3-wayland: turns in %" PRId64 " s at scale %.3f: %" PRIu64 " frames with windows mixed (%zu at most), %" PRIu64
+          " times a window's new frame left out, the longest wait %.1f ms%s",
+          (now - turnsCost.since) / 1000000000, scale, turnsCost.frames, turnsCost.windows, turnsCost.leftOut,
+          static_cast<double>(turnsCost.longest) / 1e6, kinds.c_str());
+    turnsCost = {}, turnsToldEvery = 60000000000;
 }
 
 // SurfaceFlinger has one client target for the display, where Android's tasks lie over each other while the desktop shows
@@ -583,14 +611,11 @@ void State::commit(Task* t) {
     for (auto& [id, p] : planes)
         if (p->task == t->id && !p->colour && p->current != nullptr && p->current->params != nullptr) t->waits = true;
     if (t->waits) return;
-    if (t->configureSerial != 0 && t->xsurface != nullptr && (t->w != t->sinceW || t->h != t->sinceH)) {   // the configure's answer
-        xdg_surface_ack_configure(t->xsurface, t->configureSerial);
-        t->configureSerial = 0;
-    }
     if (t->resizing && (t->w != t->fromW || t->h != t->fromH)) {   // the broker's resize is answered: the next size, if any
         t->resizing = false;
         resize(t);
     }
+    answer(t);
     const int32_t m = t->inset();
     const bool moved = m != t->margin;   // the window's place in its surface changed: every subsurface moves with it
     if (moved)

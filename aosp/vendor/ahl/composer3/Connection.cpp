@@ -247,7 +247,7 @@ void State::loop() {
                 if (t->awaitsSize == 0 || now - t->awaitsSize < kToldWithinNs) continue;
                 ALOGW("hwc3-wayland: task %d: not at its restored size in %" PRId64 " ms", id, (now - t->awaitsSize) / 1000000);
                 t->resizing = false;
-                configureFirst(t.get(), t->configureSerial);
+                configureFirst(t.get(), t->configures.back().serial);
                 commitFirst(t.get());
             }
             for (auto& [id, t] : tasks) {   // not told in time: no window (no makeshift one), a loud error
@@ -299,6 +299,8 @@ void State::loop() {
                 if (timesNow(nowNs()) != times && display != nullptr) display->refresh();
                 timeout = std::min(timeout, kFastLookNs);
             }
+            if (turnsCost.since != 0) tellTurns(nowNs());   // (the windows may have stopped drawing)
+            if (turnsCost.since != 0) timeout = std::min(timeout, turnsCost.since + turnsToldEvery - nowNs() + 1000000);
         }
         bool behind;
         {
