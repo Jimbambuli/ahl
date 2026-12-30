@@ -149,6 +149,9 @@ android.permission.cts.FileSystemPermissionTest#testProcNetSane
 [named deviation: an app's processes are not dumpable until a debug way is released, so /proc/self/pagemap is not the process' own (EACCES)]
 android.permission.cts.FileSystemPermissionTest#testProcSelfPagemapSane
 
+[named deviation (no privileges): the kernel lets a process lower its oom_score_adj to the last value a process with CAP_SYS_RESOURCE wrote; on a device that is lmkd, here nobody has it, so an app gets down to that of the user's session]
+android.permission.cts.FileSystemPermissionTest#testProcSelfOomScoreAdjSane
+
 [named deviation (no netd): /sys/class/xt_idletimer is the class of the kernel's netfilter target IDLETIMER, which netd's idle timers of the network interfaces load on a device; the desktop's kernel has it only while a rule of its firewall uses the target, and an app's /sys shows only the parts an app reads on a device (ahl sandbox)]
 android.permission.cts.FileSystemPermissionTest#testIdletimerDirectoryExistsAndSane
 
@@ -799,6 +802,9 @@ android.server.wm.activity.ActivityVisibilityTests#testLaunchTaskOnHome
 
 [an app sees its processes' own pids (a PID namespace per app): the test names a process by that pid in MediaCodec.createByCodecNameForClient (MEDIA_RESOURCE_OVERRIDE_PID, no app has it), which ActivityManager does not know; an app's own codecs have the right pid (ResourceManagerTest)]
 android.media.codec.cts.MediaCodecResourceTest#testHigherPriorityProcessReclaimsResources
+
+[each app plays on an output bus of its own (ahl.AppAudio: an audio policy by uid, as in a car, where the test skips itself); it is there before a policy the app registers for its own playback, and AudioPolicyManager takes the first that matches]
+android.media.audio.cts.AudioPolicyInjectionTest#testPersistentLoopbackMixPlaybackWithRecord
 
 [an app sees its processes' own pids: the test looks for its player among AudioPlaybackConfigurations by getClientPid(), a system API that gives a caller with MODIFY_AUDIO_ROUTING the pid AudioService sees; for an app it is hidden]
 android.media.audio.cts.AudioPlaybackConfigurationTest#testAudioTrackMuteFromAppOpsNotification
@@ -1714,6 +1720,11 @@ android.app.cts.SystemFeaturesTest#testLocationFeatures
 [the desktop decides which window comes to the front: without a click or key of the user before it, it refuses the activation the app asks for (composer3: refused), and Android leaves the active task where it is (ahl.DesktopTasks)]
 android.app.cts.AppTaskTests#testMoveToFront
 android.app.cts.service.ServiceTest#testLruWhenSwitchingBetweenAppsInFreeFormWindows
+android.server.wm.window.MultiWindowTests#testLaunchToSideAndBringToFront
+android.server.wm.window.MultiWindowTests#testLaunchToSideMultipleWithFlag
+
+[no window of Android's has the focus once an app's last one is closed: the desktop gives it to another program or to none. The test's look at the windows waits 2 s for a focused one each time, so its start comes after the 10 s in which Android allows it, and is refused rightly]
+android.server.wm.BackgroundActivityLaunchTest#testBackgroundActivity_withinBalAfterAsmGracePeriod_isNotBlocked
 
 [no AgentAuthService (Android 17: a watch or a car that confirms for the phone): AuthenticationPolicyManager says it is not available]
 android.security.cts.authenticationpolicy.AuthenticationPolicyManagerCrossDeviceTest#testCreateCrossDeviceAuth_unassociatedDevice_throwsException
