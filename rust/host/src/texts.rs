@@ -2,7 +2,7 @@
 
 use std::env;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Texts {
     pub language: &'static str,
     pub failed: &'static str,
@@ -101,7 +101,7 @@ const ALL: &[Texts] = &[
     Texts {
         language: "de",
         failed: "AHL konnte nicht starten",
-        allow: "Dieses System erlaubt Sandboxes nur Programmen, die es kennt, und AHL führt jede App in einer aus. Einmal erlauben; das System fragt nach deinem Passwort.",
+        allow: "Dieses System erlaubt Sandboxes nur Programmen, die es kennt, und AHL führt jede App in einer aus. Einmal erlauben; das System fragt nach dem eigenen Passwort.",
         allow_do: "Erlauben",
         programs: "Diese Programme fehlen: %s. In der Software-Verwaltung installieren und AHL neu starten.",
         glibc: "Dieses System ist für AHL zu alt oder anderer Art: AHL braucht glibc %s oder neuer.",
@@ -109,13 +109,13 @@ const ALL: &[Texts] = &[
         userns: "User Namespaces sind auf diesem System ausgeschaltet; AHL braucht sie für seine Sandboxes. Einschalten im Terminal: %s",
         fuse: "FUSE ist auf diesem System nicht verfügbar; AHL braucht es für den gemeinsamen Speicher der Apps. Einschalten im Terminal: %s",
         removed: "AHL ist entfernt",
-        removed_file: "Diese Datei kannst du jetzt löschen: %s",
+        removed_file: "Diese Datei kann jetzt gelöscht werden: %s",
         updated: "AHL wurde aktualisiert und muss neu starten, bevor es eine App öffnet. Die offenen Apps werden geschlossen; nicht gespeicherte Arbeit darin kann verloren gehen.",
         restart_do: "AHL neu starten",
         backup: "Apps und Daten werden gesichert …",
         restore: "Apps und Daten werden zurückgeholt …",
         cancel: "Abbrechen",
-        closed: "Der Treiber findet deine Grafikkarte, aber nicht in AHLs Sandbox: Ihm fehlt eine Gerätedatei (%s). Trage sie in ~/.config/ahl/gpu-devices ein, eine je Zeile, und starte AHL neu.",
+        closed: "Der Treiber findet die Grafikkarte, aber nicht in AHLs Sandbox: Ihm fehlt eine Gerätedatei (%s). Bitte in ~/.config/ahl/gpu-devices eintragen, eine je Zeile, und AHL neu starten.",
         services: "Die Android-Dienste sind nicht gestartet. Einzelheiten stehen in %s",
     },
     Texts {
@@ -358,5 +358,68 @@ mod tests {
             }
         }
         assert_eq!(with("%s startet", "100 %s"), "100 %s startet");
+    }
+
+    /// The word by which a German text addresses its reader. "Sie" for a thing begins a sentence and has a verb in the singular.
+    fn address(text: &str) -> Option<&str> {
+        const ASKED: &str = "Achte Aktualisiere Berühre Bestätige Bewahre Drücke Erlaube Gehe Gib Halte Installiere Klicke Lösche Nimm Öffne Probiere \
+            Prüfe Schaffe Schalte Schreibe Sei Starte Tippe Trage Versuche Wähle Warte Ziehe";
+        const YOU: &str = "du dich dir dein deine deinem deinen deiner deines euch euer eure eurem euren eurer eures";
+        let mut words = text.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).peekable();
+        while let Some(w) = words.next() {
+            let before = &text[..w.as_ptr() as usize - text.as_ptr() as usize];
+            let before = before.trim_end_matches(|c: char| c.is_whitespace() || "„«\"(".contains(c));
+            let begins = before.is_empty() || before.ends_with(['.', '!', '?', ':', '…']);
+            let small = w.to_lowercase();
+            let found = match w {
+                "Sie" => !begins || words.peek().is_some_and(|v| v.ends_with("en") || *v == "sind"),
+                "Ihr" | "Ihre" | "Ihrem" | "Ihren" | "Ihrer" | "Ihres" | "Ihnen" => true,
+                _ => begins && ASKED.split_whitespace().any(|a| a == w),
+            };
+            if found || YOU.split(' ').any(|y| y == small) {
+                return Some(w);
+            }
+        }
+        None
+    }
+
+    /// The German of the messages, of AHL's own apps and of AHL Settings (its folder as for make-ahl: AHL_SETTINGS, or beside this one).
+    #[test]
+    fn german_addresses_nobody() {
+        for (text, word) in [
+            ("Bitte prüfen Sie es", "Sie"),
+            ("Sie können es löschen", "Sie"),
+            ("Fertig. Ihre Apps", "Ihre"),
+            ("was es über Sie weiss", "Sie"),
+            ("mit deinem Passwort", "deinem"),
+            ("Fehlt: Trage es ein", "Trage"),
+            ("„Du", "Du"),
+        ] {
+            assert_eq!(address(text), Some(word), "{text}");
+        }
+        for text in
+            ["Datei sicher aufbewahren: Sie enthält alle Daten.", "Apps und ihre Daten; sie bleiben", "Bitte warten", "Ihm fehlt eine Datei", "Suche läuft…"]
+        {
+            assert_eq!(address(text), None, "{text}");
+        }
+        let german = ALL.iter().find(|t| t.language == "de").unwrap();
+        let shown = format!("{german:?}"); // each text in quotes: one added later is among them
+        let mut texts: Vec<(String, String)> = shown.split('"').skip(1).step_by(2).map(|t| ("texts.rs".into(), t.into())).collect();
+        let tree = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let settings = env::var_os("AHL_SETTINGS").map_or_else(|| tree.join("../settings"), Into::into).join("app/src/main/res");
+        let own = tree.join("aosp/vendor/ahl");
+        let mut files = vec![own.join("desktopfiles/res/values-de/ahl_strings.xml"), own.join("overlay/frameworks/base/core/res/res/values-de/strings.xml")];
+        if settings.is_dir() {
+            files.extend(["values-de", "values-de-rCH"].map(|d| settings.join(d).join("strings.xml")));
+        } else {
+            eprintln!("{} is not there: AHL Settings' texts are not looked at", settings.display());
+        }
+        for f in files {
+            let xml = std::fs::read_to_string(&f).unwrap_or_else(|e| panic!("{}: {e}", f.display())).replace("\\n", "\n");
+            let elements: String = xml.split("-->").filter_map(|p| p.split("<!--").next()).collect();
+            texts.extend(elements.split('>').filter_map(|p| p.split('<').next()).map(|t| (f.display().to_string(), t.to_owned())));
+        }
+        let found: Vec<String> = texts.iter().filter_map(|(f, t)| Some(format!("{f}: \"{}\" in: {t}", address(t)?))).collect();
+        assert!(found.is_empty(), "{}", found.join("\n"));
     }
 }
