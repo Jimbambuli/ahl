@@ -43,6 +43,18 @@ struct Piece {
     size: usize,
 }
 
+/// struct msghdr
+#[repr(C)]
+struct Header {
+    address: *const c_void,
+    address_size: u32,
+    pieces: *const Piece,
+    count: usize,
+    control: *const c_void,
+    control_size: usize,
+    flags: i32,
+}
+
 #[repr(C)]
 struct Filter {
     length: u16,
@@ -63,7 +75,7 @@ extern "C" {
     fn ioctl(fd: c_int, request: c_ulong, ...) -> c_int;
     fn connect(fd: c_int, address: *const c_void, size: u32) -> c_int;
     fn bind(fd: c_int, address: *const c_void, size: u32) -> c_int;
-    fn sendto(fd: c_int, data: *const c_void, size: usize, flags: c_int, address: *const c_void, length: u32) -> isize;
+    fn sendmsg(fd: c_int, message: *const Header, flags: c_int) -> isize;
     fn process_vm_readv(process: c_int, to: *const Piece, tos: c_ulong, from: *const Piece, froms: c_ulong, flags: c_ulong) -> isize;
     fn prctl(option: c_int, ...) -> c_int;
 }
@@ -146,9 +158,30 @@ pub fn bind_to(socket: impl AsFd, address: &[u8]) -> io::Result<usize> {
     said(unsafe { bind(socket.as_fd().as_raw_fd(), address.as_ptr().cast(), address.len() as u32) }.into())
 }
 
-pub fn send_to(socket: impl AsFd, data: &[u8], flags: i32, address: &[u8]) -> io::Result<usize> {
-    // SAFETY: the kernel reads DATA and ADDRESS and no more
-    said(unsafe { sendto(socket.as_fd().as_raw_fd(), data.as_ptr().cast(), data.len(), flags, address.as_ptr().cast(), address.len() as u32) } as c_long)
+/// What a caller sends in one datagram, or in several of one size (UDP_SEGMENT), as it was in its memory.
+#[derive(Default, Debug)]
+pub struct Message {
+    pub data: Vec<u8>,
+    /// a sockaddr; empty: to the socket's peer
+    pub address: Vec<u8>,
+    /// struct cmsghdr...: ECN, segments, the address it comes from. The kernel checks them
+    pub control: Vec<u8>,
+}
+
+pub fn send(socket: impl AsFd, m: &Message, flags: i32) -> io::Result<usize> {
+    let at = |b: &[u8]| if b.is_empty() { std::ptr::null() } else { b.as_ptr().cast::<c_void>() };
+    let data = Piece { at: m.data.as_ptr().cast_mut().cast(), size: m.data.len() };
+    let h = Header {
+        address: at(&m.address),
+        address_size: m.address.len() as u32,
+        pieces: &data,
+        count: 1,
+        control: at(&m.control),
+        control_size: m.control.len(),
+        flags: 0,
+    };
+    // SAFETY: the kernel reads H and the bytes it names, which M keeps, and writes none
+    said(unsafe { sendmsg(socket.as_fd().as_raw_fd(), &h, flags) } as c_long)
 }
 
 /// From here on this process has the system calls that FILTER (struct sock_filter) lets it have.

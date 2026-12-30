@@ -791,6 +791,8 @@ static void close_calls(void) {
     if (syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0, &p) != 0) ends("the filter");
     closed = 1;
 }
+ssize_t sendmsg(int fd, const struct msghdr* m, int flags) { return appnet_sendmsg(fd, m, flags); }
+int sendmmsg(int fd, const struct mmsghdr* m, unsigned int count, int flags) { return appnet_sendmmsg(fd, (struct mmsghdr*)m, count, flags); }
 // Before the first fork, so before anything of the app runs: the network taken from an app without INTERNET, and from one whose sockets the program outside makes (rust/appnet);
 // then for every app CAP_NET_ADMIN, which the loopback device takes
 static void settle(void) {

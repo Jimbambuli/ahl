@@ -15,6 +15,7 @@
 #include <sys/time.h>
 #include <sys/wait.h>
 #include <time.h>
+#include <netinet/udp.h>
 
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e6 + t.tv_nsec / 1e3; }
 static void line(const char* what, int32_t failed) { printf("%s: %s\n", what, failed ? strerror(errno) : "reached"); fflush(stdout); }
@@ -32,7 +33,7 @@ static int32_t tcp(const char* ip, uint16_t port) {   // -1, errno: not connecte
     if (connect(s, (void*)&a, n) == 0) return s;
     const int32_t e = errno; close(s); errno = e; return -1;
 }
-// how: 'c' connect and send, 't' sendto, 'u' sendto an address of no family, 'm' sendmsg. 0: an answer came
+// how: 'c' connect and send, 't' sendto, 'u' sendto an address of no family, 'm' sendmsg as the preloaded library does it, 'd' sendmsg itself. 0: an answer came
 static int32_t udp(const char* ip, uint16_t port, char how) {
     socklen_t n; struct sockaddr_storage a = address(ip, port, &n);
     const int32_t s = socket(a.ss_family, SOCK_DGRAM, 0);
@@ -40,7 +41,7 @@ static int32_t udp(const char* ip, uint16_t port, char how) {
     if (how == 'u') a.ss_family = AF_UNSPEC;
     struct iovec v = {"x", 1}; const struct msghdr m = {.msg_name = &a, .msg_namelen = n, .msg_iov = &v, .msg_iovlen = 1};
     char b[64];
-    ssize_t r = how == 'c' ? connect(s, (void*)&a, n) == 0 ? send(s, "x", 1, 0) : -1 : how == 'm' ? sendmsg(s, &m, 0) : sendto(s, "x", 1, 0, (void*)&a, n);
+    ssize_t r = how == 'c' ? connect(s, (void*)&a, n) == 0 ? send(s, "x", 1, 0) : -1 : how == 'm' ? appnet_sendmsg(s, &m, 0) : how == 'd' ? sendmsg(s, &m, 0) : sendto(s, "x", 1, 0, (void*)&a, n);
     if (r >= 0) r = recv(s, b, sizeof(b), 0);
     const int32_t e = errno; close(s); errno = e;
     return r < 0;
@@ -61,7 +62,7 @@ static void rules(void) {
         snprintf(what, sizeof(what), "tcp %s %d", to[i].ip, to[i].port);
         const int32_t s = tcp(to[i].ip, to[i].port); line(what, s < 0); if (s >= 0) close(s);
     }
-    static const struct { const char* ip; uint16_t port; const char* how; } sent[] = {{"127.0.0.1", 7001, "ctum"}, {"::ffff:127.0.0.1", 7001, "ct"}, {"127.0.0.1", 7101, "ctu"}, {"192.0.2.9", 7010, "ct"}, {"192.0.2.1", 7002, "ct"}};
+    static const struct { const char* ip; uint16_t port; const char* how; } sent[] = {{"127.0.0.1", 7001, "ctumd"}, {"::ffff:127.0.0.1", 7001, "ctm"}, {"127.0.0.1", 7101, "ctum"}, {"192.0.2.9", 7010, "ctm"}, {"192.0.2.1", 7002, "ctm"}};
     for (size_t i = 0; i < sizeof(sent) / sizeof(sent[0]); i++) for (const char* h = sent[i].how; *h; h++) {
         snprintf(what, sizeof(what), "udp %c %s %d", *h, sent[i].ip, sent[i].port); line(what, udp(sent[i].ip, sent[i].port, *h));
     }
@@ -142,6 +143,42 @@ static void group(const char* what, const char* ip, uint16_t port, int32_t join)
     line(what, r);
 }
 
+// As a QUIC library does: one socket without a peer, sendmsg and sendmmsg with ECN, segments of one buffer (UDP_SEGMENT) and the address to send from. The service says of each
+// datagram its size, its ECN and where it came from; it is asked by a second socket's question
+static struct msghdr message(struct sockaddr_storage* to, socklen_t n, struct iovec* v, char* control) {
+    return (struct msghdr){.msg_name = to, .msg_namelen = n, .msg_iov = v, .msg_iovlen = 1, .msg_control = control};
+}
+static void with(struct msghdr* m, int32_t level, int32_t type, const void* value, size_t size) {
+    struct cmsghdr h = {.cmsg_len = CMSG_LEN(size), .cmsg_level = level, .cmsg_type = type}; char* at = (char*)m->msg_control + m->msg_controllen;
+    memset(at, 0, CMSG_SPACE(size)); memcpy(at, &h, sizeof(h)); memcpy(at + CMSG_LEN(0), value, size); m->msg_controllen += CMSG_SPACE(size);
+}
+static void heard(const char* what) {
+    char b[256] = ""; const int32_t s = socket(AF_INET, SOCK_DGRAM, 0); const struct timeval t = {2, 0}; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof(t));
+    socklen_t n; struct sockaddr_storage to = address("192.0.2.9", 7013, &n); usleep(100000);
+    if (sendto(s, "?", 1, 0, (void*)&to, n) != 1 || recv(s, b, sizeof(b) - 1, 0) < 0) perror("heard");
+    printf("%s: %s\n", what, b); fflush(stdout); close(s);
+}
+static void quic(void) {
+    static char data[65000]; char control[256] __attribute__((aligned(8))); socklen_t n; struct sockaddr_storage to = address("192.0.2.9", 7012, &n), six = address("2001:db8::9", 7012, &n);
+    const int32_t s = socket(AF_INET, SOCK_DGRAM, 0), s6 = socket(AF_INET6, SOCK_DGRAM, 0), ecn = 1; const uint16_t size = 1200; struct iovec v = {data, 1200};
+    struct msghdr m = message(&to, sizeof(struct sockaddr_in), &v, control);
+    with(&m, IPPROTO_IP, IP_TOS, &ecn, sizeof(ecn)); line("quic: ECN", appnet_sendmsg(s, &m, 0) != 1200); heard("... heard");
+    v.iov_len = 12500; with(&m, IPPROTO_UDP, UDP_SEGMENT, &size, sizeof(size)); line("quic: segments", appnet_sendmsg(s, &m, 0) != 12500); heard("... heard");
+    v.iov_len = 100; m = message(&to, sizeof(struct sockaddr_in), &v, control); struct in_pktinfo from = {0}; inet_pton(AF_INET, "192.0.2.2", &from.ipi_spec_dst);
+    with(&m, IPPROTO_IP, IP_PKTINFO, &from, sizeof(from)); line("quic: from another address", appnet_sendmsg(s, &m, 0) != 100); heard("... heard");
+    m = message(&six, sizeof(struct sockaddr_in6), &v, control); with(&m, IPPROTO_IPV6, IPV6_TCLASS, &ecn, sizeof(ecn)); line("quic: IPv6, ECN", appnet_sendmsg(s6, &m, 0) != 100); heard("... heard");
+    struct iovec two[2] = {{data, 60}, {data + 60, 40}}; m = message(&to, sizeof(struct sockaddr_in), two, control); m.msg_iovlen = 2; line("quic: two pieces", appnet_sendmsg(s, &m, 0) != 100); heard("... heard");
+    struct mmsghdr many[17]; for (int32_t i = 0; i < 17; i++) many[i] = (struct mmsghdr){.msg_hdr = message(&to, sizeof(struct sockaddr_in), &v, control)};
+    int32_t r = appnet_sendmmsg(s, many, 16, 0); printf("quic: 16 at once: %d, the last of %u\n", r, many[15].msg_len); heard("... heard");
+    struct sockaddr_storage service = address("127.0.0.1", 7001, &n); many[2].msg_hdr.msg_name = &service; r = appnet_sendmmsg(s, many, 4, 0); printf("quic: the third to a service of the computer: %d\n", r); heard("... heard");
+    r = appnet_sendmmsg(s, many + 2, 2, 0); printf("quic: the first to one: %d %s\n", r, strerror(errno));
+    r = appnet_sendmsg(s, NULL, 0) < 0 ? errno : 0; printf("quic: no message: %s\n", strerror(r));
+    m = message(&to, sizeof(struct sockaddr_in), &v, control); v.iov_len = 1 << 20; r = appnet_sendmsg(s, &m, 0) < 0 ? errno : 0; printf("quic: too long: %s\n", strerror(r));
+    // more than fits: a socket that waits for room loses none on the way out
+    const int32_t small = 1; setsockopt(s, SOL_SOCKET, SO_SNDBUF, &small, sizeof(small)); v.iov_len = 1000; int32_t bad = 0; const double t = now();
+    for (int32_t i = 0; i < 20000; i++) bad += appnet_sendmsg(s, &m, 0) != 1000; printf("quic: 20000 with little room, that failed: %d (%.1f us each)\n", bad, (now() - t) / 20000); fflush(stdout);
+}
+
 static void speed(const char* ip) {
     const double t0 = now(); for (int32_t i = 0; i < 5000; i++) close(socket(AF_INET, SOCK_STREAM, 0)); const double a = (now() - t0) / 5000;
     double c = 0, l = 0, t; for (int32_t i = 0; i < 1000; i++) { t = now(); int32_t s = tcp("127.0.0.1", 7101); c += now() - t; close(s); t = now(); s = tcp(ip, 7010); l += now() - t; close(s); }
@@ -192,6 +229,6 @@ int main(int c, char** v) {
     if (!strcmp(what, "rules")) rules(); else if (!strcmp(what, "races")) races(); else if (!strcmp(what, "waits")) waits(); else if (!strcmp(what, "many")) many();
     else if (!strcmp(what, "server")) server(); else if (!strcmp(what, "end")) end(); else if (!strcmp(what, "later")) later(); else if (!strcmp(what, "speed")) speed("192.0.2.9");
     else if (!strcmp(what, "groups")) { group("mDNS, answered to the group", "224.0.0.251", 5353, 1); group("SSDP, answered to the asker", "239.255.255.250", 1900, 0); }
-    else if (!strcmp(what, "nothing")) puts("lives"); else return 2;
+    else if (!strcmp(what, "quic")) quic(); else if (!strcmp(what, "nothing")) puts("lives"); else return 2;
     return 0;
 }

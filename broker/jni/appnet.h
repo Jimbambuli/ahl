@@ -10,8 +10,27 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
+#include <netinet/in.h>
 #include <sys/un.h>
 #include <unistd.h>
+
+// What is sent to an address with sendmsg() goes to the program as well (its filter): by a bit above the flags, which the filter sees and the kernel does not, for the filter
+// cannot see whether a message has an address, and most have none (each Binder call). Without the program it is the same call as ever. One without the bit is Landlock's to refuse.
+static ssize_t appnet_sendmsg(int fd, const struct msghdr* m, int flags) {
+    const struct sockaddr* const to = m != NULL && m->msg_namelen >= sizeof(to->sa_family) ? m->msg_name : NULL;
+    const uint64_t served = to != NULL && (to->sa_family == AF_INET || to->sa_family == AF_INET6 || to->sa_family == AF_UNSPEC);
+    return syscall(SYS_sendmsg, fd, m, served << 32 | (uint32_t)flags);
+}
+// As the kernel does it: message by message, an error is the first one's alone
+static int appnet_sendmmsg(int fd, struct mmsghdr* m, unsigned int count, int flags) {
+    unsigned int n = 0;
+    for (; n < count; n++) {
+        const ssize_t sent = appnet_sendmsg(fd, &m[n].msg_hdr, flags);
+        if (sent < 0) break;
+        m[n].msg_len = (unsigned int)sent;
+    }
+    return n > 0 || count == 0 ? (int)n : -1;
+}
 
 static const char* appnet_give(const char* at) {
     struct sockaddr_un a = {.sun_family = AF_UNIX};

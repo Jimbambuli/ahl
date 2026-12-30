@@ -3,7 +3,7 @@
 use crate::caller::Callers;
 use crate::diag::{Cookie, Protocol};
 use crate::filter::{self, CALLS};
-use crate::kernel::{self, Notice};
+use crate::kernel::{self, Message, Notice};
 use crate::owned::{Owned, Reached};
 use crate::rule::{target, Target};
 use crate::say;
@@ -15,7 +15,7 @@ use rustix::fs::{fcntl_getfl, fcntl_setfl, OFlags};
 use rustix::io::Errno;
 use rustix::net::sockopt::{self, Timeout};
 use rustix::net::{
-    accept_with, ipproto, recvmsg, send, socket_with, AddressFamily, RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SendFlags, SocketFlags, SocketType,
+    accept_with, ipproto, recvmsg, socket_with, AddressFamily, RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SendFlags, SocketFlags, SocketType,
 };
 use rustix::process::{getrlimit, set_parent_process_death_signal, setrlimit, Resource, Signal};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -34,8 +34,11 @@ const LOOK: Duration = Duration::from_secs(1);
 const WAITING: usize = 1024;
 /// Ports of the computer's own that the log names for one sandbox.
 const NAMED: usize = 16;
-/// Data for one sendto; no datagram is longer.
+/// Data for one call; no datagram is longer.
 const DATAGRAM: usize = 65535;
+/// Pieces of a message (the kernel's UIO_MAXIOV), and the bytes of what goes with it.
+const PIECES: usize = 1024;
+const CONTROL: usize = 4096;
 const ZERO_COPY: i32 = 0x400_0000;
 const NOW: i32 = 0x40; // MSG_DONTWAIT
 const NO_SIGNAL: i32 = 0x4000;
@@ -65,7 +68,7 @@ struct Waiting {
 
 enum What {
     Connection(Vec<u8>),
-    Room { data: Vec<u8>, flags: i32, address: Vec<u8> },
+    Room(Message, i32),
 }
 
 /// How a call goes on.
@@ -185,7 +188,7 @@ impl Server {
                     self.leave(key);
                 }
                 accept(&fd).and_then(|c| {
-                    send(&c, &filter::apps(), SendFlags::NOSIGNAL)?;
+                    answer(&c, &filter::apps())?;
                     self.enter(c, Entry::Zygote(name))
                 })
             }
@@ -227,7 +230,7 @@ impl Server {
         let (n, door) = with_descriptor(c, &mut name)?;
         let name: Rc<str> = String::from_utf8_lossy(&name[..n]).into();
         self.enter(door, Entry::Door(name, ZYGOTES))?;
-        send(c, &[SERVED], SendFlags::NOSIGNAL)?;
+        answer(c, &[SERVED])?;
         Ok(())
     }
 
@@ -238,7 +241,7 @@ impl Server {
             return Err(io::Error::other(format!("{name}: no filter's listener")));
         }
         self.enter(l, Entry::App(name.clone()))?;
-        send(c, &[SERVED], SendFlags::NOSIGNAL)?;
+        answer(c, &[SERVED])?;
         say(format!("{name}: its sockets are made here"));
         Ok(())
     }
@@ -270,7 +273,7 @@ impl Server {
         }
     }
 
-    /// connect, bind, listen, sendto
+    /// connect, bind, listen, sendto, sendmsg
     fn on_socket(&mut self, app: u64, l: &OwnedFd, n: &Notice) -> io::Result<Next> {
         let call = n.number as u32;
         let s = self.callers.descriptor(n.thread, n.args[0])?;
@@ -290,18 +293,14 @@ impl Server {
         };
         let cookie = sockopt::socket_cookie(&s)?;
         let this = Done { socket: cookie, thread: n.thread, at: n.at };
-        let (address, data) = if call == CALLS.listen {
-            (vec![], vec![])
-        } else if call != CALLS.sendto {
-            (address(n, 1, 2)?, vec![])
-        } else if stream {
-            return Ok(Next::Kernel); // (its address means nothing: the filter refuses a fast open)
-        } else if n.args[3] as i32 & ZERO_COPY != 0 {
-            return Err(Errno::OPNOTSUPP.into());
-        } else if n.args[2] > DATAGRAM as u64 {
-            return Err(Errno::MSGSIZE.into());
-        } else {
-            (address(n, 4, 5)?, kernel::read(n.thread, n.args[1], n.args[2] as usize)?)
+        let sends = [(CALLS.sendto, 3), (CALLS.sendmsg, 2)].iter().find(|(c, _)| *c == call).map(|(_, at)| n.args[*at] as i32);
+        let m = match sends {
+            Some(_) if stream => return Ok(Next::Kernel), // (its address means nothing: the filter refuses a fast open)
+            Some(flags) if flags & ZERO_COPY != 0 => return Err(Errno::OPNOTSUPP.into()),
+            Some(_) if call == CALLS.sendto => sent_to(n)?,
+            Some(_) => sent_as_message(n)?,
+            None if call == CALLS.listen => Message::default(),
+            None => Message { address: sockaddr(n, n.args[1], n.args[2] as u32)?, ..Message::default() },
         };
         // what was read and taken is the caller's, no later thread's of its number
         if !kernel::waits(l, n.id) {
@@ -313,26 +312,26 @@ impl Server {
             return Ok(Next::Tell(0));
         }
         if protocol == Some(Protocol::Udp) {
-            self.owned.add(cookie); // (each of the three gives it a port)
+            self.owned.add(cookie); // (each of these gives it a port)
         }
         if call == CALLS.bind {
-            return self.once(this, Errno::INVAL, kernel::bind_to(&s, &address)).map(Next::Tell);
+            return self.once(this, Errno::INVAL, kernel::bind_to(&s, &m.address)).map(Next::Tell);
         }
-        let to = protocol.map(|p| (p, target(&address, call == CALLS.sendto)));
+        let to = protocol.map(|p| (p, target(&m.address, sends.is_some())));
         if let Some((p, Target::Loopback(ip, port))) = to {
             self.may(app, p, ip, port)?;
         }
-        if call == CALLS.sendto {
-            return sendto(s, this, data, n.args[3] as i32, address);
+        if let Some(flags) = sends {
+            return send(s, this, m, flags);
         }
-        let (blocks, result) = without_waiting(&s, &address)?;
+        let (blocks, result) = without_waiting(&s, &m.address)?;
         // the service may have come after the first look; nothing was sent to it yet
         if let Some((Protocol::Tcp, Target::Loopback(ip, port))) = to {
             self.may(app, Protocol::Tcp, ip, port).inspect_err(|_| drop(kernel::connect_to(&s, &[0; 16])))?;
             // (no family: ends the connection)
         }
         match result {
-            Err(e) if blocks && (is(&e, Errno::INPROGRESS) || is(&e, Errno::ALREADY)) => Ok(Next::Wait(s, this, What::Connection(address))),
+            Err(e) if blocks && (is(&e, Errno::INPROGRESS) || is(&e, Errno::ALREADY)) => Ok(Next::Wait(s, this, What::Connection(m.address))),
             r => self.once(this, Errno::ISCONN, r).map(Next::Tell),
         }
     }
@@ -376,7 +375,7 @@ impl Server {
         let Some((s, Entry::Call(w))) = self.leave(key) else { return };
         let r = match &w.what {
             What::Connection(address) => without_waiting(&*s, address).and_then(|(_, r)| r),
-            What::Room { data, flags, address } => kernel::send_to(&*s, data, flags | NOW | NO_SIGNAL, address),
+            What::Room(m, flags) => kernel::send(&*s, m, flags | NOW | NO_SIGNAL),
         };
         if r.as_ref().is_err_and(|e| is(e, Errno::ALREADY) || is(e, Errno::AGAIN)) {
             if let Err(e) = self.enter(s, Entry::Call(w)) {
@@ -386,7 +385,7 @@ impl Server {
         }
         let r = match w.what {
             What::Connection(_) => self.once(w.call, Errno::ISCONN, r),
-            What::Room { .. } => r,
+            What::Room(..) => r,
         };
         self.tell(w.app, w.id, r);
     }
@@ -394,6 +393,10 @@ impl Server {
 
 fn is(e: &io::Error, what: Errno) -> bool {
     e.raw_os_error() == Some(what.raw_os_error())
+}
+
+fn answer(c: &OwnedFd, what: &[u8]) -> io::Result<usize> {
+    Ok(rustix::net::send(c, what, SendFlags::NOSIGNAL)?)
 }
 
 fn accept(s: &OwnedFd) -> io::Result<OwnedFd> {
@@ -409,12 +412,42 @@ fn with_descriptor(c: &OwnedFd, b: &mut [u8]) -> io::Result<(usize, OwnedFd)> {
     fd.map(|f| (n, f)).ok_or_else(|| io::Error::other("a message without a descriptor"))
 }
 
-/// The sockaddr of a call; the kernel takes none longer than 128 bytes.
-fn address(n: &Notice, at: usize, size: usize) -> io::Result<Vec<u8>> {
-    match n.args[size] as u32 {
-        size @ 0..=128 => kernel::read(n.thread, n.args[at], size as usize),
+/// A sockaddr of a caller; the kernel takes none longer than 128 bytes.
+fn sockaddr(n: &Notice, at: u64, size: u32) -> io::Result<Vec<u8>> {
+    match size {
+        0..=128 => kernel::read(n.thread, at, size as usize),
         _ => Err(Errno::INVAL.into()),
     }
+}
+
+/// What sendto(socket, data, size, flags, address, size) sends.
+fn sent_to(n: &Notice) -> io::Result<Message> {
+    if n.args[2] > DATAGRAM as u64 {
+        return Err(Errno::MSGSIZE.into());
+    }
+    Ok(Message { address: sockaddr(n, n.args[4], n.args[5] as u32)?, data: kernel::read(n.thread, n.args[1], n.args[2] as usize)?, control: vec![] })
+}
+
+/// What sendmsg(socket, struct msghdr, flags) sends: the structure read once, then what it names.
+fn sent_as_message(n: &Notice) -> io::Result<Message> {
+    let word = |b: &[u8], at: usize| u64::from_ne_bytes(std::array::from_fn(|i| b[8 * at + i]));
+    let h = kernel::read(n.thread, n.args[1], 56)?;
+    let (address, pieces, count, control, size) = (word(&h, 0), word(&h, 2), word(&h, 3), word(&h, 4), word(&h, 5));
+    if count > PIECES as u64 {
+        return Err(Errno::MSGSIZE.into());
+    }
+    if size > CONTROL as u64 {
+        return Err(Errno::NOBUFS.into());
+    }
+    let mut data = Vec::new();
+    for p in kernel::read(n.thread, pieces, 16 * count as usize)?.chunks(16) {
+        let (at, size) = (word(p, 0), word(p, 1));
+        if size > (DATAGRAM - data.len()) as u64 {
+            return Err(Errno::MSGSIZE.into());
+        }
+        data.extend(kernel::read(n.thread, at, size as usize)?);
+    }
+    Ok(Message { address: sockaddr(n, address, word(&h, 1) as u32)?, data, control: kernel::read(n.thread, control, size as usize)? })
 }
 
 const CLOSE_ON_EXEC: u64 = 0o200_0000; // SOCK_CLOEXEC
@@ -437,11 +470,9 @@ fn make(args: &[u64; 6]) -> io::Result<OwnedFd> {
     Ok(socket_with(family, kind, flags, protocol)?)
 }
 
-fn sendto(s: OwnedFd, this: Done, data: Vec<u8>, flags: i32, address: Vec<u8>) -> io::Result<Next> {
-    match kernel::send_to(&s, &data, flags | NOW | NO_SIGNAL, &address) {
-        Err(e) if is(&e, Errno::AGAIN) && flags & NOW == 0 && !fcntl_getfl(&s)?.contains(OFlags::NONBLOCK) => {
-            Ok(Next::Wait(s, this, What::Room { data, flags, address }))
-        }
+fn send(s: OwnedFd, this: Done, m: Message, flags: i32) -> io::Result<Next> {
+    match kernel::send(&s, &m, flags | NOW | NO_SIGNAL) {
+        Err(e) if is(&e, Errno::AGAIN) && flags & NOW == 0 && !fcntl_getfl(&s)?.contains(OFlags::NONBLOCK) => Ok(Next::Wait(s, this, What::Room(m, flags))),
         r => r.map(Next::Tell),
     }
 }

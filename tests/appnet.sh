@@ -15,7 +15,7 @@ gcc -O2 -pthread -o $D/app $R/tests/appnet.c || exit 1
 ip link set lo up; unshare -n sleep 1000 & LAN=$!; sleep 0.2
 ip link add v0 type veth peer name v1 netns $LAN || exit 1
 lan() { nsenter -t $LAN -n "$@"; }
-ip addr add 192.0.2.1/24 dev v0; ip addr add 2001:db8::1/64 dev v0 nodad; ip link set v0 up
+ip addr add 192.0.2.1/24 dev v0; ip addr add 192.0.2.2/24 dev v0; ip addr add 2001:db8::1/64 dev v0 nodad; ip link set v0 up
 lan ip addr add 192.0.2.9/24 dev v1; lan ip addr add 2001:db8::9/64 dev v1 nodad; lan ip link set v1 up; lan ip link set lo up
 ip neigh add 192.0.2.66 lladdr 02:00:00:00:00:66 dev v0; ip route add default via 192.0.2.9
 echo "0 2147483647" > /proc/sys/net/ipv4/ping_group_range 2> /dev/null
@@ -43,12 +43,12 @@ is "nobody there: tcp refused" 'r "tcp 127.0.0.1 7999: $refused"'
 for a in "192.0.2.1 7002" "2001:db8::1 7003"; do is "a service on all addresses (Docker) at the computer's address: tcp $a" 'r "tcp $a: reached"'; done
 for a in "192.0.2.9 7010" "2001:db8::9 7010"; do is "another computer: tcp $a" 'r "tcp $a: reached"'; done
 is "another app at localhost, its own server too: tcp" 'r "tcp 127.0.0.1 7101: reached" && r "own server: reached"'
-for h in "c 127.0.0.1" "t 127.0.0.1" "u 127.0.0.1" "c ::ffff:127.0.0.1" "t ::ffff:127.0.0.1"; do is "a service of the computer: udp $h refused" 'r "udp $h 7001: $refused"'; done
-is "another app at localhost: udp" 'r "udp c 127.0.0.1 7101: reached" && r "udp t 127.0.0.1 7101: reached"'
+for h in "c 127.0.0.1" "t 127.0.0.1" "u 127.0.0.1" "m 127.0.0.1" "c ::ffff:127.0.0.1" "t ::ffff:127.0.0.1" "m ::ffff:127.0.0.1"; do is "a service of the computer: udp $h refused" 'r "udp $h 7001: $refused"'; done
+is "another app at localhost: udp" 'r "udp c 127.0.0.1 7101: reached" && r "udp t 127.0.0.1 7101: reached" && r "udp m 127.0.0.1 7101: reached"'
 is "... an address of no family: as the kernel has it" 'r "$( (plain $D/app - rules) 2>&1 | grep "^udp u 127.0.0.1 7101")"'
-is "the computer's address and another computer: udp" 'for h in c t; do r "udp $h 192.0.2.9 7010: reached" && r "udp $h 192.0.2.1 7002: reached" || break; done'
+is "the computer's address and another computer: udp" 'for h in c t m; do r "udp $h 192.0.2.9 7010: reached" && r "udp $h 192.0.2.1 7002: reached" || break; done'
 A=$($D/app - nothing > /dev/null; python3 -I -c 'import ctypes; print(ctypes.CDLL(None).syscall(444, None, 0, 1))'); echo "     (Landlock $A)"
-if [ $A -ge 10 ]; then is "udp by sendmsg: not by the app itself" 'r "udp m 127.0.0.1 7001: Permission denied"'; else echo "     udp by sendmsg: $(grep "^udp m" $D/rules)"; fi
+if [ $A -ge 10 ]; then is "udp by sendmsg past the preloaded library: refused by the kernel" 'r "udp d 127.0.0.1 7001: Permission denied"'; else echo "     udp by sendmsg past the library: $(grep "^udp d" $D/rules)"; fi
 is "the computer's abstract socket refused" 'r "abstract socket: $refused"'
 is "a connection that begins with sendmsg: not supported" 'r "fast open: Operation not supported"'
 is "... with a socket's option: refused" 'r "fast open connect: $refused"'
@@ -72,6 +72,16 @@ is "10000 connections under signals" 'w "connections under signals that failed: 
 app many many > $D/many 2>&1; is "$(cat $D/many)" 'grep -q "failed: 0 " $D/many'
 app groups groups > $D/groups 2>&1; for g in "mDNS, answered to the group" "SSDP, answered to the asker"; do is "$g" 'grep -qx "$g: reached" $D/groups'; done
 
+app quic quic > $D/quic 2>&1; q() { grep -A1 -xF "$1" $D/quic | tail -1 | grep -qxF "... heard: $2"; }
+is "as QUIC sends, by sendmsg: with ECN" 'q "quic: ECN: reached" "1 x 1200 ecn 1 from 192.0.2.1"'
+is "... segments of one buffer (UDP_SEGMENT)" 'q "quic: segments: reached" "10 x 1200 ecn 1 from 192.0.2.1, 1 x 500 ecn 1 from 192.0.2.1"'
+is "... from the address it names (IP_PKTINFO)" 'q "quic: from another address: reached" "1 x 100 ecn 0 from 192.0.2.2"'
+is "... IPv6 with ECN; a message in two pieces" 'q "quic: IPv6, ECN: reached" "1 x 100 ecn 1 from 2001:db8::1" && q "quic: two pieces: reached" "1 x 100 ecn 0 from 192.0.2.1"'
+is "... sendmmsg: 16 at once" 'q "quic: 16 at once: 16, the last of 100" "16 x 100 ecn 0 from 192.0.2.1"'
+is "... sendmmsg ends before what is refused, and says why if that is the first" 'q "quic: the third to a service of the computer: 2" "2 x 100 ecn 0 from 192.0.2.1" && grep -qx "quic: the first to one: -1 $refused" $D/quic'
+is "... the kernel's errors: no message, too long" 'grep -qx "quic: no message: Bad address" $D/quic && grep -qx "quic: too long: Message too long" $D/quic'
+is "... $(grep "little room" $D/quic)" 'grep -q "little room, that failed: 0 " $D/quic'
+
 mkfifo $D/go; app later later < $D/go > $D/later 2>&1 & J=$!; exec 9> $D/go; until_there waits $D/later
 ip link add vpn0 type dummy; ip addr add 198.51.100.1/24 dev vpn0; ip link set vpn0 up; ip route add 203.0.113.0/24 dev vpn0; echo >&9; exec 9>&-; wait $J
 is "an interface that comes later (VPN): its routes hold for the app" 'grep -qx "with the interface: reached" $D/later && grep -qx "address towards the internet: 198.51.100.1" $D/later'
@@ -91,5 +101,5 @@ mkfifo $D/end.go; app end end < $D/end.go > $D/end 2>&1 & J=$!; exec 9> $D/end.g
 is "the program ends: no socket of the internet any more (ENOSYS), no way past it" 'grep -qx "a socket without the program: Function not implemented" $D/end'
 is "... what was connected goes on, and what is no internet" 'grep -qx "a connection from before: reached" $D/end && grep -qx "a Unix socket: reached" $D/end'
 is "... no new app without it" '! door late 2> /dev/null'
-[ $FAILED = 0 ] || { echo; head -60 $D/rules $D/races $D/waits $D/later $D/end; tail -20 $D/log; }
+[ $FAILED = 0 ] || { echo; head -60 $D/rules $D/quic $D/races $D/waits $D/later $D/end; tail -20 $D/log; }
 exit $FAILED

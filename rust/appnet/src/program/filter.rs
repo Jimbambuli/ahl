@@ -29,7 +29,7 @@ pub struct Calls {
     pub bind: u32,
     pub listen: u32,
     pub sendto: u32,
-    sendmsg: u32,
+    pub sendmsg: u32,
     sendmmsg: u32,
     ioctl: u32,
     openat: u32,
@@ -66,7 +66,7 @@ fn on(p: &mut Vec<Instruction>, number: u32, body: &[Instruction]) {
     p.extend(body);
 }
 
-/// An app's. Here come: a socket of the internet's families, and the kernel's list of the networks (NETLINK_ROUTE); connect, bind and listen; sendto with an address.
+/// An app's. Here come: a socket of the internet's families, and the kernel's list of the networks (NETLINK_ROUTE); connect, bind and listen; sendto and sendmsg with an address.
 /// The other architectures are refused by the sandbox' own filter (sandbox/src/filter.rs).
 #[rustfmt::skip]
 pub fn apps() -> Vec<u8> {
@@ -96,9 +96,17 @@ pub fn apps() -> Vec<u8> {
         (RETURN, 0, 0, ALLOW),
         (RETURN, 0, 0, COMES_HERE),
     ]);
-    for (n, flags) in [(c.sendmsg, 2), (c.sendmmsg, 3)] {
-        on(&mut p, n, &[(LOAD, 0, 0, arg(flags)), (ANY_BIT, 0, 1, FAST_OPEN), (RETURN, 0, 0, errno(EOPNOTSUPP)), (RETURN, 0, 0, ALLOW)]);
-    }
+    // (sendmsg: with the bit of jni/appnet.h, above its flags, it has an address)
+    on(&mut p, c.sendmsg, &[
+        (LOAD, 0, 0, arg(2)),
+        (ANY_BIT, 0, 1, FAST_OPEN),
+        (RETURN, 0, 0, errno(EOPNOTSUPP)),
+        (LOAD, 0, 0, arg(2) + 4),
+        (EQUAL, 0, 1, 1),
+        (RETURN, 0, 0, COMES_HERE),
+        (RETURN, 0, 0, ALLOW),
+    ]);
+    on(&mut p, c.sendmmsg, &[(LOAD, 0, 0, arg(3)), (ANY_BIT, 0, 1, FAST_OPEN), (RETURN, 0, 0, errno(EOPNOTSUPP)), (RETURN, 0, 0, ALLOW)]);
     p.push((RETURN, 0, 0, ALLOW));
     bytes(&p)
 }
@@ -168,6 +176,7 @@ mod tests {
             (c.listen, &[]),
             (c.sendto, &[1, 2, 3, 0, 8, 16]),
             (c.sendto, &[1, 2, 3, 0, 1 << 32, 16]),
+            (c.sendmsg, &[1, 2, 1 << 32 | 0x4000]),
         ] {
             assert_eq!(run(&p, n, args), COMES_HERE, "{n} {args:?}");
         }
