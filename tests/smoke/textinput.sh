@@ -16,7 +16,7 @@ H=$(mktemp -d /tmp/ahl-window.XXXXXX); mkdir -p $H.outside/log; : >> $H.outside/
 mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings
 if [ $C = kwin ]; then   # the session's input method: KWin starts it and activates it for the focused text input
   printf '[Wayland]\nVirtualKeyboardEnabled=true\n' > $XDG_CONFIG_HOME/kwinrc
-  printf '[Layout]\nLayoutList=de,us\nUse=true\n' > $XDG_CONFIG_HOME/kxkbrc   # the desktop's layouts: German, then US
+  printf '[Layout]\nLayoutList=de,us\nUse=true\nResetOldOptions=true\nOptions=caps:backspace\n' > $XDG_CONFIG_HOME/kxkbrc   # the desktop's layouts: German, then US; BackSpace on Caps Lock too
   TESTIM_LOG=$O/testim.log KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 \
     --inputmethod $T/own/bin/testim > $O/kwin.log 2>&1 & KP=$!
 else
@@ -92,6 +92,7 @@ if [ $C = kwin ]; then
   dbus-send --session --print-reply --dest=org.kde.keyboard /Layouts org.kde.KeyboardLayouts.setLayout uint32:1 > $O/setlayout.txt 2>&1
   waitfor "event hub source: the desktop's keymap, layout 1 " 10 $((NK + 1)); sleep 1
   type 44 21; waitfor 'HELLO text "überall xAyz ä@êzy"' 5
+  ND=$(grep -c 'HELLO text "überall xAyz ä@êz"' $L); type 58; waitfor 'HELLO text "überall xAyz ä@êz"' 5 $((ND + 1)) && BS=ok; type 21
   kill $FH 2>/dev/null; wait $FH 2>/dev/null
 else
   type 44 21; waitfor 'HELLO text " xzy"' 5
@@ -132,6 +133,7 @@ if [ $C = kwin ]; then
   chk "... the input method hears the field's text around the cursor (\"über\", cursor after it) and its content type" \
     "grep -q 'surrounding_text \"über\" cursor=5 anchor=5' $M && grep -qE 'content_type hint=0x[0-9a-f]+ purpose=0' $M"
 fi
+[ $C = kwin ] && chk "a key the desktop's keymap makes BackSpace (Caps Lock here) deletes the last character" "[ '$BS' = ok ]"
 chk "keys of the desktop's keyboard type into the field through the input method (space, x)" \
   "grep -qE 'HELLO text \"(überall)? x\"' $L"
 grep -E "event hub source: (the desktop's keymap|the seat has no keyboard)|InputReader: Device (added|removed): .*AHL Wayland|hwc3-wayland: the keyboard's (keymap|layout)|KeyboardLayoutManager|SELECT_KEYBOARD_LAYOUT" $L | cut -c1-240 > $O/keymap.txt

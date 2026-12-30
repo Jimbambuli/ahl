@@ -734,7 +734,8 @@ private:
 
     // The character map of the desktop's layout in use: Android's Generic.kcm (the keys' behavior beside their characters:
     // fallbacks, numbers, the numeric keypad) under an overlay of what the layout types where that differs from it, as an
-    // overlay of Android's keyboard layouts is made (map key for a letter or AltGr the layout puts on another key; per key its
+    // overlay of Android's keyboard layouts is made (map key for a letter, AltGr or an editing key the layout puts on another key,
+    // as the screen keyboards of wlroots' desktops put BackSpace on a key Android does not know; per key its
     // characters with Shift, Caps Lock, AltGr (ralt) and Shift+AltGr; a dead key as its combining accent). Loaded under
     // kDesktopKeymap and the layout's name.
     std::shared_ptr<KeyCharacterMap> desktopMap() {
@@ -772,6 +773,11 @@ private:
             int32_t moved = keyCode;   // the key the layout makes of it
             if (first >= XKB_KEY_a && first <= XKB_KEY_z) moved = AKEYCODE_A + static_cast<int32_t>(first - XKB_KEY_a);
             if (first == XKB_KEY_ISO_Level3_Shift) moved = AKEYCODE_ALT_RIGHT;
+            const int32_t editing = editingKey(syms[0]);
+            if (editing != AKEYCODE_UNKNOWN) {   // it types nothing: Generic.kcm's behavior, on any number of keys
+                if (editing != keyCode) maps += base::StringPrintf("map key %d %s\n", e, InputEventLookup::getLabelByKeyCode(editing)->data());
+                continue;
+            }
             if (moved == AKEYCODE_UNKNOWN || done.count(moved)) continue;
             const std::optional<std::string_view> label = InputEventLookup::getLabelByKeyCode(moved);
             if (!label) continue;
@@ -819,6 +825,21 @@ private:
         LOG(INFO) << "event hub source: the desktop's keymap, layout " << mGroup << " \"" << (name != nullptr ? name : "")
                   << "\": " << count << " keys of its own";
         return *generic;
+    }
+    // Android's key for a keysym that edits or moves the cursor instead of typing
+    static int32_t editingKey(xkb_keysym_t ks) {
+        switch (ks) {
+            case XKB_KEY_BackSpace: return AKEYCODE_DEL;
+            case XKB_KEY_Delete: return AKEYCODE_FORWARD_DEL;
+            case XKB_KEY_Return: return AKEYCODE_ENTER;
+            case XKB_KEY_Tab: return AKEYCODE_TAB;
+            case XKB_KEY_Escape: return AKEYCODE_ESCAPE;
+            case XKB_KEY_Left: return AKEYCODE_DPAD_LEFT;
+            case XKB_KEY_Right: return AKEYCODE_DPAD_RIGHT;
+            case XKB_KEY_Up: return AKEYCODE_DPAD_UP;
+            case XKB_KEY_Down: return AKEYCODE_DPAD_DOWN;
+        }
+        return AKEYCODE_UNKNOWN;
     }
     xkb_mod_mask_t modMask(const char* name) const {
         const xkb_mod_index_t i = xkb_keymap_mod_get_index(mKeymap, name);
