@@ -64,7 +64,7 @@ index 454d72480051e4938836b1b62e588c6373355551..cd03ad60b19576c68c52901c46d533f1
          "PcmpeqbXRegXReg",
          "PcmpeqdXRegXReg",
 diff --git a/cpu_emulation/heavy_optimizer/arm64/frontend.cc b/cpu_emulation/heavy_optimizer/arm64/frontend.cc
-index 50e9056d6fab0c1ca42595896beb6b2178b48d90..07b473d947a32cad9bdb25aaab38f87d0c07edc9 100644
+index c3cd4c5bf9df306bca92f10634d71a9fafecb238..1a80013cbc0238c002e52bd6f7a9f832d530e070 100644
 --- a/cpu_emulation/heavy_optimizer/arm64/frontend.cc
 +++ b/cpu_emulation/heavy_optimizer/arm64/frontend.cc
 @@ -1,3 +1,5 @@
@@ -537,7 +537,7 @@ index 50e9056d6fab0c1ca42595896beb6b2178b48d90..07b473d947a32cad9bdb25aaab38f87d
        }
        UndefinedReturningVoid();
 diff --git a/cpu_emulation/heavy_optimizer/arm64/frontend.h b/cpu_emulation/heavy_optimizer/arm64/frontend.h
-index 95f444961f7bd65ae969644fd4f517480d028d81..bf96b90d98a4f199b3fc649ff10b3dfbea40abdd 100644
+index 98857a36fd1f2b1dc6b42191582a800177084846..0fef11fc1edd18355ee3d1777511edf697a43749 100644
 --- a/cpu_emulation/heavy_optimizer/arm64/frontend.h
 +++ b/cpu_emulation/heavy_optimizer/arm64/frontend.h
 @@ -1,3 +1,5 @@
@@ -572,7 +572,7 @@ index 95f444961f7bd65ae969644fd4f517480d028d81..bf96b90d98a4f199b3fc649ff10b3dfb
    // System.
    //
 diff --git a/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc b/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc
-index ada12cccba5db7577491ba8ae3eeb65ce3b15ba0..6e1e4e059eb8976e309a7c5ca6322606336f5197 100644
+index dcc43a5b342d623be05158d7f79a6637b10ef819..46c6ecea94ea9d83475f47921a178636319877df 100644
 --- a/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc
 +++ b/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc
 @@ -37,8 +37,12 @@
@@ -588,7 +588,7 @@ index ada12cccba5db7577491ba8ae3eeb65ce3b15ba0..6e1e4e059eb8976e309a7c5ca6322606
  #include "berberis/test_utils/scoped_exec_region.h"
  #include "berberis/test_utils/testing_run_generated_code.h"
  
-@@ -13905,6 +13909,7 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, Stxp64Success) {
+@@ -13906,6 +13910,7 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, Stxp64Success) {
    state_.cpu.x[1] = 0xBBBBBBBBBBBBBBBBULL;  // new.hi
    state_.cpu.x[2] = ToGuestAddr(&buf);
    state_.cpu.reservation_address = ToGuestAddr(&buf);
@@ -596,7 +596,7 @@ index ada12cccba5db7577491ba8ae3eeb65ce3b15ba0..6e1e4e059eb8976e309a7c5ca6322606
    state_.cpu.reservation_value =
        (static_cast<unsigned __int128>(0x2222222222222222ULL) << 64) | 0x1111111111111111ULL;
    state_.cpu.insn_addr = ToGuestAddr(code);
-@@ -18828,4 +18833,61 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, FrecpeFrsqrteVecBail) {
+@@ -18829,4 +18834,61 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, FrecpeFrsqrteVecBail) {
    }
  }
  

@@ -4,17 +4,18 @@ The interpreter cut the fraction off (FCVT Hd and FP16 arithmetic). The translat
 to nearest, because VCVTPS2PH had the rounding mode in its immediate; let it use MXCSR, which
 holds the guest's mode. After an FP16 FRINT the conversion is exact, so it stays as it is.
 
-FCVT Hd, Dn went through single precision in the translators and was rounded twice. Both leave it
-to the interpreter now.
+FCVT Hd, Dn went through single precision in the translators and was rounded twice. Now the single
+is rounded to odd, so that VCVTPS2PH does the only rounding. The interpreter takes NaNs, for
+FPCR.DN, and 0 < |x| <= 2^-126, where FPCR.FZ would flush the single.
 
 Covers the interpreter, the lite translator and the heavy optimizer.
 
 diff --git a/cpu_emulation/heavy_optimizer/arm64/fp_vectors_half_test.cc b/cpu_emulation/heavy_optimizer/arm64/fp_vectors_half_test.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..0d4901eedb8537e64bbc5d17609d83fe19f6d8c2
+index 0000000000000000000000000000000000000000..89a613d2ecbda8242bd4e701a907946d44c90f4d
 --- /dev/null
 +++ b/cpu_emulation/heavy_optimizer/arm64/fp_vectors_half_test.cc
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,280 @@
 +/*
 + * Copyright (C) 2026 utzcoz
 + *
@@ -179,18 +180,150 @@ index 0000000000000000000000000000000000000000..0d4901eedb8537e64bbc5d17609d83fe
 +     0x15},
 +};
 +
++// fcvt h0,d1 with qemu's results: ties a rounding by way of single gets wrong, the denormals and
++// the overflow of half and single, NaNs; in the four rounding modes, with FPCR.FZ to nearest and
++// up, and with FPCR.DN.
++constexpr struct {
++  uint32_t fpcr;
++  uint64_t x;
++  uint16_t half;
++  uint32_t fpsr;
++} kDoubleToHalf[] = {
++    {0x00000000, 0x3ff0020000000001, 0x3c01, 0x10}, {0x00400000, 0x3ff0020000000001, 0x3c01, 0x10},
++    {0x00800000, 0x3ff0020000000001, 0x3c00, 0x10}, {0x00c00000, 0x3ff0020000000001, 0x3c00, 0x10},
++    {0x01000000, 0x3ff0020000000001, 0x3c01, 0x10}, {0x01400000, 0x3ff0020000000001, 0x3c01, 0x10},
++    {0x02000000, 0x3ff0020000000001, 0x3c01, 0x10}, {0x00000000, 0xbff0060000000000, 0xbc02, 0x10},
++    {0x00400000, 0xbff0060000000000, 0xbc01, 0x10}, {0x00800000, 0xbff0060000000000, 0xbc02, 0x10},
++    {0x00c00000, 0xbff0060000000000, 0xbc01, 0x10}, {0x01000000, 0xbff0060000000000, 0xbc02, 0x10},
++    {0x01400000, 0xbff0060000000000, 0xbc01, 0x10}, {0x02000000, 0xbff0060000000000, 0xbc02, 0x10},
++    {0x00000000, 0x3ff0060000000001, 0x3c02, 0x10}, {0x00400000, 0x3ff0060000000001, 0x3c02, 0x10},
++    {0x00800000, 0x3ff0060000000001, 0x3c01, 0x10}, {0x00c00000, 0x3ff0060000000001, 0x3c01, 0x10},
++    {0x01000000, 0x3ff0060000000001, 0x3c02, 0x10}, {0x01400000, 0x3ff0060000000001, 0x3c02, 0x10},
++    {0x02000000, 0x3ff0060000000001, 0x3c02, 0x10}, {0x00000000, 0x3ff005ffffffffff, 0x3c01, 0x10},
++    {0x00400000, 0x3ff005ffffffffff, 0x3c02, 0x10}, {0x00800000, 0x3ff005ffffffffff, 0x3c01, 0x10},
++    {0x00c00000, 0x3ff005ffffffffff, 0x3c01, 0x10}, {0x01000000, 0x3ff005ffffffffff, 0x3c01, 0x10},
++    {0x01400000, 0x3ff005ffffffffff, 0x3c02, 0x10}, {0x02000000, 0x3ff005ffffffffff, 0x3c01, 0x10},
++    {0x00000000, 0x3f10000000000001, 0x0400, 0x10}, {0x00400000, 0x3f10000000000001, 0x0401, 0x10},
++    {0x00800000, 0x3f10000000000001, 0x0400, 0x10}, {0x00c00000, 0x3f10000000000001, 0x0400, 0x10},
++    {0x01000000, 0x3f10000000000001, 0x0400, 0x10}, {0x01400000, 0x3f10000000000001, 0x0401, 0x10},
++    {0x02000000, 0x3f10000000000001, 0x0400, 0x10}, {0x00000000, 0x3e60000000000001, 0x0001, 0x18},
++    {0x00400000, 0x3e60000000000001, 0x0001, 0x18}, {0x00800000, 0x3e60000000000001, 0x0000, 0x18},
++    {0x00c00000, 0x3e60000000000001, 0x0000, 0x18}, {0x01000000, 0x3e60000000000001, 0x0001, 0x18},
++    {0x01400000, 0x3e60000000000001, 0x0001, 0x18}, {0x02000000, 0x3e60000000000001, 0x0001, 0x18},
++    {0x00000000, 0xbe60000000000000, 0x8000, 0x18}, {0x00400000, 0xbe60000000000000, 0x8000, 0x18},
++    {0x00800000, 0xbe60000000000000, 0x8001, 0x18}, {0x00c00000, 0xbe60000000000000, 0x8000, 0x18},
++    {0x01000000, 0xbe60000000000000, 0x8000, 0x18}, {0x01400000, 0xbe60000000000000, 0x8000, 0x18},
++    {0x02000000, 0xbe60000000000000, 0x8000, 0x18}, {0x00000000, 0x3e70000000000000, 0x0001, 0x00},
++    {0x00400000, 0x3e70000000000000, 0x0001, 0x00}, {0x00800000, 0x3e70000000000000, 0x0001, 0x00},
++    {0x00c00000, 0x3e70000000000000, 0x0001, 0x00}, {0x01000000, 0x3e70000000000000, 0x0001, 0x00},
++    {0x01400000, 0x3e70000000000000, 0x0001, 0x00}, {0x02000000, 0x3e70000000000000, 0x0001, 0x00},
++    {0x00000000, 0x40effdffffffffff, 0x7bff, 0x10}, {0x00400000, 0x40effdffffffffff, 0x7c00, 0x14},
++    {0x00800000, 0x40effdffffffffff, 0x7bff, 0x10}, {0x00c00000, 0x40effdffffffffff, 0x7bff, 0x10},
++    {0x01000000, 0x40effdffffffffff, 0x7bff, 0x10}, {0x01400000, 0x40effdffffffffff, 0x7c00, 0x14},
++    {0x02000000, 0x40effdffffffffff, 0x7bff, 0x10}, {0x00000000, 0xc0effe0000000000, 0xfc00, 0x14},
++    {0x00400000, 0xc0effe0000000000, 0xfbff, 0x10}, {0x00800000, 0xc0effe0000000000, 0xfc00, 0x14},
++    {0x00c00000, 0xc0effe0000000000, 0xfbff, 0x10}, {0x01000000, 0xc0effe0000000000, 0xfc00, 0x14},
++    {0x01400000, 0xc0effe0000000000, 0xfbff, 0x10}, {0x02000000, 0xc0effe0000000000, 0xfc00, 0x14},
++    {0x00000000, 0x40effdfffff00000, 0x7bff, 0x10}, {0x00400000, 0x40effdfffff00000, 0x7c00, 0x14},
++    {0x00800000, 0x40effdfffff00000, 0x7bff, 0x10}, {0x00c00000, 0x40effdfffff00000, 0x7bff, 0x10},
++    {0x01000000, 0x40effdfffff00000, 0x7bff, 0x10}, {0x01400000, 0x40effdfffff00000, 0x7c00, 0x14},
++    {0x02000000, 0x40effdfffff00000, 0x7bff, 0x10}, {0x00000000, 0x47efffffffffffff, 0x7c00, 0x14},
++    {0x00400000, 0x47efffffffffffff, 0x7c00, 0x14}, {0x00800000, 0x47efffffffffffff, 0x7bff, 0x14},
++    {0x00c00000, 0x47efffffffffffff, 0x7bff, 0x14}, {0x01000000, 0x47efffffffffffff, 0x7c00, 0x14},
++    {0x01400000, 0x47efffffffffffff, 0x7c00, 0x14}, {0x02000000, 0x47efffffffffffff, 0x7c00, 0x14},
++    {0x00000000, 0xc7f0000000000000, 0xfc00, 0x14}, {0x00400000, 0xc7f0000000000000, 0xfbff, 0x14},
++    {0x00800000, 0xc7f0000000000000, 0xfc00, 0x14}, {0x00c00000, 0xc7f0000000000000, 0xfbff, 0x14},
++    {0x01000000, 0xc7f0000000000000, 0xfc00, 0x14}, {0x01400000, 0xc7f0000000000000, 0xfbff, 0x14},
++    {0x02000000, 0xc7f0000000000000, 0xfc00, 0x14}, {0x00000000, 0x7fefffffffffffff, 0x7c00, 0x14},
++    {0x00400000, 0x7fefffffffffffff, 0x7c00, 0x14}, {0x00800000, 0x7fefffffffffffff, 0x7bff, 0x14},
++    {0x00c00000, 0x7fefffffffffffff, 0x7bff, 0x14}, {0x01000000, 0x7fefffffffffffff, 0x7c00, 0x14},
++    {0x01400000, 0x7fefffffffffffff, 0x7c00, 0x14}, {0x02000000, 0x7fefffffffffffff, 0x7c00, 0x14},
++    {0x00000000, 0x3810000000000001, 0x0000, 0x18}, {0x00400000, 0x3810000000000001, 0x0001, 0x18},
++    {0x00800000, 0x3810000000000001, 0x0000, 0x18}, {0x00c00000, 0x3810000000000001, 0x0000, 0x18},
++    {0x01000000, 0x3810000000000001, 0x0000, 0x18}, {0x01400000, 0x3810000000000001, 0x0001, 0x18},
++    {0x02000000, 0x3810000000000001, 0x0000, 0x18}, {0x00000000, 0xb810000000000000, 0x8000, 0x18},
++    {0x00400000, 0xb810000000000000, 0x8000, 0x18}, {0x00800000, 0xb810000000000000, 0x8001, 0x18},
++    {0x00c00000, 0xb810000000000000, 0x8000, 0x18}, {0x01000000, 0xb810000000000000, 0x8000, 0x18},
++    {0x01400000, 0xb810000000000000, 0x8000, 0x18}, {0x02000000, 0xb810000000000000, 0x8000, 0x18},
++    {0x00000000, 0x380fffffffffffff, 0x0000, 0x18}, {0x00400000, 0x380fffffffffffff, 0x0001, 0x18},
++    {0x00800000, 0x380fffffffffffff, 0x0000, 0x18}, {0x00c00000, 0x380fffffffffffff, 0x0000, 0x18},
++    {0x01000000, 0x380fffffffffffff, 0x0000, 0x18}, {0x01400000, 0x380fffffffffffff, 0x0001, 0x18},
++    {0x02000000, 0x380fffffffffffff, 0x0000, 0x18}, {0x00000000, 0x8010000000000000, 0x8000, 0x18},
++    {0x00400000, 0x8010000000000000, 0x8000, 0x18}, {0x00800000, 0x8010000000000000, 0x8001, 0x18},
++    {0x00c00000, 0x8010000000000000, 0x8000, 0x18}, {0x01000000, 0x8010000000000000, 0x8000, 0x18},
++    {0x01400000, 0x8010000000000000, 0x8000, 0x18}, {0x02000000, 0x8010000000000000, 0x8000, 0x18},
++    {0x00000000, 0x0000000000000001, 0x0000, 0x18}, {0x00400000, 0x0000000000000001, 0x0001, 0x18},
++    {0x00800000, 0x0000000000000001, 0x0000, 0x18}, {0x00c00000, 0x0000000000000001, 0x0000, 0x18},
++    {0x01000000, 0x0000000000000001, 0x0000, 0x80}, {0x01400000, 0x0000000000000001, 0x0000, 0x80},
++    {0x02000000, 0x0000000000000001, 0x0000, 0x18}, {0x00000000, 0x0000000000000000, 0x0000, 0x00},
++    {0x00400000, 0x0000000000000000, 0x0000, 0x00}, {0x00800000, 0x0000000000000000, 0x0000, 0x00},
++    {0x00c00000, 0x0000000000000000, 0x0000, 0x00}, {0x01000000, 0x0000000000000000, 0x0000, 0x00},
++    {0x01400000, 0x0000000000000000, 0x0000, 0x00}, {0x02000000, 0x0000000000000000, 0x0000, 0x00},
++    {0x00000000, 0x8000000000000000, 0x8000, 0x00}, {0x00400000, 0x8000000000000000, 0x8000, 0x00},
++    {0x00800000, 0x8000000000000000, 0x8000, 0x00}, {0x00c00000, 0x8000000000000000, 0x8000, 0x00},
++    {0x01000000, 0x8000000000000000, 0x8000, 0x00}, {0x01400000, 0x8000000000000000, 0x8000, 0x00},
++    {0x02000000, 0x8000000000000000, 0x8000, 0x00}, {0x00000000, 0x7ff0000000000000, 0x7c00, 0x00},
++    {0x00400000, 0x7ff0000000000000, 0x7c00, 0x00}, {0x00800000, 0x7ff0000000000000, 0x7c00, 0x00},
++    {0x00c00000, 0x7ff0000000000000, 0x7c00, 0x00}, {0x01000000, 0x7ff0000000000000, 0x7c00, 0x00},
++    {0x01400000, 0x7ff0000000000000, 0x7c00, 0x00}, {0x02000000, 0x7ff0000000000000, 0x7c00, 0x00},
++    {0x00000000, 0xfff0000000000000, 0xfc00, 0x00}, {0x00400000, 0xfff0000000000000, 0xfc00, 0x00},
++    {0x00800000, 0xfff0000000000000, 0xfc00, 0x00}, {0x00c00000, 0xfff0000000000000, 0xfc00, 0x00},
++    {0x01000000, 0xfff0000000000000, 0xfc00, 0x00}, {0x01400000, 0xfff0000000000000, 0xfc00, 0x00},
++    {0x02000000, 0xfff0000000000000, 0xfc00, 0x00}, {0x00000000, 0x7ff8000000000001, 0x7e00, 0x00},
++    {0x00400000, 0x7ff8000000000001, 0x7e00, 0x00}, {0x00800000, 0x7ff8000000000001, 0x7e00, 0x00},
++    {0x00c00000, 0x7ff8000000000001, 0x7e00, 0x00}, {0x01000000, 0x7ff8000000000001, 0x7e00, 0x00},
++    {0x01400000, 0x7ff8000000000001, 0x7e00, 0x00}, {0x02000000, 0x7ff8000000000001, 0x7e00, 0x00},
++    {0x00000000, 0xfff0000000000001, 0xfe00, 0x01}, {0x00400000, 0xfff0000000000001, 0xfe00, 0x01},
++    {0x00800000, 0xfff0000000000001, 0xfe00, 0x01}, {0x00c00000, 0xfff0000000000001, 0xfe00, 0x01},
++    {0x01000000, 0xfff0000000000001, 0xfe00, 0x01}, {0x01400000, 0xfff0000000000001, 0xfe00, 0x01},
++    {0x02000000, 0xfff0000000000001, 0x7e00, 0x01}, {0x00000000, 0x7ff5555555555555, 0x7f55, 0x01},
++    {0x00400000, 0x7ff5555555555555, 0x7f55, 0x01}, {0x00800000, 0x7ff5555555555555, 0x7f55, 0x01},
++    {0x00c00000, 0x7ff5555555555555, 0x7f55, 0x01}, {0x01000000, 0x7ff5555555555555, 0x7f55, 0x01},
++    {0x01400000, 0x7ff5555555555555, 0x7f55, 0x01}, {0x02000000, 0x7ff5555555555555, 0x7e00, 0x01},
++};
++
 +}  // namespace
 +
 +TEST_F(Arm64FpVectorTest, Half) {
 +  for (const FpVector& v : kHalf) Check(v);
 +}
 +
++TEST_F(Arm64FpVectorTest, DoubleToHalf) {
++  for (const auto& v : kDoubleToHalf) {
++    Check({{0x1e63c020, 0xd503201f, 0xd503201f}, v.fpcr, {v.x, ~v.x}, {}, {}, {v.half, 0}, v.fpsr},
++          /*dn=*/true);
++  }
++}
++
 +}  // namespace berberis
+diff --git a/cpu_emulation/heavy_optimizer/arm64/fp_vectors_test.h b/cpu_emulation/heavy_optimizer/arm64/fp_vectors_test.h
+index 365df2cdf1acbf9ee754f1a484da02f0982c8e8e..560dc7076f67de691a0905d1dbeb6cfa0ab64a29 100644
+--- a/cpu_emulation/heavy_optimizer/arm64/fp_vectors_test.h
++++ b/cpu_emulation/heavy_optimizer/arm64/fp_vectors_test.h
+@@ -54,7 +54,8 @@ class Arm64FpVectorTest : public ::testing::Test {
+   void SetUp() override { mxcsr_ = _mm_getcsr(); }
+   void TearDown() override { _mm_setcsr(mxcsr_); }
+ 
+-  void Check(const FpVector& v) {
++  // dn: the translators give Arm's result under FPCR.DN too.
++  void Check(const FpVector& v, bool dn = false) {
+     code_[0] = 0xd51b4400;  // msr fpcr, x0
+     code_[1] = 0xd51b443f;  // msr fpsr, xzr
+     memcpy(code_ + 2, v.code, sizeof(v.code));
+@@ -62,7 +63,7 @@ class Arm64FpVectorTest : public ::testing::Test {
+     for (Tier tier : {kInterpreter, kLite, kHeavy}) {
+       // The translators keep the host's NaN under FPCR.DN and its exception flags (see
+       // LiteTranslator::FpNaNGuardSources): there only values in the other modes are compared.
+-      if (tier != kInterpreter && (v.fpcr & (1u << 25))) continue;
++      if (tier != kInterpreter && (v.fpcr & (1u << 25)) && !dn) continue;
+       if (!Run(v, tier)) continue;
+       const uint64_t* got = reinterpret_cast<const uint64_t*>(&state_.cpu.v[0]);
+       const char* name = tier == kInterpreter ? "interpreter" : tier == kLite ? "lite" : "heavy";
 diff --git a/cpu_emulation/heavy_optimizer/arm64/frontend.cc b/cpu_emulation/heavy_optimizer/arm64/frontend.cc
-index acdb59682e2fb583a551f5c886eecf1c64f9fd2e..ed64ee44e92900af64e00d15509ee2f54cc64e0c 100644
+index acdb59682e2fb583a551f5c886eecf1c64f9fd2e..e59e55155fef45bfc39b5985e66ececa457364f6 100644
 --- a/cpu_emulation/heavy_optimizer/arm64/frontend.cc
 +++ b/cpu_emulation/heavy_optimizer/arm64/frontend.cc
-@@ -5142,28 +5142,18 @@ void HeavyOptimizerFrontend::FpDataProc1Lowering(const Decoder::FpDataProc1Args&
+@@ -5142,28 +5142,38 @@ void HeavyOptimizerFrontend::FpDataProc1Lowering(const Decoder::FpDataProc1Args&
      return;
    }
  
@@ -201,32 +334,71 @@ index acdb59682e2fb583a551f5c886eecf1c64f9fd2e..ed64ee44e92900af64e00d15509ee2f5
 +  // The single goes into a zeroed reg, so lanes 1..3 stay +0.0. Mirrors
 +  // lite_translator_fp_dataproc.
    if (args.opcode == 0b000111) {
--    if (!host_platform::kHasF16C) {
-+    // A FP64 source is the interpreter's: by way of single it would be rounded twice.
-+    if (!host_platform::kHasF16C || is_double) {
+     if (!host_platform::kHasF16C) {
        UndefinedReturningVoid();
        return;
      }
      FpRegister src = GetVRegScalar(args.rn, is_double);
-     FpRegister s32 = AllocZeroedSimdReg();  // lanes 1..3 = +0.0
--    if (is_double) {
+-    FpRegister s32 = AllocZeroedSimdReg();  // lanes 1..3 = +0.0
+     if (is_double) {
 -      // Narrow double->single into a fresh reg, then MOVSS lane 0 into the
 -      // zeroed s32. Funneling the double path through the same MOVSS-into-zeroed
 -      // step as the single path keeps the narrow's input identical for both (a
 -      // Cvtsd2ss result read directly by the in-place VCVTPS2PH does not
 -      // materialize under the local optimizer).
--      FpRegister single = AllocZeroedSimdReg();
++      // To single, rounded to odd, so that VCVTPS2PH does the only rounding. NaNs and
++      // 0 < |x| <= 2^-126 are the interpreter's. Lite's arm says more.
++      InterpretIf(x86_64::Assembler::Condition::kParityEven,
++                  std::get<0>(Gen<x86_64::UcomisdXRegXReg>(src.machine_reg(), src.machine_reg())));
++      Register bits = std::get<0>(Gen<x86_64::MovqRegXReg>(src.machine_reg()));
++      Register exponent = std::get<0>(Gen<x86_64::LeaqRegOp>(
++          {.base = bits, .index = bits, .scale = x86_64::Assembler::kTimesOne, .disp = -1}));
++      exponent = std::get<0>(GenInPlace<x86_64::ShrqRegImm>(exponent, int8_t{53}));
++      Register flags = std::get<0>(Gen<x86_64::CmplRegImm>(exponent, int32_t{897}));
++      InterpretIf(x86_64::Assembler::Condition::kBelow, flags);
++      Register sticky =
++          std::get<0>(GenInPlace<x86_64::AndlRegImm>(Copy(bits), int32_t{0x1fffffff}));
++      sticky = std::get<0>(GenInPlace<x86_64::AddlRegImm>(sticky, int32_t{0x1fffffff}));
++      Register odd = std::get<0>(GenInPlace<x86_64::OrqRegReg>(sticky, bits));
++      odd = std::get<0>(GenInPlace<x86_64::AndqRegImm>(odd, int32_t{-0x20000000}));
++      GenRaw<x86_64::MovqXRegReg>(src.machine_reg(), odd);
+       FpRegister single = AllocZeroedSimdReg();
 -      GenRaw<x86_64::Cvtsd2ssXRegXReg>(single.machine_reg(), src.machine_reg());
 -      GenRaw<x86_64::MovssXRegXReg>(s32.machine_reg(), single.machine_reg());
 -    } else {
 -      GenRaw<x86_64::MovssXRegXReg>(s32.machine_reg(), src.machine_reg());  // lane 0 only
--    }
++      GenRaw<x86_64::Cvtsd2ssXRegXReg>(single.machine_reg(), src.machine_reg());  // exact
++      src = single;
+     }
++    FpRegister s32 = AllocZeroedSimdReg();  // lanes 1..3 = +0.0
 +    GenRaw<x86_64::MovssXRegXReg>(s32.machine_reg(), src.machine_reg());  // lane 0 only
      EmitNarrowF32ToHalfAndStore(args.rd, s32);
      return;
    }
+@@ -16882,6 +16892,21 @@ Register HeavyOptimizerFrontend::TestNaNMask(SimdReg nan_mask, int bytes) {
+   return std::get<0>(Gen<x86_64::TestqRegReg>(low, low));
+ }
+ 
++// Before the instruction writes anything: leaves the region to the interpreter if `cond` holds.
++void HeavyOptimizerFrontend::InterpretIf(x86_64::Assembler::Condition cond, Register flags) {
++  auto* ir = builder_.ir();
++  auto* cur_bb = builder_.bb();
++  MachineBasicBlock* exit_bb = ir->NewBasicBlock();
++  MachineBasicBlock* cont_bb = ir->NewBasicBlock();
++  exit_bb->MarkAsCold();
++  ir->AddEdge(cur_bb, exit_bb);
++  ir->AddEdge(cur_bb, cont_bb);
++  builder_.Gen<CondBranch>(cond, exit_bb, cont_bb, flags);
++  builder_.StartBasicBlock(exit_bb);
++  builder_.Gen<Jump>(GetInsnAddr(), Jump::Kind::kInterpret);
++  builder_.StartBasicBlock(cont_bb);
++}
++
+ void HeavyOptimizerFrontend::FpNaNGuardSources(std::initializer_list<uint8_t> srcs,
+                                                bool is_double,
+                                                int lanes) {
 diff --git a/cpu_emulation/heavy_optimizer/arm64/frontend.h b/cpu_emulation/heavy_optimizer/arm64/frontend.h
-index acac5e2428e88c8bd697ffea0674b3d6d2721867..f85517933cb5725fa518bfd17fad90bbdaf2cf14 100644
+index acac5e2428e88c8bd697ffea0674b3d6d2721867..be81ab8a771bc0459fd502ae30e3ee36fb8a25d5 100644
 --- a/cpu_emulation/heavy_optimizer/arm64/frontend.h
 +++ b/cpu_emulation/heavy_optimizer/arm64/frontend.h
 @@ -865,11 +865,11 @@ class HeavyOptimizerFrontend {
@@ -267,23 +439,14 @@ index acac5e2428e88c8bd697ffea0674b3d6d2721867..f85517933cb5725fa518bfd17fad90bb
        GenRaw<x86_64::PslldqXRegImm>(hi.machine_reg(), int8_t{8});
        GenRaw<x86_64::PorXRegXReg>(lo.machine_reg(), hi.machine_reg());
      }
-diff --git a/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc b/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc
-index bf2c8d8c6dceae1edb45b0edb70c970138528867..104f2f46d50d4e76145b89f7eb03ce077523ab9b 100644
---- a/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc
-+++ b/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc
-@@ -8935,10 +8935,9 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, FcvtDtoH) {
-   if (!host_platform::kHasF16C) GTEST_SKIP() << "no F16C";
-   static const uint32_t code[] = {FcvtDtoH(0, 1)};
-   SetVf64(&state_, 1, 2.0);
--  bool ok = false;
-+  bool ok = true;
-   RunRegion(&state_, code, ToGuestAddr(code) + sizeof(code), &ok);
--  ASSERT_TRUE(ok);
--  EXPECT_HALF_CLEAN(state_, 0, 0x4000);  // 2.0h
-+  EXPECT_FALSE(ok);  // the interpreter's: by way of single it would be rounded twice
- }
- // Narrow with RNE rounding: 1.5f is exactly representable in FP16 (0x3E00).
- TEST_F(Arm64HeavyOptimizerFrontendTest, FcvtStoHExact) {
+@@ -1112,6 +1112,7 @@ class HeavyOptimizerFrontend {
+   void GenJump(GuestAddr target);
+   void ExitGeneratedCode(GuestAddr target);
+ 
++  void InterpretIf(x86_64::Assembler::Condition cond, Register flags);
+   // NaN guards: FMAX/FMIN-family instructions with a NaN source leave the region for the
+   // interpreter (Jump kind kInterpret); arithmetic results holding x86's negative default NaN get
+   // Arm's positive one. Mirrors lite's FpNaNGuardSources/FpNaNGuardResult, which say more.
 diff --git a/cpu_emulation/interpreter/arm64/interpreter.h b/cpu_emulation/interpreter/arm64/interpreter.h
 index 4391c1285be545c0e405f1d6dfa9f287a063365a..4ad4d2a44935d79c3e894755528643afe201b696 100644
 --- a/cpu_emulation/interpreter/arm64/interpreter.h
@@ -415,37 +578,69 @@ index 998caa4c0c48d11d6a6f2d6d7767da7af9858fc6..f21487caef7a2baba7388f8c29dfbf67
  TEST_F(Arm64InterpreterOnlyTest, MrsIdRegisters) {
    const struct {
 diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc
-index 01b65802ff226212b6df552ab239623c5291d0d7..69470b130440bc05ce96d818b0024b1514b2df1b 100644
+index 01b65802ff226212b6df552ab239623c5291d0d7..8db5594f00e3d3dbc59de81731c7d62653cbd340 100644
 --- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc
 +++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc
-@@ -266,22 +266,14 @@
+@@ -266,22 +266,50 @@
        return;
      }
      // FCVT Hd, Sn / FCVT Hd, Dn — narrow to half.  Needs F16C for VCVTPS2PH.
 -    // For FP64 source, first narrow double->single via CVTSD2SS into a
 -    // zeroed XMM, then VCVTPS2PH narrows single->half and zeroes upper 64.
-+    // A FP64 source is the interpreter's: by way of single it would be rounded twice.
      if (args.opcode == 0b000111) {
 -      if (!host_platform::kHasF16C) { success_ = false; return; }
-+      if (!host_platform::kHasF16C || is_double) { success_ = false; return; }
++      if (!host_platform::kHasF16C) {
++        success_ = false;
++        return;
++      }
        SimdRegister xmm_src = AllocTempSimdReg();
        SimdRegister xmm_dst = AllocTempSimdReg();
        if (!success()) { return; }
--      if (is_double) {
--        as_.Movsd(xmm_src, {.base = Assembler::rbp, .disp = src_offset});
--        as_.Pxor(xmm_dst, xmm_dst);
+       if (is_double) {
++        Register bits = AllocTempReg();
++        Register tmp = AllocTempReg();
++        if (!success()) {
++          return;
++        }
++        Assembler::Label* exit = as_.MakeLabel();
++        // A NaN is the interpreter's: with FPCR.DN the result is the default NaN.
+         as_.Movsd(xmm_src, {.base = Assembler::rbp, .disp = src_offset});
++        as_.Ucomisd(xmm_src, xmm_src);
++        as_.Jcc(Assembler::Condition::kParityEven, *exit);
++        as_.Movq(bits, xmm_src);
++        // So is 0 < |x| <= 2^-126: the single would be denormal, which FPCR.FZ makes 0. The top 11
++        // bits of 2x - 1 are the exponent, but all ones for x = 0.
++        as_.Leaq(tmp, {.base = bits, .index = bits, .scale = Assembler::kTimesOne, .disp = -1});
++        as_.Shrq(tmp, int8_t{53});
++        as_.Cmpl(tmp, int32_t{897});
++        as_.Jcc(Assembler::Condition::kBelow, *exit);
++        recovery_exits_.push_back(
++            {exit, GetInsnAddr(), CaptureModifiedRegs(), fp_dirty_, /*interpret=*/true});
++        // Round to odd, so that VCVTPS2PH does the only rounding: the 29 bits a single has no room
++        // for go into its last bit.
++        as_.Movl(tmp, bits);
++        as_.Andl(tmp, int32_t{0x1fffffff});
++        as_.Addl(tmp, int32_t{0x1fffffff});
++        as_.Orq(bits, tmp);
++        as_.Andq(bits, int32_t{-0x20000000});
++        as_.Movq(xmm_src, bits);
+         as_.Pxor(xmm_dst, xmm_dst);
 -        as_.Cvtsd2ss(xmm_dst, xmm_src);            // single in xmm_dst lane 0
 -        as_.Vcvtps2ph(xmm_dst, xmm_dst, int8_t{0}); // half in xmm_dst lane 0
 -      } else {
 -        as_.Movss(xmm_src, {.base = Assembler::rbp, .disp = src_offset});
 -        as_.Vcvtps2ph(xmm_dst, xmm_src, int8_t{0}); // half in xmm_dst lane 0
--      }
++        as_.Cvtsd2ss(xmm_dst, xmm_src);  // exact
++        as_.Vcvtps2ph(xmm_dst, xmm_dst, int8_t{4});
++        as_.Movdqu({.base = Assembler::rbp, .disp = dst_offset}, xmm_dst);
++        return;
+       }
 +      as_.Movss(xmm_src, {.base = Assembler::rbp, .disp = src_offset});
 +      as_.Vcvtps2ph(xmm_dst, xmm_src, int8_t{4}); // half in xmm_dst lane 0
        as_.Movdqu({.base = Assembler::rbp, .disp = dst_offset}, xmm_dst);
        return;
      }
-@@ -657,7 +649,7 @@
+@@ -657,7 +685,7 @@
        // 64 bits of the XMM dest; lanes 1-3 of the FP32 are zero so the FP16
        // lanes 1-3 are also zero. Storing all 128 bits gives the correct guest
        // register layout: result in low 16, rest zero.

@@ -4,12 +4,15 @@ FMAX and FMIN returned denormal operands, and FRECPE and FRSQRTE ignored FZ as w
 rounding mode of an overflow. A flushed operand raises IDC, and a flushed result raises UFC
 without IXC (FPUnpack() and FPRound() in the Arm ARM).
 
+FMA checks all three operands in one place. In double precision it takes the host's flags after each
+operation too: a flushed result raises UFC without IXC.
+
 diff --git a/cpu_emulation/heavy_optimizer/arm64/fp_vectors_flush_test.cc b/cpu_emulation/heavy_optimizer/arm64/fp_vectors_flush_test.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..ef4d216c861554b44c46e622ea0a0dd44934ceaa
+index 0000000000000000000000000000000000000000..433b150d4202da162e35ea5ae15346a7e02302ce
 --- /dev/null
 +++ b/cpu_emulation/heavy_optimizer/arm64/fp_vectors_flush_test.cc
-@@ -0,0 +1,243 @@
+@@ -0,0 +1,684 @@
 +/*
 + * Copyright (C) 2026 utzcoz
 + *
@@ -246,18 +249,467 @@ index 0000000000000000000000000000000000000000..ef4d216c861554b44c46e622ea0a0dd4
 +     0x18},
 +};
 +
++// Double-precision FMA: a flushed result raises UFC without IXC, a denormal addend alone raises
++// IDC.
++constexpr FpVector kFlushFma[] = {
++    // fmadd d0,d1,d2,d3
++    {{0x1f420c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x1034eeabc422819d, 0xffffffff},
++     {0x1fd4f62d89cdd220, 0x61950d9b80904b70},
++     {0x3f, 0x968fed6995ce004e},
++     {0x0, 0x0},
++     0x88},
++    // fmadd d0,d1,d2,d3
++    {{0x1f420c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x2a951df705a91b88, 0xc22b8dd0cb6fc66e},
++     {0x813113053786e609, 0x800fffffffffffff},
++     {0x800fffffffffffff, 0x39a5246c43ee2206},
++     {0x8000000000000000, 0x0},
++     0x88},
++    // fmadd d0,d1,d2,d3
++    {{0x1f420c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x65a392cf0809357, 0x8aa60b970ef190de},
++     {0x856a37b986802076, 0x6888b7c3940e3269},
++     {0x3f, 0xa685fa2375401482},
++     {0x8000000000000000, 0x0},
++     0x88},
++    // fmadd d0,d1,d2,d3
++    {{0x1f420c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x937b8be3ad921c87, 0xc065e5261a32315a},
++     {0x24f5c1ea0a01340e, 0x6e793c40ad89b066},
++     {0xb9, 0xcfd8998373654345},
++     {0x8000000000000000, 0x0},
++     0x88},
++    // fmadd d0,d1,d2,d3
++    {{0x1f420c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x965ed3a77e15561b, 0x92576cd47f714429},
++     {0x27d506112b1cf284, 0x2a3645174bab7395},
++     {0x7fffffff, 0xb588fa6131c7b254},
++     {0x8000000000000000, 0x0},
++     0x88},
++    // fmadd d0,d1,d2,d3
++    {{0x1f420c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0xc1355254494caa1, 0xbb78b7618d61d8f4},
++     {0x255f91ee3d35d3e7, 0x3d},
++     {0x20, 0x1f},
++     {0x0, 0x0},
++     0x88},
++    // fmadd d0,d1,d2,d3
++    {{0x1f420c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x8d43ff0851a3a60c, 0x20},
++     {0x2d399e5224613d31, 0xba8ddeb4b0d0e2e8},
++     {0x20, 0x949d4195e982ad8e},
++     {0x8000000000000000, 0x0},
++     0x88},
++    // fmadd d0,d1,d2,d3
++    {{0x1f420c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x87fdd64837e6e295, 0x54206bfc853a7171},
++     {0x949c83299fb5a77c, 0x9cf8263c410dcc69},
++     {0x2e, 0x74e349c56eca5119},
++     {0x0, 0x0},
++     0x88},
++    // fmsub d0,d1,d2,d3
++    {{0x1f428c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x1034eeabc422819d, 0xffffffff},
++     {0x1fd4f62d89cdd220, 0x61950d9b80904b70},
++     {0x3f, 0x968fed6995ce004e},
++     {0x8000000000000000, 0x0},
++     0x88},
++    // fmsub d0,d1,d2,d3
++    {{0x1f428c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x2a951df705a91b88, 0xc22b8dd0cb6fc66e},
++     {0x813113053786e609, 0x800fffffffffffff},
++     {0x800fffffffffffff, 0x39a5246c43ee2206},
++     {0x0, 0x0},
++     0x88},
++    // fmsub d0,d1,d2,d3
++    {{0x1f428c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x65a392cf0809357, 0x8aa60b970ef190de},
++     {0x856a37b986802076, 0x6888b7c3940e3269},
++     {0x3f, 0xa685fa2375401482},
++     {0x0, 0x0},
++     0x88},
++    // fmsub d0,d1,d2,d3
++    {{0x1f428c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x937b8be3ad921c87, 0xc065e5261a32315a},
++     {0x24f5c1ea0a01340e, 0x6e793c40ad89b066},
++     {0xb9, 0xcfd8998373654345},
++     {0x0, 0x0},
++     0x88},
++    // fmsub d0,d1,d2,d3
++    {{0x1f428c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x965ed3a77e15561b, 0x92576cd47f714429},
++     {0x27d506112b1cf284, 0x2a3645174bab7395},
++     {0x7fffffff, 0xb588fa6131c7b254},
++     {0x0, 0x0},
++     0x88},
++    // fmsub d0,d1,d2,d3
++    {{0x1f428c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0xc1355254494caa1, 0xbb78b7618d61d8f4},
++     {0x255f91ee3d35d3e7, 0x3d},
++     {0x20, 0x1f},
++     {0x8000000000000000, 0x0},
++     0x88},
++    // fmsub d0,d1,d2,d3
++    {{0x1f428c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x8d43ff0851a3a60c, 0x20},
++     {0x2d399e5224613d31, 0xba8ddeb4b0d0e2e8},
++     {0x20, 0x949d4195e982ad8e},
++     {0x0, 0x0},
++     0x88},
++    // fmsub d0,d1,d2,d3
++    {{0x1f428c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x87fdd64837e6e295, 0x54206bfc853a7171},
++     {0x949c83299fb5a77c, 0x9cf8263c410dcc69},
++     {0x2e, 0x74e349c56eca5119},
++     {0x8000000000000000, 0x0},
++     0x88},
++    // fnmadd d0,d1,d2,d3
++    {{0x1f620c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x1034eeabc422819d, 0xffffffff},
++     {0x1fd4f62d89cdd220, 0x61950d9b80904b70},
++     {0x3f, 0x968fed6995ce004e},
++     {0x8000000000000000, 0x0},
++     0x88},
++    // fnmadd d0,d1,d2,d3
++    {{0x1f620c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x2a951df705a91b88, 0xc22b8dd0cb6fc66e},
++     {0x813113053786e609, 0x800fffffffffffff},
++     {0x800fffffffffffff, 0x39a5246c43ee2206},
++     {0x0, 0x0},
++     0x88},
++    // fnmadd d0,d1,d2,d3
++    {{0x1f620c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x65a392cf0809357, 0x8aa60b970ef190de},
++     {0x856a37b986802076, 0x6888b7c3940e3269},
++     {0x3f, 0xa685fa2375401482},
++     {0x0, 0x0},
++     0x88},
++    // fnmadd d0,d1,d2,d3
++    {{0x1f620c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x937b8be3ad921c87, 0xc065e5261a32315a},
++     {0x24f5c1ea0a01340e, 0x6e793c40ad89b066},
++     {0xb9, 0xcfd8998373654345},
++     {0x0, 0x0},
++     0x88},
++    // fnmadd d0,d1,d2,d3
++    {{0x1f620c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x965ed3a77e15561b, 0x92576cd47f714429},
++     {0x27d506112b1cf284, 0x2a3645174bab7395},
++     {0x7fffffff, 0xb588fa6131c7b254},
++     {0x0, 0x0},
++     0x88},
++    // fnmadd d0,d1,d2,d3
++    {{0x1f620c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0xc1355254494caa1, 0xbb78b7618d61d8f4},
++     {0x255f91ee3d35d3e7, 0x3d},
++     {0x20, 0x1f},
++     {0x8000000000000000, 0x0},
++     0x88},
++    // fnmadd d0,d1,d2,d3
++    {{0x1f620c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x8d43ff0851a3a60c, 0x20},
++     {0x2d399e5224613d31, 0xba8ddeb4b0d0e2e8},
++     {0x20, 0x949d4195e982ad8e},
++     {0x0, 0x0},
++     0x88},
++    // fnmadd d0,d1,d2,d3
++    {{0x1f620c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x87fdd64837e6e295, 0x54206bfc853a7171},
++     {0x949c83299fb5a77c, 0x9cf8263c410dcc69},
++     {0x2e, 0x74e349c56eca5119},
++     {0x8000000000000000, 0x0},
++     0x88},
++    // fnmsub d0,d1,d2,d3
++    {{0x1f628c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x1034eeabc422819d, 0xffffffff},
++     {0x1fd4f62d89cdd220, 0x61950d9b80904b70},
++     {0x3f, 0x968fed6995ce004e},
++     {0x0, 0x0},
++     0x88},
++    // fnmsub d0,d1,d2,d3
++    {{0x1f628c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x2a951df705a91b88, 0xc22b8dd0cb6fc66e},
++     {0x813113053786e609, 0x800fffffffffffff},
++     {0x800fffffffffffff, 0x39a5246c43ee2206},
++     {0x8000000000000000, 0x0},
++     0x88},
++    // fnmsub d0,d1,d2,d3
++    {{0x1f628c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x65a392cf0809357, 0x8aa60b970ef190de},
++     {0x856a37b986802076, 0x6888b7c3940e3269},
++     {0x3f, 0xa685fa2375401482},
++     {0x8000000000000000, 0x0},
++     0x88},
++    // fnmsub d0,d1,d2,d3
++    {{0x1f628c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x937b8be3ad921c87, 0xc065e5261a32315a},
++     {0x24f5c1ea0a01340e, 0x6e793c40ad89b066},
++     {0xb9, 0xcfd8998373654345},
++     {0x8000000000000000, 0x0},
++     0x88},
++    // fnmsub d0,d1,d2,d3
++    {{0x1f628c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x965ed3a77e15561b, 0x92576cd47f714429},
++     {0x27d506112b1cf284, 0x2a3645174bab7395},
++     {0x7fffffff, 0xb588fa6131c7b254},
++     {0x8000000000000000, 0x0},
++     0x88},
++    // fnmsub d0,d1,d2,d3
++    {{0x1f628c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0xc1355254494caa1, 0xbb78b7618d61d8f4},
++     {0x255f91ee3d35d3e7, 0x3d},
++     {0x20, 0x1f},
++     {0x0, 0x0},
++     0x88},
++    // fnmsub d0,d1,d2,d3
++    {{0x1f628c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x8d43ff0851a3a60c, 0x20},
++     {0x2d399e5224613d31, 0xba8ddeb4b0d0e2e8},
++     {0x20, 0x949d4195e982ad8e},
++     {0x8000000000000000, 0x0},
++     0x88},
++    // fnmsub d0,d1,d2,d3
++    {{0x1f628c20, 0xd503201f, 0xd503201f},
++     0x01000000,
++     {0x87fdd64837e6e295, 0x54206bfc853a7171},
++     {0x949c83299fb5a77c, 0x9cf8263c410dcc69},
++     {0x2e, 0x74e349c56eca5119},
++     {0x0, 0x0},
++     0x88},
++    // mov v0.16b,v3.16b; fmla v0.2d,v1.2d,v2.2d
++    {{0x4ea31c60, 0x4e62cc20, 0xd503201f},
++     0x01000000,
++     {0x8a, 0xa3653e22c35aa33c},
++     {0xf145040c7db8e82d, 0xb0aa96192562bad},
++     {0xd0d58c58760327b7, 0x80000000},
++     {0xd0d58c58760327b7, 0x8000000000000000},
++     0x88},
++    // mov v0.16b,v3.16b; fmla v0.2d,v1.2d,v2.2d
++    {{0x4ea31c60, 0x4e62cc20, 0xd503201f},
++     0x01000000,
++     {0x5e, 0xb58682264c85e8b3},
++     {0x9127d2a59932d29a, 0x8bf3fc74b40e268},
++     {0x843a25733cc898cc, 0x5},
++     {0x843a25733cc898cc, 0x8000000000000000},
++     0x88},
++    // mov v0.16b,v3.16b; fmla v0.2d,v1.2d,v2.2d
++    {{0x4ea31c60, 0x4e62cc20, 0xd503201f},
++     0x01000000,
++     {0x59643b9970af353b, 0x83baff4386421299},
++     {0x52, 0x2f0f669fbc986e8b},
++     {0x1f, 0x7fffffff},
++     {0x0, 0x8000000000000000},
++     0x88},
++    // mov v0.16b,v3.16b; fmla v0.2d,v1.2d,v2.2d
++    {{0x4ea31c60, 0x4e62cc20, 0xd503201f},
++     0x01000000,
++     {0xc227f8b4968575f8, 0x8000000000000000},
++     {0x8000000000000000, 0x411b281e84fe6026},
++     {0x417959aaa2ee1e00, 0x1},
++     {0x417959aaa2ee1e00, 0x0},
++     0x80},
++    // mov v0.16b,v3.16b; fmla v0.2d,v1.2d,v2.2d
++    {{0x4ea31c60, 0x4e62cc20, 0xd503201f},
++     0x01000000,
++     {0x0, 0xdaf7a012efd5d4e6},
++     {0xbdaec78d2baffe34, 0x2fb3cbc07e72912f},
++     {0xc4, 0xd797edd91b0f5c2},
++     {0x0, 0xcabd3af1a8a9d3dc},
++     0x90},
++    // mov v0.16b,v3.16b; fmla v0.2d,v1.2d,v2.2d
++    {{0x4ea31c60, 0x4e62cc20, 0xd503201f},
++     0x01000000,
++     {0x3992b6513a4e61f4, 0x3ad46c04f9152fbb},
++     {0x4409a216c04c8617, 0xeee57630a5f89b85},
++     {0x7f800001, 0xae91d117fc00001},
++     {0x3dadfa6f7d1dd068, 0xe9cb64a1437efa3b},
++     0x90},
++    // mov v0.16b,v3.16b; fmla v0.2d,v1.2d,v2.2d
++    {{0x4ea31c60, 0x4e62cc20, 0xd503201f},
++     0x01000000,
++     {0xc11f3a7acbd0959a, 0xfd8cb9a4315aecd6},
++     {0x39f9ba6088a28a90, 0xaeaacfddbe425f9b},
++     {0xf774a06e64f0adcb, 0x8005c1c2baa3af9a},
++     {0xf774a06e64f0adcb, 0x6c48116d5318ed10},
++     0x90},
++    // mov v0.16b,v3.16b; fmla v0.2d,v1.2d,v2.2d
++    {{0x4ea31c60, 0x4e62cc20, 0xd503201f},
++     0x01000000,
++     {0x99db51e2eb613a71, 0x18a769be8bb598f5},
++     {0xf8fe471b78130356, 0x4dd71695d47d4e5b},
++     {0x84, 0x5b6b3d7bfe290384},
++     {0x52e9d979dfc02b88, 0x5b6b3d7bfe290384},
++     0x90},
++    // mov v0.16b,v3.16b; fmls v0.2d,v1.2d,v2.2d
++    {{0x4ea31c60, 0x4ee2cc20, 0xd503201f},
++     0x01000000,
++     {0x8a, 0xa3653e22c35aa33c},
++     {0xf145040c7db8e82d, 0xb0aa96192562bad},
++     {0xd0d58c58760327b7, 0x80000000},
++     {0xd0d58c58760327b7, 0x0},
++     0x88},
++    // mov v0.16b,v3.16b; fmls v0.2d,v1.2d,v2.2d
++    {{0x4ea31c60, 0x4ee2cc20, 0xd503201f},
++     0x01000000,
++     {0x5e, 0xb58682264c85e8b3},
++     {0x9127d2a59932d29a, 0x8bf3fc74b40e268},
++     {0x843a25733cc898cc, 0x5},
++     {0x843a25733cc898cc, 0x0},
++     0x88},
++    // mov v0.16b,v3.16b; fmls v0.2d,v1.2d,v2.2d
++    {{0x4ea31c60, 0x4ee2cc20, 0xd503201f},
++     0x01000000,
++     {0x59643b9970af353b, 0x83baff4386421299},
++     {0x52, 0x2f0f669fbc986e8b},
++     {0x1f, 0x7fffffff},
++     {0x0, 0x0},
++     0x88},
++    // mov v0.16b,v3.16b; fmls v0.2d,v1.2d,v2.2d
++    {{0x4ea31c60, 0x4ee2cc20, 0xd503201f},
++     0x01000000,
++     {0xc227f8b4968575f8, 0x8000000000000000},
++     {0x8000000000000000, 0x411b281e84fe6026},
++     {0x417959aaa2ee1e00, 0x1},
++     {0x417959aaa2ee1e00, 0x0},
++     0x80},
++    // mov v0.16b,v3.16b; fmls v0.2d,v1.2d,v2.2d
++    {{0x4ea31c60, 0x4ee2cc20, 0xd503201f},
++     0x01000000,
++     {0x0, 0xdaf7a012efd5d4e6},
++     {0xbdaec78d2baffe34, 0x2fb3cbc07e72912f},
++     {0xc4, 0xd797edd91b0f5c2},
++     {0x0, 0x4abd3af1a8a9d3dc},
++     0x90},
++    // mov v0.16b,v3.16b; fmls v0.2d,v1.2d,v2.2d
++    {{0x4ea31c60, 0x4ee2cc20, 0xd503201f},
++     0x01000000,
++     {0x3992b6513a4e61f4, 0x3ad46c04f9152fbb},
++     {0x4409a216c04c8617, 0xeee57630a5f89b85},
++     {0x7f800001, 0xae91d117fc00001},
++     {0xbdadfa6f7d1dd068, 0x69cb64a1437efa3b},
++     0x90},
++    // mov v0.16b,v3.16b; fmls v0.2d,v1.2d,v2.2d
++    {{0x4ea31c60, 0x4ee2cc20, 0xd503201f},
++     0x01000000,
++     {0xc11f3a7acbd0959a, 0xfd8cb9a4315aecd6},
++     {0x39f9ba6088a28a90, 0xaeaacfddbe425f9b},
++     {0xf774a06e64f0adcb, 0x8005c1c2baa3af9a},
++     {0xf774a06e64f0adcb, 0xec48116d5318ed10},
++     0x90},
++    // mov v0.16b,v3.16b; fmls v0.2d,v1.2d,v2.2d
++    {{0x4ea31c60, 0x4ee2cc20, 0xd503201f},
++     0x01000000,
++     {0x99db51e2eb613a71, 0x18a769be8bb598f5},
++     {0xf8fe471b78130356, 0x4dd71695d47d4e5b},
++     {0x84, 0x5b6b3d7bfe290384},
++     {0xd2e9d979dfc02b88, 0x5b6b3d7bfe290384},
++     0x90},
++    // mov v0.16b,v3.16b; fmla v0.2d,v1.2d,v2.d[0]
++    {{0x4ea31c60, 0x4fc21020, 0xd503201f},
++     0x01000000,
++     {0x1034eeabc422819d, 0x0},
++     {0x1fd4f62d89cdd220, 0x0},
++     {0x3f, 0x0},
++     {0x0, 0x0},
++     0x88},
++    // mov v0.16b,v3.16b; fmla v0.2d,v1.2d,v2.d[0]
++    {{0x4ea31c60, 0x4fc21020, 0xd503201f},
++     0x01000000,
++     {0x99db51e2eb613a71, 0x0},
++     {0xf8fe471b78130356, 0x0},
++     {0x84, 0x0},
++     {0x52e9d979dfc02b88, 0x0},
++     0x90},
++    // mov v0.16b,v3.16b; fmla d0,d1,v2.d[0]
++    {{0x4ea31c60, 0x5fc21020, 0xd503201f},
++     0x01000000,
++     {0x1034eeabc422819d, 0x0},
++     {0x1fd4f62d89cdd220, 0x0},
++     {0x3f, 0x0},
++     {0x0, 0x0},
++     0x88},
++    // mov v0.16b,v3.16b; fmla d0,d1,v2.d[0]
++    {{0x4ea31c60, 0x5fc21020, 0xd503201f},
++     0x01000000,
++     {0x99db51e2eb613a71, 0x0},
++     {0xf8fe471b78130356, 0x0},
++     {0x84, 0x0},
++     {0x52e9d979dfc02b88, 0x0},
++     0x90},
++    // mov v0.16b,v3.16b; fmls d0,d1,v2.d[0]
++    {{0x4ea31c60, 0x5fc25020, 0xd503201f},
++     0x01000000,
++     {0x1034eeabc422819d, 0x0},
++     {0x1fd4f62d89cdd220, 0x0},
++     {0x3f, 0x0},
++     {0x8000000000000000, 0x0},
++     0x88},
++    // mov v0.16b,v3.16b; fmls d0,d1,v2.d[0]
++    {{0x4ea31c60, 0x5fc25020, 0xd503201f},
++     0x01000000,
++     {0x99db51e2eb613a71, 0x0},
++     {0xf8fe471b78130356, 0x0},
++     {0x84, 0x0},
++     {0xd2e9d979dfc02b88, 0x0},
++     0x90},
++};
++
 +}  // namespace
 +
 +TEST_F(Arm64FpVectorTest, Flush) {
 +  for (const FpVector& v : kFlush) Check(v);
 +}
 +
++TEST_F(Arm64FpVectorTest, FlushFma) {
++  for (const FpVector& v : kFlushFma) Check(v);
++}
++
 +}  // namespace berberis
 diff --git a/cpu_emulation/interpreter/arm64/interpreter.h b/cpu_emulation/interpreter/arm64/interpreter.h
-index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf22de799b 100644
+index 9923703fb8acddc4fde4257456f772bb61cedd2f..2bf86b14ba2eedcb4e3e91182bfd2bb75acf756f 100644
 --- a/cpu_emulation/interpreter/arm64/interpreter.h
 +++ b/cpu_emulation/interpreter/arm64/interpreter.h
-@@ -5084,6 +5084,7 @@ class Interpreter {
+@@ -3630,7 +3630,6 @@ class Interpreter {
+       memcpy(&fn, &state_->cpu.v[rn], 8);
+       memcpy(&fm, &state_->cpu.v[rm], 8);
+       memcpy(&fa, &state_->cpu.v[ra], 8);
+-      FpCheckFlushedInputs({fn, fm, fa});
+       double result = FpMulAdd(o1 ? -fa : fa, o0 != o1 ? -fn : fn, fm);
+       state_->cpu.v[rd] = 0;
+       memcpy(&state_->cpu.v[rd], &result, 8);
+@@ -5084,6 +5083,7 @@ class Interpreter {
          auto reduce_f = [&](float a, float b) -> float {
            switch (args.opcode) {
              case Decoder::AdvSimdThreeSameOpcode::kFaddpV:
@@ -265,7 +717,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
                return FpNaNResult(a + b, {a, b});
              case Decoder::AdvSimdThreeSameOpcode::kFmaxpV:   return FmaxScalar<float>(a, b);
              case Decoder::AdvSimdThreeSameOpcode::kFminpV:   return FminScalar<float>(a, b);
-@@ -5094,6 +5095,7 @@ class Interpreter {
+@@ -5094,6 +5094,7 @@ class Interpreter {
          auto reduce_d = [&](double a, double b) -> double {
            switch (args.opcode) {
              case Decoder::AdvSimdThreeSameOpcode::kFaddpV:
@@ -273,7 +725,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
                return FpNaNResult(a + b, {a, b});
              case Decoder::AdvSimdThreeSameOpcode::kFmaxpV:   return FmaxScalar<double>(a, b);
              case Decoder::AdvSimdThreeSameOpcode::kFminpV:   return FminScalar<double>(a, b);
-@@ -5257,6 +5259,7 @@ class Interpreter {
+@@ -5257,6 +5258,7 @@ class Interpreter {
              memcpy(&a, reinterpret_cast<const uint8_t*>(&src_n) + i * 8, 8);
              memcpy(&b, reinterpret_cast<const uint8_t*>(&src_m) + i * 8, 8);
              memcpy(&d, reinterpret_cast<const uint8_t*>(&dst) + i * 8, 8);
@@ -281,7 +733,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
              switch (args.opcode) {
                case Decoder::AdvSimdThreeSameOpcode::kFaddV: r = FpNaNResult(a + b, {a, b}); break;
                case Decoder::AdvSimdThreeSameOpcode::kFsubV: r = FpNaNResult(a - b, {a, b}); break;
-@@ -5315,6 +5318,7 @@ class Interpreter {
+@@ -5315,6 +5317,7 @@ class Interpreter {
              memcpy(&a, reinterpret_cast<const uint8_t*>(&src_n) + i * 4, 4);
              memcpy(&b, reinterpret_cast<const uint8_t*>(&src_m) + i * 4, 4);
              memcpy(&d, reinterpret_cast<const uint8_t*>(&dst) + i * 4, 4);
@@ -289,7 +741,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
              switch (args.opcode) {
                case Decoder::AdvSimdThreeSameOpcode::kFaddV: r = FpNaNResult(a + b, {a, b}); break;
                case Decoder::AdvSimdThreeSameOpcode::kFsubV: r = FpNaNResult(a - b, {a, b}); break;
-@@ -5425,6 +5429,7 @@ class Interpreter {
+@@ -5425,6 +5428,7 @@ class Interpreter {
            result = -src;
            break;
          case 0b000011:  // FSQRT
@@ -297,7 +749,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
            result = FpNaNResult(FpSqrt(src), {src});
            break;
          case 0b000101: {  // FCVT Dd, Sn (single -> double)
-@@ -5436,6 +5441,7 @@ class Interpreter {
+@@ -5436,6 +5440,7 @@ class Interpreter {
          case 0b000111: {  // FCVT Hd, Sn (single -> half) - approximate
            // Store as half-precision using truncation to 16-bit float.
            // For simplicity, store the lower 16 bits of the float representation.
@@ -305,7 +757,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
            uint16_t half = FpSingleToHalf(src);
            state_->cpu.v[args.rd] = 0;
            memcpy(&state_->cpu.v[args.rd], &half, 2);
-@@ -5496,6 +5502,7 @@ class Interpreter {
+@@ -5496,6 +5501,7 @@ class Interpreter {
            result = -src;
            break;
          case 0b000011:  // FSQRT
@@ -313,7 +765,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
            result = FpNaNResult(FpSqrt(src), {src});
            break;
          case 0b000100: {  // FCVT Sd, Dn (double -> single)
-@@ -5507,7 +5514,11 @@ class Interpreter {
+@@ -5507,7 +5513,11 @@ class Interpreter {
          case 0b000111: {  // FCVT Hd, Dn (double -> half) - approximate
            // One rounding: through the single rounded to odd.
            FpCheckCompareNaNs(src, src, false);  // IOC
@@ -326,7 +778,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
            state_->cpu.v[args.rd] = 0;
            memcpy(&state_->cpu.v[args.rd], &half, 2);
            return;
-@@ -5975,12 +5986,14 @@ class Interpreter {
+@@ -5975,12 +5985,14 @@ class Interpreter {
          // Arm ARM FPRecpX: sign kept, exponent inverted (0 -> max-1), fraction zeroed.
          if ((args.size & 1) == 0) {
            uint32_t x = static_cast<uint32_t>(src);
@@ -341,7 +793,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
            uint64_t exp = (x >> 52) & 0x7ff;
            result = (exp == 0x7ff && (x & ((uint64_t{1} << 52) - 1)))
                         ? std::bit_cast<uint64_t>(FpProcessNaNs({std::bit_cast<double>(x)}))
-@@ -6139,7 +6152,7 @@ class Interpreter {
+@@ -6139,7 +6151,7 @@ class Interpreter {
          double d;
          memcpy(&d, &src, sizeof(d));
          FpConvert<float>(d);  // the flags
@@ -350,7 +802,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
          memcpy(&result, &f_bits, sizeof(f_bits));
          break;
        }
-@@ -6238,6 +6251,7 @@ class Interpreter {
+@@ -6238,6 +6250,7 @@ class Interpreter {
            double a, b;
            memcpy(&a, &src_n, sizeof(a));
            memcpy(&b, &src_m, sizeof(b));
@@ -358,7 +810,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
            uint64_t r64;
            switch (args.opcode) {
              case Decoder::AdvSimdScalarThreeSameOpcode::kFabd: {
-@@ -6277,6 +6291,7 @@ class Interpreter {
+@@ -6277,6 +6290,7 @@ class Interpreter {
            float a, b;
            memcpy(&a, &src_n, sizeof(a));
            memcpy(&b, &src_m, sizeof(b));
@@ -366,7 +818,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
            uint32_t r32;
            switch (args.opcode) {
              case Decoder::AdvSimdScalarThreeSameOpcode::kFabd: {
-@@ -6711,6 +6726,7 @@ class Interpreter {
+@@ -6711,6 +6725,7 @@ class Interpreter {
            float f;
            switch (args.opcode) {
              case Decoder::AdvSimdScalarPairwiseOpcode::kFaddpScalar:
@@ -374,7 +826,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
                f = FpNaNResult(a + b, {a, b});
                break;
              case Decoder::AdvSimdScalarPairwiseOpcode::kFmaxpScalar:
-@@ -6735,6 +6751,7 @@ class Interpreter {
+@@ -6735,6 +6750,7 @@ class Interpreter {
            memcpy(&b, &hi, 8);
            switch (args.opcode) {
              case Decoder::AdvSimdScalarPairwiseOpcode::kFaddpScalar:
@@ -382,7 +834,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
                d = FpNaNResult(a + b, {a, b});
                break;
              case Decoder::AdvSimdScalarPairwiseOpcode::kFmaxpScalar:
-@@ -6758,6 +6775,7 @@ class Interpreter {
+@@ -6758,6 +6774,7 @@ class Interpreter {
            memcpy(&b, &b_bits, 4);
            switch (args.opcode) {
              case Decoder::AdvSimdScalarPairwiseOpcode::kFaddpScalar:
@@ -390,7 +842,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
                f = FpNaNResult(a + b, {a, b});
                break;
              case Decoder::AdvSimdScalarPairwiseOpcode::kFmaxpScalar:
-@@ -7472,11 +7490,13 @@ class Interpreter {
+@@ -7472,11 +7489,13 @@ class Interpreter {
            if (fp_esize == 4) {
              float f;
              memcpy(&f, reinterpret_cast<const uint8_t*>(&src) + i * 4, 4);
@@ -404,7 +856,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
              double r = FpNaNResult(FpSqrt(d), {d});
              memcpy(reinterpret_cast<uint8_t*>(&result) + i * 8, &r, 8);
            }
-@@ -7893,6 +7913,7 @@ class Interpreter {
+@@ -7893,6 +7912,7 @@ class Interpreter {
            for (uint8_t i = 0; i < 4; i++) {
              float f;
              memcpy(&f, reinterpret_cast<const uint8_t*>(&src) + i * 4, 4);
@@ -412,7 +864,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
              uint16_t h = FpSingleToHalf(f);
              memcpy(reinterpret_cast<uint8_t*>(&result) + dst_off + i * 2, &h, 2);
            }
-@@ -7932,7 +7953,7 @@ class Interpreter {
+@@ -7932,7 +7952,7 @@ class Interpreter {
            double d;
            memcpy(&d, reinterpret_cast<const uint8_t*>(&src) + i * 8, 8);
            FpConvert<float>(d);  // the flags
@@ -421,7 +873,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
            memcpy(reinterpret_cast<uint8_t*>(&result) + dst_off + i * 4, &f_bits, 4);
          }
          break;
-@@ -9485,7 +9506,7 @@ class Interpreter {
+@@ -9483,7 +9503,7 @@ class Interpreter {
    }
  
    // Arm ARM FPRecipEstimate / FPRSqrtEstimate for N = 32 or 64 bits (8-bit estimates;
@@ -430,7 +882,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
    // a NaN operand goes through FPProcessNaN (IOC for a signalling NaN, FPCR.DN).
    uint64_t FpEstimate(uint64_t op, unsigned n, bool rsqrt) {
      constexpr uint64_t kFrac52 = (uint64_t{1} << 52) - 1;
-@@ -9503,6 +9524,12 @@ class Interpreter {
+@@ -9501,6 +9521,12 @@ class Interpreter {
        }
        return std::bit_cast<uint64_t>(FpProcessNaNs<double>({std::bit_cast<double>(op)}));
      }
@@ -443,7 +895,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
      if (exp == 0 && frac == 0) {
        fpsr |= 1u << 1;  // DZC
        return sign | inf;
-@@ -9529,7 +9556,13 @@ class Interpreter {
+@@ -9527,7 +9553,13 @@ class Interpreter {
      }
      if (exp == 0 && !(frac >> 50)) {
        fpsr |= (1u << 2) | (1u << 4);  // OFC, IXC: |x| < 2^-(bias+1) overflows
@@ -458,7 +910,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
      }
      if (exp == 0) {
        if (!(frac >> 51)) {
-@@ -9627,6 +9660,7 @@ class Interpreter {
+@@ -9625,6 +9657,7 @@ class Interpreter {
    // A host result `r` of an operation on `ops`, with Arm's NaN result if it is a NaN.
    template <typename F>
    F FpNaNResult(F r, std::initializer_list<F> ops) {
@@ -466,7 +918,17 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
      return r == r ? r : FpProcessNaNs(ops);
    }
  
-@@ -9655,7 +9689,8 @@ class Interpreter {
+@@ -9636,8 +9669,8 @@ class Interpreter {
+   // Arm ARM FPMulAdd: addend + op1*op2 with one rounding. (Inf*0)+qNaN is the default NaN.
+   template <typename F>
+   F FpMulAdd(F addend, F op1, F op2) {
++    FpCheckFlushedInputs({addend, op1, op2});
+     if constexpr (std::is_same_v<F, float>) {
+-      FpCheckFlushedInputs({addend, op1, op2});
+ #if defined(__x86_64__)
+       // Keep the interpreter and the JIT helper identical across a region
+       // boundary. Bionic fmaf may consult the x87 rounding mode.
+@@ -9653,7 +9686,8 @@ class Interpreter {
  #if defined(__x86_64__)
      F r = addend;
      if (host_platform::kHasFMA) {  // bionic's fma has neither the rounding mode nor the flags
@@ -476,7 +938,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
        // Arm looks for underflow before rounding, the host after it: they differ for a result
        // rounded up to the smallest normal number.
        if (std::fabs(r) == std::numeric_limits<F>::min() && (_mm_getcsr() & 0x20)) {
-@@ -9664,8 +9699,14 @@ class Interpreter {
+@@ -9662,8 +9696,14 @@ class Interpreter {
          double cut = addend;
          asm volatile("vfmadd231sd %2, %1, %0" : "+x"(cut) : "x"(op1), "x"(op2));
          _mm_setcsr(mxcsr);
@@ -492,7 +954,15 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
        }
      } else {
        r = std::fma(op1, op2, addend);
-@@ -9682,10 +9723,32 @@ class Interpreter {
+@@ -9671,6 +9711,7 @@ class Interpreter {
+ #else
+     F r = std::fma(op1, op2, addend);
+ #endif
++    if (state_->cpu.cached_fpcr & (1u << 24)) FpTakeHostFlags();
+     if (r == r) return r;
+     bool inf_times_zero = (std::isinf(op1) && op2 == F{0}) || (op1 == F{0} && std::isinf(op2));
+     if (FpIsQuietNaN(addend) && inf_times_zero && op1 == op1 && op2 == op2) {
+@@ -9680,10 +9721,32 @@ class Interpreter {
      return FpProcessNaNs({addend, op1, op2});
    }
  
@@ -525,7 +995,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
      using U = FpBitsOf<F>;
      constexpr int kFracBits = sizeof(F) == 4 ? 23 : 52;
      constexpr U kExp = (sizeof(F) == 4 ? U{0xff} : U{0x7ff}) << kFracBits;
-@@ -10201,6 +10264,10 @@ class Interpreter {
+@@ -10199,6 +10262,10 @@ class Interpreter {
      if (host_platform::kHasF16C) {
        __m128 half;
        asm volatile("vcvtps2ph $4, %1, %0" : "=x"(half) : "x"(_mm_set_ss(f)));
@@ -536,7 +1006,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
        return static_cast<uint16_t>(_mm_cvtsi128_si32(_mm_castps_si128(half)));
      }
  #endif
-@@ -10326,6 +10393,8 @@ class Interpreter {
+@@ -10324,6 +10391,8 @@ class Interpreter {
    // The +0/-0 disambiguation is the same in both families.
    template <typename FpType>
    FpType FmaxScalar(FpType a, FpType b) {
@@ -545,7 +1015,7 @@ index 8c6b46f34233d2bedbe6f2fc3c9fad19f0168f89..046bef1ea0aa0f580fee9ed45944fbbf
      if (std::isnan(a) || std::isnan(b)) return FpProcessNaNs({a, b});
      if (a == FpType{0} && b == FpType{0}) {
        return std::signbit(a) ? b : a;
-@@ -10335,6 +10404,8 @@ class Interpreter {
+@@ -10333,6 +10402,8 @@ class Interpreter {
  
    template <typename FpType>
    FpType FminScalar(FpType a, FpType b) {
