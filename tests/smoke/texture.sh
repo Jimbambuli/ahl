@@ -2,7 +2,8 @@
 # Smoke test "texture": TextureView and SurfaceTexture on the device world, via world.sh in a test KWin session with a private PipeWire; app textest lists checks ("TEX ok|FAIL NAME") for every producer but the camera (Canvas, GL, MSAA, MediaPlayer, MediaCodec, own GL consumer, ImageReader, encoder surface), size changes, release, leaks; host ffmpeg media (four quadrants) in the app's storage.
 # Also checked: pattern in the session screenshot, and the clip GL drew into the encoder (ffprobe). Camera producers use a test camera (SMPTE bars).
 # usage: texture.sh TREE OUTDIR; TEX_PERF=1: instead 1080p60 H.264 on SurfaceView and TextureView ("TEX perf" in app.log);
-#   TEX_ENCODER=N: instead the encoder's check alone, N times in one process
+#   TEX_ENCODER=N: instead the encoder's check alone, N times in one process; TEX_FILES=DIR: instead MediaPlayer plays each video in DIR
+#   to its end on a SurfaceView and a TextureView, its last picture (pixels of the view's buffer) against ffmpeg's
 . $(dirname $0)/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.textest
 world_pipewire
@@ -22,16 +23,28 @@ if [ -n "$TEX_PERF" ]; then
   $F -f lavfi -i "testsrc2=s=1920x1080:r=60:d=10" -c:v libx264 -preset veryfast -profile:v high -pix_fmt yuv420p $M/perf-avc.mp4
 fi
 [ -z "$TEX_ENCODER" ] || echo "encoder $TEX_ENCODER" > $M/mode
+[ -z "$TEX_FILES" ] || { echo files > $M/mode; mkdir -p $M/files; cp $TEX_FILES/* $M/files/; }
 start main $P/.Main
-[ -n "$TEX_ENCODER" ] || { waitfor 'TEX shot|TEX FAIL canvas|TEX done' 90; spectacle -b -n -f -o $O/shot.png > /dev/null 2>&1; }
-waitfor 'TEX done' 240
-A=$O/app.log; applog $P > $A; cp $M/gl.mp4 $O/ 2>/dev/null
+[ -n "$TEX_ENCODER$TEX_FILES" ] || { waitfor 'TEX shot|TEX FAIL canvas|TEX done' 90; spectacle -b -n -f -o $O/shot.png > /dev/null 2>&1; }
+waitfor 'TEX done' $([ -n "$TEX_FILES" ] && echo 900 || echo 240)
+A=$O/app.log; applog $P > $A; cp $M/gl.mp4 $M/*.png $O/ 2>/dev/null
 world_stop
 kill $GP 2>/dev/null
 grep -a 'TEX ' $A >> $O/summary.txt
 chk "the app's checks end (TEX done)" "grep -q 'TEX done' $A"
 [ -z "$TEX_ENCODER" ] || chk "the encoder, $TEX_ENCODER times" "[ \$(grep -c 'TEX ok encoder ' $A) = $TEX_ENCODER ]"
-if [ -z "$TEX_PERF$TEX_ENCODER" ]; then
+for f in ${TEX_FILES:+$TEX_FILES/*}; do for k in surfaceview textureview; do
+  ffmpeg -v error -sseof -0.5 -i $f -update 1 -y $O/ref.png 2> /dev/null
+  D=$(python3 -I -c "
+import sys, numpy as np; from PIL import Image
+a, b = (np.asarray(Image.open(f).convert('RGB')) / 255 for f in sys.argv[1:])
+if a.shape != b.shape: sys.exit(print('size'))
+l = np.where(a < .081, a / 4.5, ((a + .099) / 1.099) ** (1 / .45))   # PixelCopy gives a SurfaceView's picture with sRGB's transfer curve for BT.709's
+c = np.where(l < .0031308, l * 12.92, 1.055 * l ** (1 / 2.4) - .055)
+print('%.2f' % (255 * min(abs(a - b).mean(), abs(c - b).mean())))" $O/ref.png $O/${f##*/}.$k.png 2> /dev/null)
+  chk "${f##*/} on a $k: to its end, the last picture as ffmpeg has it (mean difference ${D:-?} of 255)" "grep -qF 'TEX ok file ${f##*/} $k ' $A && awk 'BEGIN { exit !(\"${D:-size}\" != \"size\" && ${D/size/255}+0 < 4) }'"
+done; done
+if [ -z "$TEX_PERF$TEX_ENCODER$TEX_FILES" ]; then
   for c in canvas hwcanvas gl msaa resize player codec oes drop single reader encoder camera2 camera1 leak viewleak; do chk "TEX $c" "grep -q 'TEX ok $c ' $A"; done
   ffmpeg -v error -i $O/shot.png -f rawvideo -pix_fmt rgb24 $O/shot.rgb 2> /dev/null
   python3 -I -c "
