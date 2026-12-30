@@ -2,9 +2,9 @@
 # part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=2
 order=446
-limit=1200   # s, guard's bound (default 300): an app used until it has a profile, a rest of 6 minutes and a short one, two starts
+limit=900   # s, guard's bound (default 300): an app used until it has a profile, three rests of a minute, a transfer, the world's own end, two starts
 files="bgdexopt.sh deskfake.py world.sh serving.sh pwprivate.sh"
 part() {
-  T0=$(date +%s); O=$LOGD/smoke-bgdexopt   # the background dexopt runs by itself while the desktop's user is away
+  T0=$(date +%s); O=$LOGD/smoke-bgdexopt   # the background dexopt runs by itself while the desktop's user is away or no app is open
   if guard $O env bash $TREE/broker/bgdexopt.sh $TREE $O > $O.txt 2>&1; then echo "bgdexopt ok $(( $(date +%s)-T0 )) s ($O)"; else echo "bgdexopt FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed bgdexopt; fi
 }
