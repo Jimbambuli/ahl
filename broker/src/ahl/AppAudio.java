@@ -53,6 +53,9 @@ final class AppAudio {
             // the system's: what it plays for notifications (DesktopSounds), a stream of the desktop's notification sounds (rust/audio_pipewire)
             if (uid == android.os.Process.SYSTEM_UID) for (int usage : NOTIFICATION)
                 rule.addMixRule(android.media.audiopolicy.AudioMixingRule.RULE_MATCH_ATTRIBUTE_USAGE, new android.media.AudioAttributes.Builder().setUsage(usage).build());
+            // an app's: not what it feeds into a recording (AudioPolicy.createAudioTrackSource); the first mix that matches takes a track, and this one is there before the app's own
+            else rule.excludeMixRule(android.media.audiopolicy.AudioMixingRule.RULE_MATCH_ATTRIBUTE_USAGE,
+                    new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_VIRTUAL_SOURCE).build());
             // linear PCM as the bus' mix port: APM matches a mix of a mixed output only for a PCM format (AudioPolicyMixCollection::mixMatch)
             int rate = android.media.AudioSystem.getPrimaryOutputSamplingRate();
             android.media.AudioFormat format = new android.media.AudioFormat.Builder()
