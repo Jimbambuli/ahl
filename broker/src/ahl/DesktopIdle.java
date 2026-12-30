@@ -100,9 +100,24 @@ final class DesktopIdle {
     /** off the callers' threads: they may hold ActivityTaskManagerService's lock, and a broadcast takes ActivityManagerService's */
     private final ScheduledThreadPoolExecutor docks = new ScheduledThreadPoolExecutor(1);
     private void dock() {
+        share();
         D.log("broker: desktop idle: " + (appOpen ? "an app is open" : "no app is open: Android rests"));
         ctx.sendBroadcastAsUser(new android.content.Intent(appOpen ? android.content.Intent.ACTION_DOCK_ACTIVE : android.content.Intent.ACTION_DOCK_IDLE)
                 .addFlags(android.content.Intent.FLAG_RECEIVER_REGISTERED_ONLY | android.content.Intent.FLAG_RECEIVER_FOREGROUND), android.os.UserHandle.ALL);
+    }
+
+    private static final String CGROUP = System.getenv("AHL_CGROUP");
+    private final Map<String, String> shares = new HashMap<>();   // the world's own, by the kernel's file
+    /** The world's share of processors and disks beside the desktop's other programs, each in a systemd scope as the world is (rust/host scope.rs): without an app a tenth of theirs, when they want them all.
+     *  The nice value ART gives dex2oat counts only within the scope. A tenth, not the least: the next app starts with it. */
+    private void share() {
+        if (CGROUP == null) return;
+        for (String f : new String[] {"cpu.weight", "io.weight"}) try {
+            java.nio.file.Path p = java.nio.file.Paths.get(CGROUP, f);
+            if (!java.nio.file.Files.exists(p)) continue;   // the desktop divides by processes, not by scopes
+            if (!shares.containsKey(f)) shares.put(f, java.nio.file.Files.readString(p).lines().findFirst().orElse("100"));
+            java.nio.file.Files.writeString(p, appOpen ? shares.get(f) : "10");
+        } catch (java.io.IOException e) { D.warn("broker: desktop idle: " + f + ": " + e); }
     }
 
     static void beforeBoot(Context ctx) {
