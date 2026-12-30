@@ -237,17 +237,27 @@ final class AppConfig {
 
     /** A file the desktop's drag or selection names, to read. A web page may have written the name: nothing of AHL's own data, of the system's processes or of the world's paths, and only a regular file */
     static android.os.ParcelFileDescriptor desktopFile(String path) throws java.io.IOException {
-        String home = System.getenv("AHL_HOME");
         Path p = Paths.get(path).toAbsolutePath().normalize();
-        for (String no : new String[] {home, new java.io.File(home).getCanonicalPath(), "/data", "/storage", "/mnt/user", "/proc", "/sys", "/dev"})
-            if (p.startsWith(no)) throw new IOException("not a file of the desktop's");
+        ofDesktop(p);
         java.io.FileDescriptor fd = null;
         try {
             fd = android.system.Os.open(p.toString(), android.system.OsConstants.O_RDONLY | android.system.OsConstants.O_NONBLOCK | android.system.OsConstants.O_CLOEXEC, 0);
             if (!android.system.OsConstants.S_ISREG(android.system.Os.fstat(fd).st_mode)) throw new IOException("no regular file");
-            return android.os.ParcelFileDescriptor.dup(fd);
+            android.os.ParcelFileDescriptor r = android.os.ParcelFileDescriptor.dup(fd);
+            boolean ours = true;
+            // where a link led (/sdcard): the kernel's name of it, as realpath() here names the desktop's shared folders below /storage (jni/ahlpath.c)
+            try { ofDesktop(Paths.get(android.system.Os.readlink("/proc/self/fd/" + r.getFd()))); ours = false; }
+            finally { if (ours) r.close(); }
+            return r;
         } catch (android.system.ErrnoException e) { throw new IOException(e.getMessage(), e);
         } finally { if (fd != null) try { android.system.Os.close(fd); } catch (android.system.ErrnoException e) { } }
+    }
+
+    private static void ofDesktop(Path p) throws java.io.IOException {
+        String home = System.getenv("AHL_HOME"), outside = System.getenv("AHL_OUTSIDE");
+        for (String no : new String[] {home, new java.io.File(home).getCanonicalPath(), outside, new java.io.File(outside).getCanonicalPath(),
+                "/data", "/storage", "/mnt/user", "/proc", "/sys", "/dev"})
+            if (p.startsWith(no)) throw new IOException("not a file of the desktop's");
     }
 
     static void forgetDocument(android.net.Uri u) {

@@ -300,6 +300,7 @@ final class DesktopClipboard {
         if (text.length() == 0 && image == null) {
             D.log("desktop clipboard: the clip has no text (" + clip.getDescription().getMimeTypeCount() + " types, "
                     + clip.getItemCount() + " items" + (files > 0 ? ", " + files + " files stay in the world" : "") + "): not offered to the desktop");
+            DesktopTasks.clip("clip clear", null);   // (what the desktop has is of the clip before)
             return;
         }
         if (html == null && text.length() > 0) html = android.text.Html.escapeHtml(text);
