@@ -74,7 +74,8 @@ slowones() {
 # killed itself (TERM, INT, HUP): the run ends too, and the register gets the end
 trap 'runps=$(procs | sort -un); finish; exit 143' TERM INT HUP
 while kill -0 $pid 2>/dev/null; do
-  sleep 10; now=$(date +%s); size=$(stat -c %s "$log" 2>/dev/null || echo 0); c=$(cpu); n=$(newest)
+  timeout 10 tail --pid=$pid -s 0.2 -f /dev/null; kill -0 $pid 2>/dev/null || break   # wakes when CMD ends: sleep 10 added up to 11 s to every run
+  now=$(date +%s); size=$(stat -c %s "$log" 2>/dev/null || echo 0); c=$(cpu); n=$(newest)
   # CPU since the previous round; a process that ended takes its time with it (c drops): no progress, but no debt either
   [ "$c" -gt "$prevcpu" ] && acc=$(( acc + c - prevcpu )); prevcpu=$c
   if [ "$size" != "$lastsize" ] || [ "$n" != "$lastnew" ] || [ $acc -gt 50 ]; then last=$now lastsize=$size lastnew=$n acc=0; fi

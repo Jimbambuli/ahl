@@ -69,4 +69,9 @@ chk "make-ahl linux check: the missing programs and the distribution's command" 
 chk "every line of data/packages.txt has a name for each of the five" '! grep -v "^#" $R/data/packages.txt | awk "NF != 7 {print; bad = 1} END {exit !bad}"'
 half() { mkdir -p $W/half/data; ln -sfn $R/broker $W/half/broker; echo "linux $1 x" > $W/half/components.txt; echo $2 > $W/half/data/version; ahl AHL_TREE=$W/half AHL_COMMAND=/usr/bin/ahl $P --version; }
 chk "an AHL of two versions does not start, and says which" '! half 1.0 1.1 2> $W/e && grep -q "Linux part 1.0, the Android part 1.1" $W/e && half 1.1 1.1'
+# wd.sh: a run that ends is seen at once, with its status; a run without progress is still a hang
+wd() { WD_RUNS=$W/wd bash $R/tools/wd.sh "$@" > /dev/null; }
+ms() { local s=$(date +%s%N); "$@"; r=$?; echo $(( ($(date +%s%N) - s) / 1000000 )) > $W/ms; return $r; }
+chk "wd.sh: a 1-s run ends within 3 s, its status 3 kept" 'ms wd 90 60 $W/wd.log -- bash -c "sleep 1; exit 3"; [ $? = 3 ] && [ $(cat $W/ms) -lt 3000 ]'
+chk "wd.sh: 12 s without progress is a hang (124)" 'wd 12 60 $W/wd2.log -- sleep 40; [ $? = 124 ]'
 exit $FAILED
