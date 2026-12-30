@@ -500,10 +500,6 @@
     <string name="storage_backup">Back-up</string>
     <string name="storage_where">Waar AHL de gegevens bewaart</string>
     <string name="storage_backup_text">In deze map staan de gegevens van alle apps. Sluit AHL voordat je de map zelf kopieert.</string>
-    <string name="storage_android_backup">Eigen back-up van Android</string>
-    <string name="storage_android_backup_yes">Beschikbaar</string>
-    <string name="storage_android_backup_no">Niet beschikbaar</string>
-    <string name="storage_android_backup_text">De eigen back-up van Android bewaart de gegevens van een app bij een back-upaanbieder (zoals Google of Seedvault). Zonder aanbieder is de map hierboven de back-up.</string>
     <string name="app_storage">Opslag</string>
     <string name="app_clear_cache">Cache wissen</string>
     <string name="app_cache_cleared">Cache gewist</string>

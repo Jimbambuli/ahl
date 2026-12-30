@@ -502,10 +502,6 @@
     <string name="storage_backup">Copia de seguridad</string>
     <string name="storage_where">Dónde guarda AHL los datos</string>
     <string name="storage_backup_text">En esta carpeta están los datos de todas las apps. Antes de copiarla a mano, cierra AHL.</string>
-    <string name="storage_android_backup">Copia de seguridad propia de Android</string>
-    <string name="storage_android_backup_yes">Disponible</string>
-    <string name="storage_android_backup_no">No disponible</string>
-    <string name="storage_android_backup_text">La copia propia de Android guarda los datos de una app en un proveedor de copias (como Google o Seedvault). Sin proveedor, la carpeta de arriba es la copia.</string>
     <string name="app_storage">Almacenamiento</string>
     <string name="app_clear_cache">Vaciar la caché</string>
     <string name="app_cache_cleared">Caché vaciada</string>

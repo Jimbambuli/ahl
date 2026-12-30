@@ -500,10 +500,6 @@
     <string name="storage_backup">Sicherung</string>
     <string name="storage_where">Wo AHL die Daten ablegt</string>
     <string name="storage_backup_text">In diesem Ordner liegen die Daten aller Apps. Vor dem Kopieren von Hand AHL beenden.</string>
-    <string name="storage_android_backup">Androids eigene Sicherung</string>
-    <string name="storage_android_backup_yes">Vorhanden</string>
-    <string name="storage_android_backup_no">Nicht vorhanden</string>
-    <string name="storage_android_backup_text">Androids eigene Sicherung legt die Daten einer App bei einem Sicherungsanbieter ab (etwa Google oder Seedvault). Ohne einen solchen ist der Ordner oben die Sicherung.</string>
     <string name="app_storage">Speicher</string>
     <string name="app_clear_cache">Cache leeren</string>
     <string name="app_cache_cleared">Cache geleert</string>

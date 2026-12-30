@@ -504,10 +504,6 @@
     <string name="storage_backup">Záloha</string>
     <string name="storage_where">Kde AHL ukládá data</string>
     <string name="storage_backup_text">V této složce leží data všech aplikací. Než ji ručně zkopírujete, ukončete AHL.</string>
-    <string name="storage_android_backup">Vlastní záloha Androidu</string>
-    <string name="storage_android_backup_yes">K dispozici</string>
-    <string name="storage_android_backup_no">Není k dispozici</string>
-    <string name="storage_android_backup_text">Vlastní záloha Androidu ukládá data aplikace u poskytovatele zálohy (např. Google nebo Seedvault). Bez poskytovatele je zálohou složka výše.</string>
     <string name="app_storage">Úložiště</string>
     <string name="app_clear_cache">Vymazat mezipaměť</string>
     <string name="app_cache_cleared">Mezipaměť vymazána</string>

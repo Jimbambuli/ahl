@@ -504,10 +504,6 @@
     <string name="storage_backup">Резервная копия</string>
     <string name="storage_where">Где AHL хранит данные</string>
     <string name="storage_backup_text">В этой папке лежат данные всех приложений. Перед копированием вручную закройте AHL.</string>
-    <string name="storage_android_backup">Собственное резервное копирование Android</string>
-    <string name="storage_android_backup_yes">Доступно</string>
-    <string name="storage_android_backup_no">Недоступно</string>
-    <string name="storage_android_backup_text">Собственное резервное копирование Android сохраняет данные приложения у поставщика копий (например, Google или Seedvault). Без поставщика копией служит папка выше.</string>
     <string name="app_storage">Хранилище</string>
     <string name="app_clear_cache">Очистить кэш</string>
     <string name="app_cache_cleared">Кэш очищен</string>

@@ -502,10 +502,6 @@
     <string name="storage_backup">Backup</string>
     <string name="storage_where">Dove AHL conserva i dati</string>
     <string name="storage_backup_text">In questa cartella si trovano i dati di tutte le app. Prima di copiarla a mano, chiudi AHL.</string>
-    <string name="storage_android_backup">Backup proprio di Android</string>
-    <string name="storage_android_backup_yes">Disponibile</string>
-    <string name="storage_android_backup_no">Non disponibile</string>
-    <string name="storage_android_backup_text">Il backup proprio di Android salva i dati di un\'app presso un fornitore di backup (come Google o Seedvault). Senza fornitore, la cartella qui sopra è il backup.</string>
     <string name="app_storage">Archiviazione</string>
     <string name="app_clear_cache">Svuota la cache</string>
     <string name="app_cache_cleared">Cache svuotata</string>

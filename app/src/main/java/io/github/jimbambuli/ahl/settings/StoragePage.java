@@ -136,9 +136,6 @@ final class StoragePage extends Page {
         Backups.rows(a, backup, last, this::load);
         Ui.fact(backup, a.getString(R.string.storage_where), dir == null ? a.getString(R.string.unknown) : dir).setId(R.id.storage_data_dir);
         Ui.note(backup, a.getString(R.string.storage_backup_text));
-        Ui.fact(backup, a.getString(R.string.storage_android_backup), a.getString(androidBackup(a)
-                ? R.string.storage_android_backup_yes : R.string.storage_android_backup_no)).setId(R.id.storage_android_backup);
-        Ui.note(backup, a.getString(R.string.storage_android_backup_text));
         remove.removeAllViews();
         Ui.next(remove, R.id.remove_ahl, a.getString(R.string.remove_ahl), a.getString(R.string.remove_ahl_hint), v -> uninstall());
     }
@@ -159,15 +156,6 @@ final class StoragePage extends Page {
                         if (!a.settings.uninstall(a.getPackageName(), all)) a.ui.post(() -> a.message(a.getString(R.string.quit_failed)));
                     });
                 }).show();
-    }
-
-    static boolean androidBackup(MainActivity a) {
-        try {
-            Object b = Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "backup");
-            return b != null;
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            return false;
-        }
     }
 
     private void clear(List<Row> rows, String pkg) {

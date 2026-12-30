@@ -504,10 +504,6 @@
     <string name="storage_backup">Kopia zapasowa</string>
     <string name="storage_where">Gdzie AHL trzyma dane</string>
     <string name="storage_backup_text">W tym folderze leżą dane wszystkich aplikacji. Przed ręcznym skopiowaniem zamknij AHL.</string>
-    <string name="storage_android_backup">Własna kopia zapasowa Androida</string>
-    <string name="storage_android_backup_yes">Dostępna</string>
-    <string name="storage_android_backup_no">Niedostępna</string>
-    <string name="storage_android_backup_text">Własna kopia zapasowa Androida zapisuje dane aplikacji u dostawcy kopii (np. Google lub Seedvault). Bez dostawcy kopią jest folder powyżej.</string>
     <string name="app_storage">Pamięć</string>
     <string name="app_clear_cache">Wyczyść pamięć podręczną</string>
     <string name="app_cache_cleared">Pamięć podręczna wyczyszczona</string>

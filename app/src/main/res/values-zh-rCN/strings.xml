@@ -498,10 +498,6 @@
     <string name="storage_backup">备份</string>
     <string name="storage_where">AHL 保存数据的位置</string>
     <string name="storage_backup_text">此文件夹包含所有应用的数据。手动复制前请先退出 AHL。</string>
-    <string name="storage_android_backup">Android 自带的备份</string>
-    <string name="storage_android_backup_yes">可用</string>
-    <string name="storage_android_backup_no">不可用</string>
-    <string name="storage_android_backup_text">Android 自带的备份会把应用的数据存到备份提供方(例如 Google 或 Seedvault)。没有提供方时,上面的文件夹就是备份。</string>
     <string name="app_storage">存储</string>
     <string name="app_clear_cache">清除缓存</string>
     <string name="app_cache_cleared">缓存已清除</string>

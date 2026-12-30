@@ -498,10 +498,6 @@
     <string name="storage_backup">バックアップ</string>
     <string name="storage_where">AHL がデータを置く場所</string>
     <string name="storage_backup_text">このフォルダにすべてのアプリのデータがあります。手動でコピーする前に AHL を終了してください。</string>
-    <string name="storage_android_backup">Android 標準のバックアップ</string>
-    <string name="storage_android_backup_yes">利用可能</string>
-    <string name="storage_android_backup_no">利用不可</string>
-    <string name="storage_android_backup_text">Android 標準のバックアップは、アプリのデータをバックアップ プロバイダ(Google や Seedvault など)に保存します。プロバイダがなければ、上のフォルダがバックアップです。</string>
     <string name="app_storage">ストレージ</string>
     <string name="app_clear_cache">キャッシュを消去</string>
     <string name="app_cache_cleared">キャッシュを消去しました</string>

@@ -504,10 +504,6 @@
     <string name="storage_backup">Резервна копія</string>
     <string name="storage_where">Де AHL зберігає дані</string>
     <string name="storage_backup_text">У цій теці лежать дані всіх застосунків. Перед копіюванням вручну закрийте AHL.</string>
-    <string name="storage_android_backup">Власне резервне копіювання Android</string>
-    <string name="storage_android_backup_yes">Доступно</string>
-    <string name="storage_android_backup_no">Недоступно</string>
-    <string name="storage_android_backup_text">Власне резервне копіювання Android зберігає дані застосунку в постачальника копій (наприклад, Google або Seedvault). Без постачальника копією є тека вище.</string>
     <string name="app_storage">Сховище</string>
     <string name="app_clear_cache">Очистити кеш</string>
     <string name="app_cache_cleared">Кеш очищено</string>
