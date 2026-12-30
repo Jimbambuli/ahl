@@ -136,7 +136,11 @@ final class AppDetailPage extends Page {
         LinearLayout facts = Ui.card(column);
         Ui.fact(facts, a.getString(R.string.version), p.versionName + " (" + p.getLongVersionCode() + ")");
         Ui.fact(facts, a.getString(R.string.target_sdk), String.valueOf(ai.targetSdkVersion));
-        Ui.fact(facts, a.getString(R.string.architecture), Apps.architecture(a, ai));
+        TextView architecture = Ui.fact(facts, a.getString(R.string.architecture), "…");
+        MainActivity.work.execute(() -> {   // (reads the app's files)
+            String s = Apps.architecture(a, ai);
+            a.ui.post(() -> architecture.setText(s));
+        });
         Ui.fact(facts, a.getString(R.string.installed), date(p.lastUpdateTime));
         boolean usage = Apps.usageAccess(a);
         Ui.fact(facts, a.getString(R.string.last_started), !usage ? a.getString(R.string.unknown)
