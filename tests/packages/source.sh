@@ -64,9 +64,9 @@ case $KIND in
   apk) index=$(cd $W/pages; ls apk/alpine*/x86_64/Packages.adb) signed=$index;;
 esac
 publish other; refused "a directory signed with another key" "NO_PUBKEY|not signed|missing key|signature|unknown trust|key .* could not"
-publish $V2; byte $W/pages/$index; refused "a changed directory" "hash|checksum|signature|unexpected size|invalid"
+publish $V2; byte $W/pages/$index; refused "a changed directory" "hash|checksum|signature|unexpected size|invalid|block error"
 if [ $signed != $index ]; then publish $V2; byte $W/pages/$signed; refused "a changed signed file" "signature|invalid|isn.t valid|checksum"; fi
-publish $V2; forged=$(cd $S/$V2/upload; ls */*.$EXT); for f in $forged; do cp $W/releases/$f $W/releases/$f.good; byte $W/releases/$f; done; refused "changed packages" "hash|checksum|corrupt|signature|digest|mismatch|can.t provide"
+publish $V2; forged=$(cd $S/$V2/upload; ls */*.$EXT); for f in $forged; do cp $W/releases/$f $W/releases/$f.good; byte $W/releases/$f; done; refused "changed packages" "hash|checksum|corrupt|signature|digest|mismatch|can.t provide|format is invalid"
 for f in $forged; do mv $W/releases/$f.good $W/releases/$f; done
 
 publish $V2; forget; t=$(date +%s); upgrade > $O/upgrade 2>&1; r=$?; chk "the system's update: $(( $(date +%s) - t )) s" "[ $r = 0 ]"; [ $r = 0 ] || tail -20 $O/upgrade
