@@ -76,6 +76,7 @@ frameworks/libs/binary_translation frameworks-libs-binary_translation-0023-guest
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0024-jni-leave-hidden-api-enforcement-as-the-system-set.diff translator
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0025-guest-loader-name-the-zygote-s-program-in-at-execfn-of-an.diff translator
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0026-kernel-api-answer-execveat-a-path-through-the-host-s.diff translator
+frameworks/libs/binary_translation frameworks-libs-binary_translation-0027-kernel-api-send-a-guest-s-messages-through-the-host-s-libc.diff translator
 frameworks/libs/native_bridge_support frameworks-libs-native_bridge_support-0001-client-buffer-of-egl.diff foreign-apps
 frameworks/native frameworks-native-0001-rpc-append-fd-index.diff rpc-binder
 frameworks/native frameworks-native-0002-rpc-client-gone-while-connecting.diff rpc-binder

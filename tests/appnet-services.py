@@ -1,5 +1,15 @@
-# appnet-services.py computer|lan: what listens on the computer, and on another one in its network, for tests/appnet.sh
-import selectors, socket, struct, sys
+# appnet-services.py computer|lan: what listens on the computer, and on another one in its network, for tests/appnet.sh. comes: a service that listens and ends again, for 3 s
+import selectors, socket, struct, sys, time
+if sys.argv[1] == "comes":
+    times = came = 0
+    end = time.monotonic() + 3
+    while time.monotonic() < end:
+        s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", 7998)); s.listen(); times += 1
+        s.settimeout(0.003)
+        try: s.accept(); came += 1
+        except TimeoutError: pass
+        s.close(); time.sleep(0.001)
+    print(f"listened {times} times, {came} came"); sys.exit()
 S = selectors.DefaultSelector()
 def tcp(ip, port, sink=False):
     s = socket.socket(socket.AF_INET6 if ":" in ip else socket.AF_INET)
