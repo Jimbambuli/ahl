@@ -108,7 +108,7 @@
     <string name="menu_failed">Kan het menu-item van %1$s niet wijzigen</string>
     <string name="drag_no_entry">%1$s heeft geen menu-item</string>
     <string name="preparing">Voorbereiden…</string>
-    <string name="installing_app">%1$s wordt geïnstalleerd en voorbereid om snel te starten. Grote apps duren even.</string>
+    <string name="installing_app">%1$s wordt geïnstalleerd…</string>
     <string name="install_q">%1$s installeren?</string>
     <string name="update_q">%1$s bijwerken?</string>
     <string name="install">Installeren</string>

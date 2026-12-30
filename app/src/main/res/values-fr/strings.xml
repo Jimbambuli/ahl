@@ -110,7 +110,7 @@
     <string name="menu_failed">Impossible de modifier l’entrée de menu de %1$s</string>
     <string name="drag_no_entry">%1$s n’a pas d’entrée de menu</string>
     <string name="preparing">Préparation…</string>
-    <string name="installing_app">Installation de %1$s et préparation pour des démarrages rapides. Les grandes apps prennent un moment.</string>
+    <string name="installing_app">Installation de %1$s…</string>
     <string name="install_q">Installer %1$s ?</string>
     <string name="update_q">Mettre à jour %1$s ?</string>
     <string name="install">Installer</string>

@@ -112,7 +112,7 @@
     <string name="menu_failed">Не удаётся изменить пункт меню %1$s</string>
     <string name="drag_no_entry">У %1$s нет пункта меню</string>
     <string name="preparing">Подготовка…</string>
-    <string name="installing_app">%1$s: установка и подготовка к быстрому запуску. Для больших приложений нужно время.</string>
+    <string name="installing_app">Установка: %1$s…</string>
     <string name="install_q">Установить %1$s?</string>
     <string name="update_q">Обновить %1$s?</string>
     <string name="install">Установить</string>

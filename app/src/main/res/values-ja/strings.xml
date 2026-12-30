@@ -106,7 +106,7 @@
     <string name="menu_failed">%1$s のメニュー項目を変更できません</string>
     <string name="drag_no_entry">%1$s にはメニュー項目がありません</string>
     <string name="preparing">準備中…</string>
-    <string name="installing_app">%1$s をインストールし、すばやく起動できるように準備しています。大きなアプリは時間がかかります。</string>
+    <string name="installing_app">%1$s をインストール中…</string>
     <string name="install_q">%1$s をインストールしますか?</string>
     <string name="update_q">%1$s を更新しますか?</string>
     <string name="install">インストール</string>

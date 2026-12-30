@@ -110,7 +110,7 @@
     <string name="menu_failed">Não é possível alterar o item do menu de %1$s</string>
     <string name="drag_no_entry">%1$s não tem item do menu</string>
     <string name="preparing">Preparando…</string>
-    <string name="installing_app">Instalando %1$s e preparando para abrir rápido. Apps grandes demoram um pouco.</string>
+    <string name="installing_app">Instalando %1$s…</string>
     <string name="install_q">Instalar %1$s?</string>
     <string name="update_q">Atualizar %1$s?</string>
     <string name="install">Instalar</string>

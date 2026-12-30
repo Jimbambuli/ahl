@@ -104,7 +104,7 @@ final class Installs {
         });
     }
 
-    /** The window names the app Android installs right now: it compiles it too, which takes a large one minutes. A session that waits for the user's answer is not active. */
+    /** The window names the app Android installs right now. A session that waits for the user's answer is not active. */
     static void showWorking() {
         work.execute(() -> {
             String name = null;

@@ -110,7 +110,7 @@
     <string name="menu_failed">Impossibile modificare la voce di menu di %1$s</string>
     <string name="drag_no_entry">%1$s non ha una voce di menu</string>
     <string name="preparing">Preparazione…</string>
-    <string name="installing_app">Installazione di %1$s e preparazione per avvii rapidi. Le app grandi richiedono un po\' di tempo.</string>
+    <string name="installing_app">Installazione di %1$s…</string>
     <string name="install_q">Installare %1$s?</string>
     <string name="update_q">Aggiornare %1$s?</string>
     <string name="install">Installa</string>
