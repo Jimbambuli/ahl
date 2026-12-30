@@ -346,20 +346,30 @@ final class Shell {
         return false;
     }
 
-    /** The user is unlocked and the shared storage mounted, as when a device's home shows the apps: one started with the world would ask MediaProvider before its volume is there. At most 5 s: without it the app starts all the same */
+    /** The user is unlocked and the shared storage there, as when a device's home shows the apps: one started with the world would ask MediaProvider before it has its volume. At most 5 s: without it the app starts all the same */
     static boolean startable() throws Exception {
         if (!unlocked()) return false;
-        android.os.storage.IStorageManager sm = android.os.storage.IStorageManager.Stub.asInterface(D.brokerSm.checkService("mount"));
-        long from = System.nanoTime(), ms = 0;
-        while (sm != null && !mounted(sm) && (ms = (System.nanoTime() - from) / 1000000) < 5000) Thread.sleep(5);
-        if (ms > 0) D.log("start: the shared storage waited for: " + ms + " ms");
+        long from = System.nanoTime();
+        synchronized (STORAGE) {
+            for (long ms; STORAGE.state != android.os.storage.VolumeInfo.STATE_MOUNTED && (ms = 5000 - (System.nanoTime() - from) / 1000000) > 0; ) STORAGE.wait(ms);
+        }
+        if (System.nanoTime() - from > 1000000) D.log("start: the shared storage waited for: " + D.ms(from) + " ms");
         return true;
     }
-    private static boolean mounted(android.os.storage.IStorageManager sm) throws android.os.RemoteException {
-        for (android.os.storage.VolumeInfo v : sm.getVolumes(0))
-            if (v.getType() == android.os.storage.VolumeInfo.TYPE_EMULATED && v.getMountUserId() == 0 && v.isMountedWritable()) return true;
-        return false;
+    /** The state of user 0's shared storage. StorageManagerService tells its listeners once MediaProvider has attached the volume; getVolumes has the state before that. */
+    static final class Storage extends android.os.storage.IStorageEventListener.Stub {
+        private int state = android.os.storage.VolumeInfo.STATE_UNMOUNTED;
+        @Override public synchronized void onVolumeStateChanged(android.os.storage.VolumeInfo v, int old, int now) {
+            if (v.getType() == android.os.storage.VolumeInfo.TYPE_EMULATED && v.getMountUserId() == 0) { state = now; notifyAll(); }
+        }
+        @Override public void onUsbMassStorageConnectionChanged(boolean connected) { }
+        @Override public void onStorageStateChanged(String path, String old, String now) { }
+        @Override public void onVolumeRecordChanged(android.os.storage.VolumeRecord r) { }
+        @Override public void onVolumeForgotten(String uuid) { }
+        @Override public void onDiskScanned(android.os.storage.DiskInfo d, int volumes) { }
+        @Override public void onDiskDestroyed(android.os.storage.DiskInfo d) { }
     }
+    static final Storage STORAGE = new Storage();
 
     /** The app's launcher activity, or the one that takes the link; args: an intent as am start takes it. */
     static int start(PackageManager pm, String pkg, String uri, String[] args) throws Exception {

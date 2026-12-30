@@ -278,7 +278,10 @@ final class SystemServices {
         steps.put("inputmethod", () -> ssm.startService(new com.android.server.inputmethod.InputMethodManagerService.Lifecycle(ctx, false)));
         steps.put("accessibility", () -> ssm.startService("com.android.server.accessibility.AccessibilityManagerService$Lifecycle"));
         steps.put("displayready", () -> wm.displayReady());
-        steps.put("storage", () -> ssm.startService("com.android.server.StorageManagerService$Lifecycle"));
+        steps.put("storage", () -> {
+            ssm.startService("com.android.server.StorageManagerService$Lifecycle");
+            android.os.storage.IStorageManager.Stub.asInterface(android.os.ServiceManager.getService("mount")).registerListener(Shell.STORAGE);
+        });
         steps.put("storagestats", () -> ssm.startService("com.android.server.usage.StorageStatsService$Lifecycle"));
         steps.put("files", () -> ssm.startService("com.android.server.files.FileService"));
         steps.put("uimode", () -> ssm.startService("com.android.server.UiModeManagerService"));
