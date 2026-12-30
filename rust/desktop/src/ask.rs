@@ -4,6 +4,10 @@
 //!   documents                    where the document portal has its files
 //!   document ID read|write       the file of a document the user gave AHL (by the file dialog) with that right, by its path in the document portal
 //!   scope UNIT DESCRIPTION PID...  these processes in a scope of their own of the user's systemd; done when systemd has taken it on
+//!   wakes                        nothing, and no (1) where the user's systemd may not wake the computer: before 254, and where AHL's session has none
+//!   alarm UNIT none              no timer whose name begins with UNIT
+//!   alarm UNIT SECONDS[,SECONDS] NAME=VALUE... -- COMMAND...
+//!                                one timer in their place, which wakes the computer at each of these times (since 1970) and then runs COMMAND
 //!   message urgent|normal TITLE TEXT [BUTTON]
 //!                                a notification of AHL; urgent: it stays until it is closed. With BUTTON it is a question, done when it is pressed (exit status 10), closed, or
 //!                                SECONDS are over, which closes it
@@ -44,7 +48,8 @@ fn failed(e: &CallError) -> Failed {
 pub fn run(args: &[String]) -> Result<()> {
     let usage = || Failed {
         status: 2,
-        text: "usage: ask SECONDS portal NAME... | usb | documents | document ID read|write | scope UNIT DESCRIPTION PID... | \
+        text: "usage: ask SECONDS portal NAME... | usb | documents | document ID read|write | scope UNIT DESCRIPTION PID... | wakes | \
+               alarm UNIT none | alarm UNIT SECONDS[,SECONDS] NAME=VALUE... -- COMMAND... | \
                message urgent|normal TITLE TEXT [BUTTON] | look | icons"
             .into(),
     };
@@ -77,6 +82,17 @@ pub fn run(args: &[String]) -> Result<()> {
         ("scope", [unit, description, pids @ ..]) => {
             let pids = pids.iter().map(|p| p.parse::<u32>().ok()).collect::<Option<Vec<_>>>().filter(|p| !p.is_empty()).ok_or_else(usage)?;
             scope(&mut bus, unit, description, &pids, limit)
+        }
+        ("wakes", []) => wakes(&mut bus, limit),
+        ("alarm", [unit, "none"]) => alarm_ends(&mut bus, unit, "", limit),
+        ("alarm", [unit, times, rest @ ..]) => {
+            let times = times.split(',').map(|t| t.parse::<u64>().ok()).collect::<Option<Vec<_>>>().ok_or_else(usage)?;
+            let split = rest.iter().position(|w| *w == "--").ok_or_else(usage)?;
+            let (variables, command) = (&rest[..split], &rest[split + 1..]);
+            if !command.first().is_some_and(|c| c.starts_with('/')) {
+                return Err(usage());
+            }
+            alarm(&mut bus, unit, &times, variables, command, limit)
         }
         ("message", [urgent @ ("urgent" | "normal"), title, text, button @ ..]) if button.len() < 2 => {
             message(&mut bus, *urgent == "urgent", title, text, button.first().copied(), end)
@@ -212,6 +228,84 @@ fn portals<'a>(bus: &mut Bus<usize>, names: &[&'a str], end: Instant) -> Result<
     Ok(names.iter().zip(versions).filter_map(|(n, v)| Some((*n, v?))).collect())
 }
 
+fn systemd(method: &'static str, limit: Duration) -> Call<'static> {
+    Call::new(SYSTEMD, "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", method).within(limit)
+}
+
+/// The user's systemd has the right (pam_systemd gives it since 254), and a clock of the computer can wake it.
+fn wakes(bus: &mut Bus<usize>, limit: Duration) -> Result<()> {
+    const CAP_WAKE_ALARM: u32 = 35;
+    let clocks = std::fs::read_dir("/sys/class/rtc").into_iter().flatten().flatten();
+    if !clocks.into_iter().any(|c| c.path().join("wakealarm").exists()) {
+        return Err(Failed::new("no clock of this computer can wake it"));
+    }
+    let call = Call::new("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixProcessID").within(limit);
+    let process = bus.ask(call, &(SYSTEMD,)).and_then(|m| body::<u32>(&m)).map_err(|e| failed(&e))?;
+    let status = std::fs::read_to_string(format!("/proc/{process}/status")).about("systemd's rights")?;
+    let rights = status.lines().find_map(|l| l.strip_prefix("CapEff:")).and_then(|c| u64::from_str_radix(c.trim(), 16).ok());
+    match rights.is_some_and(|r| r >> CAP_WAKE_ALARM & 1 == 1) {
+        true => Ok(()),
+        false => Err(Failed::new("systemd may not wake the computer")),
+    }
+}
+
+/// Each timer has a name of its own: systemd forgets an ended one only after a while. The new one is there before the old one goes.
+fn alarm(bus: &mut Bus<usize>, unit: &str, times: &[u64], variables: &[&str], command: &[&str], limit: Duration) -> Result<()> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_micros());
+    let (timer, service) = (format!("{unit}{now}.timer"), format!("{unit}{now}.service"));
+    const WHAT: &str = "AHL: the next alarm of an Android app";
+    let at: Vec<(&str, String)> = times.iter().map(|t| ("OnCalendar", format!("@{t}"))).collect();
+    let collect = || ("CollectMode", Value::from("inactive-or-failed"));
+    let when = vec![
+        ("Description", Value::from(WHAT)),
+        ("TimersCalendar", at.into()),
+        ("AccuracyUSec", 1_000_000u64.into()),
+        ("WakeSystem", true.into()),
+        ("RemainAfterElapse", false.into()),
+        // (with the session: AHL needs its desktop)
+        ("PartOf", vec!["graphical-session.target"].into()),
+        collect(),
+    ];
+    // KillMode: what AHL starts goes on, in a scope of its own
+    let what = vec![
+        ("Description", Value::from(WHAT)),
+        ("Type", "oneshot".into()),
+        ("KillMode", "process".into()),
+        ("Environment", variables.to_vec().into()),
+        ("ExecStart", vec![(command[0], command.to_vec(), false)].into()),
+        collect(),
+    ];
+    let start = systemd("StartTransientUnit", limit);
+    bus.ask(start, &(&timer, "replace", when, vec![(&service, what)])).and_then(|m| body::<OwnedObjectPath>(&m)).map_err(|e| failed(&e))?;
+    // (that it was taken on is not that it runs: the kernel may refuse the clock)
+    let end = Instant::now() + limit;
+    loop {
+        match timers(bus, &timer, limit)?.first() {
+            Some((_, state)) if state == "active" => break,
+            Some((_, state)) if state != "failed" && Instant::now() < end => std::thread::sleep(Duration::from_millis(10)),
+            _ => return Err(Failed::new("systemd's timer does not run")),
+        }
+    }
+    alarm_ends(bus, unit, &timer, limit)
+}
+
+/// ... but BUT, which is the one that holds
+fn alarm_ends(bus: &mut Bus<usize>, unit: &str, but: &str, limit: Duration) -> Result<()> {
+    for (name, _) in timers(bus, &format!("{unit}*.timer"), limit)? {
+        if name != but {
+            bus.ask(systemd("StopUnit", limit), &(&name, "replace")).map_err(|e| failed(&e))?;
+        }
+    }
+    Ok(())
+}
+
+/// The units of these names that systemd has, and their state.
+fn timers(bus: &mut Bus<usize>, pattern: &str, limit: Duration) -> Result<Vec<(String, String)>> {
+    type Unit = (String, String, String, String, String, String, OwnedObjectPath, u32, String, OwnedObjectPath);
+    let all = bus.ask(systemd("ListUnitsByPatterns", limit), &(Vec::<&str>::new(), vec![pattern])).and_then(|m| body::<Vec<Unit>>(&m));
+    Ok(all.map_err(|e| failed(&e))?.into_iter().map(|u| (u.0, u.3)).collect())
+}
+
 fn scope(bus: &mut Bus<usize>, unit: &str, description: &str, pids: &[u32], limit: Duration) -> Result<()> {
     // (a scope has OOMPolicy since systemd 253)
     let mut last = Failed::new("");
@@ -221,8 +315,10 @@ fn scope(bus: &mut Bus<usize>, unit: &str, description: &str, pids: &[u32], limi
         if oom {
             properties.push(("OOMPolicy", "continue".into()));
         }
-        let call = Call::new(SYSTEMD, "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "StartTransientUnit").within(limit);
-        match bus.ask(call, &(unit, "fail", properties, Vec::<(&str, Vec<(&str, Value)>)>::new())).and_then(|m| body::<OwnedObjectPath>(&m)) {
+        match bus
+            .ask(systemd("StartTransientUnit", limit), &(unit, "fail", properties, Vec::<(&str, Vec<(&str, Value)>)>::new()))
+            .and_then(|m| body::<OwnedObjectPath>(&m))
+        {
             Ok(_) => return Ok(()),
             Err(e @ CallError::Refused { .. }) => last = failed(&e),
             Err(e) => return Err(failed(&e)),

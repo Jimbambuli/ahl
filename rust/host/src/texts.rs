@@ -127,8 +127,8 @@ const ALL: &[Texts] = &[
         closed: "Der Treiber findet die Grafikkarte, aber nicht in AHLs Sandbox: Ihm fehlt eine Gerätedatei (%s). Bitte in ~/.config/ahl/gpu-devices eintragen, eine je Zeile, und AHL neu starten.",
         services: "Die Android-Dienste sind nicht gestartet. Einzelheiten stehen in %s",
         again: "Android reagierte nicht mehr und wurde neu gestartet. Die offenen Apps sind geschlossen; nicht gespeicherte Arbeit darin kann verloren sein.",
-        off: "Android reagierte in kurzer Zeit mehrmals nicht mehr und ist jetzt aus. Es startet wieder, wenn du eine App öffnest.",
-        not_started: "«%s» ist nicht gestartet, auch nicht beim zweiten Versuch. Wenn das wieder passiert, starte AHL neu.",
+        off: "Android reagierte in kurzer Zeit mehrmals nicht mehr und ist jetzt aus. Beim Öffnen einer App startet es wieder.",
+        not_started: "«%s» ist nicht gestartet, auch nicht beim zweiten Versuch. Falls das wieder passiert, hilft ein Neustart von AHL.",
     },
     Texts {
         language: "es",

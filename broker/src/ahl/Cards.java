@@ -40,7 +40,7 @@ final class Cards {
         try {
             Process p = new ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.appendTo(D.logFile("cards"))).start();
             p.getOutputStream().close();
-            try (java.io.InputStream in = p.getInputStream()) { return new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().toList(); }
+            try (java.io.InputStream in = p.getInputStream()) { return new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().collect(java.util.stream.Collectors.toList()); }
         } catch (IOException e) { D.warn("cards: " + e); return List.of(); }
     }
 }

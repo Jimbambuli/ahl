@@ -13,14 +13,14 @@ import java.io.File;
 /** The product's upgrade steps of Android's settings: a world set up with an earlier version keeps its settings, and SettingsProvider applies a changed overlay default only to a new setting, so changed defaults are written here if the old one is still set. */
 final class SettingsUpgrade {
     static final String PROVIDER = "com.android.providers.settings";
-    static final int VERSION = 3;
+    static final int VERSION = 2;
 
-    static void run(Context ctx) throws Throwable {
+    static void run(Context ctx) throws Exception {
         Resources res = ctx.getPackageManager().getResourcesForApplication(PROVIDER);
         for (UserInfo u : ctx.getSystemService(UserManager.class).getAliveUsers()) upgrade(ctx.getContentResolver(), res, u.id);
     }
 
-    private static void upgrade(ContentResolver cr, Resources res, int user) throws Throwable {
+    private static void upgrade(ContentResolver cr, Resources res, int user) throws Exception {
         File f = new File(Environment.getUserSystemDirectory(user), "ahl_settings_version");
         String s = Stored.read(f);
         int version = 0;
@@ -37,10 +37,6 @@ final class SettingsUpgrade {
             for (String name : new String[] { Settings.System.VOLUME_MUSIC, Settings.System.VOLUME_MUSIC + "_speaker" }) {
                 update(cr, user, name, "5", now, "ro.config.media_vol_default");
             }
-        }
-        if (version < 3) {
-            // 3: the list of certificate logs (Certificate Transparency) is downloaded, as AOSP has it; earlier versions had it off, for Android read only a format Google no longer updated
-            SystemServices.call("android.provider.DeviceConfig", "deleteProperty", new Class<?>[] {String.class, String.class}, "network_security", "CertificateTransparencyLogList__service_enabled");
         }
         Stored.write(f, VERSION + "\n");
         D.log("broker: settings of user " + user + " upgraded from version " + version + " to " + VERSION);

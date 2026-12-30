@@ -1,0 +1,9 @@
+# smoke part ctlist: the switch for the daily list of certificate logs, on and off: who asks its server (ctlist.sh, a network of its own). build sources it in its group in the order of `order`
+group=1
+order=101
+limit=600
+files="ctlist.sh netsrv.py nmfake.py world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-ctlist
+  if guard $O env bash $TREE/broker/ctlist.sh $TREE $O > $O.txt 2>&1; then echo "ctlist   ok $(( $(date +%s)-T0 )) s ($O)"; else echo "ctlist   FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed ctlist; fi
+}

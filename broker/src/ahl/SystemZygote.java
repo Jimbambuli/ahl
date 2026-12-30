@@ -570,7 +570,7 @@ final class SystemZygote {
         /** A process of its app runs or starts */
         private boolean serves() {
             if (starting > 0) return true;
-            for (int[] f : forked.values()) if (StorageProgram.runs(f[0])) return true;
+            for (int[] f : forked.all()) if (StorageProgram.runs(f[0])) return true;
             return false;
         }
 

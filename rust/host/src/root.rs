@@ -86,6 +86,9 @@ pub fn uninstall(ahl: &Install, purge: bool, replaced: Option<PathBuf>) -> Resul
     own.chain(menu::of_apps(ahl)).for_each(|e| menu::remove(ahl, &e));
     menu::changed(ahl);
     crate::autostart::entry().filter(|e| menu::is_own(ahl, e)).map(std::fs::remove_file);
+    if !ahl.named {
+        let _ = crate::alarm::remove(ahl); // (no systemd: there is none)
+    }
     remove_roots();
     let mut left = None;
     if let Kind::AppImage { file, link } = &ahl.kind {

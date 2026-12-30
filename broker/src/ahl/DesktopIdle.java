@@ -47,6 +47,7 @@ final class DesktopIdle {
         DesktopIdle d = new DesktopIdle(ctx);
         d.presentAtBoot = true;
         d.logind();
+        DesktopAlarm.start(ctx);
         d.screenSaver();
         d.keepAwake();
         // the display's wake ends JobScheduler's dock state too: told again, behind that broadcast
@@ -120,6 +121,7 @@ final class DesktopIdle {
         // the machine's sleep: the display goes to sleep, the apps are told and then stopped, then logind may go on (the delay inhibitor is closed; it waits 5 s at most)
         bus.subscribe(LOGIN, LOGIN_PATH, LOGIN + ".Manager", "PrepareForSleep", (p, i, m, a) -> {
             boolean before = (Boolean) a[0];
+            DesktopAlarm.sleep(bus, before);
             if (!before) { sleepDelay(bus); hold(false); }
             update(null, null, null, before, "machine sleep");
             if (before) { settle(); hold(true); closeSleepDelay(); }
