@@ -1,5 +1,6 @@
 package ahl;
 
+import android.hardware.health.BatteryChargingPolicy;
 import android.hardware.health.BatteryHealthData;
 import android.hardware.health.DiskStats;
 import android.hardware.health.HealthInfo;
@@ -48,6 +49,7 @@ final class HealthHal extends IHealth.Stub {
         h.batteryLevel = 100;
         h.chargerAcOnline = true;
         h.batteryTechnology = "";
+        h.chargingPolicy = BatteryChargingPolicy.DEFAULT;
         h.batteryChargeTimeToFullNowSeconds = HealthInfo.BATTERY_CHARGE_TIME_TO_FULL_NOW_SECONDS_UNSUPPORTED;
         h.diskStats = new DiskStats[0];
         h.storageInfos = new StorageInfo[0];
@@ -68,6 +70,8 @@ final class HealthHal extends IHealth.Stub {
                 case PENDING_CHARGE: h.batteryStatus = BatteryManager.BATTERY_STATUS_NOT_CHARGING; break;
                 default: break;
             }
+            // plugged in and not charging: a charge limit holds it; JobScheduler takes that for charging only with such a policy
+            if (!onBattery && h.batteryStatus == BatteryManager.BATTERY_STATUS_NOT_CHARGING) h.chargingPolicy = BatteryChargingPolicy.LONG_LIFE;
             if (d.get("Voltage") instanceof Number) h.batteryVoltageMillivolts = (int) Math.round(((Number) d.get("Voltage")).doubleValue() * 1000);
             if (d.get("Temperature") instanceof Number) h.batteryTemperatureTenthsCelsius = (int) Math.round(((Number) d.get("Temperature")).doubleValue() * 10);
             long toFull = num(d.get("TimeToFull"));
