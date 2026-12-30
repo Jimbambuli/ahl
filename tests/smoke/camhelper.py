@@ -64,6 +64,18 @@ def start(device, mode=None, buffers=4, short=0):
     return fd, size
 
 
+def steady(device, at=0):
+    """until a frame of DEVICE came at the camera's pace, 15 a second: its next one is some time off. After a start the test camera sends those it is late with at once;
+    GStreamer's sink crashes when its stream ends while it sends one, stays there in its fault handler and holds up all of PipeWire (pipewiresink 1.6.12)"""
+    while until(lambda: frames[device], 5):
+        index, n, now = frames[device].pop(0)
+        request(QUEUE, device, index)
+        if at and now - at > 40 * 10**6:
+            return
+        at = now
+    raise TimeoutError('no steady frames')
+
+
 def stream(device, count):
     """the last of COUNT frames"""
     fd, size = start(device)
@@ -79,6 +91,7 @@ def stream(device, count):
         late = time.monotonic_ns() - at
         jpeg = os.pread(fd, n, index * size)
         request(QUEUE, device, index)
+    steady(device, at)
     request(STOP, device)
     os.close(fd)
     if answer(device) or n > size or not 0 <= late < 10**9:
@@ -119,6 +132,9 @@ def busy():
     answer(0)
     start(1)
     r = answer(1)
+    for i in range(4):
+        request(QUEUE, 0, i)
+    steady(0)
     request(STOP, 0)
     answer(0)
     return r
@@ -143,9 +159,9 @@ def failed():
     start(0)
     if answer(0):
         return 'not started'
-    request(QUEUE, 0, 0)
-    if not until(lambda: frames[0], 5):
-        return 'no frame'
+    for i in range(4):
+        request(QUEUE, 0, i)
+    steady(0)
     props = lambda o: (o.get('info') or {}).get('props') or {}
     nodes = [o['id'] for o in json.loads(subprocess.check_output(['pw-dump'])) if props(o).get('media.class') == 'Stream/Input/Video']
     if len(nodes) != 1:
@@ -177,7 +193,7 @@ for device in [d for d in sorted(devices) if d != 1]:
     if jpeg:
         with open(f'{out}/{name}.jpg', 'wb') as f:
             f.write(jpeg)
-for step in sees, refused, busy, stopped, wrong, failed, again:
+for step in sees, refused, busy, wrong, failed, stopped, again:   # (stopped ends a stream at any moment, see steady: PipeWire starts anew after it)
     try:
         say(step.__name__, step())
     except (OSError, EOFError, StopIteration, KeyError) as e:
