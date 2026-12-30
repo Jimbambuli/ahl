@@ -553,7 +553,7 @@ final class Installs {
             if (confirm != null) from.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             return;
         }
-        boolean setup = i.getBooleanExtra(Installer.EXTRA_SETUP, false);
+        boolean setup = i.getBooleanExtra(Installer.EXTRA_SETUP, false) && setupDir != null;   // else of a process before this one, whose setup is over
         String reason = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
         if (setup) {
             if (status != PackageInstaller.STATUS_SUCCESS && setupFailure == null) {

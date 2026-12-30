@@ -273,7 +273,7 @@ final class AppSettingsStore {
         }
     }
 
-    /** AHL's own updates: "possible", "often" (daily, weekly, monthly; null: never) and what broker/update.sh says ("state", "why", "checked" ...); null: not here. */
+    /** AHL's own updates: "possible", "often" (daily, weekly, monthly; null: never) and what the update program says ("state", "why", "checked" ...); null: not here. */
     Bundle updates(String starter) {
         return call("updates", starter, null);
     }

@@ -15,7 +15,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
-/** AHL's own updates on the page Updates: how it stands, the button for the next step, and how often AHL looks. AppImageUpdate does them outside Android (the broker's update.sh). */
+/** AHL's own updates on the page Updates: how it stands, the button for the next step, and how often AHL looks. AppImageUpdate does them outside Android (rust/update of the runtime). */
 final class AhlUpdate {
     private static final List<String> OFTEN = Arrays.asList(null, "daily", "weekly", "monthly");
     private static final int[] OFTEN_TEXT = {R.string.update_never, R.string.update_daily, R.string.update_weekly, R.string.update_monthly};

@@ -238,7 +238,8 @@ final class TroubleshootingPage extends Page {
             MainActivity.config.execute(() -> {
                 Bundle b = a.settings.log(p, from);
                 a.ui.post(() -> {
-                    if (b == null || !p.equals(pkg) || a.page() != TroubleshootingPage.this) return;
+                    // (from: the answer before this one had the same lines)
+                    if (b == null || !p.equals(pkg) || from != logNext || a.page() != TroubleshootingPage.this) return;
                     String t = b.getString("text", "");
                     logNext = b.getLong("next", logNext);
                     if (t.isEmpty()) return;

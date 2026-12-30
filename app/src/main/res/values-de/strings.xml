@@ -3,8 +3,8 @@
     <string name="back">Zurück</string>
     <string name="search">Apps suchen</string>
     <string name="install_apk">APK installieren</string>
-    <string name="no_file_picker">Keine Dateiauswahl im System: APK-Datei kann nicht gewählt werden.</string>
-    <string name="no_system_page">Keine Seite des Systems dafür: keine Aktivität im System zeigt sie.</string>
+    <string name="no_file_picker">Die Dateiauswahl ist nicht verfügbar.</string>
+    <string name="no_system_page">Android hat dafür keine Seite.</string>
     <string name="sort">Sortieren</string>
     <string name="sort_name">Name</string>
     <string name="sort_installed">Zuletzt installiert</string>
@@ -72,8 +72,8 @@
         <item quantity="other">Diese Apps neu installieren</item>
     </plurals>
     <plurals name="microg_reinstall_text">
-        <item quantity="one">%1$s wurde vor microG installiert und hat seine Berechtigungen nicht. Installieren Sie sie neu, damit sie sie erhält.</item>
-        <item quantity="other">%1$s wurden vor microG installiert und haben seine Berechtigungen nicht. Installieren Sie sie neu, damit sie sie erhalten.</item>
+        <item quantity="one">%1$s wurde vor microG installiert und hat seine Berechtigungen nicht. Bitte neu installieren, damit die App sie erhält.</item>
+        <item quantity="other">%1$s wurden vor microG installiert und haben seine Berechtigungen nicht. Bitte neu installieren, damit die Apps sie erhalten.</item>
     </plurals>
     <string name="setup_reason_network">keine Verbindung zum Server</string>
     <string name="setup_reason_check">der Download hat die Prüfung nicht bestanden</string>
@@ -83,10 +83,10 @@
     <string name="limits">AHL läuft mit Einschränkungen: %1$s.</string>
     <string name="limit_sound">kein Ton (weder PipeWire noch PulseAudio)</string>
     <string name="limit_gpu">keine Grafikbeschleunigung (keine GPU)</string>
-    <string name="limit_isolated">reduzierter Schutz isolierter Prozesse</string>
+    <string name="limit_isolated">Webseiten in Apps weniger gut geschützt</string>
     <string name="limit_apps">Apps mit Internetzugriff weniger gut vom Desktop getrennt</string>
     <string name="report">Fehlerbericht</string>
-    <string name="report_text">Er enthält die Versionen von AHL und Android, die Funktionen des Systems, die Protokolle und die Abstürze. Ihr Home-Ordner, Ihr Benutzername, der Computername, Passwörter, E-Mail- und Netzwerkadressen sind entfernt, soweit AHL sie erkennt; das Protokoll einer App kann trotzdem Persönliches enthalten. Der Bericht über AHL nennt alle installierten Apps. Prüfen Sie ihn, bevor Sie ihn teilen:</string>
+    <string name="report_text">Er enthält die Versionen von AHL und Android, die Funktionen des Systems, die Protokolle und die Abstürze. Home-Ordner, Benutzername, Computername, Passwörter, E-Mail- und Netzwerkadressen sind entfernt, soweit AHL sie erkennt; das Protokoll einer App kann trotzdem Persönliches enthalten. Der Bericht über AHL nennt alle installierten Apps. Bitte vor dem Teilen prüfen:</string>
     <string name="report_save">Speichern…</string>
     <string name="report_saved">Fehlerbericht gespeichert</string>
     <string name="report_not_saved">Fehlerbericht nicht gespeichert (%1$s)</string>
@@ -95,15 +95,12 @@
     <string name="open_logs">Protokollordner öffnen</string>
     <string name="cannot_open_logs">Protokollordner kann nicht geöffnet werden</string>
     <string name="crashed">%1$s wurde unerwartet beendet.</string>
-    <string name="exit_10">Exit-Code 10: Absturz (eine Ausnahme, die die App nicht abgefangen hat)</string>
-    <string name="sig_segv">Programmfehler (SIGSEGV)</string>
-    <string name="sig_abrt">SIGABRT: Abbruch durch die Laufzeit oder eine Bibliothek</string>
-    <string name="sig_other">Signal %1$d</string>
-    <string name="crash_anr">Reagiert nicht: Android hat die App beendet (ANR)</string>
+    <string name="exit_10">Die App ist abgestürzt.</string>
+    <string name="sig_other">Die App ist abgestürzt (Signal %1$d).</string>
+    <string name="crash_anr">Die App reagierte nicht mehr. Android hat sie beendet.</string>
     <string name="crash_low_memory">Android hat die App während der Nutzung beendet: zu wenig Speicher</string>
     <string name="menu_entry">Menüeintrag</string>
     <string name="menu_add">Zum Menü hinzufügen</string>
-    <string name="menu_remove">Aus dem Menü entfernen</string>
     <string name="menu_updating">Menüeintrag wird erneuert…</string>
     <string name="menu_failed">Der Menüeintrag von %1$s kann nicht geändert werden</string>
     <string name="drag_no_entry">%1$s hat keinen Menüeintrag</string>
@@ -270,7 +267,7 @@
     <string name="privacy_autostart_entry">Ja</string>
     <string name="privacy_autostart_refused">Vom Desktop verweigert</string>
     <string name="privacy_autostart_none">Nein</string>
-    <string name="privacy_desktop_text">Der Desktop verwaltet diese Entscheidungen. Sie werden in den Einstellungen des Desktops für Anwendungen und ihre Berechtigungen geändert.</string>
+    <string name="privacy_desktop_text">Der Desktop verwaltet diese Entscheidungen. Ändern lassen sie sich in den Einstellungen des Desktops für Anwendungen und ihre Berechtigungen.</string>
     <string name="privacy_android">Datenschutz</string>
     <string name="privacy_android_hint">Die Datenschutzseite von Android: das Datenschutz-Dashboard mit den letzten Zugriffen von Apps, die Berechtigungsverwaltung</string>
     <string name="screen_lock">Bildschirmsperre</string>
@@ -305,7 +302,7 @@
     <string name="folders_next_desktop">Ab dem nächsten Start von Android: der Ordner des Desktops</string>
     <string name="folders_next_own">Ab dem nächsten Start von Android: der eigene Ordner von Android</string>
     <string name="folders_none">Der Desktop hat keinen solchen Ordner.</string>
-    <string name="folders_refused">Wird nicht mit Android geteilt: Darin liegen dein persönlicher Ordner oder die Daten von AHL. Wähle auf dem Desktop einen anderen Ordner.</string>
+    <string name="folders_refused">Wird nicht mit Android geteilt: Darin liegen der persönliche Ordner oder die Daten von AHL. Bitte auf dem Desktop einen anderen Ordner wählen.</string>
     <string name="folders_next_start">Die Änderung gilt ab dem nächsten Start von Android.</string>
     <string name="folders_text">Die Ordner Download, Documents, Pictures, Music und Movies von Android können die des Desktops sein (Downloads, Dokumente, Bilder, Musik und Videos). Apps erreichen die Dateien darin nur mit den Berechtigungen von Android, über seinen Medienspeicher und die Dateiauswahl. Ausgeschaltet bleiben die Dateien im Ordner des Desktops, und Android hat wieder seinen eigenen Ordner.</string>
     <string name="desktop_notifications_text">Die Benachrichtigungen von Apps erscheinen als Benachrichtigungen des Desktops.</string>
@@ -337,7 +334,7 @@
     <string name="perf_app">App</string>
     <string name="perf_running">läuft</string>
     <string name="perf_no_app">Keine App gewählt</string>
-    <string name="perf_none_running">Zurzeit läuft keine App. Starten Sie eine App oder wählen Sie oben eine aus.</string>
+    <string name="perf_none_running">Zurzeit läuft keine App. Bitte eine App starten oder oben eine auswählen.</string>
     <string name="perf_not_running">Läuft nicht</string>
     <string name="perf_frames">Frames</string>
     <string name="perf_fps" formatted="false">Frames pro Sekunde (jetzt, Durchschnitt, 1 % Tiefstwert)</string>
@@ -371,12 +368,12 @@
     <string name="perf_window_value">%1$s px · %2$s× · %3$s Hz</string>
     <string name="perf_more">Netzwerk, Speicherplatz, Stabilität, Hintergrund</string>
     <string name="perf_network">Netzwerk</string>
-    <string name="perf_network_none">Nicht pro App gezählt: AHL führt keine Verkehrsstatistik (NetworkStats von Android gehört nicht zur Welt)</string>
+    <string name="perf_network_none">Nicht pro App gezählt</string>
     <string name="perf_storage">Speicherplatz (App, Daten, Cache)</string>
     <string name="perf_storage_value">%1$s · %2$s · %3$s</string>
     <string name="perf_crashes">Abstürze und Hänger (Java, nativ, reagiert nicht)</string>
     <string name="perf_crashes_value">%1$d · %2$d · %3$d</string>
-    <string name="perf_crashes_text">Ihre Stacks, das Protokoll und der Fehlerbericht</string>
+    <string name="perf_crashes_text">Mit Stacks, Protokoll und Fehlerbericht</string>
     <string name="perf_background">Hintergrund (Jobs, Wake Locks jetzt)</string>
     <string name="perf_background_value">Jobs: %1$d · Wake Locks: %2$d</string>
     <string name="perf_energy">Energie (Schätzung)</string>
@@ -430,7 +427,7 @@
     <string name="perf_no_modes">Die Spielmodi von Android sind hier nicht verfügbar</string>
     <string name="perf_history">Verlauf</string>
     <string name="perf_all">alle anzeigen</string>
-    <string name="perf_no_history">Noch keine Aufzeichnung. «Aufzeichnen» misst, während du die App benutzt, auch wenn dieses Fenster zu ist.</string>
+    <string name="perf_no_history">Noch keine Aufzeichnung. „Aufzeichnen“ misst während der Benutzung der App, auch wenn dieses Fenster zu ist.</string>
     <string name="perf_details">Einzelheiten</string>
     <string name="perf_details_text">Ton, Start, Speicherplatz, Abstürze, Hintergrund, Energie</string>
     <string name="perf_save">Als Bild speichern</string>
@@ -475,7 +472,7 @@
     <string name="trouble_clear">Cache leeren</string>
     <string name="trouble_clear_text">Entfernt den kompilierten Code und die Caches aller Apps und startet dann AHL neu. Die Daten der Apps bleiben erhalten.</string>
     <string name="trouble_clear_q">Cache leeren und neu starten?</string>
-    <string name="trouble_clear_confirm">Alle Apps werden geschlossen. Ihr Code wird neu kompiliert, daher dauern die nächsten Starts länger. Die Daten der Apps bleiben erhalten.</string>
+    <string name="trouble_clear_confirm">Alle Apps werden geschlossen. Der Code der Apps wird neu kompiliert, daher dauern die nächsten Starts länger. Die Daten der Apps bleiben erhalten.</string>
     <string name="trouble_restart_failed">AHL konnte nicht neu gestartet werden</string>
     <string name="lock_state_desktop">Der Schlüssel des Desktops</string>
     <string name="lock_state_own">Eine eigene PIN, ein Muster oder Passwort (früher gesetzt)</string>
@@ -494,7 +491,7 @@
     <string name="storage_cache">Cache</string>
     <string name="storage_clear_all">Cache aller Apps leeren</string>
     <string name="storage_clear_all_text">Gibt %1$s frei. Die Daten der Apps bleiben.</string>
-    <string name="storage_world_cache">Eigener Cache der Welt</string>
+    <string name="storage_world_cache">Eigener Cache von AHL</string>
     <string name="storage_world_cache_text">Der kompilierte Code aller Apps, mit Neustart: auf der Seite Fehlersuche</string>
     <string name="storage_clearing">Cache wird geleert…</string>
     <string name="storage_cleared">Caches geleert. Apps: %1$d</string>
@@ -502,11 +499,7 @@
     <string name="storage_no_apps">Keine installierten Apps.</string>
     <string name="storage_backup">Sicherung</string>
     <string name="storage_where">Wo AHL die Daten ablegt</string>
-    <string name="storage_backup_text">Alle Daten der Apps dieser Welt liegen in diesem Ordner auf dem Desktop. Zum Sichern AHL beenden und den Ordner kopieren oder ins Sicherungsprogramm des Desktops aufnehmen.</string>
-    <string name="storage_android_backup">Androids eigene Sicherung</string>
-    <string name="storage_android_backup_yes">In dieser Welt vorhanden</string>
-    <string name="storage_android_backup_no">Nicht Teil dieser Welt</string>
-    <string name="storage_android_backup_text">Androids eigene Sicherung legt die Daten einer App bei einem Sicherungsanbieter ab (etwa Google oder Seedvault). Ohne einen solchen ist der Ordner oben die Sicherung.</string>
+    <string name="storage_backup_text">In diesem Ordner liegen die Daten aller Apps. Vor dem Kopieren von Hand AHL beenden.</string>
     <string name="app_storage">Speicher</string>
     <string name="app_clear_cache">Cache leeren</string>
     <string name="app_cache_cleared">Cache geleert</string>
@@ -530,7 +523,7 @@
     <string name="update_monthly">Monatlich</string>
     <string name="update_fail_net">Der Update-Server antwortet nicht</string>
     <string name="update_fail_signature">Update abgelehnt: Es ist nicht von AHL signiert</string>
-    <string name="update_fail_older">Update abgelehnt: Es ist älter als dein AHL</string>
+    <string name="update_fail_older">Update abgelehnt: älter als das installierte AHL</string>
     <string name="update_fail_write">AHL darf im Ordner %1$s nicht schreiben</string>
     <string name="update_fail_space">Zu wenig freier Speicher für das Update</string>
     <string name="update_fail_gnupg">Das Programm gpg (GnuPG) fehlt auf diesem System</string>
@@ -541,7 +534,7 @@
     <string name="updates_apps">Apps</string>
     <string name="updates_aurora">Aurora Store öffnen</string>
     <string name="updates_aurora_text">Sein Reiter „Updates“ zeigt die Apps mit neuer Version</string>
-    <string name="updates_no_aurora">Aurora Store prüft die Updates Ihrer Apps</string>
+    <string name="updates_no_aurora">Aurora Store prüft die Updates der Apps</string>
     <string name="updates_apps_text">AHL Settings hat keine Liste der Apps mit Updates: Android hat dafür keine Quelle, jeder Store kennt nur seine eigenen.</string>
     <string name="display_language_title">Sprache und Region</string>
     <string name="display_language">Sprache und Region</string>
@@ -549,11 +542,11 @@
     <string name="display_clock24">24-Stunden-Uhr</string>
     <string name="display_clock12">12-Stunden-Uhr</string>
     <string name="display_week_start">Woche beginnt am %1$s</string>
-    <string name="display_language_hint">Sprache, Zahlenformat, Datum, Uhr, Einheiten und erster Wochentag folgen den Einstellungen des Desktops. Sie werden beim Start von AHL übernommen.</string>
+    <string name="display_language_hint">Sprache, Zahlenformat, Datum, Uhr, Einheiten und erster Wochentag folgen den Einstellungen des Desktops. Übernommen werden sie beim Start von AHL.</string>
     <string name="location_altitude_lookup">Höhe abfragen</string>
     <string name="location_altitude_source">Quelle: %1$s</string>
     <string name="location_altitude_hand">von Hand eingegeben</string>
-    <string name="location_altitude_privacy">Die Abfrage sendet die Koordinaten des Orts an api.opentopodata.org (OpenTopoData). Das geschieht nur, wenn Sie die Taste antippen. Ohne Netz die Höhe von Hand eingeben.</string>
+    <string name="location_altitude_privacy">Die Abfrage sendet die Koordinaten des Orts an api.opentopodata.org (OpenTopoData). Das geschieht nur beim Antippen der Taste. Ohne Netz die Höhe von Hand eingeben.</string>
     <string name="location_altitude_looking">Höhe wird abgefragt…</string>
     <string name="location_altitude_failed">Keine Antwort des Höhendienstes. Höhe von Hand eingeben.</string>
     <string name="location_altitude_none">Der Dienst kennt für diesen Ort keine Höhe. Von Hand eingeben.</string>
@@ -589,7 +582,7 @@
     <string name="update_microg_text">Die neueren Versionen von microG Services und microG Companion werden aus dem microG-Repository heruntergeladen, geprüft und über die vorhandenen installiert. Konten und Einstellungen bleiben.</string>
     <string name="google_update">microG aktualisieren</string>
     <string name="google_check">Nach microG-Aktualisierungen suchen</string>
-    <string name="google_check_hint">Fragt das microG-Repository (microg.org) erst, wenn du tippst</string>
+    <string name="google_check_hint">Fragt das microG-Repository (microg.org) erst beim Antippen</string>
     <string name="google_up_to_date">microG ist aktuell</string>
     <string name="google_daily">Einmal am Tag nach Aktualisierungen suchen</string>
     <string name="google_daily_text">Beim Öffnen von AHL Settings, höchstens einmal in 24 Stunden: fragt microg.org. Installiert wird nichts von selbst.</string>
@@ -597,7 +590,7 @@
     <string name="first_steps">Erste Schritte</string>
     <string name="first_steps_hint">Aurora Store und microG einrichten, eine APK-Datei öffnen</string>
     <string name="first_welcome">Willkommen bei AHL</string>
-    <string name="first_what">Android-Apps auf deinem Desktop</string>
+    <string name="first_what">Android-Apps auf dem Desktop</string>
     <string name="first_aurora_text">Apps aus dem Google Play Store laden, auch ohne Google-Konto</string>
     <string name="first_microg_text">Für Apps, die Google-Dienste brauchen, zum Beispiel für Benachrichtigungen. Im Zweifel einrichten.</string>
     <string name="first_apk">APK-Datei öffnen</string>
@@ -611,7 +604,7 @@
     <string name="first_state_open">Noch offen</string>
     <string name="remove_ahl">AHL entfernen</string>
     <string name="remove_ahl_hint">Nimmt AHL vom Desktop: Menüeinträge und Autostart</string>
-    <string name="remove_ahl_text">Die Menüeinträge von AHL und allen Apps verschwinden, und AHL wird beendet. Was mit deinem Passwort eingerichtet wurde, geht ebenfalls; der Desktop fragt dann danach.</string>
+    <string name="remove_ahl_text">Die Menüeinträge von AHL und allen Apps verschwinden, und AHL wird beendet. Was mit dem eigenen Passwort eingerichtet wurde, wird ebenfalls entfernt; der Desktop fragt dann danach.</string>
     <string name="remove_ahl_data">Auch alle Apps und ihre Daten löschen. Das lässt sich nicht rückgängig machen.</string>
     <string name="remove_ahl_do">Entfernen</string>
     <string name="check_title">Passt dieser Computer zu AHL?</string>
@@ -623,7 +616,7 @@
     <string name="check_limited">Geht eingeschränkt</string>
     <string name="check_missing">Fehlt</string>
     <string name="check_copy">Bericht kopieren</string>
-    <string name="check_copy_text">Auf Englisch, für eine Frage im Forum oder eine Fehlermeldung. Ihr Name, der Name des Computers und Ihre Dateien stehen nicht darin.</string>
+    <string name="check_copy_text">Auf Englisch, für eine Frage im Forum oder eine Fehlermeldung. Der eigene Name, der Name des Computers und die eigenen Dateien stehen nicht darin.</string>
     <string name="check_libc">Systembibliothek</string>
     <string name="check_programs">Programme</string>
     <string name="check_userns">User Namespaces</string>
@@ -638,50 +631,50 @@
     <string name="check_portals">Dialoge des Desktops (Portale)</string>
     <string name="check_memory">Arbeitsspeicher</string>
     <string name="check_disk">Freier Platz</string>
-    <string name="check_vulkan_cpu">Nur der Prozessor zeichnet (%1$s), Spiele sind langsam. Installieren Sie den Vulkan-Treiber Ihrer Grafikkarte.</string>
+    <string name="check_vulkan_cpu">Nur der Prozessor zeichnet (%1$s), Spiele sind langsam. Bitte den Vulkan-Treiber der Grafikkarte installieren.</string>
     <string name="check_wayland_less">Dem Desktop fehlt %1$s: Eingabemethoden, Mausfang, Ziehen und Ablegen oder der Fokus gehen nur teilweise. Ein neuerer Desktop kann helfen.</string>
-    <string name="check_gc_none">Der Kernel bietet kein userfaultfd: Android startet langsam und braucht mehr Speicher. Nehmen Sie einen Kernel, der es hat.</string>
+    <string name="check_gc_none">Der Kernel bietet kein userfaultfd: Android startet langsam und braucht mehr Speicher. Abhilfe: ein Kernel, der es hat.</string>
     <string name="check_landlock_less">Isolierte Prozesse, etwa Webseiten, sind etwas weniger geschützt (Landlock Version %1$s); alles andere geht. Ein neuerer Kernel bringt den Rest.</string>
     <string name="check_landlock_open">Auf diesem Kernel sind Apps mit Internetzugriff weniger gut vom Desktop getrennt (Landlock Version %1$s); auch isolierte Prozesse, etwa Webseiten, sind weniger geschützt. Alles andere geht. Ein Kernel ab Linux 6.12 mit Landlock schließt die Lücke.</string>
-    <string name="check_sound_none">Weder PipeWire noch PulseAudio läuft: Apps bleiben stumm. Installieren und starten Sie PipeWire.</string>
-    <string name="check_portals_none">Das Portal des Desktops antwortet nicht: kein Dateidialog, keine Links in den Browser, keine Bildschirmfreigabe. Installieren Sie xdg-desktop-portal und den Teil für Ihren Desktop.</string>
-    <string name="check_portals_less">Dem Portal des Desktops fehlt %1$s; Apps müssen darauf verzichten. Der Teil von xdg-desktop-portal für Ihren Desktop kann es ergänzen.</string>
+    <string name="check_sound_none">Weder PipeWire noch PulseAudio läuft: Apps bleiben stumm. Bitte PipeWire installieren und starten.</string>
+    <string name="check_portals_none">Das Portal des Desktops antwortet nicht: kein Dateidialog, keine Links in den Browser, keine Bildschirmfreigabe. Bitte xdg-desktop-portal und den Teil für diesen Desktop installieren.</string>
+    <string name="check_portals_less">Dem Portal des Desktops fehlt %1$s; Apps müssen darauf verzichten. Der Teil von xdg-desktop-portal für diesen Desktop kann es ergänzen.</string>
     <string name="check_memory_low">%1$s: genug für kleine Apps, große können beendet werden. Besser sind 4 GB oder mehr.</string>
-    <string name="check_disk_low">%1$s dort, wo AHL die Daten ablegt: zu wenig für große Apps. Schaffen Sie Platz.</string>
+    <string name="check_disk_low">%1$s dort, wo AHL die Daten ablegt: zu wenig für große Apps. Bitte Platz schaffen.</string>
 
-    <string name="check_vulkan_closed">Der Treiber findet Ihre Grafikkarte, aber nicht in AHLs Sandbox: Ihm fehlt eine Gerätedatei (%1$s). Tragen Sie sie in ~/.config/ahl/gpu-devices ein, eine je Zeile, und starten Sie AHL neu.</string>
+    <string name="check_vulkan_closed">Der Treiber findet die Grafikkarte, aber nicht in AHLs Sandbox: Ihm fehlt eine Gerätedatei (%1$s). Bitte in ~/.config/ahl/gpu-devices eintragen, eine je Zeile, und AHL neu starten.</string>
     <string name="check_devices">Grafikgeräte</string>
     <string name="check_devices_ignored">Zeilen von ~/.config/ahl/gpu-devices ohne Wirkung: %1$s. Nur vorhandene Zeichengeräte unter /dev, keine Eingabegeräte, Kameras oder Soundkarten.</string>
     <string name="check_pressure">Speicherdruck</string>
-    <string name="check_pressure_none">Der Kernel meldet nicht, wenn der Speicher knapp wird: Android beendet Apps im Hintergrund dann nicht frühzeitig. Starten Sie den Kernel mit dem Parameter psi=1.</string>
+    <string name="check_pressure_none">Der Kernel meldet nicht, wenn der Speicher knapp wird: Android beendet Apps im Hintergrund dann nicht frühzeitig. Abhilfe: den Kernel mit dem Parameter psi=1 starten.</string>
 
     <string name="backup_all">Alles sichern</string>
     <string name="backup_all_text">Alle Apps, ihre Daten und die Einstellungen von AHL in einer Datei</string>
     <string name="backup_data">Mit den Daten der Apps und dem gemeinsamen Speicher</string>
-    <string name="backup_text">AHL schließt alle Apps, schreibt die Datei und startet wieder. Die Datei enthält, was Ihre Apps über Sie wissen, und ist nicht verschlüsselt: Bewahren Sie sie sicher auf.</string>
+    <string name="backup_text">AHL schließt alle Apps, schreibt die Datei und startet wieder. Die Datei enthält alle Daten der Apps, auch persönliche, und ist nicht verschlüsselt: bitte sicher aufbewahren.</string>
     <string name="backup_without">Nicht darin: die Dateien in den eigenen Ordnern des Desktops (etwa Downloads und Bilder), Zwischenspeicher und Protokolle. Die Schlüssel, die Apps in Android ablegen, kommen mit. Manche Apps, etwa Messenger, können trotzdem eine neue Anmeldung verlangen.</string>
-    <string name="backup_code">Auf einem anderen Computer brauchen Sie diesen Wiederherstellungscode. Schreiben Sie ihn auf: %1$s</string>
+    <string name="backup_code">Auf einem anderen Computer ist dieser Wiederherstellungscode nötig. Bitte aufschreiben: %1$s</string>
     <string name="backup_file">Datei wählen</string>
     <string name="backup_no_dialog">Der Desktop hat keinen Dateidialog.</string>
     <string name="backup_done">Die Sicherung ist fertig</string>
-    <string name="backup_done_text">Bewahren Sie die Datei sicher auf: Sie enthält, was Ihre Apps über Sie wissen.</string>
+    <string name="backup_done_text">Datei sicher aufbewahren: Sie enthält alle Daten der Apps, auch persönliche.</string>
     <string name="backup_failed">Die Sicherung ist gescheitert</string>
     <string name="backup_cancelled">Abgebrochen. Es wurde nichts geändert.</string>
     <string name="backup_why_space">Es ist zu wenig Platz frei. Es wurde nichts geändert.</string>
-    <string name="backup_why_fat">Dieses Laufwerk (FAT) nimmt keine Datei ab 4 GB. Wählen Sie ein anderes.</string>
-    <string name="backup_why_newer">Die Sicherung stammt von einem neueren AHL. Aktualisieren Sie zuerst AHL.</string>
-    <string name="backup_why_arch">Die Sicherung stammt von einem Computer mit einer anderen Art von Prozessor. Ihre Apps laufen hier nicht.</string>
+    <string name="backup_why_fat">Dieses Laufwerk (FAT) nimmt keine Datei ab 4 GB. Bitte ein anderes wählen.</string>
+    <string name="backup_why_newer">Die Sicherung stammt von einem neueren AHL. Bitte zuerst AHL aktualisieren.</string>
+    <string name="backup_why_arch">Die Sicherung stammt von einem Computer mit einer anderen Art von Prozessor. Die Apps daraus laufen hier nicht.</string>
     <string name="backup_why_file">Diese Datei ist keine Sicherung von AHL oder beschädigt. Es wurde nichts geändert.</string>
     <string name="backup_why_write">Die Datei konnte nicht geschrieben werden.</string>
     <string name="restore_all">Sicherung zurückholen</string>
     <string name="restore_all_text">Aus einer Datei, die AHL geschrieben hat</string>
-    <string name="restore_text">Sicherung vom %1$s (%2$s, AHL %3$s). Sie tritt an die Stelle aller Apps und Daten, die jetzt hier sind. Diese bleiben aufgehoben, bis Sie sie löschen. AHL schließt alle Apps und startet wieder.</string>
-    <string name="restore_own">Stellen Sie nur eigene Sicherungen wieder her: Eine fremde Datei kann Apps enthalten, die bereits alle Berechtigungen haben.</string>
+    <string name="restore_text">Sicherung vom %1$s (%2$s, AHL %3$s). Sie tritt an die Stelle aller Apps und Daten, die jetzt hier sind. Diese bleiben aufgehoben, bis sie gelöscht werden. AHL schließt alle Apps und startet wieder.</string>
+    <string name="restore_own">Bitte nur eigene Sicherungen wiederherstellen: Eine fremde Datei kann Apps enthalten, die bereits alle Berechtigungen haben.</string>
     <string name="restore_no_data">Sie enthält keine Daten der Apps: Die Apps starten wie neu.</string>
     <string name="restore_code">Fragt AHL danach nach einem Wiederherstellungscode, ist es der des AHL, das die Sicherung geschrieben hat.</string>
     <string name="restore_do">Zurückholen</string>
     <string name="restore_done">Die Sicherung ist zurückgeholt</string>
-    <string name="restore_done_text">Ihre Apps, ihre Daten und die Einstellungen von AHL sind wieder da. Was vorher hier war, steht auf der Seite Speicher; dort können Sie es löschen.</string>
+    <string name="restore_done_text">Die Apps, ihre Daten und die Einstellungen von AHL sind wieder da. Was vorher hier war, steht auf der Seite Speicher und lässt sich dort löschen.</string>
     <string name="restore_failed">Das Zurückholen ist gescheitert</string>
     <string name="restore_kept">Daten von vor dem Zurückholen</string>
     <string name="restore_kept_text">Die Apps und Daten, die vor dem Zurückholen hier waren, sind dann endgültig weg.</string>
