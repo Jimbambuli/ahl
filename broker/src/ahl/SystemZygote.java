@@ -217,6 +217,7 @@ final class SystemZygote {
         AppZygote z;
         String real;
         int pid;   // of an app's: as seen here
+        volatile boolean answered;
         byte[] message;   // of the native WebView zygote: the request for it, with which each sandbox forks its own
 
         void named() {
@@ -873,13 +874,40 @@ final class SystemZygote {
             }
         }
 
-        /** a message to the sandbox' native zygote (child: to that child zygote of it), which starts with the first one (jni/appzygote_device.c): its answer. The socket is the held one, so whoever listens there is that service */
+        /** The native zygote preloads nothing; its child zygotes load the app's library before their first answer. ActivityManager waits with every other start meanwhile. */
+        private static final int CHILD_FIRST_MS = 20_000, NATIVE_REST_MS = 30_000;
+        private volatile long nativeRests;   // uptime until which it is not asked: it did not answer
+
+        /** a message to the sandbox' native zygote (child: to that child zygote of it), which starts with the first one (jni/appzygote_device.c): its answer. The socket is the held one, so whoever listens there is that service.
+         *  One that does not answer in time is killed: the native zygote starts anew with the next request, which fails at once for a while */
         byte[] askNative(byte[] message, Child child) throws java.io.IOException {
-            try (android.os.ParcelFileDescriptor c = child != null ? connect(child.real, child.pid, true, FIRST_MS) : connect("/proc/self/fd/" + nativeHeld.getFd(), 0, true, FIRST_MS)) {
+            if (child == null && android.os.SystemClock.uptimeMillis() < nativeRests) throw new java.io.IOException("the native zygote did not answer a moment ago");
+            try (android.os.ParcelFileDescriptor c = child == null ? connect("/proc/self/fd/" + nativeHeld.getFd(), 0, true, ANSWER_MS)
+                    : connect(child.real, child.pid, true, child.answered ? ANSWER_MS : CHILD_FIRST_MS)) {
                 android.system.Os.write(c.getFileDescriptor(), message, 0, message.length);
                 byte[] r = new byte[NativeZygote.MAX];
-                return java.util.Arrays.copyOf(r, android.system.Os.read(c.getFileDescriptor(), r, 0, r.length));
-            } catch (android.system.ErrnoException e) { throw new java.io.IOException(e); }
+                r = java.util.Arrays.copyOf(r, android.system.Os.read(c.getFileDescriptor(), r, 0, r.length));
+                if (child != null) child.answered = true;
+                return r;
+            } catch (android.system.ErrnoException e) {
+                if (e.errno == android.system.OsConstants.EAGAIN) silent(child);
+                throw new java.io.IOException(e);
+            }
+        }
+        private void silent(Child child) {
+            long p = child != null ? child.pid : nativeZygote();
+            if (child == null) nativeRests = android.os.SystemClock.uptimeMillis() + NATIVE_REST_MS;
+            D.warn("system zygote: the native " + (child != null ? "child zygote " + child.name : "zygote") + " of " + name + ", pid " + p + ", does not answer: killed");
+            if (p > 0) try { android.system.Os.kill((int) p, android.system.OsConstants.SIGKILL); } catch (android.system.ErrnoException e) { }
+        }
+        /** The program itself, the child of the process that waits for its start; -1: it does not run */
+        private long nativeZygote() {
+            for (java.io.File d : new java.io.File("/proc").listFiles()) {
+                if (!d.getName().matches("[0-9]+")) continue;
+                long p = Long.parseLong(d.getName()), up = parent(p);
+                if (up > 1 && comm(up).equals(NATIVE_INIT) && !comm(p).equals(NATIVE_INIT)) for (long a = up; a > 1; a = parent(a)) if (a == zygote) return p;
+            }
+            return -1;
         }
 
         private Child webView;
@@ -928,7 +956,7 @@ final class SystemZygote {
                     if (l.startsWith("Name:")) name = l.substring(5).trim();
                     else if (l.startsWith("PPid:")) { ppid = Long.parseLong(l.substring(5).trim()); break; }
                 }
-                if (!name.equals("zygote_next-ini")) parent.put(Long.parseLong(d.getName()), ppid);
+                if (!name.equals(NATIVE_INIT)) parent.put(Long.parseLong(d.getName()), ppid);
             } catch (java.io.IOException | RuntimeException e) { }
         }
         int n = 0;
@@ -947,6 +975,11 @@ final class SystemZygote {
             for (long p = parent(me); p > 1; p = parent(p)) if (p == ancestor) return me;
         }
         return -1;
+    }
+
+    private static final String NATIVE_INIT = "zygote_next-ini";   // (15 characters of its name)
+    private static String comm(long pid) {
+        try { return java.nio.file.Files.readString(java.nio.file.Paths.get("/proc/" + pid + "/comm")).trim(); } catch (java.io.IOException e) { return ""; }
     }
 
     private static int outerPid(long zygote, int inner) throws java.io.IOException {
