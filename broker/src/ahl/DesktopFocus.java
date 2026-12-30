@@ -120,8 +120,11 @@ final class DesktopFocus {
     private int starting() {
         android.app.ActivityTaskManager.RootTaskInfo top;
         try { top = atm.getFocusedRootTaskInfo(); } catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
-        if (top == null || shown.test(top.taskId) && (top.taskId != fresh || SystemClock.uptimeMillis() >= freshUntil)) return 0;
+        if (top == null) return 0;
+        // a task with tasks in it (a task organizer's): the upper one of these has the window
+        int id = top.childTaskIds != null && top.childTaskIds.length > 0 ? top.childTaskIds[top.childTaskIds.length - 1] : top.taskId;
+        if (shown.test(id) && (id != fresh || SystemClock.uptimeMillis() >= freshUntil)) return 0;
         int type = top.configuration.windowConfiguration.getActivityType();
-        return type == WindowConfiguration.ACTIVITY_TYPE_STANDARD || type == WindowConfiguration.ACTIVITY_TYPE_UNDEFINED ? top.taskId : 0;
+        return type == WindowConfiguration.ACTIVITY_TYPE_STANDARD || type == WindowConfiguration.ACTIVITY_TYPE_UNDEFINED ? id : 0;
     }
 }
