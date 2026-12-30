@@ -592,6 +592,7 @@ final class SystemServices {
             // The world starts with the app the user opens, not once a day as a device boots: ActivityManagerService ends processes over config_customizedMaxCachedProcesses from the start, not 10 minutes after unlock. AOSP has the value only as a device config flag, set here.
             call("android.provider.DeviceConfig", "setProperty", new Class<?>[] {String.class, String.class, String.class, boolean.class},
                     "activity_manager", "no_kill_cached_processes_post_boot_completed_duration_millis", "0", false);
+            AppConfig.certificateList();
             ams.bootAnimationComplete();
             DesktopIdle.beforeBoot(ctx);
             java.lang.reflect.Method m = com.android.server.am.ActivityManagerService.class.getDeclaredMethod("ensureBootCompleted");

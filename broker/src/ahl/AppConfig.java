@@ -143,6 +143,25 @@ final class AppConfig {
         if ("1".equals(x.getString("boot"))) x.putString("background", "always");
         else if (x.containsKey("background") && !x.containsKey("boot")) x.putString("boot", !"always".equals(x.getString("background")) ? null : boot() ? "1" : "0");
     }
+    private static final String CT_LISTS = "https://www.gstatic.com/android/certificate_transparency/";
+    /** Android's daily list of certificate logs (Certificate Transparency), before phase 1000 and with each change: CertificateTransparencyService follows its flag at once. Off, it deletes the list too, so that Conscrypt checks nothing
+     *  with an old one. The choice is kept here: Android may reset its flags after crashes. */
+    static void certificateList() {
+        String space = "network_security", flag = "CertificateTransparencyLogList__service_enabled";
+        try {
+            if ("off".equals(get(STARTER, "ctlist"))) SystemServices.call("android.provider.DeviceConfig", "setProperty", new Class<?>[] {String.class, String.class, String.class, boolean.class}, space, flag, "false", false);
+            else SystemServices.call("android.provider.DeviceConfig", "deleteProperty", new Class<?>[] {String.class, String.class}, space, flag);
+        } catch (Throwable e) { throw new IllegalStateException("DeviceConfig: " + e, e); }
+    }
+    /** ... what it had asked DownloadManager for is not tried again */
+    private static void noCertificateList() {
+        android.app.DownloadManager d = SystemServices.ctx.getSystemService(android.app.DownloadManager.class);
+        try (android.database.Cursor c = d.query(new android.app.DownloadManager.Query())) {
+            while (c != null && c.moveToNext())
+                if (String.valueOf(c.getString(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_URI))).startsWith(CT_LISTS)) d.remove(c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_ID)));
+        } catch (RuntimeException e) { D.warn("broker: downloads of the list of certificate logs: " + e); }
+    }
+
     /** The starter's «Verbose logs» for the broker (D.verbose) and the native services (ahl.logs); at the world's start also AHL_LOGS=verbose, until the setting changes. */
     static void logs(boolean start) {
         D.verbose = "verbose".equals(get(STARTER, "logs")) || start && "verbose".equals(System.getenv("AHL_LOGS"));
@@ -173,7 +192,7 @@ final class AppConfig {
             case "background": ok = BACKGROUND.contains(v) && pkg.equals(STARTER); break;
             case "boot": ok = v.matches("[01]") && pkg.equals(STARTER); break;
             case "downloads": case "documents": case "pictures": case "music": case "videos": case "splash": ok = v.equals("off") && pkg.equals(STARTER); break;
-            case "tray": ok = v.equals("off") && pkg.equals(STARTER); break;
+            case "tray": case "ctlist": ok = v.equals("off") && pkg.equals(STARTER); break;
             case "reserve": case "wake": ok = (v.equals("on") || v.equals("off")) && pkg.equals(STARTER); break;
             case "updates": ok = v.matches("daily|weekly|monthly") && pkg.equals(STARTER); break;
             case "logs": ok = v.equals("verbose") && pkg.equals(STARTER); break;
@@ -346,7 +365,7 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "vsync", "card", "overlay", "overlayshows", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "updates", "logs", "tray"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "vsync", "card", "overlay", "overlayshows", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "updates", "logs", "tray", "ctlist"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     r.putBoolean("mouse_touch", mouseAsTouch(pkg));   // ("mouse": the user's choice)
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
@@ -383,6 +402,11 @@ final class AppConfig {
                     if (x.containsKey("logs")) { logs(false); return null; }
                     if (x.containsKey("tray")) { DesktopTray.settings(); return null; }
                     if (x.containsKey("updates")) { update("due"); return null; }
+                    if (x.containsKey("ctlist")) {
+                        certificateList();
+                        if (x.getString("ctlist") != null) com.android.internal.os.BackgroundThread.getHandler().postDelayed(AppConfig::noCertificateList, 2_000);
+                        return null;
+                    }
                     if (x.containsKey("wake")) { DesktopAlarm.later(); return null; }
                     if (x.containsKey("reserve")) { Reserve.later(); return null; }
                     // the app's next window takes them

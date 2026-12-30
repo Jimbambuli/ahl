@@ -77,7 +77,8 @@ Connections AHL makes by itself, without an app of yours:
 
 - `www.gstatic.com` (Google), as every Android device: the list of certificate logs (Certificate Transparency), against which Android checks the certificates of the apps that ask for it and of all
   built for Android 17. After each start and then once a day, about 25 kB; Google sees the address of your connection, "AndroidDownloadManager" with the version of Android, the model and the build (AHL's, the same for all), and no account or identifier.
-  Without the list, or with one older than 70 days, connections work without this check.
+  Without the list, or with one older than 70 days, connections work without this check. Switch: AHL Settings, Privacy. Off, nothing is asked and the list is deleted, at once and without a
+  restart; an app that runs may use the one it has read for up to 10 minutes more.
 - `microg.org`, only if you switch it on (AHL Settings, Google services) and microG is installed: at most once in 24 hours, when AHL Settings opens, whether there is a newer version.
 - the update site (GitHub), only when you press "Look now" or choose how often in AHL Settings, Updates: whether there is a newer AHL.
 
