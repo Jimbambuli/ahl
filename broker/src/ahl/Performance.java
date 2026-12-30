@@ -121,7 +121,7 @@ final class Performance {
         int uid = -1;
         try { uid = ctx.getPackageManager().getApplicationInfo(pkg, 0).uid; }
         catch (android.content.pm.PackageManager.NameNotFoundException e) { }   // (uninstalled meanwhile)
-        r.putBundle("machine", Machine.read(uid));
+        r.putBundle("machine", Machine.read(uid, !ids.isEmpty() || pkg.equals(AppConfig.STARTER)));   // (AHL Settings': the page without an app)
         synchronized (Performance.class) {
             int[] tasks = new int[ids.size()];
             for (int i = 0; i < tasks.length; i++) {

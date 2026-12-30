@@ -31,7 +31,8 @@ pub fn choose(p: &Paths, events: &Events) -> Result<Vec<(&'static str, OsString)
                 break;
             }
         }
-        elsewhere = world.is_some() && desktop.is_some() && world != desktop;
+        // (a compositor that does not name its card may have any)
+        elsewhere = world.is_some() && world != desktop && base::env("WAYLAND_DISPLAY").is_some();
         let id = |c: Option<&Card>| c.map_or("not known", |c| c.id.as_str()).to_string();
         log_line!("{} graphics cards: the desktop's is {}, the world's {}", all.len(), id(desktop), id(world));
     }

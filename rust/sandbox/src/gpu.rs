@@ -67,13 +67,39 @@ pub fn by_number<'a>(all: &'a [Card], number: &str) -> Option<&'a Card> {
     all.iter().find(|c| c.device == device)
 }
 
-/// A card's name as its maker has it, of what ahl_check vulkan says: "gpu Intel(R) UHD Graphics 630 (CFL GT2) (Intel open-source Mesa driver), Vulkan 1.4".
-pub fn name(said: &str) -> Option<String> {
+/// A card's name; of one in the processor that has none of its own, the processor's (AMD's driver).
+#[derive(Debug, PartialEq, Eq)]
+pub struct Name {
+    pub text: String,
+    pub processor: bool,
+}
+
+impl std::fmt::Display for Name {
+    /// "card NAME" or "processor NAME"
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{} {}", if self.processor { "processor" } else { "card" }, self.text)
+    }
+}
+
+/// ... as its maker has it, of what ahl_check vulkan says: "gpu Intel(R) UHD Graphics 630 (CFL GT2) (Intel open-source Mesa driver), Vulkan 1.4".
+pub fn name(said: &str) -> Option<Name> {
     let line = said.lines().find_map(|l| l.strip_prefix("gpu "))?;
     // (the driver in brackets, then the chip)
     let (name, _driver) = line.rsplit_once(" (").unwrap_or((line, ""));
     let name = name.split_once(" (").map_or(name, |(n, _)| n);
-    Some(["(R)", "(TM)", "(tm)"].iter().fold(name.to_string(), |n, mark| n.replace(mark, "")).trim().to_string())
+    let name = ["(R)", "(TM)", "(tm)"].iter().fold(name.to_string(), |n, mark| n.replace(mark, "")).trim().to_string();
+    let card = |text: String| Some(Name { text, processor: false });
+    // "AMD Ryzen 9 7900X 12-Core Processor", "AMD Ryzen 7 5700G with Radeon Graphics", "AMD Ryzen 7 7840U w/ Radeon 780M Graphics"
+    let Some(rest) = name.strip_prefix("AMD ").filter(|r| !r.starts_with("Radeon")) else { return card(name) };
+    let (cpu, chip) = [" w/ ", " with "].iter().find_map(|w| rest.split_once(w)).unwrap_or((rest, ""));
+    if chip.contains(|c: char| c.is_ascii_digit()) {
+        return card(format!("AMD {chip}"));
+    }
+    let words: Vec<&str> = cpu.split(' ').filter(|w| *w != "Processor" && !w.ends_with("-Core")).collect();
+    if chip.is_empty() && words.len() == cpu.split(' ').count() {
+        return card(name.clone());
+    }
+    Some(Name { text: words.join(" "), processor: true })
 }
 
 /// What a render server is given.
@@ -342,12 +368,16 @@ mod tests {
     #[test]
     fn names_of_cards() {
         for (said, is) in [
-            ("gpu AMD Radeon RX 7900 XT (RADV NAVI31) (radv), Vulkan 1.4\ncpu llvmpipe (LLVM 23.1.6, 256 bits)\n", Some("AMD Radeon RX 7900 XT")),
-            ("gpu Intel(R) UHD Graphics 630 (CFL GT2) (Intel open-source Mesa driver), Vulkan 1.4\n", Some("Intel UHD Graphics 630")),
-            ("gpu NVIDIA GeForce RTX 4070 (NVIDIA), Vulkan 1.4\n", Some("NVIDIA GeForce RTX 4070")),
+            ("gpu AMD Radeon RX 7900 XT (RADV NAVI31) (radv), Vulkan 1.4\ncpu llvmpipe (LLVM 23.1.6, 256 bits)\n", Some("card AMD Radeon RX 7900 XT")),
+            ("gpu Intel(R) UHD Graphics 630 (CFL GT2) (Intel open-source Mesa driver), Vulkan 1.4\n", Some("card Intel UHD Graphics 630")),
+            ("gpu NVIDIA GeForce RTX 4070 (NVIDIA), Vulkan 1.4\n", Some("card NVIDIA GeForce RTX 4070")),
+            ("gpu AMD Ryzen 9 7900X 12-Core Processor (RADV RAPHAEL_MENDOCINO) (radv), Vulkan 1.4\n", Some("processor Ryzen 9 7900X")),
+            ("gpu AMD Ryzen 7 5700G with Radeon Graphics (RADV RENOIR) (radv), Vulkan 1.4\n", Some("processor Ryzen 7 5700G")),
+            ("gpu AMD Ryzen 7 7840U w/ Radeon 780M Graphics (RADV PHOENIX) (radv), Vulkan 1.4\n", Some("card AMD Radeon 780M Graphics")),
+            ("gpu AMD Custom GPU 0405 (RADV VANGOGH) (radv), Vulkan 1.4\n", Some("card AMD Custom GPU 0405")),
             ("cpu llvmpipe (LLVM 23.1.6, 256 bits)\n", None),
         ] {
-            assert_eq!(name(said).as_deref(), is);
+            assert_eq!(name(said).map(|n| n.to_string()).as_deref(), is);
         }
     }
 

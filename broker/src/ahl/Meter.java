@@ -26,12 +26,14 @@ final class Meter {
 
     private static final class One {
         final String pkg;
+        final int uid;
         long ramAt, ram = -1;
-        One(String pkg) { this.pkg = pkg; }
+        One(String pkg) { this.pkg = pkg; android.content.pm.ApplicationInfo a = AppConfig.info(SystemServices.ctx.getPackageManager(), pkg); uid = a == null ? -1 : a.uid; }
     }
     private static final Map<Integer, One> ON = new TreeMap<>();   // by task
     private static ScheduledFuture<?> ticks;
-    private static final double[] cpu = new double[MEAN], gpu = new double[MEAN];   // %, -1: not told
+    private static final double[] cpu = new double[MEAN];   // %, -1: not told
+    private static final Map<String, double[]> GPU = new TreeMap<>();   // ... of each card an app with an overlay draws with, by its id
     private static int read;
     private static long busy, total;
 
@@ -57,6 +59,7 @@ final class Meter {
         if (ticks == null) {
             read = 0;
             total = 0;
+            GPU.clear();
             ticks = Performance.LEASES.scheduleWithFixedDelay(Meter::tick, 0, TICK_MS, TimeUnit.MILLISECONDS);
         } else {
             ticks.cancel(false);
@@ -67,19 +70,22 @@ final class Meter {
     private static synchronized void tick() {
         try {
             boolean loads = false;
+            java.util.Set<String> now = new java.util.HashSet<>();   // the cards read in this tick
             for (Map.Entry<Integer, One> e : ON.entrySet()) {
                 if (DesktopTasks.away(e.getKey())) continue;
                 if (!loads) load();
                 loads = true;
+                String card = Cards.now(e.getValue().uid);
+                double[] gpu = GPU.computeIfAbsent(card, k -> new double[] {-1, -1, -1, -1});
+                if (now.add(card)) gpu[(read - 1) % MEAN] = Machine.load(card);
                 draw(e.getKey(), e.getValue());
             }
         } catch (RuntimeException e) { D.warn("overlay: " + e); }   // (thrown on, it would be the last tick)
     }
 
     private static void load() {
-        long[] now = Machine.load();   // busy, all (ticks), the graphics card's %
+        long[] now = Machine.load();   // busy, all (ticks)
         cpu[read % MEAN] = total > 0 && now[1] > total ? 100.0 * (now[0] - busy) / (now[1] - total) : -1;
-        gpu[read % MEAN] = now[2];
         busy = now[0];
         total = now[1];
         read++;
@@ -104,7 +110,7 @@ final class Meter {
         }
         Map<String, String> loads = new java.util.LinkedHashMap<>();
         if (want.contains("cpu")) percent(loads, "CPU", mean(cpu));
-        if (want.contains("gpu")) percent(loads, "GPU", mean(gpu));
+        if (want.contains("gpu")) percent(loads, "GPU", mean(GPU.get(Cards.now(o.uid))));
         if (want.contains("ram") && o.ram > 0) loads.put("RAM", o.ram >= 1 << 20 ? String.format("%.1f GB", o.ram / 1048576f) : o.ram / 1024 + " MB");
         boolean large = want.contains("fps"), time = want.contains("time");
         float high = 2 * PAD + (large ? LINE + 6 : 0) + (time ? LINE + CURVE + 4 : 0) + loads.size() * LINE;

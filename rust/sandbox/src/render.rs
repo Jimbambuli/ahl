@@ -156,7 +156,7 @@ pub fn driver(w: &World) -> Result<()> {
     exec(None, a, false)
 }
 
-/// The cards an app may draw with, a line each: ID NAME. Nothing where there is no choice; one without a Vulkan driver of its own is none.
+/// The cards an app may draw with, a line each: ID and gpu::Name. Nothing where there is no choice; one without a Vulkan driver of its own is none.
 pub fn cards(w: &World) -> Result<()> {
     let all = gpu::cards();
     let mut asked = vec![];
@@ -172,6 +172,15 @@ pub fn cards(w: &World) -> Result<()> {
     }
     if named.len() > 1 {
         named.iter().for_each(|(id, name)| println!("{id} {name}"));
+    }
+    Ok(())
+}
+
+/// The name of this command's card (gpu::Name); nothing if its driver has none. Asks the driver, which wakes a card that sleeps.
+pub fn name(w: &World) -> Result<()> {
+    let said = w.command(&w.helper("ahl")).args(["sandbox", "driver"]).stdin(Stdio::null()).output().about("ahl sandbox driver")?;
+    if let Some(name) = gpu::name(&String::from_utf8_lossy(&said.stdout)) {
+        println!("{name}");
     }
     Ok(())
 }
