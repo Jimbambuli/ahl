@@ -103,7 +103,6 @@
     <string name="crash_low_memory">Android ended the app while you used it: too little memory</string>
     <string name="menu_entry">Menu entry</string>
     <string name="menu_add">Add to menu</string>
-    <string name="menu_remove">Remove from menu</string>
     <string name="menu_updating">Updating the menu entry…</string>
     <string name="menu_failed">Cannot change the menu entry of %1$s</string>
     <string name="drag_no_entry">%1$s has no menu entry</string>

@@ -105,7 +105,6 @@
     <string name="crash_low_memory">Android cerró la aplicación mientras la usabas: memoria insuficiente</string>
     <string name="menu_entry">Entrada del menú</string>
     <string name="menu_add">Añadir al menú</string>
-    <string name="menu_remove">Quitar del menú</string>
     <string name="menu_updating">Actualizando la entrada del menú…</string>
     <string name="menu_failed">No se puede cambiar la entrada del menú de %1$s</string>
     <string name="drag_no_entry">%1$s no tiene entrada del menú</string>

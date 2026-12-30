@@ -107,7 +107,6 @@
     <string name="crash_low_memory">Android zamknął aplikację podczas używania: za mało pamięci</string>
     <string name="menu_entry">Pozycja w menu</string>
     <string name="menu_add">Dodaj do menu</string>
-    <string name="menu_remove">Usuń z menu</string>
     <string name="menu_updating">Aktualizowanie pozycji menu…</string>
     <string name="menu_failed">Nie można zmienić pozycji w menu dla %1$s</string>
     <string name="drag_no_entry">%1$s nie ma pozycji w menu</string>

@@ -101,7 +101,6 @@
     <string name="crash_low_memory">使用期间 Android 结束了该应用：内存不足</string>
     <string name="menu_entry">菜单项</string>
     <string name="menu_add">添加到菜单</string>
-    <string name="menu_remove">从菜单中移除</string>
     <string name="menu_updating">正在更新菜单项…</string>
     <string name="menu_failed">无法更改 %1$s 的菜单项</string>
     <string name="drag_no_entry">%1$s 没有菜单项</string>

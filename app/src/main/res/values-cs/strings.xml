@@ -107,7 +107,6 @@
     <string name="crash_low_memory">Android aplikaci ukončil během používání: nedostatek paměti</string>
     <string name="menu_entry">Položka v nabídce</string>
     <string name="menu_add">Přidat do nabídky</string>
-    <string name="menu_remove">Odebrat z nabídky</string>
     <string name="menu_updating">Aktualizace položky nabídky…</string>
     <string name="menu_failed">Položku v nabídce pro %1$s nelze změnit</string>
     <string name="drag_no_entry">%1$s nemá položku v nabídce</string>

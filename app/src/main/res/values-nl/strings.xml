@@ -103,7 +103,6 @@
     <string name="crash_low_memory">Android heeft de app tijdens gebruik beëindigd: te weinig geheugen</string>
     <string name="menu_entry">Menu-item</string>
     <string name="menu_add">Aan menu toevoegen</string>
-    <string name="menu_remove">Uit menu verwijderen</string>
     <string name="menu_updating">Menu-item bijwerken…</string>
     <string name="menu_failed">Kan het menu-item van %1$s niet wijzigen</string>
     <string name="drag_no_entry">%1$s heeft geen menu-item</string>

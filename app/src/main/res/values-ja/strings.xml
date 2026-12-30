@@ -101,7 +101,6 @@
     <string name="crash_low_memory">使用中に Android がアプリを終了しました: メモリ不足</string>
     <string name="menu_entry">メニュー項目</string>
     <string name="menu_add">メニューに追加</string>
-    <string name="menu_remove">メニューから削除</string>
     <string name="menu_updating">メニュー項目を更新中…</string>
     <string name="menu_failed">%1$s のメニュー項目を変更できません</string>
     <string name="drag_no_entry">%1$s にはメニュー項目がありません</string>

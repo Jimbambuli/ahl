@@ -107,7 +107,6 @@
     <string name="crash_low_memory">Android завершив застосунок під час роботи: замало пам’яті</string>
     <string name="menu_entry">Пункт меню</string>
     <string name="menu_add">Додати до меню</string>
-    <string name="menu_remove">Прибрати з меню</string>
     <string name="menu_updating">Оновлення пункту меню…</string>
     <string name="menu_failed">Не вдається змінити пункт меню %1$s</string>
     <string name="drag_no_entry">%1$s не має пункту меню</string>

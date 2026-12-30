@@ -103,7 +103,6 @@
     <string name="crash_low_memory">Android hat die App während der Nutzung beendet: zu wenig Speicher</string>
     <string name="menu_entry">Menüeintrag</string>
     <string name="menu_add">Zum Menü hinzufügen</string>
-    <string name="menu_remove">Aus dem Menü entfernen</string>
     <string name="menu_updating">Menüeintrag wird erneuert…</string>
     <string name="menu_failed">Der Menüeintrag von %1$s kann nicht geändert werden</string>
     <string name="drag_no_entry">%1$s hat keinen Menüeintrag</string>
