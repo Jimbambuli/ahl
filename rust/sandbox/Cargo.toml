@@ -9,5 +9,6 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+appnet.workspace = true
 base.workspace = true
 rustix.workspace = true

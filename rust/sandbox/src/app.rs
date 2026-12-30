@@ -6,7 +6,8 @@
 //!
 //! appzygote PACKAGE UID SOCK, with AHL_APP_INTO (PID ZYGOTE NAME: that sandbox' bwrap and zygote): it becomes the app's (storagemount --into): the app's uid alone mapped, its data
 //! at /data, its broker socket SOCK as its service manager, its own Android/data and obb directories in the shared storage, of which it sees what MediaProvider lets it (the
-//! system's packages: the whole), isolated processes' sockets at /dev/socket/isolated/UID, the views of its domain. An app without INTERNET (AHL_APP_NET) loses the network. Every
+//! system's packages: the whole), isolated processes' sockets at /dev/socket/isolated/UID, the views of its domain. An app without INTERNET (AHL_APP_NET) loses the network, and with
+//! AHL_APPNET every app: the sockets of one that has INTERNET are then made outside (appnet). Every
 //! process of the app is then forked from the zygote on ActivityManagerService's requests. If that fails the sandbox is of no use.
 
 use crate::bwrap::{exec, stray, Args, DEVICE_PATH};
@@ -138,7 +139,7 @@ pub fn assign(w: &World, package: &OsStr, uid: &OsStr, sock: &Path) -> Result<()
     let mut a = Args::new();
     views(w, &app, &mut a)?;
     data(w, &app, &root, &mut a)?;
-    own_sockets(w, &app, sock, &mut a);
+    own_sockets(w, &app, sock, &mut a)?;
     let server = server_at(w, name);
     let info = info_at(&server);
     let said = std::fs::read_to_string(&info).about(info.display())?;
@@ -445,7 +446,7 @@ fn sockets(w: &World, system: bool, a: &mut Args) {
 }
 
 /// The broker's for this app: its service manager, its memory maps, its own log lines, a debuggable app's debugger; and what comes with INTERNET.
-fn own_sockets(w: &World, app: &App, sock: &Path, a: &mut Args) {
+fn own_sockets(w: &World, app: &App, sock: &Path, a: &mut Args) -> Result<()> {
     a.rw(sock, if app.system.is_some() { "/dev/socket/uid" } else { "/dev/socket/rpc_servicemanager" });
     for (name, at) in [("AHL_APP_SMAPS", "ahl_smaps"), ("AHL_APP_LOGDR", "logdr"), ("AHL_APP_JDWP", "jdwp-control")] {
         if let Some(s) = env(name) {
@@ -453,13 +454,23 @@ fn own_sockets(w: &World, app: &App, sock: &Path, a: &mut Args) {
         }
     }
     if env("AHL_APP_NET").is_some_and(|n| n == "1") {
-        a.options("--net");
+        match env("AHL_APPNET").map(PathBuf::from) {
+            None => a.options("--net"),
+            // its sockets are made outside by the program that listens there (appnet)
+            Some(program) => {
+                let door = program.with_file_name(format!("{}.sock", app.uid));
+                appnet::door(&program, &app.package, &door)?;
+                a.rw(door, "/dev/socket/appnet");
+                a.options("--net-served");
+            }
+        }
         if let Some(dns) = env("AHL_APP_DNS") {
             a.try_rw(dns, "/dev/socket/dnsproxyd");
         }
         w.socket(a, "fwmarkd");
     }
     isolated(sock, a);
+    Ok(())
 }
 
 fn isolated(sock: &Path, a: &mut Args) {

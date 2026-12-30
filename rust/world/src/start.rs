@@ -704,14 +704,19 @@ fn shared(p: &Paths, folders: &Folders) -> Result<Session> {
         std::fs::create_dir_all(&d).about(d.display())?;
         Ok(d)
     };
-    Ok(vec![
+    let mut session = vec![
         // shown (ANDROID=DESKTOP:...); all there are
         ("AHL_FOLDERS", folders.list("/storage/emulated/0/", true)),
         ("AHL_DESKTOP_DIRS", folders.list("", false)),
         ("AHL_STORAGE", view("fuse")?.join("sock").into()),
         ("AHL_READER", view("reader")?.join("sock").into()),
         ("AHL_READER_COPIES", view("copies")?.into()),
-    ])
+    ];
+    // a switch, off for now: each app in a network namespace of its own, its sockets by the program appnet (ahl.AppNet)
+    if base::env("AHL_OWN_NETWORK").is_some_and(|v| v == "1") {
+        session.push(("AHL_APPNET", view("appnet")?.join("sock").into()));
+    }
+    Ok(session)
 }
 
 fn reader(p: &Paths, session: &[(&'static str, OsString)]) -> Result<Child> {
