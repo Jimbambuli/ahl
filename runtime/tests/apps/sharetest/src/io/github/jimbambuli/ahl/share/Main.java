@@ -24,7 +24,7 @@ public class Main extends Activity {
         if (go != null) new Thread(() -> go(go.split(","))).start();
     }
 
-    /** Without a chooser (share.sh: the device world's views carry no text): the targets queryIntentActivities lists for each intent, then the named intents (link, file, nogrant, mail, sharetext, sharefile) each to the desktop's package. */
+    /** Without a chooser (share.sh: the device world's views carry no text): the targets queryIntentActivities lists for each intent, then the named intents (link, file, nogrant, mail, sharetext, sharelink, sharefile; foreign: what the Uris of "foreign" name, which this app may not read) each to the desktop's package. */
     void go(String[] steps) {
         Intent[] q = {new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org/")), new Intent(Intent.ACTION_VIEW).setDataAndType(PIC, "image/png"),
                 new Intent(Intent.ACTION_SEND).setType("text/plain"), new Intent(Intent.ACTION_SEND).setType("image/png"),
@@ -46,10 +46,29 @@ public class Main extends Activity {
                 case "mail": i = new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:a@example.org?subject=Greetings")).putExtra(Intent.EXTRA_TEXT, "Text"); break;
                 case "sharetext": i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Hello world").putExtra(Intent.EXTRA_SUBJECT, "Subject")
                         .setComponent(new ComponentName(D, D + ".DesktopMail")); break;
+                case "sharelink": i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "An article: https://example.org/article.")
+                        .setComponent(new ComponentName(D, D + ".DesktopOpen")); break;
                 case "sharefile": i = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, PIC).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         .setComponent(new ComponentName(D, D + ".DesktopOpen")); break;
                 case "mailfile": i = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, PIC).putExtra(Intent.EXTRA_TEXT, "Picture").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         .setComponent(new ComponentName(D, D + ".DesktopMail")); break;
+                case "foreign": {
+                    for (String f : getIntent().getStringExtra("foreign").split(",")) for (String to : new String[] {"DesktopOpen", "DesktopMail"}) {
+                        Uri u = Uri.parse(f);
+                        boolean path = "file".equals(u.getScheme());
+                        if (path && to.equals("DesktopMail")) continue;
+                        try { getContentResolver().openInputStream(u).close(); log("FAILED foreign: this app reads " + u); }
+                        catch (java.io.IOException | RuntimeException e) { log("may not read " + u); }
+                        i = (path ? new Intent(Intent.ACTION_VIEW).setDataAndType(u, "image/png") : new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, u))
+                                .setComponent(new ComponentName(D, D + "." + to));
+                        // (a clip of its own: else startActivity makes a grant of the stream, which UriGrantsManagerService refuses this app)
+                        i.setClipData(ClipData.newPlainText("", ""));
+                        android.os.StrictMode.setVmPolicy(android.os.StrictMode.VmPolicy.LAX);   // (a file: Uri leaves this app)
+                        try { startActivity(i); log("started foreign " + to + " " + u); } catch (RuntimeException e) { log("FAILED foreign " + e); }
+                        try { Thread.sleep(1500); } catch (InterruptedException e) { }
+                    }
+                    continue;
+                }
                 case "apk": case "zip": case "apkmain": case "apkopen": case "apkdesktop": {   // an install offered by this app: for whom it is, or past the resolution
                     i = new Intent(Intent.ACTION_VIEW).setDataAndType(PIC, s.equals("zip") ? "application/zip" : "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     android.content.pm.ResolveInfo to = getPackageManager().resolveActivity(i, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);

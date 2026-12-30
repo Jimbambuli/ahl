@@ -7,7 +7,7 @@ mod hooks;
 mod raw;
 mod va;
 
-pub use av::{Decoder, Device, Encoder, Frame, Packet};
+pub use av::{has_decoder, has_encoder, Decoder, Device, Encoder, Frame, Packet};
 pub use va::{Display, Processor, Surface};
 
 /// A call to the GPU's driver that takes longer does not return.

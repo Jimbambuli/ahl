@@ -189,14 +189,12 @@ HWC3::Error WaylandFrameComposer::validateDisplay(Display* display, DisplayChang
     std::map<int32_t, std::vector<common::Rect>> client;   // the frames of a task's layers in the client target so far
     std::map<int32_t, size_t> subsurfaces;   // of a window
     std::map<int64_t, const char*> why;
+    std::vector<std::pair<int32_t, Layer*>> composed;   // SurfaceFlinger's, with their windows, bottom to top
     for (Layer* layer : display->getOrderedLayers()) {
         const int32_t id = s.windowOf(layer);
         const auto task = bounds.find(id);
-        const auto drawn = [&s, layer](int32_t window) {
-            s.clientLayers.push_back({window, layer->getDisplayFrame(), layer->getBlendMode() == common::BlendMode::NONE && layer->getPlaneAlpha() >= 1.0f});
-        };
         if (task == bounds.end()) {
-            if (layer->getCompositionType() == Composition::CLIENT) drawn(0);
+            if (layer->getCompositionType() == Composition::CLIENT) composed.emplace_back(0, layer);
             continue;
         }
         const char* reason = s.clientReason(layer, task->second, client[id]);
@@ -211,11 +209,13 @@ HWC3::Error WaylandFrameComposer::validateDisplay(Display* display, DisplayChang
             continue;
         }
         client[id].push_back(layer->getDisplayFrame());
-        drawn(id);
+        composed.emplace_back(id, layer);
         s.clientTasks.insert(id);
-        if (layer->getCompositionType() != Composition::CLIENT)
-            outChanges->addLayerCompositionChange(display->getId(), layer->getId(), Composition::CLIENT);
     }
+    s.takeTurns(composed, bounds, why);
+    for (auto& [id, layer] : composed)   // (one that waits stays as it was asked for: nothing of it is drawn)
+        if (id != 0 && s.waiting.count(id) == 0 && layer->getCompositionType() != Composition::CLIENT)
+            outChanges->addLayerCompositionChange(display->getId(), layer->getId(), Composition::CLIENT);
     s.why = std::move(why);
     std::erase_if(s.refused, [&s](const auto& r) { return s.why.count(r.first) == 0; });   // layers that are gone
     return HWC3::Error::None;
@@ -227,7 +227,7 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
     const auto current = state();
     State& s = *current;
     if (!s.connected) return HWC3::Error::None;
-    // the compositor gets buffers finished (no explicit sync protocol here): the layers' and the client target's
+    // the compositor gets buffers finished (its acquire points are signaled ones): the layers' and the client target's
     for (Layer* layer : display->getOrderedLayers()) {
         if (layer->getCompositionType() != Composition::DEVICE) continue;
         ::android::base::unique_fd acquire = layer->getBuffer().getFence();
@@ -289,10 +289,12 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
     s.last = target;
     uint32_t shown = 0;
     for (auto& [id, t] : s.tasks) {
-        const bool client = s.clientTasks.count(id) != 0;
+        const bool waits = s.waiting.count(id) != 0;
+        bool client = s.clientTasks.count(id) != 0;
         if (client != t->client || client) t->dirty = true;   // the client target is new with every frame that has one
-        if (client && target != nullptr) s.separate(t.get(), target, t->client ? prev : nullptr);
+        if (client && target != nullptr) s.separate(t.get(), target, t->client ? prev : nullptr, waits);
         else t->separated = false;
+        if (waits && !t->separated) client = false;   // no picture of its own to show: none, not the others'
         t->client = client;
     }
     // the window whose frame tells the display's vsyncs: the one with the keyboard, else the first one shown, when this
@@ -322,19 +324,14 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
         shown++;
     }
     wl_display_flush(s.dpy);
-    // the fences: a buffer that this frame replaced is given back (wl_buffer.release) and the compositor's reads of it are
-    // done (the dma-buf's implicit fences as a sync_file): a layer's previous buffer as the layer's release fence, the
-    // previous client target as the present fence; SurfaceFlinger releases the buffers with them
+    // the fences: a layer's previous buffer as the layer's release fence, the previous client target as the present fence;
+    // SurfaceFlinger releases the buffers with them
     if (prev != nullptr && prev != target) replaced.emplace_back(-1, prev);
     if (!replaced.empty()) {
-        const auto idle = [&replaced] {
-            return std::none_of(replaced.begin(), replaced.end(), [](const auto& r) { return r.second->busy; });
-        };
-        if (s.released.wait_for(l, std::chrono::milliseconds(50), idle)) s.releasedInTime++;
-        for (auto& [layer, b] : replaced) {
-            dma_buf_export_sync_file e{.flags = DMA_BUF_SYNC_WRITE, .fd = -1};
-            if (ioctl(b->fd.get(), DMA_BUF_IOCTL_EXPORT_SYNC_FILE, &e) != 0 || e.fd < 0) continue;
-            if (layer < 0) outDisplayFence->reset(e.fd); else (*outLayerFences)[layer].reset(e.fd);
+        std::vector<::android::base::unique_fd> fences = s.releaseFences(&l, replaced);
+        for (size_t i = 0; i < replaced.size(); i++) {
+            if (!fences[i].ok()) continue;
+            (replaced[i].first < 0 ? *outDisplayFence : (*outLayerFences)[replaced[i].first]) = std::move(fences[i]);
             s.presentFences++;
         }
     }

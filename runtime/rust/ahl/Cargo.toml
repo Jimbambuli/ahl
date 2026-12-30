@@ -9,6 +9,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+appnet.workspace = true
 base = { workspace = true, features = ["signals"] }
 sandbox.workspace = true
 host.workspace = true

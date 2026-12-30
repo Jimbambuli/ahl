@@ -4,13 +4,19 @@
 #include <drm_fourcc.h>
 #include <fcntl.h>
 #include <inttypes.h>
+#include <linux/dma-buf.h>
+#include <sync/sync.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+#include <utility>
 
 namespace aidl::android::hardware::graphics::composer3::impl {
 
 namespace {
 
+constexpr int64_t kReleaseNs = 50000000;   // so long a frame waits for the buffers it replaced
 constexpr uint64_t kUnusedFrames = 600;   // a buffer not used in so many frames goes (State::dropUnused)
 
 }  // namespace
@@ -282,6 +288,7 @@ State::Buffer* State::import(std::map<BufferKey, std::unique_ptr<Buffer>>* cache
         }
         return b.get();
     }
+    b->gpu = true;
     if (dmabuf == nullptr) {
         ALOGE("hwc3-wayland: the compositor has no linux-dmabuf for a buffer of the GPU: it is not shown");
         return b.get();
@@ -297,6 +304,141 @@ State::Buffer* State::import(std::map<BufferKey, std::unique_ptr<Buffer>>* cache
     return b.get();
 }
 
+// ---- explicit synchronization
+
+void State::openSync() {
+    if (syncManager == nullptr) return;
+    uint32_t handle;
+    ::android::base::unique_fd fd;
+    syncs = SyncObjects::open();
+    if (syncs == nullptr || !syncs->make(&handle, &fd) || !syncs->signal({handle, 1})) {
+        ALOGI("hwc3-wayland: no sync objects from the render server: the compositor waits for the buffers' implicit fences");
+        syncs = nullptr;
+        return;
+    }
+    finished = wp_linux_drm_syncobj_manager_v1_import_timeline(syncManager, fd.get());
+    ALOGI("hwc3-wayland: buffers with explicit synchronization (linux-drm-syncobj-v1)");
+}
+
+// where the compositor tells that it let go of the buffer on this surface
+State::Buffer::Release* State::releaseOn(Buffer* b, wl_surface* surface) {
+    for (Buffer::Release& r : b->releases)
+        if (r.surface == surface) return &r;
+    uint32_t handle;
+    ::android::base::unique_fd fd;
+    if (!syncs->make(&handle, &fd)) {
+        ALOGE("hwc3-wayland: the render server gives no more sync objects: buffers without explicit synchronization");
+        return nullptr;
+    }
+    return &b->releases.emplace_back(Buffer::Release{surface, wp_linux_drm_syncobj_manager_v1_import_timeline(syncManager, fd.get()), handle});
+}
+
+// a surface with the object needs points with every buffer, and takes only dma-bufs
+void State::attach(wl_surface* surface, wp_linux_drm_syncobj_surface_v1** sync, Buffer* b) {
+    Buffer::Release* r = b->gpu && syncs != nullptr && syncs->works() ? releaseOn(b, surface) : nullptr;
+    wl_surface_attach(surface, b->wl, 0, 0);
+    if (r == nullptr) {
+        b->busy = true;
+        if (*sync != nullptr) wp_linux_drm_syncobj_surface_v1_destroy(std::exchange(*sync, nullptr));
+        return;
+    }
+    if (*sync == nullptr) *sync = wp_linux_drm_syncobj_manager_v1_get_surface(syncManager, surface);
+    r->pending = true, r->point++;
+    wp_linux_drm_syncobj_surface_v1_set_acquire_point(*sync, finished, 0, 1);
+    wp_linux_drm_syncobj_surface_v1_set_release_point(*sync, r->line, static_cast<uint32_t>(r->point >> 32), static_cast<uint32_t>(r->point));
+}
+
+void State::attach(wl_surface* surface, wp_linux_drm_syncobj_surface_v1** sync, const Pixel& pixel) {
+    if (*sync != nullptr) wp_linux_drm_syncobj_surface_v1_destroy(std::exchange(*sync, nullptr));
+    wl_surface_attach(surface, pixel.wl, 0, 0);
+}
+
+void State::drop(const Buffer::Release& r) {
+    wp_linux_drm_syncobj_timeline_v1_destroy(r.line);
+    syncs->drop(r.handle);
+}
+
+// (a buffer the compositor still has keeps its timeline until it is given back: releaseFences, dropBuffer)
+void State::surfaceGone(wl_surface* surface, wp_linux_drm_syncobj_surface_v1** sync) {
+    if (*sync != nullptr) wp_linux_drm_syncobj_surface_v1_destroy(std::exchange(*sync, nullptr));
+    const auto gone = [this, surface](auto& buffers) {
+        for (auto& [key, b] : buffers)
+            std::erase_if(b->releases, [&](Buffer::Release& r) {
+                if (r.surface != surface) return false;
+                r.surface = nullptr;
+                if (!r.pending) drop(r);
+                return !r.pending;
+            });
+    };
+    gone(buffers);
+    for (auto& [id, p] : planes) gone(p->buffers);
+}
+
+// whether the compositor still has the buffer, as far as it is known now
+bool State::held(Buffer* b) {
+    std::vector<SyncObjects::Point> points;
+    for (const Buffer::Release& r : b->releases)
+        if (r.pending) points.push_back({r.handle, r.point});
+    return b->busy || (!points.empty() && syncs->works() && !syncs->wait(points, 0));
+}
+
+// The fence of each buffer that a frame replaced, none for one that the compositor does not give back in time: a buffer with points
+// has the compositor's own there; any other one is given back with wl_buffer.release, and the dma-buf has the fences of its reads
+// (mu held, but for the wait)
+std::vector<::android::base::unique_fd> State::releaseFences(std::unique_lock<std::mutex>* l, const std::vector<std::pair<int64_t, Buffer*>>& replaced) {
+    const int64_t until = nowNs() + kReleaseNs;
+    std::vector<::android::base::unique_fd> out(replaced.size());
+    std::vector<SyncObjects::Point> points;
+    std::vector<size_t> of;   // the buffer of a point
+    for (size_t i = 0; i < replaced.size(); i++)
+        for (const Buffer::Release& r : replaced[i].second->releases)
+            if (r.pending) points.push_back({r.handle, r.point}), of.push_back(i);
+    bool inTime = true;
+    if (!points.empty()) {
+        std::vector<::android::base::unique_fd> fences;
+        l->unlock();
+        inTime = syncs->wait(points, until) && syncs->fences(points, &fences);
+        l->lock();
+        for (size_t n = 0; inTime && n < points.size(); n++) {
+            auto& to = out[of[n]];
+            to.reset(to.ok() ? sync_merge("released", to.get(), fences[n].get()) : fences[n].release());
+            std::erase_if(replaced[of[n]].second->releases, [&](Buffer::Release& r) {
+                if (r.handle != points[n].handle || r.point != points[n].point) return false;   // (given to the compositor again)
+                r.pending = false;
+                if (r.surface == nullptr) drop(r);
+                return r.surface == nullptr;
+            });
+        }
+    }
+    if (!inTime)   // a surface that is gone is waited for once
+        for (const auto& [layer, b] : replaced)
+            std::erase_if(b->releases, [this](const Buffer::Release& r) {
+                if (r.surface == nullptr) drop(r);
+                return r.surface == nullptr;
+            });
+    // The app gets its buffer back no earlier than the GPU's queue at this commit is done, as the new buffer's fences tell: one that
+    // fills the GPU else has its next frames there before the compositor's work, which then comes too late for the output
+    for (size_t i = 0; inTime && i < replaced.size(); i++) {
+        auto p = planes.find(replaced[i].first);
+        if (!out[i].ok() || p == planes.end() || p->second->current == nullptr) continue;
+        dma_buf_export_sync_file e{.flags = DMA_BUF_SYNC_READ, .fd = -1};
+        if (ioctl(p->second->current->fd.get(), DMA_BUF_IOCTL_EXPORT_SYNC_FILE, &e) != 0) continue;
+        const ::android::base::unique_fd queue(e.fd);
+        if (const int32_t both = sync_merge("released", out[i].get(), queue.get()); both >= 0) out[i].reset(both);
+    }
+    const auto idle = [&replaced] {
+        return std::none_of(replaced.begin(), replaced.end(), [](const auto& r) { return r.second->busy; });
+    };
+    inTime &= released.wait_for(*l, std::chrono::nanoseconds(std::max<int64_t>(0, until - nowNs())), idle);
+    if (inTime) releasedInTime++;
+    for (size_t i = 0; i < replaced.size(); i++) {
+        if (out[i].ok()) continue;
+        dma_buf_export_sync_file e{.flags = DMA_BUF_SYNC_WRITE, .fd = -1};
+        if (ioctl(replaced[i].second->fd.get(), DMA_BUF_IOCTL_EXPORT_SYNC_FILE, &e) == 0) out[i].reset(e.fd);
+    }
+    return out;
+}
+
 void State::dropSurface(Plane* p) {
     if (p->surface == nullptr) return;
     if (p->alphaSurface != nullptr) wp_alpha_modifier_surface_v1_destroy(p->alphaSurface);
@@ -304,6 +446,7 @@ void State::dropSurface(Plane* p) {
     p->alphaSurface = nullptr, p->colorSurface = nullptr;
     wp_viewport_destroy(p->viewport);
     wl_subsurface_destroy(p->sub);
+    surfaceGone(p->surface, &p->sync);
     wl_surface_destroy(p->surface);
     p->surface = nullptr, p->sub = nullptr, p->viewport = nullptr, p->attached = nullptr;
     p->dirty = true;
@@ -311,6 +454,8 @@ void State::dropSurface(Plane* p) {
 
 void State::dropBuffer(Buffer* b) {
     if (b->params != nullptr) asking[b->params] = nullptr;
+    for (const Buffer::Release& r : b->releases) drop(r);
+    b->releases.clear();
     if (b->wl == nullptr) return;
     byWl.erase(b->wl);
     wl_buffer_destroy(b->wl);
@@ -328,10 +473,11 @@ void State::dropUnused(std::map<BufferKey, std::unique_ptr<Buffer>>* cache, cons
     if (use == nullptr) return;
     std::erase_if(*cache, [&](const auto& e) {
         Buffer* b = e.second.get();
-        if (b == use || b == attached || b->busy) return false;
+        if (b == use || b == attached) return false;
         if (b->key.width == use->key.width && b->key.height == use->key.height && b->key.format == use->key.format &&
             frames - b->used < kUnusedFrames)
             return false;
+        if (held(b)) return false;
         dropBuffer(b);
         return true;
     });

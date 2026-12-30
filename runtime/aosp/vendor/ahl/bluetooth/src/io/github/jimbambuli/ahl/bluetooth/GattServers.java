@@ -45,7 +45,6 @@ import java.util.concurrent.ConcurrentHashMap;
 final class GattServers {
     private static final String TAG = StackService.TAG;
     private static final UUID CONFIGURATION = new UUID(0x2902L << 32 | 0x1000, 0x800000805F9B34FBL);
-    private static final int NOTIFIES = BluetoothGattCharacteristic.PROPERTY_NOTIFY | BluetoothGattCharacteristic.PROPERTY_INDICATE;
 
     private final StackService mService;
 
@@ -100,6 +99,10 @@ final class GattServers {
         try { callback.asBinder().linkToDeath(s, 0); } catch (RemoteException e) { return; }
         mServers.put(callback.asBinder(), s);
         tell(() -> callback.onServerRegistered(BluetoothGatt.GATT_SUCCESS));
+        // the devices connected already, as AOSP's stack tells a new server (GATT_StartIf)
+        for (Protocol.Device d : mService.devices()) {
+            if (d.is(Protocol.DEVICE_CONNECTED) && d.is(Protocol.DEVICE_LE)) connected(callback, mService.remote(d));
+        }
     }
 
     /** The server and its services go */

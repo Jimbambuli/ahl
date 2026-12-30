@@ -14,7 +14,8 @@ final class Scene extends android.opengl.GLSurfaceView implements android.opengl
         + "  c += (0.8 / float(WORK)) * vec3(0.3 + f, 0.9 - 0.5 * f, 0.7) * 0.25 / (d + 0.02); }"
         + " gl_FragColor = vec4(c, 1.0); }";
     private final int work, swap;
-    private int program;
+    private int program, frames;
+    private long since;
 
     Scene(android.content.Context c, int work, int swap) {
         super(c);
@@ -61,5 +62,11 @@ final class Scene extends android.opengl.GLSurfaceView implements android.opengl
         GLES20.glClearColor(c, c, c, 1);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
         GLES20.glDisable(GLES20.GL_SCISSOR_TEST);
+        frames++;
+        long now = android.os.SystemClock.elapsedRealtimeNanos() / 1000;
+        if (now - since < 1000000) return;
+        if (since != 0) android.util.Log.i("perftest", "drawn " + frames + " in " + (now - since) + " us, until " + now);
+        since = now;
+        frames = 0;
     }
 }

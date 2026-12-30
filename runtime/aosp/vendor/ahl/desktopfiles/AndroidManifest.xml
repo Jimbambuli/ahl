@@ -36,7 +36,7 @@
         </provider>
         <!-- a link or a file in the desktop's program for it (OpenURI: OpenURI, OpenFile; the desktop asks which program for
              a file); no window of its own -->
-        <activity android:name=".DesktopOpen" android:label="Desktop application" android:exported="true"
+        <activity android:name=".DesktopOpen" android:label="@string/open_desktop" android:exported="true"
             android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:noHistory="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -80,7 +80,7 @@
             </intent-filter>
         </activity>
         <!-- an e-mail in the desktop's mail program (Email: ComposeEmail), with what was shared as its text or attachments -->
-        <activity android:name=".DesktopMail" android:label="E-mail (desktop)" android:exported="true"
+        <activity android:name=".DesktopMail" android:label="@string/mail_desktop" android:exported="true"
             android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:noHistory="true">
             <intent-filter>
                 <action android:name="android.intent.action.SENDTO" />

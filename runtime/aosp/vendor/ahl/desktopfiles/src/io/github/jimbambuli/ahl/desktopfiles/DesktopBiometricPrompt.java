@@ -648,7 +648,11 @@ public final class DesktopBiometricPrompt extends Activity {
             @Override public void onAuthenticationHelp(int code, CharSequence s) { if (s != null) temporary(s.toString()); }
             @Override public void onAuthenticationError(int code, CharSequence s) {
                 fingerprint = null;
-                if (code != BiometricConstants.BIOMETRIC_ERROR_CANCELED) show(s == null ? "" : s.toString(), true);
+                if (code == BiometricConstants.BIOMETRIC_ERROR_CANCELED) return;
+                Log.i(DesktopOpen.TAG, "biometric prompt: the desktop's key: the reader ended (" + code + ", " + s + "), the desktop's password (request " + requestId + ")");
+                main.removeCallbacks(backToHelp);
+                keyView.setVisibility(View.GONE);
+                confirmByPassword();
             }
         }, main);
         Log.i(DesktopOpen.TAG, "biometric prompt: the desktop's key: waits for a fingerprint (request " + requestId + ")");

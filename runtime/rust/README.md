@@ -17,6 +17,13 @@ and a library of the desktop is loaded where it is needed alone.
 | `location`, `ahl_location` | the GNSS HAL | the location portal, or the place set by hand |
 | `fprint`, `ahl_fprint` | the fingerprint HAL | fprintd |
 
+## The apps' network
+`appnet` makes the apps' sockets of the internet and connects them, outside their sandboxes: an app reaches everything but what the computer keeps to itself at its loopback
+addresses. `appnet/src/program/main.rs` says how, `broker/jni/appnet.h` is the zygote's part, `tests/appnet.sh` the proof without a world. Off unless AHL is started with
+`AHL_OWN_NETWORK=1`: then every app has a network namespace of its own. An app that the user lets (AHL Settings, the app's page; `ahl shell config put PACKAGE computer 1`)
+reaches the computer's services at localhost too, and so do its downloads, whose sockets the network's service names as the app's. The broker (`ahl.AppNet`) says who may,
+hears once of each app that was kept from one, and ends the program if it no longer answers.
+
 ## The command `ahl` and its parts
 `ahl` is one ELF without a shell or another program in between: the user's commands (`ahl/src/main.rs`) and its own parts, each a process of its own with the rights of its place:
 
@@ -25,6 +32,7 @@ and a library of the desktop is loaded where it is needed alone.
 | `broker`, `broker-next` | beside the world as long as it runs: holds `broker.lock`, makes the world's sandbox, starts the next world | `ahl`, `host` |
 | `world` | init's part in that sandbox | `world` |
 | `sandbox ROLE ...` | a process of the world in its own sandbox | `sandbox` |
+| `not-started LABEL` | the broker's word to the user that an app he opened did not start | `host` |
 | `update serve`, `update-job ...` | beside the world: AHL's updates; one look or one load of it | `update` |
 | `check`, `check serve` | the user's command; beside the world: the answers for AHL Settings (`check.fifo` beside the data) | `checks` |
 | `backup [--without-data] FILE`, `restore FILE`, `backup-box ...` | the user's commands; what they do with the apps' files, in a sandbox | `backup` |

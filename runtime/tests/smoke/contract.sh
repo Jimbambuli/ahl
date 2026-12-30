@@ -27,6 +27,7 @@ waitfor 'CONTRACT details (started|failed)' 30; RX1=$(hw_rx)
 waitfor 'Displayed com.android.settings/' 30
 sleep 2
 spectacle -b -n -f -o $O/shot.png > /dev/null 2>&1   # Settings' page as the desktop shows it (for a look, not checked)
+for p in $(pgrep -s $BW); do grep -qsx hals /proc/$p/task/*/comm && tr '\0' '\n' < /proc/$p/environ | sed -n 's/^AHL_PATHS=//p' | tr ':' '\n'; done > $O/paths.txt
 sh package query-services -a android.security.IKeyChainService > $O/keychain.txt 2>&1
 sh activity start-activity -W -a android.intent.action.MANAGE_APP_PERMISSIONS --es android.intent.extra.PACKAGE_NAME $P > $O/start-permissions.txt 2>&1
 waitfor 'Displayed com.android.permissioncontroller/' 30
@@ -53,6 +54,7 @@ chk "the system's sounds are in MediaStore: notification sounds to choose from, 
 chk "... the system's sounds are below /product, as on a device; the default ones are cached (SettingsProvider)" "grep -qE 'Scanned internal .*, found [1-9]' $L && ! grep -q 'Failed to cache ringtone' $L && ! grep -q 'appear under' $L"
 chk "an app lets the user choose a sound (RINGTONE_PICKER): AOSP's SoundPicker shows the notification sounds" "grep -q 'CONTRACT tone picker .*com.android.soundpicker' $O/app.log && [ \$(grep -c CheckedTextView $O/views-tones.txt) -ge 5 ]"
 chk "canonical paths of the partitions' files are below their mount points, as on a device" "[ \$(sed -n 's/.*CONTRACT canonical //p' $O/app.log | head -1 | tr ' ' '\n' | head -7 | awk -F= '\$1 == \$2' | wc -l) = 7 ]"
+chk "... of what the system makes for the apps' Conscrypt too: its link to the list of certificate logs leads there in an app's sandbox" "grep -q '^/data/misc/keychain=/' $O/paths.txt"
 chk "StorageStatsManager counts an app's files: 1 MB files, 2 cache, 4 external files, 8 external cache, 16 obb" "grep -q 'CONTRACT sizes app 16 data 15 cache 10 external cache 8\$' $O/app.log"
 chk "TetheringManager answers: no kind of tethering is supported, startTethering is refused (14: an app may not), no process of its own" \
   "grep -q 'CONTRACT tethering onTetheringSupported \[false\]' $O/app.log && grep -qE 'CONTRACT tethering onTetheringFailed \[14\]' $O/app.log && ! grep -q 'Start proc .*com.android.networkstack' $L"
@@ -66,6 +68,11 @@ chk "an APK with a v4 signature (.idsig) installs; changed by one byte it does n
 FV=$(sed -n "s/.*broker: fs-verity of the apps' file system: //p" $O/broker.log | head -1)
 chk "... FileIntegrityManager says whether the apps' file system has fs-verity ($FS: $FV)" "[ -n '$FV' ] && grep -q 'CONTRACT verity $FV\$' $O/app.log"
 chk "ECDH with a key of the keystore: both sides have the same secret" "grep -q 'CONTRACT agreement true' $O/app.log"
+KL=$(sed -n 's/.*CONTRACT key level //p' $O/app.log | head -1)
+chk "a key says what keeps it: software (level 0), no secure hardware ($KL)" "[ '$KL' = '0 secure hardware false' ]"
+AT=$(sed -n 's/.*CONTRACT attestation //p' $O/app.log | head -1)
+chk "a key with an attestation challenge: a chain that verifies, from the software root; it says software (level 0) of itself and of KeyMint, and nothing of hardware ($(echo "$AT" | cut -c1-200))" \
+  "echo '$AT' | grep -q '^chain [23] levels 0 0 challenge true software true hardware false root .*Software Attestation Root'"
 chk "UserDictionary's provider is there; KeyChain's install intent has its activity (CertInstaller)" "grep -q 'CONTRACT words true' $O/app.log && grep -q 'CONTRACT install certificate .*com.android.certinstaller' $O/app.log"
 chk "an app that takes over the end of Android's splash screen (setOnExitAnimationListener; the desktop has none) shows its window" "grep -q 'Displayed $P/' $L"
 chk "no camera: nothing answers \"take a photo\", \"record a video\"" "grep -q 'CONTRACT capture false false false false' $O/app.log"

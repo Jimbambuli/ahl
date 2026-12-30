@@ -51,11 +51,18 @@ The programs of the Linux side have their own tests: `cargo test` in `rust/` (ne
 | `tests/tools.sh` | small pieces of the tools and of the command `ahl` (built with cargo, or `AHL_PROGRAM=FILE`) |
 | `tests/release.sh` | the checks of a release and the update site, on a made-up tree |
 | `tests/updates.sh` | AHL's updates, with the real update tool on made-up AppImages |
+| `tests/appnet.sh` | the apps' network (`rust/appnet`): who may reach what, on a made-up computer in a made-up network |
 | `tests/backup.sh` | `ahl backup` and `ahl restore`, on a made-up data directory |
 | `tests/sandbox-args.sh` | what a change does to the sandboxes: `compare REV` shows each argument that differs |
 | `tests/webview-choice.sh` | which WebView a build takes |
+| `tests/alarm.sh` | the timer that wakes the computer for an alarm, with a real systemd: in a virtual machine only, which it puts to sleep |
 | `tests/redaction.sh` | what the error report leaves out |
 | `tests/aosp-series.sh` | how patches are put on the AOSP tree and taken off again |
 | `tests/aosp-same.sh` | whether two patch series give the same AOSP tree: for work on the patches that must change nothing |
+| `tests/forks.sh` | that the end of a process is told that ended before its start was known |
+| `tests/pid.sh` | that a process that has the number of an ended one is not ended in its place |
+| `tests/zygote.sh` | that a refusal of the kernel counts as done for the zygote alone, not for an app |
+| `tests/seal.sh` | that a process confined as an isolated one changes nothing about a file, by no call |
 | `tests/cells.sh` | which parts of a window the composer shows where other windows' layers lie over it, also with very many layers |
+| `tests/pdu.sh` | the SMS of the radio HAL, also malformed ones of an app |
 | `tests/vaapi.sh` | the Codec2 HAL with a VA-API helper that stops answering |

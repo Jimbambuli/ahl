@@ -31,6 +31,15 @@ for x in "ce $A" "de ../../broker/misc/keystore" "root ../../broker"; do set -- 
   chk "the app's $1 is a link to $2: it does not start" "! grep -aq 'BACKUP done' $O/link-$1.log && grep -aq 'leads to' $O/link-$1.log && [ -z \"\$(ls -A $A)\" ]"
   rm $APPS/$P/$1; mv $APPS/$P.$1 $APPS/$P/$1; done
 do_app again look; chk "... without it, it does" "grep -aq 'BACKUP file kept' $APPSLOG/$P.log"
+# data from before 1.0 Beta 1: the system's packages in the directory of their sandbox, linked from apps/ and into its root/
+$CLI stop > /dev/null 2>&1; n=0; G=$APPS/sys; mkdir -p $G/pkg
+for d in $APPS/*/; do p=$(basename $d); case $p in $P|sys|uid-*) continue;; esac; [ -d $d/de ] && [ ! -L $d/de ] || continue
+  echo "$p" > $d/de/before; mv $d $G/pkg/$p; ln -s sys/pkg/$p $APPS/$p; n=$((n + 1))
+  for k in ce:data de:user_de/0 prof:misc/profiles/cur/0; do t=$G/root/${k#*:}; mkdir -p $t; chmod 700 $t; [ ! -d $t/$p ] || rmdir $t/$p
+    mv $G/pkg/$p/${k%%:*} $t/$p; ln -s ../../root/${k#*:}/$p $G/pkg/$p/${k%%:*}; done; done
+rm -f $APPSLOG/$P.log; do_app before look > /dev/null
+( cd $APPS; for p in *; do [ "$(cat $p/de/before 2> /dev/null)" = $p ] && [ ! -L $p ] && [ ! -L $p/ce ] && [ ! -L $p/de ] && [ ! -L $p/prof ] && echo $p; done ) > $O/own.txt
+chk "data from before 1.0 Beta 1: the $n system packages have their directories with what was in them, the app starts" "[ $n -gt 10 ] && [ \$(wc -l < $O/own.txt) = $n ] && [ ! -e $G/pkg ] && grep -aq 'BACKUP file kept' $APPSLOG/$P.log"
 # nor does the package manager's removal follow one
 $CLI stop > /dev/null 2>&1; echo mine > $A/mine; rm -r $APPS/$P/ce; ln -s $A $APPS/$P/ce; $CLI uninstall $P > $O/uninstall.txt 2>&1; $CLI stop > /dev/null 2>&1
 chk "the app's removal leaves alone what such a link leads to" "[ \"\$(cat $A/mine)\" = mine ]"

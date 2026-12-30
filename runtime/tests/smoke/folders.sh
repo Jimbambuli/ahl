@@ -47,6 +47,7 @@ L4=$(readlink $S/Pictures); L5=$(readlink $S/Music); L6=$(readlink $S/Movies)
 KP=$(cat $AHL_STORE/.world/0/Pictures/world-own.txt 2>/dev/null); KM=$(cat $AHL_STORE/.world/0/Movies/world-own.txt 2>/dev/null)
 install_apks $B/systest.apk $B/files.apk $B/files2.apk
 for r in IMAGES AUDIO VIDEO; do sh package grant $F2 android.permission.READ_MEDIA_$r >> $O/install.txt 2>&1; done
+computer $P > $O/computer.txt 2>&1   # (the server is one of this computer's own)
 start dl $P/.Main --es io.github.jimbambuli.ahl.steps download --es io.github.jimbambuli.ahl.url http://127.0.0.1:$PORT/file.txt
 waitfor "SYS download content|SYS download FAILED|SYS download row" 120
 for i in $(seq 300); do grep -q "desktop folders: Documents is the desktop's" $O/broker.log && break; sleep 0.1; done; grep 'folders' $O/broker.log > $O/folders-log.txt
@@ -83,14 +84,14 @@ cfg get $ST > $O/config-1.txt 2>&1; cfg put $ST documents off > $O/config-put.tx
 WKEEP=1 world_stop; applog $F1 > $O/files1.log; applog $F2 > $O/files2.log; applog $P > $O/app.log; cp $L $O/logcat-1.txt; cp $O/broker.log $O/broker-1.log
 U=$(stat -c %u $DL/ahl-download.txt 2>/dev/null); D=$(cat $DL/ahl-download.txt 2>/dev/null)
 
-WORLD_MAX_S=240 WH=$H world_start
+WORLD_MAX_S=240 WH=$H world_start; await 60 storage_mounted
 L3=$(readlink $S/Download); [ -d $S/Documents ] && [ ! -L $S/Documents ] && K2=$(cat $S/Documents/world-own.txt 2>/dev/null); KW2=$(ls -A $AHL_STORE/.world/0 2>/dev/null)
 L7=$(readlink $S/Music); for d in Pictures Movies; do [ -d $S/$d ] && [ ! -L $S/$d ] && eval "K$d=\$(cat $S/$d/world-own.txt 2>/dev/null)"; done
 start f2c $F2/$F1.Main --es url "seek:desk-song.wav:60,gone:desk-before.png:60,gone:pic-before.png:60,gone:desk-clip.mp4:60"; waitfor "FILES gone desk-clip.mp4" 150
 cfg get $ST > $O/config-3.txt 2>&1
 world_stop
 kill $HS $NM 2>/dev/null; wait $HS $NM 2>/dev/null; rm -f $NMC $NMC.bus
-applog $F2 > $O/files2-2.log; sed -i "1,$(wc -l < $O/files2.log)d" $O/files2-2.log
+applog $F2 > $O/files2-2.log   # (each world has the app's log anew)
 chk "links in a circle in Music: its directories are watched once" "grep -qE 'desktop folders: Music is the desktop.s, 1 directories watched' $O/broker*.log && ! grep -q 'desktop folders: more than' $O/broker*.log"
 chk "all five folders are the desktop's at the start: the storage's Download, Documents, Pictures, Music and Movies link to them (broker: $(tr '\n' ';' < $O/folders-log.txt))" "[ '$L1' = '$DL' ] && [ '$L2' = '$DOC' ] && [ '$L4' = '$PIC' ] && [ '$L5' = '$MUS' ] && [ '$L6' = '$VID' ] && grep -q 'Download is the desktop.s' $O/folders-log.txt && grep -q 'Movies is the desktop.s' $O/folders-log.txt"
 chk "... the world's own Documents, Pictures and Movies kept aside with their files (storage/.world/0)" "[ '$K' = 'world own' ] && [ '$KP' = 'world own' ] && [ '$KM' = 'world own' ]"

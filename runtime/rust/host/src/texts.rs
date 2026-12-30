@@ -2,7 +2,7 @@
 
 use std::env;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Texts {
     pub language: &'static str,
     pub failed: &'static str,
@@ -21,6 +21,10 @@ pub struct Texts {
     pub restore: &'static str,
     pub cancel: &'static str,
     pub closed: &'static str,
+    pub services: &'static str,
+    pub again: &'static str,
+    pub off: &'static str,
+    pub not_started: &'static str,
 }
 
 /// TEXT with VALUE in its place.
@@ -75,6 +79,10 @@ const ALL: &[Texts] = &[
         restore: "Restoring apps and data …",
         cancel: "Cancel",
         closed: "The driver finds your graphics card, but not in AHL's sandbox: it lacks a device file (%s). Write it into ~/.config/ahl/gpu-devices, one a line, and start AHL again.",
+        services: "the Android services did not start, see %s",
+        again: "Android stopped working and was started again. The apps that were open are closed; unsaved work in them may be lost.",
+        off: "Android stopped working several times in a short while and is off now. It starts again when you open an app.",
+        not_started: "“%s” did not start, not at the second try either. If that happens again, restart AHL.",
     },
     Texts {
         language: "cs",
@@ -94,11 +102,15 @@ const ALL: &[Texts] = &[
         restore: "Obnovují se aplikace a data …",
         cancel: "Zrušit",
         closed: "Ovladač najde vaši grafickou kartu, ale ne v sandboxu AHL: chybí mu soubor zařízení (%s). Zapište ho do ~/.config/ahl/gpu-devices, na každý řádek jeden, a spusťte AHL znovu.",
+        services: "Služby Androidu se nespustily. Podrobnosti jsou v souboru %s",
+        again: "Android přestal fungovat a byl znovu spuštěn. Otevřené aplikace se zavřely; neuložená práce v nich se mohla ztratit.",
+        off: "Android během krátké doby několikrát přestal fungovat a nyní je vypnutý. Znovu se spustí, až otevřete aplikaci.",
+        not_started: "Aplikaci „%s“ se nepodařilo spustit ani na druhý pokus. Pokud se to stane znovu, restartujte AHL.",
     },
     Texts {
         language: "de",
         failed: "AHL konnte nicht starten",
-        allow: "Dieses System erlaubt Sandboxes nur Programmen, die es kennt, und AHL führt jede App in einer aus. Einmal erlauben; das System fragt nach deinem Passwort.",
+        allow: "Dieses System erlaubt Sandboxes nur Programmen, die es kennt, und AHL führt jede App in einer aus. Einmal erlauben; das System fragt nach dem eigenen Passwort.",
         allow_do: "Erlauben",
         programs: "Diese Programme fehlen: %s. In der Software-Verwaltung installieren und AHL neu starten.",
         glibc: "Dieses System ist für AHL zu alt oder anderer Art: AHL braucht glibc %s oder neuer.",
@@ -106,13 +118,17 @@ const ALL: &[Texts] = &[
         userns: "User Namespaces sind auf diesem System ausgeschaltet; AHL braucht sie für seine Sandboxes. Einschalten im Terminal: %s",
         fuse: "FUSE ist auf diesem System nicht verfügbar; AHL braucht es für den gemeinsamen Speicher der Apps. Einschalten im Terminal: %s",
         removed: "AHL ist entfernt",
-        removed_file: "Diese Datei kannst du jetzt löschen: %s",
+        removed_file: "Diese Datei kann jetzt gelöscht werden: %s",
         updated: "AHL wurde aktualisiert und muss neu starten, bevor es eine App öffnet. Die offenen Apps werden geschlossen; nicht gespeicherte Arbeit darin kann verloren gehen.",
         restart_do: "AHL neu starten",
         backup: "Apps und Daten werden gesichert …",
         restore: "Apps und Daten werden zurückgeholt …",
         cancel: "Abbrechen",
-        closed: "Der Treiber findet deine Grafikkarte, aber nicht in AHLs Sandbox: Ihm fehlt eine Gerätedatei (%s). Trage sie in ~/.config/ahl/gpu-devices ein, eine je Zeile, und starte AHL neu.",
+        closed: "Der Treiber findet die Grafikkarte, aber nicht in AHLs Sandbox: Ihm fehlt eine Gerätedatei (%s). Bitte in ~/.config/ahl/gpu-devices eintragen, eine je Zeile, und AHL neu starten.",
+        services: "Die Android-Dienste sind nicht gestartet. Einzelheiten stehen in %s",
+        again: "Android reagierte nicht mehr und wurde neu gestartet. Die offenen Apps sind geschlossen; nicht gespeicherte Arbeit darin kann verloren sein.",
+        off: "Android reagierte in kurzer Zeit mehrmals nicht mehr und ist jetzt aus. Beim Öffnen einer App startet es wieder.",
+        not_started: "«%s» ist nicht gestartet, auch nicht beim zweiten Versuch. Falls das wieder passiert, hilft ein Neustart von AHL.",
     },
     Texts {
         language: "es",
@@ -132,6 +148,10 @@ const ALL: &[Texts] = &[
         restore: "Restaurando las apps y los datos …",
         cancel: "Cancelar",
         closed: "El controlador encuentra tu tarjeta gráfica, pero no en el sandbox de AHL: le falta un archivo de dispositivo (%s). Escríbelo en ~/.config/ahl/gpu-devices, uno por línea, y vuelve a iniciar AHL.",
+        services: "Los servicios de Android no se han iniciado. Los detalles están en %s",
+        again: "Android dejó de funcionar y se ha reiniciado. Las aplicaciones que estaban abiertas se han cerrado; el trabajo sin guardar puede haberse perdido.",
+        off: "Android ha dejado de funcionar varias veces en poco tiempo y ahora está apagado. Volverá a iniciarse cuando abras una aplicación.",
+        not_started: "«%s» no se ha iniciado, tampoco al segundo intento. Si vuelve a ocurrir, reinicia AHL.",
     },
     Texts {
         language: "fr",
@@ -151,6 +171,10 @@ const ALL: &[Texts] = &[
         restore: "Restauration des applis et des données …",
         cancel: "Annuler",
         closed: "Le pilote trouve votre carte graphique, mais pas dans le bac à sable d'AHL : il lui manque un fichier de périphérique (%s). Inscrivez-le dans ~/.config/ahl/gpu-devices, un par ligne, et relancez AHL.",
+        services: "Les services Android n'ont pas démarré. Les détails sont dans %s",
+        again: "Android a cessé de fonctionner et a été redémarré. Les applications ouvertes ont été fermées ; le travail non enregistré peut être perdu.",
+        off: "Android a cessé de fonctionner plusieurs fois en peu de temps et est maintenant arrêté. Il redémarrera quand vous ouvrirez une application.",
+        not_started: "« %s » n'a pas démarré, même à la deuxième tentative. Si cela se reproduit, redémarrez AHL.",
     },
     Texts {
         language: "it",
@@ -170,6 +194,10 @@ const ALL: &[Texts] = &[
         restore: "Ripristino di app e dati …",
         cancel: "Annulla",
         closed: "Il driver trova la tua scheda grafica, ma non nella sandbox di AHL: gli manca un file di dispositivo (%s). Scrivilo in ~/.config/ahl/gpu-devices, uno per riga, e riavvia AHL.",
+        services: "I servizi di Android non si sono avviati. I dettagli sono in %s",
+        again: "Android ha smesso di funzionare ed è stato riavviato. Le app aperte sono state chiuse; il lavoro non salvato potrebbe essere andato perso.",
+        off: "Android ha smesso di funzionare più volte in poco tempo e ora è spento. Si riavvierà quando aprirai un'app.",
+        not_started: "«%s» non si è avviata, nemmeno al secondo tentativo. Se succede di nuovo, riavvia AHL.",
     },
     Texts {
         language: "ja",
@@ -189,6 +217,10 @@ const ALL: &[Texts] = &[
         restore: "アプリとデータを復元しています…",
         cancel: "キャンセル",
         closed: "ドライバーはグラフィックカードを検出しますが、AHL のサンドボックス内では検出できません。デバイスファイル (%s) が不足しています。~/.config/ahl/gpu-devices に 1 行に 1 つずつ書き、AHL をもう一度起動してください。",
+        services: "Android のサービスが起動しませんでした。詳細: %s",
+        again: "Android が動作を停止したため、再起動しました。開いていたアプリは閉じられ、保存していない作業は失われた可能性があります。",
+        off: "Android が短時間に何度も動作を停止したため、現在は終了しています。アプリを開くと再び起動します。",
+        not_started: "「%s」を起動できませんでした。2 回試しても起動しませんでした。また起こる場合は AHL を再起動してください。",
     },
     Texts {
         language: "nl",
@@ -208,6 +240,10 @@ const ALL: &[Texts] = &[
         restore: "Apps en gegevens worden teruggezet …",
         cancel: "Annuleren",
         closed: "Het stuurprogramma vindt je grafische kaart, maar niet in de sandbox van AHL: er ontbreekt een apparaatbestand (%s). Zet het in ~/.config/ahl/gpu-devices, één per regel, en start AHL opnieuw.",
+        services: "De Android-diensten zijn niet gestart. De details staan in %s",
+        again: "Android werkte niet meer en is opnieuw gestart. De geopende apps zijn gesloten; niet-opgeslagen werk kan verloren zijn.",
+        off: "Android werkte in korte tijd meerdere keren niet meer en is nu uit. Het start weer wanneer je een app opent.",
+        not_started: "‘%s’ is niet gestart, ook niet bij de tweede poging. Start AHL opnieuw als dit weer gebeurt.",
     },
     Texts {
         language: "pl",
@@ -227,6 +263,10 @@ const ALL: &[Texts] = &[
         restore: "Przywracanie aplikacji i danych …",
         cancel: "Anuluj",
         closed: "Sterownik znajduje kartę graficzną, ale nie w piaskownicy AHL: brakuje mu pliku urządzenia (%s). Wpisz go do ~/.config/ahl/gpu-devices, po jednym w wierszu, i uruchom AHL ponownie.",
+        services: "Usługi Androida nie uruchomiły się. Szczegóły są w pliku %s",
+        again: "Android przestał działać i został uruchomiony ponownie. Otwarte aplikacje zostały zamknięte; niezapisana praca mogła zostać utracona.",
+        off: "Android w krótkim czasie kilka razy przestał działać i jest teraz wyłączony. Uruchomi się ponownie, gdy otworzysz aplikację.",
+        not_started: "Aplikacja „%s” nie uruchomiła się, także za drugim razem. Jeśli to się powtórzy, uruchom AHL ponownie.",
     },
     Texts {
         language: "pt",
@@ -246,6 +286,10 @@ const ALL: &[Texts] = &[
         restore: "Restaurando os apps e dados …",
         cancel: "Cancelar",
         closed: "O driver encontra sua placa de vídeo, mas não na sandbox do AHL: falta um arquivo de dispositivo (%s). Escreva-o em ~/.config/ahl/gpu-devices, um por linha, e inicie o AHL novamente.",
+        services: "Os serviços do Android não foram iniciados. Os detalhes estão em %s",
+        again: "O Android parou de funcionar e foi reiniciado. Os aplicativos abertos foram fechados; o trabalho não salvo pode ter sido perdido.",
+        off: "O Android parou de funcionar várias vezes em pouco tempo e agora está desligado. Ele volta a iniciar quando você abrir um aplicativo.",
+        not_started: "“%s” não iniciou, nem na segunda tentativa. Se isso acontecer de novo, reinicie o AHL.",
     },
     Texts {
         language: "ru",
@@ -265,6 +309,10 @@ const ALL: &[Texts] = &[
         restore: "Восстановление приложений и данных …",
         cancel: "Отмена",
         closed: "Драйвер находит вашу видеокарту, но не в песочнице AHL: ему не хватает файла устройства (%s). Впишите его в ~/.config/ahl/gpu-devices, по одному в строке, и запустите AHL снова.",
+        services: "Службы Android не запустились. Подробности в файле %s",
+        again: "Android перестал работать и был запущен заново. Открытые приложения закрыты; несохранённая работа могла быть потеряна.",
+        off: "Android несколько раз за короткое время перестал работать и сейчас выключен. Он запустится снова, когда вы откроете приложение.",
+        not_started: "Приложение «%s» не запустилось, в том числе со второй попытки. Если это повторится, перезапустите AHL.",
     },
     Texts {
         language: "uk",
@@ -284,6 +332,10 @@ const ALL: &[Texts] = &[
         restore: "Відновлення застосунків і даних …",
         cancel: "Скасувати",
         closed: "Драйвер знаходить вашу відеокарту, але не в пісочниці AHL: йому бракує файлу пристрою (%s). Впишіть його в ~/.config/ahl/gpu-devices, по одному в рядку, і запустіть AHL знову.",
+        services: "Служби Android не запустилися. Подробиці у файлі %s",
+        again: "Android перестав працювати, і його запущено знову. Відкриті застосунки закрито; незбережену роботу могло бути втрачено.",
+        off: "Android кілька разів за короткий час перестав працювати і зараз вимкнений. Він запуститься знову, коли ви відкриєте застосунок.",
+        not_started: "Застосунок «%s» не запустився, навіть з другої спроби. Якщо це повториться, перезапустіть AHL.",
     },
     Texts {
         language: "zh",
@@ -303,6 +355,10 @@ const ALL: &[Texts] = &[
         restore: "正在恢复应用和数据…",
         cancel: "取消",
         closed: "驱动能找到您的显卡,但在 AHL 的沙盒中找不到:缺少设备文件(%s)。请将其写入 ~/.config/ahl/gpu-devices,每行一个,然后重新启动 AHL。",
+        services: "Android 服务未能启动。详情见 %s",
+        again: "Android 停止了运行，现已重新启动。之前打开的应用已关闭，其中未保存的内容可能已丢失。",
+        off: "Android 在短时间内多次停止运行，现已关闭。打开应用时会重新启动。",
+        not_started: "“%s”未能启动，第二次尝试也没有成功。如果再次发生，请重新启动 AHL。",
     },
 ];
 
@@ -336,13 +392,76 @@ mod tests {
     #[test]
     fn each_value_has_its_place() {
         for t in ALL {
-            for text in [t.programs, t.glibc, t.userns, t.fuse, t.removed_file, t.closed] {
+            for text in [t.programs, t.glibc, t.userns, t.fuse, t.removed_file, t.closed, t.services, t.not_started] {
                 assert_eq!(text.matches("%s").count(), 1, "{}: {text}", t.language);
             }
-            for text in [t.failed, t.allow, t.allow_do, t.vulkan, t.removed, t.updated, t.restart_do, t.backup, t.restore, t.cancel] {
+            for text in [t.failed, t.allow, t.allow_do, t.vulkan, t.removed, t.updated, t.restart_do, t.backup, t.restore, t.cancel, t.again, t.off] {
                 assert!(!text.is_empty() && !text.contains('%'), "{}: {text}", t.language);
             }
         }
         assert_eq!(with("%s startet", "100 %s"), "100 %s startet");
+    }
+
+    /// The word by which a German text addresses its reader. "Sie" for a thing begins a sentence and has a verb in the singular.
+    fn address(text: &str) -> Option<&str> {
+        const ASKED: &str = "Achte Aktualisiere Berühre Bestätige Bewahre Drücke Erlaube Gehe Gib Halte Installiere Klicke Lösche Nimm Öffne Probiere \
+            Prüfe Schaffe Schalte Schreibe Sei Starte Tippe Trage Versuche Wähle Warte Ziehe";
+        const YOU: &str = "du dich dir dein deine deinem deinen deiner deines euch euer eure eurem euren eurer eures";
+        let mut words = text.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).peekable();
+        while let Some(w) = words.next() {
+            let before = &text[..w.as_ptr() as usize - text.as_ptr() as usize];
+            let before = before.trim_end_matches(|c: char| c.is_whitespace() || "„«\"(".contains(c));
+            let begins = before.is_empty() || before.ends_with(['.', '!', '?', ':', '…']);
+            let small = w.to_lowercase();
+            let found = match w {
+                "Sie" => !begins || words.peek().is_some_and(|v| v.ends_with("en") || *v == "sind"),
+                "Ihr" | "Ihre" | "Ihrem" | "Ihren" | "Ihrer" | "Ihres" | "Ihnen" => true,
+                _ => begins && ASKED.split_whitespace().any(|a| a == w),
+            };
+            if found || YOU.split(' ').any(|y| y == small) {
+                return Some(w);
+            }
+        }
+        None
+    }
+
+    /// The German of the messages, of AHL's own apps and of AHL Settings (its folder as for make-ahl: AHL_SETTINGS, or beside this one).
+    #[test]
+    fn german_addresses_nobody() {
+        for (text, word) in [
+            ("Bitte prüfen Sie es", "Sie"),
+            ("Sie können es löschen", "Sie"),
+            ("Fertig. Ihre Apps", "Ihre"),
+            ("was es über Sie weiss", "Sie"),
+            ("mit deinem Passwort", "deinem"),
+            ("Fehlt: Trage es ein", "Trage"),
+            ("„Du", "Du"),
+        ] {
+            assert_eq!(address(text), Some(word), "{text}");
+        }
+        for text in
+            ["Datei sicher aufbewahren: Sie enthält alle Daten.", "Apps und ihre Daten; sie bleiben", "Bitte warten", "Ihm fehlt eine Datei", "Suche läuft…"]
+        {
+            assert_eq!(address(text), None, "{text}");
+        }
+        let german = ALL.iter().find(|t| t.language == "de").unwrap();
+        let shown = format!("{german:?}"); // each text in quotes: one added later is among them
+        let mut texts: Vec<(String, String)> = shown.split('"').skip(1).step_by(2).map(|t| ("texts.rs".into(), t.into())).collect();
+        let tree = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let settings = env::var_os("AHL_SETTINGS").map_or_else(|| tree.join("../settings"), Into::into).join("app/src/main/res");
+        let own = tree.join("aosp/vendor/ahl");
+        let mut files = vec![own.join("desktopfiles/res/values-de/ahl_strings.xml"), own.join("overlay/frameworks/base/core/res/res/values-de/strings.xml")];
+        if settings.is_dir() {
+            files.extend(["values-de", "values-de-rCH"].map(|d| settings.join(d).join("strings.xml")));
+        } else {
+            eprintln!("{} is not there: AHL Settings' texts are not looked at", settings.display());
+        }
+        for f in files {
+            let xml = std::fs::read_to_string(&f).unwrap_or_else(|e| panic!("{}: {e}", f.display())).replace("\\n", "\n");
+            let elements: String = xml.split("-->").filter_map(|p| p.split("<!--").next()).collect();
+            texts.extend(elements.split('>').filter_map(|p| p.split('<').next()).map(|t| (f.display().to_string(), t.to_owned())));
+        }
+        let found: Vec<String> = texts.iter().filter_map(|(f, t)| Some(format!("{f}: \"{}\" in: {t}", address(t)?))).collect();
+        assert!(found.is_empty(), "{}", found.join("\n"));
     }
 }

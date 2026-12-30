@@ -367,7 +367,7 @@ absent system/system_ext/apex/com.android.vndk.* for vendor code of older releas
 without com.android.tethering bin/ot-daemon,etc/ot-daemon.*rc Thread networks: no radio for them
 without com.android.devicelock priv-app/* a lender's lock of the device
 without com.android.ondevicepersonalization priv-app/*,app/*,lib64/* advertising that learns on the device
-without com.android.rkpd priv-app/* attestation keys from the maker's server: the software KeyMint has none
+without com.android.rkpd priv-app/* attestation keys from the maker's server: the software KeyMint has those published with AOSP
 without com.android.os.statsd bin/statsd,etc/*.rc statistics for the maker: the daemon does not run
 without com.android.uwb lib64/libuwb_uci_jni_rust.so no ultra wideband chip
 without com.android.uprobestats bin/*,etc/init.rc,etc/bpf,lib64/libbpf_trimmed_uprobestats.so statistics through eBPF programs, which no unprivileged world loads

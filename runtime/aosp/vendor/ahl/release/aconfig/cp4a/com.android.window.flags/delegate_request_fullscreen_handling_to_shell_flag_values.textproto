@@ -1,0 +1,7 @@
+# Without SystemUI's shell nobody would carry out Activity.requestFullscreenMode: WindowManager does it itself, as before
+flag_value {
+  package: "com.android.window.flags"
+  name: "delegate_request_fullscreen_handling_to_shell"
+  state: DISABLED
+  permission: READ_ONLY
+}

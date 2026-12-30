@@ -439,7 +439,8 @@ public class Main extends Activity {
         AdvertisingSetCallback cb = new AdvertisingSetCallback() {
             @Override public void onAdvertisingSetStarted(AdvertisingSet set, int tx, int status) {
                 log("advset started " + status + " tx " + tx + " set " + (set != null));
-                if (set != null) set.setAdvertisingData(new AdvertiseData.Builder().addServiceData(new ParcelUuid(HEART), new byte[] {5}).build());
+                // two at once: the second overtakes the first at BlueZ, each has its answer
+                if (set != null) for (byte b : new byte[] {4, 5}) set.setAdvertisingData(new AdvertiseData.Builder().addServiceData(new ParcelUuid(HEART), new byte[] {b}).build());
             }
             @Override public void onAdvertisingDataSet(AdvertisingSet set, int status) { log("advset data " + status); }
             @Override public void onAdvertisingEnabled(AdvertisingSet set, boolean enable, int status) { log("advset enabled " + enable + " " + status); q.offer("end"); }
@@ -452,7 +453,9 @@ public class Main extends Activity {
     }
     /** Another app's server: answers and notifies for a second under numbers that are not its own */
     void serverOther() throws Exception {
-        BluetoothGattServer o = bm.openGattServer(this, new BluetoothGattServerCallback() {});
+        BluetoothGattServer o = bm.openGattServer(this, new BluetoothGattServerCallback() {
+            @Override public void onConnectionStateChange(BluetoothDevice d, int status, int state) { log("other server state " + d.getAddress() + " " + state); }
+        });
         BluetoothDevice d = ad.getRemoteDevice(LE);
         BluetoothGattService s = new BluetoothGattService(OWN, BluetoothGattService.SERVICE_TYPE_PRIMARY);
         BluetoothGattCharacteristic c = new BluetoothGattCharacteristic(OWN_CHAR, BluetoothGattCharacteristic.PROPERTY_NOTIFY, 0);

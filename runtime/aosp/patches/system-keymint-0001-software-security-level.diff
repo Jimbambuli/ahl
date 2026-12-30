@@ -1,0 +1,136 @@
+keymint ta: the security level SOFTWARE, and keys from before it
+
+A KeyMint that is a plain process states SOFTWARE. Two things keep the TA from doing so:
+
+- Attestations: the characteristics of KeyMint and of Keystore are both "software
+  enforced" then and the second list replaced the first; they are one list now. And
+  software cannot vouch for the root of trust, so there is none.
+- Existing keys: the level is part of a keyblob (its characteristics, which the blob's
+  encryption is bound to). At another level all keys made before, the screen lock's among
+  them, are "invalid". With the new setting previous_security_level a blob of that level
+  is answered with KEY_REQUIRES_UPGRADE and upgradeKey moves it to the current one, the
+  way every key takes to a new patch level: keystore2 stores the new blob in one
+  transaction, and until then the old one stays valid.
+
+The setting is off by default; a TA that states another level behaves as before.
+
+diff --git a/ta/src/cert.rs b/ta/src/cert.rs
+--- a/ta/src/cert.rs
++++ b/ta/src/cert.rs
+@@ -349,7 +349,8 @@ pub(crate) fn attestation_extension<'a>(
+         hw_chars,
+         hw_params,
+         attestation_ids,
+-        Some(RootOfTrust::from(boot_info)),
++        // Software cannot vouch for the root of trust.
++        (security_level != keymint::SecurityLevel::Software).then(|| RootOfTrust::from(boot_info)),
+         None,
+         &[],
+     )?;
+diff --git a/ta/src/keys.rs b/ta/src/keys.rs
+--- a/ta/src/keys.rs
++++ b/ta/src/keys.rs
+@@ -73,6 +73,15 @@ pub struct SecureKeyWrapper<'a> {
+ 
+ const SECURE_KEY_WRAPPER_VERSION: i32 = 0;
+ 
++/// All of a key's characteristics as those of the security level `SOFTWARE`.
++fn software_characteristics(chars: &[KeyCharacteristics]) -> Result<KeyCharacteristics, Error> {
++    let mut authorizations = Vec::new();
++    for param in chars.iter().flat_map(|c| &c.authorizations) {
++        authorizations.try_push(param.clone())?;
++    }
++    Ok(KeyCharacteristics { security_level: SecurityLevel::Software, authorizations })
++}
++
+ /// Contents of key description.
+ ///
+ /// ```asn1
+@@ -175,6 +184,14 @@ impl crate::KeyMintTa {
+             if let Some(SigningInfo { attestation_info: Some((challenge, app_id)), .. }) = &info {
+                 let unique_id = self.calculate_unique_id(app_id, params)?;
+                 let boot_info = self.boot_info_hashed_key()?;
++                // An attestation has one list for what software enforces, KeyMint's or Keystore's.
++                let software_chars;
++                let attested_chars = if self.hw_info.security_level == SecurityLevel::Software {
++                    software_chars = [software_characteristics(chars)?];
++                    &software_chars[..]
++                } else {
++                    chars
++                };
+                 let attest_ext = cert::attestation_extension(
+                     self.aidl_version as i32,
+                     challenge,
+@@ -182,7 +199,7 @@ impl crate::KeyMintTa {
+                     self.hw_info.security_level,
+                     id_info.as_ref().map(|v| v.borrow()),
+                     params,
+-                    chars,
++                    attested_chars,
+                     &unique_id,
+                     &boot_info,
+                     &self.additional_attestation_info,
+@@ -768,6 +785,10 @@ impl crate::KeyMintTa {
+         }
+ 
+         for chars in &mut keyblob.characteristics {
++            if self.at_previous_level(chars) {
++                chars.security_level = self.hw_info.security_level;
++                modified = true;
++            }
+             if chars.security_level != self.hw_info.security_level {
+                 continue;
+             }
+diff --git a/ta/src/lib.rs b/ta/src/lib.rs
+--- a/ta/src/lib.rs
++++ b/ta/src/lib.rs
+@@ -133,6 +133,9 @@ pub struct KeyMintTa {
+     /// Versions of the HAL that this TA can be requested to act as.
+     allowed_aidl_versions: Box<[KeyMintHalVersion]>,
+ 
++    /// Security level this TA stated before, which keyblobs made then have.
++    previous_security_level: Option<SecurityLevel>,
++
+     /**
+      * State that is set after the TA starts, but latched thereafter.
+      */
+@@ -325,6 +328,9 @@ pub struct Config {
+     pub max_operations: Option<usize>,
+     /// Allowed AIDL versions.
+     pub allowed_aidl_versions: Vec<KeyMintHalVersion>,
++    /// Security level this TA stated before, if it was another one: keyblobs with characteristics
++    /// at that level require an upgrade, which moves them to the current level.
++    pub previous_security_level: Option<SecurityLevel>,
+ }
+ 
+ impl KeyMintTa {
+@@ -368,6 +374,7 @@ impl KeyMintTa {
+             rpc_info,
+             aidl_version: KEYMINT_CURRENT_VERSION,
+             allowed_aidl_versions: config.allowed_aidl_versions.into(),
++            previous_security_level: config.previous_security_level,
+             boot_info: None,
+             rot_data: None,
+             hal_info: None,
+@@ -482,6 +489,9 @@ impl KeyMintTa {
+         if kek_context_is_outdated {
+             return Err(km_err!(KeyRequiresUpgrade, "KEK context outdated, request upgrade"));
+         }
++        if keyblob.characteristics.iter().any(|c| self.at_previous_level(c)) {
++            return Err(km_err!(KeyRequiresUpgrade, "keyblob of the previous security level"));
++        }
+ 
+         // Check all of the patchlevels and versions to see if key upgrade is required.
+         fn check(v: &u32, curr: u32, name: &str) -> Result<(), Error> {
+@@ -553,6 +563,11 @@ impl KeyMintTa {
+         Ok((keyblob, slot))
+     }
+ 
++    /// Whether these characteristics are at the security level this TA stated before.
++    fn at_previous_level(&self, chars: &KeyCharacteristics) -> bool {
++        self.previous_security_level == Some(chars.security_level)
++    }
++
+     /// Generate a unique identifier for a keyblob.
+     fn key_id(&self, keyblob: &[u8]) -> Result<KeyId, Error> {
+         let mut hmac_op =

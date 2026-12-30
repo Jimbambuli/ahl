@@ -227,7 +227,8 @@ public:
         if (id == kTouch) return InputDeviceClass::TOUCH;
         if (id == kGestures || id == kTouchScreen)
             return ftl::Flags<InputDeviceClass>(InputDeviceClass::TOUCH) | InputDeviceClass::TOUCH_MT;
-        if (id == kRelative) return InputDeviceClass::CURSOR;
+        // a desktop's mouse is plugged in: Chromium takes no built-in one for real and tells pages there is no hover
+        if (id == kRelative) return ftl::Flags<InputDeviceClass>(InputDeviceClass::CURSOR) | InputDeviceClass::EXTERNAL;
         if (id == kKeyboard) return ftl::Flags<InputDeviceClass>(InputDeviceClass::KEYBOARD) | InputDeviceClass::ALPHAKEY;
         if (id == kVirtual)
             return ftl::Flags<InputDeviceClass>(InputDeviceClass::KEYBOARD) | InputDeviceClass::ALPHAKEY | InputDeviceClass::DPAD |
@@ -328,17 +329,18 @@ public:
             return events;
         }
         if (takeControllers(events)) return events;
-        pollfd p[3] = {{mWake.get(), POLLIN, 0}, {mListen.get(), POLLIN, 0}, {mClient.get(), POLLIN, 0}};
-        if (poll(p, mClient.ok() ? 3 : 2, timeoutMillis) <= 0) return events;
+        const bool bridge = mClient.ok();   // the next bridge waits at the socket until the end of this one is read
+        pollfd p[2] = {{mWake.get(), POLLIN, 0}, {bridge ? mClient.get() : mListen.get(), POLLIN, 0}};
+        if (poll(p, 2, timeoutMillis) <= 0) return events;
         if (p[0].revents) { uint64_t v; (void)read(mWake.get(), &v, sizeof(v)); }
-        if (p[1].revents & POLLIN) {
+        if (!bridge && (p[1].revents & POLLIN)) {
             std::scoped_lock l(mClientLock);
             mClient.reset(accept4(mListen.get(), nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK));
             LOG(INFO) << "event hub source: the bridge connected";
             sendPointerLocked();
             if (mCapture != 0) sendCaptureLocked();
         }
-        if (mClient.ok() && (p[2].revents & (POLLIN | POLLHUP))) {
+        if (bridge && (p[1].revents & (POLLIN | POLLHUP))) {
             WireEvent w[64];
             iovec v{.iov_base = w, .iov_len = sizeof(w)};
             alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))] = {};
@@ -356,6 +358,10 @@ public:
                 std::scoped_lock l(mClientLock);
                 mClient.reset();
                 mWindow.clear();
+                {
+                    std::scoped_lock lock(mLock);
+                    mToolThere = false;
+                }
                 seatFocus(false);   // with it the seat
                 keysLeft(events, systemTime(SYSTEM_TIME_MONOTONIC));
                 touchScreen(events, false, systemTime(SYSTEM_TIME_MONOTONIC));
@@ -377,6 +383,14 @@ public:
                 if (w[i].type == EV_KEY && w[i].device == kKeyboard) {
                     std::scoped_lock l(mLock);
                     if (w[i].value) mDown.insert(w[i].code); else mDown.erase(w[i].code);
+                }
+                if (w[i].type == EV_KEY && w[i].device == kTouch && w[i].code == BTN_TOOL_MOUSE) {
+                    std::scoped_lock l(mLock);
+                    mToolThere = w[i].value != 0;
+                }
+                if (w[i].type == EV_ABS && w[i].device == kTouch) {
+                    std::scoped_lock l(mLock);
+                    mToolAt[w[i].code] = w[i].value;
                 }
                 events.push_back({.when = w[i].when, .readTime = read, .deviceId = w[i].device, .type = w[i].type,
                                   .code = w[i].code, .value = w[i].value});
@@ -420,7 +434,8 @@ public:
     int32_t getScanCodeState(RawDeviceId id, int32_t scanCode) const override {
         if (evdev(id)) return mEvdev->getScanCodeState(id - kEvdev, scanCode);
         std::scoped_lock l(mLock);
-        return id == kKeyboard && mDown.count(scanCode) ? AKEY_STATE_DOWN : AKEY_STATE_UP;
+        if (id == kKeyboard) return mDown.count(scanCode) ? AKEY_STATE_DOWN : AKEY_STATE_UP;
+        return id == kTouch && scanCode == BTN_TOOL_MOUSE && mToolThere ? AKEY_STATE_DOWN : AKEY_STATE_UP;
     }
     int32_t getKeyCodeState(RawDeviceId id, int32_t keyCode) const override {
         if (evdev(id)) return mEvdev->getKeyCodeState(id - kEvdev, keyCode);
@@ -436,6 +451,10 @@ public:
     std::optional<int32_t> getAbsoluteAxisValue(RawDeviceId id, int32_t axis) const override {
         if (evdev(id)) return mEvdev->getAbsoluteAxisValue(id - kEvdev, axis);
         if ((id == kGestures || id == kTouchScreen) && axis == ABS_MT_SLOT) return 0;   // (the reader's state at its start: slot 0, no finger)
+        if (id == kTouch) {
+            std::scoped_lock l(mLock);
+            if (const auto at = mToolAt.find(axis); at != mToolAt.end()) return at->second;
+        }
         return std::nullopt;
     }
     base::Result<std::vector<int32_t>> getMtSlotValues(RawDeviceId id, int32_t axis, size_t slotCount) const override {
@@ -717,7 +736,8 @@ private:
 
     // The character map of the desktop's layout in use: Android's Generic.kcm (the keys' behavior beside their characters:
     // fallbacks, numbers, the numeric keypad) under an overlay of what the layout types where that differs from it, as an
-    // overlay of Android's keyboard layouts is made (map key for a letter or AltGr the layout puts on another key; per key its
+    // overlay of Android's keyboard layouts is made (map key for a letter, AltGr or an editing key the layout puts on another key,
+    // as the screen keyboards of wlroots' desktops put BackSpace on a key Android does not know; per key its
     // characters with Shift, Caps Lock, AltGr (ralt) and Shift+AltGr; a dead key as its combining accent). Loaded under
     // kDesktopKeymap and the layout's name.
     std::shared_ptr<KeyCharacterMap> desktopMap() {
@@ -755,6 +775,11 @@ private:
             int32_t moved = keyCode;   // the key the layout makes of it
             if (first >= XKB_KEY_a && first <= XKB_KEY_z) moved = AKEYCODE_A + static_cast<int32_t>(first - XKB_KEY_a);
             if (first == XKB_KEY_ISO_Level3_Shift) moved = AKEYCODE_ALT_RIGHT;
+            const int32_t editing = editingKey(syms[0]);
+            if (editing != AKEYCODE_UNKNOWN) {   // it types nothing: Generic.kcm's behavior, on any number of keys
+                if (editing != keyCode) maps += base::StringPrintf("map key %d %s\n", e, InputEventLookup::getLabelByKeyCode(editing)->data());
+                continue;
+            }
             if (moved == AKEYCODE_UNKNOWN || done.count(moved)) continue;
             const std::optional<std::string_view> label = InputEventLookup::getLabelByKeyCode(moved);
             if (!label) continue;
@@ -802,6 +827,21 @@ private:
         LOG(INFO) << "event hub source: the desktop's keymap, layout " << mGroup << " \"" << (name != nullptr ? name : "")
                   << "\": " << count << " keys of its own";
         return *generic;
+    }
+    // Android's key for a keysym that edits or moves the cursor instead of typing
+    static int32_t editingKey(xkb_keysym_t ks) {
+        switch (ks) {
+            case XKB_KEY_BackSpace: return AKEYCODE_DEL;
+            case XKB_KEY_Delete: return AKEYCODE_FORWARD_DEL;
+            case XKB_KEY_Return: return AKEYCODE_ENTER;
+            case XKB_KEY_Tab: return AKEYCODE_TAB;
+            case XKB_KEY_Escape: return AKEYCODE_ESCAPE;
+            case XKB_KEY_Left: return AKEYCODE_DPAD_LEFT;
+            case XKB_KEY_Right: return AKEYCODE_DPAD_RIGHT;
+            case XKB_KEY_Up: return AKEYCODE_DPAD_UP;
+            case XKB_KEY_Down: return AKEYCODE_DPAD_DOWN;
+        }
+        return AKEYCODE_UNKNOWN;
     }
     xkb_mod_mask_t modMask(const char* name) const {
         const xkb_mod_index_t i = xkb_keymap_mod_get_index(mKeymap, name);
@@ -892,6 +932,10 @@ private:
     std::shared_ptr<KeyCharacterMap> mDesktopMap;   // (mLock)
     mutable std::mutex mLock;
     std::set<int32_t> mDown;   // scan codes of keys held
+    // The mouse tool over a window and where it is: a reset reader asks for them as for the kernel's state (Android's display
+    // slept below it). Not its buttons: as AOSP's mouse, one held through a reset presses again only once let go
+    bool mToolThere = false;
+    std::map<int32_t, int32_t> mToolAt;
     std::unique_ptr<EventHub> mEvdev;   // AOSP's, on /dev/input
     mutable std::mutex mEvdevLock;
     std::set<RawDeviceId> mControllers;   // its devices the reader has (EventHub's ids)

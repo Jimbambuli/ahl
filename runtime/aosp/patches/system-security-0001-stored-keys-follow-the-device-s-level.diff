@@ -1,0 +1,54 @@
+keystore2: the security level of stored keys follows the device's
+
+keystore2 keeps the characteristics of a key in its database too, each with its security
+level, and answers an app's questions about a key (KeyInfo) from there without asking
+KeyMint. A KeyMint that states SOFTWARE now and TRUSTED_ENVIRONMENT before would have the
+keys made before go on claiming hardware, also once their blobs are upgraded.
+
+The device behind the level TRUSTED_ENVIRONMENT may state SOFTWARE (KeyMintDevice::
+security_level). If it does, keystore2 brings the stored parameters to that level when it
+connects to the device, before it serves anyone: one transaction, which finds nothing to
+do at later starts. Keys, aliases, owners and blobs are not touched.
+
+diff --git a/keystore2/src/database.rs b/keystore2/src/database.rs
+--- a/keystore2/src/database.rs
++++ b/keystore2/src/database.rs
+@@ -1871,6 +1871,21 @@ impl KeystoreDB {
+         Ok(())
+     }
+ 
++    /// Make `to` the security level of all key parameters that are at `from`.
++    pub fn restate_security_level(&mut self, from: SecurityLevel, to: SecurityLevel) -> Result<()> {
++        let _wp = wd::watch("KeystoreDB::restate_security_level");
++
++        self.with_transaction(Immediate("TX_restate_security_level"), |tx| {
++            tx.execute(
++                "UPDATE persistent.keyparameter SET security_level = ? WHERE security_level = ?;",
++                params![to.0, from.0],
++            )
++            .map(|_| ())
++            .context(ks_err!("Failed to update key parameters."))
++            .no_gc()
++        })
++    }
++
+     /// Insert a set of key entry specific metadata into the database.
+     #[cfg(test)]
+     fn insert_key_metadata(&mut self, key_id: &KeyIdGuard, metadata: &KeyMetaData) -> Result<()> {
+diff --git a/keystore2/src/security_level.rs b/keystore2/src/security_level.rs
+--- a/keystore2/src/security_level.rs
++++ b/keystore2/src/security_level.rs
+@@ -106,6 +106,13 @@ impl KeystoreSecurityLevel {
+     ) -> Result<(Strong<dyn IKeystoreSecurityLevel>, Uuid)> {
+         let (dev, hw_info, km_uuid) = get_keymint_device(&security_level)
+             .context(ks_err!("KeystoreSecurityLevel::new_native_binder."))?;
++        if hw_info.securityLevel != security_level {
++            // Keys may be from a time when the device stated the level it is addressed by.
++            DB.with(|db| {
++                db.borrow_mut().restate_security_level(security_level, hw_info.securityLevel)
++            })
++            .unwrap_or_else(|e| error!("Failed to restate the security level of keys: {e:?}"));
++        }
+         let result = BnKeystoreSecurityLevel::new_binder(
+             Self {
+                 security_level,

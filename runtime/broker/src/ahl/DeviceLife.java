@@ -38,6 +38,7 @@ final class DeviceLife {
             if (now == old) return;
             if (now == 0) using.remove(pid); else using.put(pid, now);
             usedAt = SystemClock.elapsedRealtime();
+            if (now != 0) DesktopIdle.apps(true);
         }
         @Override public void onProcessStarted(int pid, int uid, int packageUid, String pkg, String process) { }   // (for a job or an alarm, too: no open app)
         @Override public void onForegroundActivitiesChanged(int pid, int uid, boolean shown) { set(pid, 1, shown); }
@@ -48,6 +49,10 @@ final class DeviceLife {
     static void start() throws android.os.RemoteException {
         TIMER.scheduleWithFixedDelay(DeviceLife::check, POLL_MS, POLL_MS, TimeUnit.MILLISECONDS);
         ActivityManager.getService().registerProcessObserver(new Uses());
+        // an app opens: known before its process is there
+        android.app.ActivityTaskManager.getService().registerTaskStackListener(new android.app.TaskStackListener() {
+            @Override public void onTaskCreated(int id, android.content.ComponentName c) { DesktopIdle.apps(true); }
+        });
     }
 
     private static void check() {
@@ -62,6 +67,7 @@ final class DeviceLife {
             found = s.reasons;
             DesktopBuffers.apps(found.stream().anyMatch(r -> r.kind.equals("open") || r.kind.equals("service")));
             String user = s.log(false);
+            DesktopIdle.apps(!user.isEmpty());
             reason = !user.isEmpty() || update ? user : always ? "always (" + (DesktopDisplay.HEADLESS != null ? "ahl headless" : "AHL Settings") + ")" : s.log(true);
             Autostart.set(boot, AppConfig.boot(), false);
         } catch (Throwable e) {
@@ -76,7 +82,8 @@ final class DeviceLife {
         else {
             long wait = Long.parseLong(keep) * 1000;
             quietSince = quietSince == 0 && wait != 0 ? now : Math.max(quietSince, usedAt);   // (0: with the last app)
-            if (now - quietSince >= Math.max(wait, HANDOVER_MS)) end(false);
+            long over = now - quietSince - Math.max(wait, HANDOVER_MS);
+            if (over >= 0 && (over >= COMPILE_MS || !compiles())) end(false);
         }
         if (!ending && found != null) DesktopTray.state(found);
     }
@@ -244,6 +251,30 @@ final class DeviceLife {
         }
         return pkgs;
     }
+    /** ART Service's background dexopt runs (BackgroundDexoptJob, a job of the system's): the world ends when its pass has, or after the time JobScheduler itself grants a job at least (RUNTIME_MIN_GUARANTEE_MS). What is
+     *  left then the next pass does: an app with its code is not compiled again. */
+    private static boolean compiles() {
+        try {
+            byte[] b = dumpBytes("jobscheduler", "--proto");
+            Proto top = new Proto(b, 0, b.length);
+            while (top.next()) {
+                if (top.field != 3 || top.wire != 2) { top.skip(); continue; }
+                Proto job = top.message();
+                long uid = 0, id = 0; boolean active = false;
+                while (job.next()) {
+                    if (job.field == 6 && job.wire == 0) active = job.varint() != 0;
+                    else if (job.field == 1 && job.wire == 2) {
+                        Proto i = job.message();
+                        while (i.next()) if (i.wire != 0) i.skip(); else if (i.field == 1) uid = i.varint(); else if (i.field == 2) id = i.varint(); else i.skip();
+                    } else job.skip();
+                }
+                if (active && uid == android.os.Process.SYSTEM_UID && id == DEXOPT_JOB) return true;
+            }
+        } catch (Exception e) { D.warn("broker: the background dexopt: " + e); }
+        return false;
+    }
+    private static final int DEXOPT_JOB = 27873780;
+    private static final long COMPILE_MS = 10 * 60_000;
     private static final long FOREGROUND_JOB = 1 << 5 | 1 << 0;   // JobInfo.FLAG_USER_INITIATED, FLAG_WILL_BE_FOREGROUND (hidden)
 
     private static byte[] dumpBytes(String name, String... args) throws Exception {
@@ -302,6 +333,11 @@ final class DeviceLife {
         } catch (InterruptedException e) { }
         endCommands();
         DesktopBridge.stop();
+        // (a thread of its own: a start under way may hold the zygotes' lock)
+        Thread a = new Thread(SystemZygote.AppZygote::endWithWorld, "broker ends apps");
+        a.setDaemon(true);
+        a.start();
+        try { a.join(REST_MS / 2); } catch (InterruptedException e) { }
         Runtime.getRuntime().halt(0);
     }
     /** what ShutdownThread has written, without ActivityManager and windows */

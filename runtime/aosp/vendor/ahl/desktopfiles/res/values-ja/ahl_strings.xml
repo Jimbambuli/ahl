@@ -10,4 +10,6 @@
     <string name="key_password_not_confirmed">デスクトップのパスワードが確認されませんでした</string>
     <string name="key_try_again">再試行</string>
     <string name="pick_audio_not_in_library">このファイルはメディア ライブラリにありません。別のファイルを選択してください。</string>
+    <string name="open_desktop">デスクトップのアプリ</string>
+    <string name="mail_desktop">メール（デスクトップ）</string>
 </resources>

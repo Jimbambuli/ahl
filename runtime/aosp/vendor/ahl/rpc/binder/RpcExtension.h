@@ -293,7 +293,8 @@ struct RpcSessionExtension {
 
     // a server's session: the process that made it
     pid_t peerPid = -1;
-    binder::unique_fd peerPidFd;
+    binder::unique_fd peerPidFd; // with RpcSession::mMutex once others know the session, as ended
+    bool ended = false;
 
     uint32_t forkGeneration = 0; // in which the session was made
 

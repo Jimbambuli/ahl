@@ -47,6 +47,8 @@ step ctx                SystemServer.run (system context, SystemServiceManager, 
 step zygote             ZygoteProcess' socket /dev/socket/zygote: the app's process through AHL's app zygote (ahl.SystemZygote)
 #                       and /dev/socket/zygote_next: a process of native code alone, through the native zygote in the app's sandbox (ahl.NativeZygote)
 step art                ArtModuleServiceInitializer
+step watchdog           startBootstrapServices Watchdog: ends this process when its services block each other for 60 s, and the world starts anew;
+#                       setActivityController tells ahl of it before the end (`am monitor` takes that place until the next start)
 step compat             PlatformCompat, PlatformCompatNative, AppCompatCallbacks
 step fileintegrity      FileIntegrityService (an app's FileIntegrityManager)
 step installer          Installer
@@ -146,7 +148,6 @@ step artmanager         DexOptHelper.initializeArtManagerLocal
 step updatepackages     PackageManagerService.updatePackagesIfNeeded: ART Service's boot dexopt at the first start of
 #                       the world and at the first after an update of it (DexOptHelper: reasons first-boot, boot-after-ota; the
 #                       world's fingerprints, ahl world), by artd; the apps of read-only partitions have the build's code
-#                       (after an update pm.dexopt.boot-after-ota=skip: ahl.AppCode compiles beside the running world)
 step locksettings       LockSettingsService
 step devicepolicy       startOtherServices DevicePolicyManagerService
 step voiceinteraction   VoiceInteractionManagerService (Activity.isLocalVoiceInteractionSupported asks it without a check: an app got its
@@ -283,7 +284,8 @@ step ready              lock settings ready, the system context's configuration,
 #                       answers "not supported" (ro.tether.denied), sharing the network is the desktop's
 step boot               the first idle of the home activity (ActivityTaskSupervisor.checkFinishBootingLocked): stand-in, no home app
 step desktopidle        AHL: Android's display follows the desktop session (logind IdleHint/LockedHint/PrepareForSleep, org.freedesktop.ScreenSaver)
-#                       and keeps it awake while Android keeps its display on (portal Inhibit, org.freedesktop.ScreenSaver.Inhibit): ahl.DesktopIdle
+#                       and keeps it awake while Android keeps its display on (portal Inhibit, org.freedesktop.ScreenSaver.Inhibit): ahl.DesktopIdle;
+#                       the computer wakes for the next alarm clock, by a timer of the user's systemd (ahl.DesktopAlarm)
 step desktopkey         AHL: the desktop is the key of the screen lock: the Secret portal's secret, the lock set once, verified at the start and when the desktop unlocks
 step desktopstate       AHL: the desktop's time zone (timedated), dark theme (Settings portal color-scheme) and language, set through
 #                       TimeManager, UiModeManager and updatePersistentConfiguration as Settings sets them: ahl.DesktopState
@@ -338,7 +340,7 @@ absent DataLoaderManagerService,startIncrementalService incremental installation
 absent BinaryTransparencyService measures the system's binaries for the maker's statistics
 absent DeviceConfigInit takes the maker's flags from its server and restarts the device for them
 absent SignedConfigService configuration signed by the maker for its own packages
-absent RemoteProvisioningService the maker's server for attestation keys: the software KeyMint has none
+absent RemoteProvisioningService the maker's server for attestation keys: the software KeyMint has those published with AOSP
 absent startIStatsService,StatsPullAtomService,StatsBootstrapAtomService statistics for the maker: statsd does not run here (its socket drops what is sent: rust/world)
 absent startMemtrackProxyService,CachedDeviceStateService,BinderCallsStatsService,LooperStatsService,GraphicsStatsService,PowerStatsService statistics for the maker; without a power meter SystemHealthManager itself answers with no monitors
 absent DiskStatsService,RuntimeService,ProtoLogConfigurationServiceImpl a developer's dumps: no manager asks them
@@ -363,7 +365,6 @@ absent TvRemoteService,MediaQualityService only on a TV
 absent ThermalObserver,DisplayOffloadService,WearPowerService,HealthService,SystemStateDisplayService,WearConnectivityService,WearDisplayService,WearDebugService,WearTimeService,WearSettingsService,ModeManagerService,WearGestureService,WearInputService only on a watch
 absent CarServiceHelperService,IoTSystemService,ArcSystemHealthService,ArcPersistentDataBlockService only in a car, on an embedded device or in ChromeOS
 # What SystemServer calls beside the starts, and is not called here: "omits CALL,CALL reason" (tools/service-list.py checks both)
-omits Watchdog.pauseWatchingCurrentThread,Watchdog.resumeWatchingCurrentThread,Watchdog.registerSettingsObserver the Watchdog does not run: it would end the world after 60 s without an answer (open: whether it should)
 omits frozenBinderTransactionDetected,Binder.setTransactionCallback no process is frozen: the freezer needs a cgroup of its own
 omits Binder.setWarnOnBlocking,Binder.setGlobalInheritRt,BinderInternal.disableBackgroundScheduling,BinderInternal.setMaxThreads for the kernel's binder: the world's is libbinder's RPC
 omits setupSchedulerPolicies,Process.setThreadPriority thread groups and priorities the kernel refuses an unprivileged process
@@ -408,7 +409,7 @@ refused vold controlAliasingSpace,getAliasingState,abortIdleMaint,getStorageLife
 refused vold syncStorage,abortChanges,isCheckpointing,markBootAttempt,needsRollback,prepareCheckpoint,resetCheckpoint,restoreCheckpoint,restoreCheckpointPart,startCheckpoint,supportsBlockCheckpoint,supportsFileCheckpoint no checkpoints of /data (supportsCheckpoint: false)
 refused vold createUserStorageKeys,destroyDsuMetadataKey,destroyUserStorage,destroyUserStorageKeys,earlyBootEnded,fbeEnable,initUser0,lockCeStorage,onUserRemoved,setStorageBindingSeed,unlockCeStorage no file-based encryption, no further users
 refused vold incFsEnabled,mountIncFs,setIncFsMountOptions,unmountIncFs no incremental file system
-refused vold monitor,shutdown no process of vold to watch or to end; the caller logs it
+refused vold shutdown no process of vold to end; the caller logs it
 standin storaged android.os.IStoraged zero:onUserStarted,onUserStopped,getRecentPerf   no storaged (statistics of the flash's wear, dumpsys only): without the name
 #                       StorageManagerService asks for it every second, and its reset at the boot's end throws before it takes the user's unlock
 #                       again that it dropped (restoreSystemUnlockedUsers): the shared storage then stays "unmounted" for every app

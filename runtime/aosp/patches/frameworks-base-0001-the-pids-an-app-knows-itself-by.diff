@@ -14,7 +14,8 @@ vendor/ahl/pidnamespaces.
   app that asks about itself or about another process of its own.
 - Exit records keep the inner pid of a process, also over a restart (a file
   beside the records): an app's question finds them by it, other callers see
-  them as before.
+  them as before. The tracker only calls InnerPidsOfExits, which keeps them
+  (vendor/ahl/pidnamespaces).
 - SchedulingPolicyService and HintManagerService: the threads to schedule,
   also those of the app's other processes in the same namespace.
 - Accessibility: the interrogating pid, which the window's process compares
@@ -276,7 +277,7 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
              app = null;
          }
  
-+        if (pid > 0 && pid != MY_PID) mProcessList.mAppExitInfoTracker.noteInnerPid(pid);
++        if (pid > 0 && pid != MY_PID) mProcessList.mAppExitInfoTracker.mInnerPids.noteLiving(pid);
 +
          // It's possible that process called attachApplication before we got a chance to
          // update the internal state.
@@ -343,7 +344,7 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
      }
  
      @Override
-@@ -11513,21 +11559,25 @@ public class ActivityManagerService extends IActivityManager.Stub
+@@ -11513,20 +11559,26 @@ public class ActivityManagerService extends IActivityManager.Stub
          NativeTombstoneManager tombstoneService = LocalServices.getService(
                  NativeTombstoneManager.class);
  
@@ -369,12 +370,13 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
 -            tombstoneService.collectTombstones(results, callingUid, pid, maxNum);
 +                    packageName, callingUid, filterPid, limit, results);
 +            tombstoneService.collectTombstones(results, callingUid, filterPid, limit);
++        }
++        if (inner) {
++            results = mProcessList.mAppExitInfoTracker.mInnerPids.asSeenInside(results, pid, maxNum);
          }
-+        if (inner) results = mProcessList.mAppExitInfoTracker.asSeenInside(results, pid, maxNum);
  
          return new ParceledListSlice<ApplicationExitInfo>(results);
-     }
-@@ -11602,6 +11652,25 @@ public class ActivityManagerService extends IActivityManager.Stub
+@@ -11602,6 +11654,25 @@ public class ActivityManagerService extends IActivityManager.Stub
                  mProcessList.fillInProcMemInfoLOSP(proc, outState, clientTargetSdk);
              }
          }
@@ -403,135 +405,37 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
 diff --git a/services/core/java/com/android/server/am/AppExitInfoTracker.java b/services/core/java/com/android/server/am/AppExitInfoTracker.java
 --- a/services/core/java/com/android/server/am/AppExitInfoTracker.java
 +++ b/services/core/java/com/android/server/am/AppExitInfoTracker.java
-@@ -844,6 +844,7 @@ public final class AppExitInfoTracker {
+@@ -275,6 +275,9 @@ public final class AppExitInfoTracker {
+      */
+     final AppTraceRetriever mAppTraceRetriever = new AppTraceRetriever();
+ 
++    // The pids of app processes in their own pid namespaces (vendor/ahl/pidnamespaces).
++    final InnerPidsOfExits mInnerPids = new InnerPidsOfExits(mAppTraceRetriever);
++
+     AppExitInfoTracker() {
+         mData = new ProcessMap<AppExitInfoContainer>();
+         mRawRecordsPool = new SynchronizedPool<ApplicationExitInfo>(APP_EXIT_RAW_INFO_POOL_SIZE);
+@@ -844,6 +847,7 @@ public final class AppExitInfoTracker {
       */
      @VisibleForTesting
      void loadExistingProcessExitInfo() {
-+        loadInnerPids();
++        mInnerPids.load(mProcExitInfoFile);
          if (!mProcExitInfoFile.canRead()) {
              mAppExitInfoLoaded.set(true);
              return;
-@@ -940,6 +941,7 @@ public final class AppExitInfoTracker {
+@@ -940,6 +944,7 @@ public final class AppExitInfoTracker {
              Slog.w(TAG, "Unable to write historical app exit info into persistent storage: " + e);
              af.failWrite(out);
          }
-+        persistInnerPids();
++        mInnerPids.persist(mProcExitInfoFile);
          synchronized (mLock) {
              mAppExitInfoPersistTask = null;
          }
-@@ -1211,6 +1213,101 @@ public final class AppExitInfoTracker {
-         });
-     }
- 
-+    // The pid of an app process in its own pid namespace: while it lives, then with its exit record.
-+    // Lines "PID/TIMESTAMP INNERPID" beside the records, oldest first.
-+    private static final String INNER_PIDS_FILE = "ahl-inner-pids";
-+    private final android.util.SparseIntArray mInnerPidOfLiving = new android.util.SparseIntArray();
-+    private final java.util.LinkedHashMap<String, Integer> mInnerPidOfExit = new java.util.LinkedHashMap<>() {
-+        @Override
-+        protected boolean removeEldestEntry(java.util.Map.Entry<String, Integer> eldest) {
-+            return size() > 2048;
-+        }
-+    };
-+    private final Object mInnerPids = new Object();
-+
-+    void noteInnerPid(int pid) {
-+        final int inner = PidNamespaces.innerPid(pid);
-+        synchronized (mInnerPids) {
-+            if (inner != pid) mInnerPidOfLiving.put(pid, inner);
-+            else mInnerPidOfLiving.delete(pid);
-+        }
-+    }
-+
-+    private static String exitKey(ApplicationExitInfo info) {
-+        return info.getPid() + "/" + info.getTimestamp();
-+    }
-+
-+    private void loadInnerPids() {
-+        if (mProcExitInfoFile == null) return;
-+        final AtomicFile af = new AtomicFile(new File(mProcExitStoreDir, INNER_PIDS_FILE));
-+        if (!af.exists()) return;
-+        final java.util.LinkedHashMap<String, Integer> loaded = new java.util.LinkedHashMap<>();
-+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
-+                af.openRead(), java.nio.charset.StandardCharsets.US_ASCII))) {
-+            for (String l = r.readLine(); l != null; l = r.readLine()) {
-+                final int sp = l.indexOf(' ');
-+                if (sp > 0) loaded.put(l.substring(0, sp), Integer.parseInt(l.substring(sp + 1)));
-+            }
-+        } catch (IOException | RuntimeException e) {
-+            Slog.w(TAG, "Error in loading the pids of historical app exit info: " + e);
-+        }
-+        synchronized (mInnerPids) {   // the loaded ones are older
-+            loaded.putAll(mInnerPidOfExit);
-+            mInnerPidOfExit.clear();
-+            mInnerPidOfExit.putAll(loaded);
-+        }
-+    }
-+
-+    private void persistInnerPids() {
-+        if (mProcExitInfoFile == null) return;
-+        final StringBuilder b = new StringBuilder();
-+        synchronized (mInnerPids) {
-+            for (java.util.Map.Entry<String, Integer> e : mInnerPidOfExit.entrySet()) {
-+                b.append(e.getKey()).append(' ').append(e.getValue()).append('\n');
-+            }
-+        }
-+        final AtomicFile af = new AtomicFile(new File(mProcExitStoreDir, INNER_PIDS_FILE));
-+        FileOutputStream out = null;
-+        try {
-+            out = af.startWrite();
-+            out.write(b.toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII));
-+            af.finishWrite(out);
-+        } catch (IOException | RuntimeException e) {
-+            Slog.w(TAG, "Unable to write the pids of historical app exit info: " + e);
-+            af.failWrite(out);
-+        }
-+    }
-+
-+    /** Copies of the records with the pids of their own pid namespace, filtered and limited by them. */
-+    ArrayList<ApplicationExitInfo> asSeenInside(List<ApplicationExitInfo> infos, int filterPid, int maxNum) {
-+        final ArrayList<ApplicationExitInfo> r = new ArrayList<>();
-+        for (ApplicationExitInfo info : infos) {
-+            final Integer inner;
-+            synchronized (mInnerPids) {
-+                inner = mInnerPidOfExit.get(exitKey(info));
-+            }
-+            final ApplicationExitInfo copy = new ApplicationExitInfo(info);
-+            if (inner != null) {
-+                copy.setPid(inner);
-+                // Its trace by the system's pid: several records can have the same pid inside.
-+                if (info.getTraceFile() != null) copy.setAppTraceRetriever(retrieverOf(info.getPid()));
-+            }
-+            if (filterPid <= 0 || copy.getPid() == filterPid) r.add(copy);
-+        }
-+        Collections.sort(r, (a, b) -> Long.compare(b.getTimestamp(), a.getTimestamp()));
-+        while (maxNum > 0 && r.size() > maxNum) r.removeLast();
-+        return r;
-+    }
-+
-+    private IAppTraceRetriever retrieverOf(int pid) {
-+        return new AppTraceRetriever() {
-+            @Override
-+            public ParcelFileDescriptor getTraceFileDescriptor(String packageName, int uid, int innerPid) {
-+                return super.getTraceFileDescriptor(packageName, uid, pid);
-+            }
-+        };
-+    }
-+
-     @VisibleForTesting
-     ApplicationExitInfo obtainRawRecord(ProcessRecord app, @CurrentTimeMillisLong long timestamp) {
-         ApplicationExitInfo info = mRawRecordsPool.acquire();
-@@ -1240,6 +1337,13 @@ public final class AppExitInfoTracker {
+@@ -1240,6 +1245,7 @@ public final class AppExitInfoTracker {
              info.setHasForegroundServices(app.mServices.hasReportedForegroundServices());
              info.setHasShownUi(app.getHasShownUi());
          }
-+        synchronized (mInnerPids) {
-+            final int inner = mInnerPidOfLiving.get(info.getPid(), 0);
-+            if (inner > 0) {
-+                mInnerPidOfLiving.delete(info.getPid());
-+                mInnerPidOfExit.put(exitKey(info), inner);
-+            }
-+        }
++        mInnerPids.noteExit(info);
  
          return info;
      }

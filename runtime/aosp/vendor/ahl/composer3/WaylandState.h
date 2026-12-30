@@ -26,6 +26,7 @@
 #include <condition_variable>
 #include <deque>
 #include <map>
+#include <string_view>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -35,10 +36,12 @@
 
 #include "Display.h"
 #include "Layer.h"
+#include "SyncObjects.h"
 #include "alpha-modifier-v1-client-protocol.h"
 #include "color-representation-v1-client-protocol.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "linux-dmabuf-unstable-v1-client-protocol.h"
+#include "linux-drm-syncobj-v1-client-protocol.h"
 #include "pointer-constraints-unstable-v1-client-protocol.h"
 #include "pointer-gestures-unstable-v1-client-protocol.h"
 #include "presentation-time-client-protocol.h"
@@ -137,9 +140,19 @@ struct WaylandFrameComposer::State {
         size_t exchangedSize = 0;
         ~Buffer() { if (exchanged != nullptr) munmap(exchanged, exchangedSize); }
         uint64_t used = 0;               // the last frame that had it (State::frames)
-        bool busy = false;               // attached and not yet released by the compositor
+        bool busy = false;               // attached without a release point, and not yet released by the compositor
         std::unique_ptr<BufferReader::Source> source;   // to read it (separate), once that was asked for
         bool unreadable = false;         // ... and could not be had
+        // where the compositor tells that it let go of the buffer on a surface: a timeline each, as surfaces may do so in any order
+        struct Release {
+            wl_surface* surface;   // nullptr: that is gone
+            wp_linux_drm_syncobj_timeline_v1* line;
+            uint32_t handle;
+            uint64_t point = 0;
+            bool pending = false;
+        };
+        bool gpu = false;   // a dma-buf: has fences
+        std::vector<Release> releases;
     };
     BufferReader reader;   // (before every Buffer: it ends after them)
     // A window's part of the client target without what other windows' layers left in it (wl_shm, premultiplied ARGB8888, the
@@ -206,6 +219,7 @@ struct WaylandFrameComposer::State {
         float alpha = 1.0f;
         uint32_t bufferWidth = 0, bufferHeight = 0;
         wp_alpha_modifier_surface_v1* alphaSurface = nullptr;
+        wp_linux_drm_syncobj_surface_v1* sync = nullptr;   // while its buffer has points
         // a YCbCr buffer's matrix coefficients and range (color-representation-v1, from its dataspace), 0: an RGB buffer
         uint32_t coefficients = 0, range = 0;
         wp_color_representation_surface_v1* colorSurface = nullptr;
@@ -273,13 +287,17 @@ struct WaylandFrameComposer::State {
         int64_t seenAt = 0;         // its first frame with layers; it has no toplevel until the broker told its app
         bool overdue = false;       // not told within kToldWithinNs (logged once)
         std::string appId;          // its xdg_toplevel's
-        // the desktop's last configure that asks for another size (xdg_surface serial, 0: none open): acknowledged with the
-        // commit that shows the task at a new size (the size asked for, or the one Android gave it), or when the broker kept
-        // the task's size ("kept"), so the compositor places the window by the size it shows (xdg-shell: ack, then commit)
-        uint32_t configureSerial = 0;
+        // the desktop's configures that ask for another size (xdg_surface serial, logical size, the task's in pixels when it came),
+        // oldest first: each is acknowledged with the commit that shows its size, not a later one's (answer), the last also when Android
+        // gave the task another size or the broker kept the one it has ("kept"), so the compositor places the window by the size it
+        // shows (xdg-shell: ack, then commit; KWin takes the size of an answer for the window's and asks for it at a drag's end)
+        struct Configure {
+            uint32_t serial;
+            int32_t w, h, sinceW, sinceH;
+        };
+        std::vector<Configure> configures;
         int32_t askedW = 0, askedH = 0;   // the size it asked for (logical)
         int32_t boxW = 0, boxH = 0;   // ... before keepAspect, floating (logical): new bars fit the window into it anew
-        int32_t sinceW = 0, sinceH = 0;   // the task's size (pixels) when it came
         // a size told to the broker ("resize") and not yet answered: the window has not shown another size since (fromW,
         // fromH, pixels) and the broker did not keep the size ("kept"). The desktop's sizes meanwhile wait: the latest
         // of them is told with the answer (resize), so the task follows a drag with the size of its end, not every step
@@ -314,6 +332,7 @@ struct WaylandFrameComposer::State {
         wl_surface* target = nullptr;
         wl_subsurface* targetSub = nullptr;
         wp_viewport* targetViewport = nullptr;
+        wp_linux_drm_syncobj_surface_v1* targetSync = nullptr;
         // while another window's layers lie in its part of the client target: the part without them (separate)
         std::unique_ptr<Sheets> sheets;
         bool separated = false;
@@ -326,7 +345,7 @@ struct WaylandFrameComposer::State {
         std::string toldState;   // the states told to the broker last
         bool wantsFullscreen = false, awaitsFullscreen = false;   // once the desktop said whether it maximizes; asked, not yet answered
         bool restored = false, child = false;   // the desktop restores it from its session; it has a parent window
-        int64_t awaitsSize = 0;   // since when its first configure waits for the task at the size the desktop restores (0: not)
+        int64_t awaitsSize = 0;   // since when its first configure waits for the task at the size the desktop restores or has fullscreen (0: not)
         bool unmaximized = false;   // asked to open floating, for the size chosen in AHL Settings
         int32_t keptW = 0, keptH = 0;   // the floating size told to the broker last ("size", pixels)
         Shadow shadow;
@@ -355,6 +374,11 @@ struct WaylandFrameComposer::State {
     zwlr_layer_shell_v1* layerShell = nullptr;      // layers of the desktop (KWin; Mutter has none)
     xdg_session_manager_v1* sessionManager = nullptr;   // the desktop keeps a window's place per app (KWin, Mutter)
     wp_alpha_modifier_v1* alphaModifier = nullptr;   // a layer's plane alpha (a compositor without it: the client target)
+    // Explicit synchronization of dma-bufs. Without it a compositor waits for a buffer's implicit fences, and a finished one still had
+    // some of the GPU's queue there (seen with amdgpu): of an app that draws more than is shown most frames came too late
+    wp_linux_drm_syncobj_manager_v1* syncManager = nullptr;
+    std::unique_ptr<SyncObjects> syncs;
+    wp_linux_drm_syncobj_timeline_v1* finished = nullptr;   // point 1 is signaled: SurfaceFlinger's buffers are waited for before
     // a YCbCr layer's matrix and range (color-representation-v1) and the combinations the compositor takes (told at the bind);
     // a compositor without it, or another combination: the client target
     wp_color_representation_manager_v1* colorReps = nullptr;
@@ -434,6 +458,30 @@ struct WaylandFrameComposer::State {
         bool opaque;
     };
     std::vector<ClientLayer> clientLayers;   // what the client target is composed of, bottom to top
+    // Windows whose layers would be mixed in the client target, one's not opaque over the other's: they are in it in turns, as no
+    // picture of both can be taken apart. Who waits keeps its last picture and is in the next frame, which is asked for
+    struct Turn {
+        uint64_t drew = 0;     // the frame (validated) that had its layers last
+        bool owed = true;      // something of it may have changed since
+        size_t layers = 0;     // its layers as they were then (their buffers, places)
+        int64_t waits = 0;     // since when it is left out with something new (0: not)
+    };
+    std::map<int32_t, Turn> turns;   // of the windows that are mixed now
+    std::set<int32_t> waiting;       // not in this frame's client target
+    uint64_t turn = 0;
+    bool turnAsked = false;          // the next frame is the one asked for here, not one of a change
+    void takeTurns(const std::vector<std::pair<int32_t, Layer*>>& layers, const std::map<int32_t, std::array<int32_t, 5>>& bounds,
+                   const std::map<int64_t, const char*>& reasons);
+    // what the turns cost since the last summary of them: frames with windows mixed, those of a window's left out though it had
+    // something new, the longest a window waited, and why the layers of the ones left out are in the client target
+    struct TurnsCost {
+        int64_t since = 0, longest = 0;   // since 0: none
+        uint64_t frames = 0, leftOut = 0;
+        size_t windows = 0;   // mixed at once, at most
+        std::map<std::string_view, uint64_t> kinds;
+    } turnsCost;
+    int64_t turnsToldEvery = 10000000000;   // the first after 10 s, later ones a minute apart
+    void tellTurns(int64_t now);
     std::map<int64_t, const char*> why;
     std::set<int32_t> removed;   // tasks the broker removed or named home: their layers make no (new) window
     // app id and title of the tasks the broker told as apps, until it removes them or names them home: a task whose layers
@@ -959,6 +1007,8 @@ struct WaylandFrameComposer::State {
     void request(Task* t, const char* what, int32_t a, int32_t b);
     void tellState(Task* t);
     void resize(Task* t);
+    void answer(Task* t);
+    void overlaysFollow();
     void askDisplay();
     void placeShadow(Task* t, int32_t margin);
     void dropShadow(Task* t);
@@ -980,10 +1030,18 @@ struct WaylandFrameComposer::State {
     Buffer* import(std::map<BufferKey, std::unique_ptr<Buffer>>* cache, const cros_gralloc_handle* ch, bool opaque, int64_t layer);
     void update(Plane* p, Layer* layer, std::vector<std::pair<int64_t, Buffer*>>* replaced);
     void dropSurface(Plane* p);
+    void openSync();
+    void attach(wl_surface* surface, wp_linux_drm_syncobj_surface_v1** sync, Buffer* b);
+    void attach(wl_surface* surface, wp_linux_drm_syncobj_surface_v1** sync, const Pixel& pixel);
+    Buffer::Release* releaseOn(Buffer* b, wl_surface* surface);
+    void surfaceGone(wl_surface* surface, wp_linux_drm_syncobj_surface_v1** sync);
+    void drop(const Buffer::Release& r);
+    bool held(Buffer* b);
+    std::vector<::android::base::unique_fd> releaseFences(std::unique_lock<std::mutex>* l, const std::vector<std::pair<int64_t, Buffer*>>& replaced);
     void dropBuffer(Buffer* b);
     void dropBuffers(Plane* p);
     void dropUnused(std::map<BufferKey, std::unique_ptr<Buffer>>* cache, const Buffer* use, const Buffer* attached);
-    void separate(Task* t, Buffer* target, Buffer* before);
+    void separate(Task* t, Buffer* target, Buffer* before, bool waits);
     BufferReader::Source* readable(Buffer* b);
     void importShm(Buffer* b);
     void exchange(Buffer* b);

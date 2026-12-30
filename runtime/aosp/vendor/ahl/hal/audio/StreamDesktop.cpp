@@ -140,7 +140,10 @@ StreamDesktop::~StreamDesktop() {
 }
 
 ::android::status_t StreamDesktop::start() {
-    if (mStream != nullptr) return mStream->setActive(true) == 0 ? ::android::OK : ::android::NO_INIT;
+    if (mStream != nullptr) {
+        if (mStream->setActive(true) == 0) return ::android::OK;
+        shutdown();   // the sound server ended while the stream paused: a stream anew, as transfer() makes one
+    }
     if (open() == ::android::OK) {
         mSilent = false;
         return ::android::OK;

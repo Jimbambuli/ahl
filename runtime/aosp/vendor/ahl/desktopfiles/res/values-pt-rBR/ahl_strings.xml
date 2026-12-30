@@ -10,4 +10,6 @@
     <string name="key_password_not_confirmed">Senha da área de trabalho não confirmada</string>
     <string name="key_try_again">Tentar novamente</string>
     <string name="pick_audio_not_in_library">Este arquivo não está na biblioteca de mídia. Escolha outro.</string>
+    <string name="open_desktop">Aplicativo da área de trabalho</string>
+    <string name="mail_desktop">E-mail (área de trabalho)</string>
 </resources>

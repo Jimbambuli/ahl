@@ -31,7 +31,8 @@ final class HostLocation {
     private ScheduledFuture<?> tick;
     private Dbus bus;
     private String session, peers = "";   // peers: whom the last session was asked of (Dbus.pair)
-    private int fixSub, tokens;
+    private int tokens;
+    private long threshold;   // the session's, in seconds: the portal tells no location sooner after another
     private long sessionStart, again;   // again: when the portal is asked for a session once more, 0: not
     private boolean desktopFix;
     private String desktop = "unknown";
@@ -176,11 +177,12 @@ final class HostLocation {
 
 
     private void openSession() {
+        if (session != null && interval / 1000 < threshold) closeSession();   // (its threshold stays what it was made with)
         if (session != null) return;
         try {
             if (bus == null) {
                 bus = Dbus.session();
-                fixSub = bus.subscribe(Portal.NAME, Portal.PATH, LOCATION, "LocationUpdated", (p, i, mb, a) -> fix((String) a[0], a[1]));
+                bus.subscribe(Portal.NAME, Portal.PATH, LOCATION, "LocationUpdated", (p, i, mb, a) -> fix((String) a[0], a[1]));
                 bus.watch(Portal.NAME, false, this::portal);
             }
         } catch (Dbus.Error e) { D.warn("location: no session bus: " + e); desktop = "none"; return; }
@@ -189,7 +191,8 @@ final class HostLocation {
         Map<String, Object> o = new HashMap<>();
         o.put("session_handle_token", new Dbus.Var("s", token));
         o.put("distance-threshold", new Dbus.Var("u", 0));
-        o.put("time-threshold", new Dbus.Var("u", (int) (interval / 1000)));
+        threshold = interval / 1000;
+        o.put("time-threshold", new Dbus.Var("u", (int) Math.min(threshold, Integer.MAX_VALUE)));
         o.put("accuracy", new Dbus.Var("u", 5));
         try {
             session = (String) bus.call(Portal.NAME, Portal.PATH, LOCATION, "CreateSession", "a{sv}", o)[0];

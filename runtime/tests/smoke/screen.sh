@@ -26,6 +26,8 @@ untilc() { for i in $(seq $(( $3 * 10 ))); do [ $(cnt "$1") -ge $2 ] && return 0
 wake() { dumpsys power | sed -n 's/^ *mWakefulness=//p' | head -1; }
 OFF='SCREEN broadcast android.intent.action.SCREEN_OFF interactive false' ON='SCREEN broadcast android.intent.action.SCREEN_ON interactive true'
 UP='SCREEN broadcast android.intent.action.USER_PRESENT interactive true'
+# the boot's USER_PRESENT is sent (to who listens then) before the app is there: what the app gets is of a wake
+await 60 grep -q 'desktop idle: boot completed: the user is present' $O/broker.log
 start main $P/.Main
 untilc 'SCREEN first frame' 1 60
 chk "the app plays the video on its SurfaceView" "untilc 'SCREEN playing [0-9]+ s' 1 15"
@@ -53,6 +55,17 @@ if [ $DESK = gnome ]; then
   desk lock false
   chk "... until the unlock" "untilc '$ON' $n 20 && [ \"\$(wake)\" = Awake ]"
   chk "... no USER_PRESENT while locked, one at the unlock" "untilc '$UP' $n 20 && [ \$(cnt '$UP') = $n ]"
+  n=$((n + 1)); desk lock true; untilc "$OFF" $n 20; key WAKEUP; sleep 1
+  chk "a wake key on the locked desktop: the display stays asleep" "[ \"\$(wake)\" = Asleep ] && [ \$(cnt '$ON') = $((n - 1)) ]"
+  desk lock false; untilc "$UP" $n 20
+  n=$((n + 1)); desk idle true; untilc "$OFF" $n 20; key WAKEUP
+  chk "a wake key on the idle desktop, before it says that the user is back: the display wakes, the user is present" "untilc '$ON' $n 5 && untilc '$UP' $n 5 && [ \"\$(wake)\" = Awake ]"
+  desk idle false; sleep 1
+  # a PIN of the user's own (the desktop has no keyring here): Android asks for it once its display is awake
+  sh lock_settings set-pin 1234 > $O/pin.txt 2>&1; n=$((n + 1)); U=$(cnt "$UP"); desk lock true; untilc "$OFF" $n 20; desk lock false
+  await 30 eval "dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*BiometricPrompt'"; sleep 1; U1=$(cnt "$UP"); text 1234; key ENTER
+  chk "a PIN of the user's own: the user is present once it is entered, not at the wake before" "[ $U1 = $U ] && untilc '$UP' $((U + 1)) 10 && sleep 1 && [ \$(cnt '$UP') = $((U + 1)) ]"
+  sh lock_settings clear --old 1234 >> $O/pin.txt 2>&1
 fi
 chk "USER_PRESENT only at a wake: one per unlock or end of the screen saver, idle or sleep (the app had $(cnt "$UP"))" "[ \$(cnt '$UP') = $n ]"
 chk "the boot: the user present once while the session is active (ahl.DesktopIdle, before the app ran)" "[ \$(grep -c 'desktop idle: boot completed: the user is present (USER_PRESENT, user 0)' $O/broker.log) = 1 ]"
@@ -85,11 +98,13 @@ if [ $DESK = kde ]; then   # the product's settings upgrade (ahl.SettingsUpgrade
   put() { touch $O/put.ref; sh settings put system screen_off_timeout $1
     for i in $(seq 100); do [ $H/broker/system/users/0/settings_system.xml -nt $O/put.ref ] && return 0; sleep 0.1; done; return 1; }
   chk "a new world: the product's screen-off timeout, its settings at the product's version 2" "[ \"\$(tmo)\" = 2147483647 ] && [ \"\$(cat $SV)\" = 2 ]"
-  # as a world set up before: AOSP's default of 60 s stored, no product steps
+  # as a world set up before: AOSP's default of 60 s stored, the download of the list of certificate logs off, no product steps
+  CT="network_security CertificateTransparencyLogList__service_enabled"; sh device_config put $CT false; echo "ct $(sh device_config get $CT)" > $O/ct.txt
   chk "60 s stored as the shell (SettingsProvider wrote its file)" "put 60000"; cp $O/broker.log $O/broker-1.log; cp $L $O/logcat-1.txt; WKEEP=1 world_stop; rm -f $SV
   WH=$H world_start
   chk "a world set up before (60 s stored): the product's timeout once" \
     "[ \"\$(tmo)\" = 2147483647 ] && [ \"\$(cat $SV)\" = 2 ] && grep -q 'settings of user 0: screen_off_timeout 60000 -> 2147483647' $O/broker.log"
+  echo "ct $(sh device_config get $CT)" >> $O/ct.txt; chk "... and the download of the list of certificate logs on ($(tr '\r\n' '  ' < $O/ct.txt))" "[ \"\$(tr -d '\r' < $O/ct.txt | tr '\n' ' ')\" = 'ct false ct null ' ]"
   chk "60 s chosen as the shell (SettingsProvider wrote its file)" "put 60000"; cp $O/broker.log $O/broker-2.log; cp $L $O/logcat-2.txt; WKEEP=1 world_stop
   WH=$H world_start
   chk "a value chosen after it (60 s) stays" "[ \"\$(tmo)\" = 60000 ] && ! grep -q 'settings of user 0 upgraded' $O/broker.log"

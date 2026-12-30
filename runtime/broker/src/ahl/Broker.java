@@ -97,6 +97,8 @@ final class Broker {
                 long id = Binder.clearCallingIdentity();
                 try { DesktopMidi.wanted(pid); } finally { Binder.restoreCallingIdentity(id); }
             }
+            String card = n.equals(Hals.ALLOCATOR) ? SystemZygote.AppZygote.cardOf(callerUid()) : null;
+            if (card != null) return Hals.allocator(card);
             IBinder b = service(n);
             if (b == null && Hals.declared(n)) Hals.start(n);
             else if (b == null) Hals.startLazy(n);
@@ -156,7 +158,14 @@ final class Broker {
         public void registerForNotifications(String n, android.os.IServiceCallback c) {
             mayFind(n);
             if (Process.isIsolated(callerUid())) throw new SecurityException("isolated app");
-            Objects.requireNonNull(c, "Null callback"); Hals.registerForNotifications(n, c);
+            Objects.requireNonNull(c, "Null callback");
+            String card = n.equals(Hals.ALLOCATOR) ? SystemZygote.AppZygote.cardOf(callerUid()) : null;
+            if (card != null) {   // (never the world's, whose buffers its card may not take)
+                IBinder its = Hals.allocator(card);
+                if (its != null) try { c.onRegistration(n, its); } catch (android.os.RemoteException e) { }   // (the app is gone)
+                return;
+            }
+            Hals.registerForNotifications(n, c);
         }
         public void unregisterForNotifications(String n, android.os.IServiceCallback c) {
             mayFind(n); Objects.requireNonNull(c, "Null callback"); Hals.unregisterForNotifications(n, c);
@@ -237,7 +246,7 @@ final class Broker {
 
     /** A socket for the uid (an isolated one: in its app's zygote directory), listening when this returns; sandbox: the app uid of its zygote, 0 for none; context: the SELinux context of its processes, null: none (Rpc.serve). */
     static void serveAt(String path, int uid, int sandbox, String context) throws java.io.IOException { serveAt(path, sm, uid, sandbox, context); }
-    private static void serveAt(String path, Sm root, int uid, int sandbox, String context) throws java.io.IOException {
+    static void serveAt(String path, Sm root, int uid, int sandbox, String context) throws java.io.IOException {
         Rpc.stop(path);
         Files.deleteIfExists(Paths.get(path));
         if (!Rpc.serve(path, root, uid, sandbox, context)) throw new java.io.IOException("cannot listen on " + path);
@@ -273,6 +282,7 @@ final class Broker {
         LAZY.put("ahl.app_config", AppConfig.Service::new);
         // the shared storage's FUSE mounts, before the first sandbox
         StorageProgram.start();
+        AppNet.start();
         D.brokerSm = sm;
         D.setServiceManager(sm);
         Rpc.setServiceManager(sm);
@@ -298,10 +308,11 @@ final class Broker {
         AppLogs.start();
         PackageEvents.start(SystemServices.ctx);
         DesktopOpen.clean();
+        EndedStarts.watch(SystemServices.ams);
         try { AppEnds.start(SystemServices.ctx); } catch (android.os.RemoteException e) { D.warn("broker: app ends: " + e); }
         try { Recording.start(); } catch (android.os.RemoteException e) { D.warn("broker: recordings: " + e); }
         try { DeviceLife.start(); } catch (android.os.RemoteException e) { D.warn("broker: life: " + e); }
-        AppCode.start(SystemServices.ctx);
+        SystemServices.watched();
         // SystemServer's main looper. A named deviation: an exception there is logged and the looper goes on (system_server would end); AlarmManagerService's fallback without kernel alarm timers threw there, the guard stays
         for (;;) try {
             android.os.Looper.loop();

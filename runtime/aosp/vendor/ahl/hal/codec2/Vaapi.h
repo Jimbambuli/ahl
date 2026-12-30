@@ -58,8 +58,10 @@ public:
     ~VaapiSession();
     bool ok() const { return mSock >= 0; }
     int32_t error() const { return mError; }   // why it is not ok: -errno
-    // size bytes of data (the end of the stream with eos); the pictures that came out, in output order
-    int32_t decode(const uint8_t* data, uint32_t size, uint64_t tag, bool eos, std::vector<Picture>* out);
+    // size bytes of data (the end of the stream with eos); the pictures that came out, in output order; delay, where given: the
+    // inputs the stream has the decoder hold back, unchanged while that is not known
+    int32_t decode(const uint8_t* data, uint32_t size, uint64_t tag, bool eos, std::vector<Picture>* out,
+                   uint32_t* delay = nullptr);
     // picture id into the dma-buf fd (NV12, or P010 with p010: offset and pitch of Y and CbCr)
     int32_t output(const Picture& p, int32_t fd, const uint32_t offset[2], const uint32_t pitch[2], bool p010);
     void drop(const Picture& p);

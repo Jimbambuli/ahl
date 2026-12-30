@@ -1,0 +1,7 @@
+# Its own mapping of a codec's buffers takes DMA-BUF heap blocks alone; AHL's are gralloc's, and the app's own AAC, FLAC and MP3 decoders failed on each
+flag_value {
+  package: "android.media.codec"
+  name: "in_process_sw_codec_lfi"
+  state: DISABLED
+  permission: READ_ONLY
+}

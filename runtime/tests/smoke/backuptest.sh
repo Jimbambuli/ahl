@@ -71,7 +71,7 @@ rm $TWO/storage/0/large
 
 # an interrupted change of places goes on at the next command
 mkdir -p $TWO/restore/reg $TWO/earlier-9; echo x > $TWO/restore/reg/mark; mv $TWO/reg $TWO/earlier-9/reg; echo $TWO/earlier-9 > $TWO/restore/ready; mkdir -p $TWO/restore/broker; cp -a $TWO/broker/. $TWO/restore/broker/
-$CLI --version > /dev/null 2>&1
+$CLI debug > /dev/null 2>&1
 chk "an interrupted restore goes on at the next command" "[ -e $TWO/reg/mark ] && [ -d $TWO/broker/system ] && [ -d $TWO/earlier-9/reg ] && [ -d $TWO/earlier-9/broker/system ] && [ ! -e $TWO/restore ]"
 
 # without the apps' data

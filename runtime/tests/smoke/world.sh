@@ -1,6 +1,6 @@
 # world.sh: the smoke parts' driver on the device world, sourced by a part's script: the world in a sandbox as ahl's, with or without a test desktop session, driven by AOSP's own means (cmd package/activity/input/window, dumpsys gfxinfo), no hooks in apps.
 # env AHL_TEST_COMPOSITOR=mutter (desktop): GNOME's compositor instead of KWin (parts with input and screenshot below).
-#   =phoc: the phones' one (Phosh), its screenshots by grim; it has no input of its own here: for parts that tap through Android (tap, text)
+#   =phoc: the phones' one (Phosh), its screenshots by grim; of input it has the pointer (wlrinput.py, which the part names in its files), no keys
 # env WORLD_SCALE, WORLD_OUTPUT (desktop): scale and WxH (default 1600x1400) of KWin's virtual output; WORLD_OUTPUTS: so many of them.
 # usage: . $(dirname $0)/world.sh; world_init TREE OUTDIR [desktop] -- "$@"; then world_start [BWRAP-ARGS...], steps, world_stop, chk ..., world_end.
 # Views carry no text (WindowManager's dump omits it, no accessibility service); a view is named by resource id (id/NAME, PACKAGE:id/NAME) or class#number (Button#2).
@@ -78,6 +78,7 @@ world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin);
   H=${WH:-$(mktemp -d /tmp/ahl-world.XXXXXX)}   # short: its sockets' paths have at most 108 bytes; WH: the data of a world before (a restart)
   WDIR=$H
   mkdir -p $H.outside/log; : >> $H.outside/cmd.lock
+  SEAT_HELD=
   if [ $WMODE = desktop ]; then
     # its log with KWin's decisions (activation, focus), as window.sh's
     if [ "$AHL_TEST_COMPOSITOR" = mutter ]; then   # GNOME's compositor, its seat over a remote desktop session (world_seat)
@@ -122,11 +123,20 @@ world_seat() {   # Mutter's seat and screenshots (mutterseat.py) over a private 
 }
 # input STEPS: abs X Y, btn CODE 1|0, key CODE 1|0, sleep MS, on the test desktop's seat (screenshot pixels, scale 1)
 input() {
-  [ "$AHL_TEST_COMPOSITOR" = mutter ] || { $T/own/bin/fakein "$@"; return; }
+  [ "$AHL_TEST_COMPOSITOR" != phoc ] || { python3 -I $B/wlrinput.py $WORLD_OUTPUT "$@"; return; }
+  [ "$AHL_TEST_COMPOSITOR" = mutter ] || { seat_held; $T/own/bin/fakein "$@"; return; }
   local a=() n=$(grep -c '^done' $O/seat.txt)
   while [ $# -gt 0 ]; do case $1 in sleep) a+=("sleep $2"); shift 2;; *) a+=("$1 $2 $3"); shift 3;; esac; done
   printf '%s\n' "${a[@]}" >&7; await 60 seat_done $((n + ${#a[@]}))
 }
+# KWin's seat has a pointer, a keyboard and touch only while a device is there: one stays until KWin ends, as a desktop's mouse does. Else each input
+# comes with a pointer of its own, and what KWin sends before the bridge has taken that (late on a busy machine) is lost
+seat_held() {
+  [ -z "$SEAT_HELD" ] || return 0; SEAT_HELD=yes
+  local n=$(grep -c 'hwc3-wayland: the seat has touch' $L); only_std $T/own/bin/fakein hold > $O/fakein-hold.txt 2>&1 &
+  await 10 seat_taken $((n + 1))
+}
+seat_taken() { [ $(grep -c 'hwc3-wayland: the seat has touch' $L) -ge $1 ]; }
 seat_done() { [ $(grep -c '^done' $O/seat.txt) -ge $1 ]; }
 # screenshot FILE of the test desktop
 screenshot() {
@@ -136,6 +146,9 @@ screenshot() {
 }
 
 sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (uid 2000)
+own_network() { [ "$AHL_OWN_NETWORK" = 1 ]; }   # each app in a network namespace of its own, its sockets by rust/appnet
+# PACKAGE [off]: it may reach this computer's services at localhost, where a test's server is (AHL Settings' switch; without a network of its own an app does anyway)
+computer() { timeout 60 $T/own/bin/ahl sandbox am config put $1 computer $([ "$2" = off ] || echo 1); }
 dumpsys() { timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys "$@"; }
 install_apks() { local a; for a; do sh package install $INSTALL_ARGS -S $(stat -c %s $a) < $a; done >> $O/install.txt 2>&1; }   # APK... (INSTALL_ARGS: pm's, e.g. --abi arm64-v8a)
 uidof() { sh package list packages -U $1 | sed -n "s/^package:$1 uid:\([0-9]*\)$/\1/p"; }
@@ -144,6 +157,9 @@ applog() { cat $WL/$1.log $WL/$1.*.log 2>/dev/null; }   # PACKAGE: its processes
 await() { local t=$((SECONDS + $1)); shift; until "$@"; do [ $SECONDS -lt $t ] || return 1; sleep 0.1; done; }
 # waitfor REGEX S [N]: N lines (default 1) matching in the world's logcat and the apps' logs, within S seconds
 waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(cat $L $WL/*.log 2>/dev/null | grep -cE "$1") -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
+
+# the shared storage is mounted and MediaProvider has it: after user 0's unlock, beside the first apps, as on a device; what starts right after the world has it a moment later (await 60 storage_mounted)
+storage_mounted() { grep -aq 'StorageManagerService: Volume emulated;0 broadcasting mounted' $L; }
 
 # helper_box HELPER: what the sandbox of a HAL's helper of this world leaves it, in one line: its limits, its network, what is mounted (but /usr, AHL's programs, /proc and
 # /dev), then "strays" and what it sees of the user's and the world's files (its root directory, from outside; "usr" first: it could be asked)

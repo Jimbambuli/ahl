@@ -56,6 +56,7 @@ public class Main extends Activity {
         String[] mode = {""};
         try (BufferedReader r = new BufferedReader(new FileReader(new File(MEDIA + "mode")))) { mode[0] = r.readLine(); } catch (IOException e) { }
         if (mode[0].equals("perf")) { perf(); log("done"); return; }
+        if (mode[0].equals("files")) { files(); log("done"); return; }
         if (mode[0].startsWith("encoder ")) {
             for (int i = 0, n = Integer.parseInt(mode[0].substring(8)); i < n; i++) check("encoder " + i, this::encoder);
             log("done");
@@ -521,6 +522,17 @@ public class Main extends Activity {
 
     // ---- leaks
     static int fds() { return new File("/proc/self/fd").list().length; }
+    /** What the descriptors are: "KIND count", the kinds that differ alone matter */
+    static java.util.TreeMap<String, Integer> kinds() {
+        java.util.TreeMap<String, Integer> n = new java.util.TreeMap<>();
+        for (String f : new File("/proc/self/fd").list()) {
+            String to;
+            try { to = android.system.Os.readlink("/proc/self/fd/" + f).replaceAll("[0-9]+", "#"); }
+            catch (android.system.ErrnoException e) { continue; }   // (the listing's own)
+            n.merge(to, 1, Integer::sum);
+        }
+        return n;
+    }
     static int maps() throws IOException {
         int n = 0;
         try (BufferedReader r = new BufferedReader(new FileReader("/proc/self/maps"))) { while (r.readLine() != null) n++; }
@@ -543,12 +555,17 @@ public class Main extends Activity {
         for (int i = 0; i < warm; i++) c.run();
         settle();
         int f0 = fds(), m0 = maps();
+        java.util.TreeMap<String, Integer> k0 = kinds();
         long p0 = pss();
         for (int i = 0; i < n; i++) c.run();
         settle();
         int f1 = fds(), m1 = maps();
         long p1 = pss();
         String s = n + " cycles: fds " + f0 + " -> " + f1 + ", maps " + m0 + " -> " + m1 + ", PSS anon+shmem " + p0 + " -> " + p1 + " kB";
+        for (java.util.Map.Entry<String, Integer> k : kinds().entrySet()) {
+            int more = k.getValue() - k0.getOrDefault(k.getKey(), 0);
+            if (more > 0) s += ", " + more + " more " + k.getKey();
+        }
         if (f1 - f0 > fdMore || p1 - p0 > kbMore) throw new IllegalStateException(s);
         return s;
     }
@@ -586,6 +603,60 @@ public class Main extends Activity {
         });
     }
 
+    SurfaceView surfaceView(int w, int h) throws Exception {
+        CountDownLatch l = new CountDownLatch(1);
+        SurfaceView[] sv = {null};
+        ui.post(() -> {
+            root.removeAllViews();
+            sv[0] = new SurfaceView(this);
+            sv[0].getHolder().addCallback(new SurfaceHolder.Callback() {
+                public void surfaceCreated(SurfaceHolder h) { l.countDown(); }
+                public void surfaceChanged(SurfaceHolder h, int f, int w, int hh) { }
+                public void surfaceDestroyed(SurfaceHolder h) { }
+            });
+            root.addView(sv[0], new FrameLayout.LayoutParams(w, h));
+        });
+        if (!l.await(10, TimeUnit.SECONDS)) throw new TimeoutException("no Surface");
+        return sv[0];
+    }
+    /** MediaPlayer plays each file in files/ to its end on both kinds of view; its last picture in the video's own size as FILE.KIND.png. */
+    void files() {
+        File[] all = new File(MEDIA + "files").listFiles();
+        Arrays.sort(all);
+        for (File f : all) {
+            for (String on : new String[] {"surfaceview", "textureview"}) check("file " + f.getName() + " " + on, () -> file(f, on));
+        }
+    }
+    String file(File f, String on) throws Exception {
+        MediaPlayer p = new MediaPlayer();
+        try {
+            CountDownLatch end = new CountDownLatch(1);
+            int[] error = {0};
+            p.setOnCompletionListener(x -> end.countDown());
+            p.setOnErrorListener((x, what, extra) -> { error[0] = what; end.countDown(); return true; });
+            p.setDataSource(f.getPath());
+            p.prepare();
+            int w = p.getVideoWidth(), h = p.getVideoHeight();
+            SurfaceView sv = on.equals("surfaceview") ? surfaceView(w / 3, h / 3) : null;
+            Surface s = sv != null ? sv.getHolder().getSurface() : new Surface(view(w / 3, h / 3));
+            p.setSurface(s);
+            long t = SystemClock.uptimeMillis();
+            p.start();
+            if (!end.await(p.getDuration() + 8000, TimeUnit.MILLISECONDS)) throw new TimeoutException("not at its end, at " + p.getCurrentPosition() + " of " + p.getDuration() + " ms");
+            if (error[0] != 0) throw new IllegalStateException("error " + error[0]);
+            t = SystemClock.uptimeMillis() - t;
+            Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            CountDownLatch l = new CountDownLatch(1);
+            int[] copied = {PixelCopy.SUCCESS};
+            if (sv != null) PixelCopy.request(sv, b, r -> { copied[0] = r; l.countDown(); }, ui);
+            else ui.post(() -> { tv.getBitmap(b); l.countDown(); });
+            if (!l.await(10, TimeUnit.SECONDS)) throw new TimeoutException("no copy");
+            expect("copy", PixelCopy.SUCCESS, copied[0]);
+            try (OutputStream o = new FileOutputStream(MEDIA + f.getName() + "." + on + ".png")) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+            return w + "x" + h + " in " + t + " ms";
+        } finally { p.release(); }
+    }
+
     void perf() {
         for (String what : new String[] {"surfaceview", "textureview", "surfaceview", "textureview"}) {
             try {
@@ -593,20 +664,7 @@ public class Main extends Activity {
                 if (what.equals("textureview")) {
                     s = new Surface(view(960, 540));
                 } else {
-                    CountDownLatch l = new CountDownLatch(1);
-                    SurfaceView[] sv = {null};
-                    ui.post(() -> {
-                        root.removeAllViews();
-                        sv[0] = new SurfaceView(this);
-                        sv[0].getHolder().addCallback(new SurfaceHolder.Callback() {
-                            public void surfaceCreated(SurfaceHolder h) { l.countDown(); }
-                            public void surfaceChanged(SurfaceHolder h, int f, int w, int hh) { }
-                            public void surfaceDestroyed(SurfaceHolder h) { }
-                        });
-                        root.addView(sv[0], new FrameLayout.LayoutParams(960, 540));
-                    });
-                    l.await();
-                    s = sv[0].getHolder().getSurface();
+                    s = surfaceView(960, 540).getHolder().getSurface();
                 }
                 MediaPlayer p = new MediaPlayer();
                 p.setDataSource(MEDIA + "perf-avc.mp4");

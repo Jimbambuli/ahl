@@ -103,13 +103,15 @@ static int32_t seal_rule_make(int32_t rs, const char* path, uint64_t make) {
 // From ABI 6 no process of the sandbox connects or sends to an abstract Unix socket made outside it: they belong to the network namespace, which an app
 // with INTERNET shares with the desktop. As on a device, where SELinux' levels keep an app to its own (AOSP mls: connectto, sendto). NAMED DEVIATION:
 // EPERM, not EACCES; apps for API 27 and older do not reach each other's either. Its own stay open to the desktop, sockets with a path are the mounts'.
+// served: the program outside connects the app's sockets (rust/appnet), so no process of the sandbox does it itself: TCP from ABI 4, UDP and what is sent to an address from
+// ABI 10. Without it a thread that changes a descriptor's number during a call reaches the computer's own services.
 // 0: set. 1: no Landlock, or ABI 1 (without refer no app could rename across directories): nothing is set, the sandbox starts anyway (seal_sys_report). -1: the kernel refused it.
-static int32_t seal_sys_view(char* parts, int32_t store, int32_t handed, const char* reg, char* own) {
+static int32_t seal_sys_view(char* parts, int32_t store, int32_t handed, const char* reg, char* own, int32_t served) {
     const long abi = seal_landlock_abi();
     if (abi < 2) return 1;
     const uint64_t R = LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR | LANDLOCK_ACCESS_FS_REFER;
-    const struct { uint64_t fs, net, scoped; } a = {own != NULL ? R | SEAL_MAKE : R, 0, abi >= 6 ? 1 : 0};   // 1: LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET
-    int32_t rs = (int32_t)syscall(SYS_landlock_create_ruleset, &a, abi >= 6 ? sizeof(a) : sizeof(a.fs), 0);
+    const struct { uint64_t fs, net, scoped; } a = {own != NULL ? R | SEAL_MAKE : R, !served ? 0 : abi >= 10 ? 2 | 8 : abi >= 4 ? 2 : 0, abi >= 6 ? 1 : 0};   // 1: LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET
+    int32_t rs = (int32_t)syscall(SYS_landlock_create_ruleset, &a, abi >= 6 ? sizeof(a) : abi >= 4 ? 2 * sizeof(a.fs) : sizeof(a.fs), 0);
     int32_t at = open("/", O_PATH | O_DIRECTORY | O_CLOEXEC);
     if (rs < 0 || at < 0) return -1;
     int32_t e = 0;
@@ -230,6 +232,10 @@ static int32_t seal_seccomp(int32_t listen) {
 #define ONE(nr) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 5), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])), \
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 1, 0), BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, 0x80000000u, 0, 1), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM), \
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
+// an open file's flags (FS_IOC_SETFLAGS, FS_IOC_FSSETXATTR), for which one open for reading is enough
+#define NOT_FLAGS BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_ioctl, 0, 5), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[1])), \
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x40086602, 1, 0), BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x401c5820, 0, 1), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM), \
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
 // PR_SET_DUMPABLE other than 0: the app's processes have its kernel uid too and could read its memory
 #define NOT_DUMPABLE BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_prctl, 0, 6), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])), \
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, PR_SET_DUMPABLE, 0, 3), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[1])), \
@@ -265,7 +271,8 @@ static int32_t seal_seccomp(int32_t listen) {
         NOT(SYS_move_mount, EPERM), NOT(SYS_open_tree, EPERM), NOT(SYS_fsopen, EPERM), NOT(SYS_fsmount, EPERM), NOT(SYS_mount_setattr, EPERM), NOT(SYS_clone3, ENOSYS),
         // metadata of files, truncate; SysV and POSIX ipc
         NOT(SYS_truncate, EPERM), NOT(SYS_fchmodat, EPERM), NOT(452 /* fchmodat2 */, EPERM), NOT(SYS_fchownat, EPERM), NOT(SYS_utimensat, EPERM), NOT(SYS_setxattr, EPERM),
-        NOT(SYS_lsetxattr, EPERM), NOT(SYS_removexattr, EPERM), NOT(SYS_lremovexattr, EPERM), NOT(SYS_mknodat, EPERM), NOT(SYS_shmget, EPERM), NOT(SYS_shmat, EPERM),
+        NOT(SYS_lsetxattr, EPERM), NOT(SYS_removexattr, EPERM), NOT(SYS_lremovexattr, EPERM),
+        NOT(463 /* setxattrat */, EPERM), NOT(466 /* removexattrat */, EPERM), NOT(469 /* file_setattr */, EPERM), NOT_FLAGS, NOT(SYS_mknodat, EPERM), NOT(SYS_shmget, EPERM), NOT(SYS_shmat, EPERM),
         NOT(SYS_msgget, EPERM), NOT(SYS_semget, EPERM), NOT(SYS_mq_open, EPERM),
         // kernel interfaces a renderer never needs
         NOT(SYS_execve, EPERM), NOT(SYS_execveat, EPERM), NOT(SYS_bpf, EPERM), NOT(SYS_perf_event_open, EPERM), NOT(SYS_keyctl, EPERM), NOT(SYS_add_key, EPERM), NOT(SYS_request_key, EPERM),

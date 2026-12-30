@@ -119,7 +119,8 @@ final class StandIns {
                 case "setListener": case "reset": case "onUserStarted": case "onUserStopped": case "unmount": case "setupAppDir":
                     data.enforceInterface("android.os.IVold");
                     if (volume(m, data)) { if (reply != null) reply.writeNoException(); return true; }
-                    if (reply != null) reply.writeException(new IllegalArgumentException("AHL stand-in vold: " + m + " of no emulated volume"));
+                    // vold's own kind of error (VoldNativeService's error()): the only one StorageManagerService's threads outlive
+                    if (reply != null) reply.writeException(new android.os.ServiceSpecificException(android.system.OsConstants.ENOENT, "AHL stand-in vold: " + m + " of no emulated volume"));
                     return true;
                 default: break;
             }
@@ -161,6 +162,12 @@ final class StandIns {
                 data.enforceInterface("android.os.IVold");
                 reply.writeNoException();
                 reply.writeInt(-1);
+                return true;
+            }
+            if (m.equals("monitor")) {   // the Watchdog's question: as vold, once its lock is free
+                data.enforceInterface("android.os.IVold");
+                synchronized (lock) { }
+                reply.writeNoException();
                 return true;
             }
             if (!m.equals("prepareUserStorage")) return super.onTransact(code, data, reply, flags);

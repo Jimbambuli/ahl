@@ -4,7 +4,7 @@
 # Not covered: TIME_SET (needs CAP_SYS_TIME), DATE_CHANGED's delivery at midnight, USER_PRESENT (no keyguard).
 # usage: events.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $0)/world.sh; world_init "$1" "$2"
-WORLD_MAX_S=300 P=io.github.jimbambuli.ahl.evtest UP=/org/freedesktop/UPower DEV=/org/freedesktop/UPower/devices/DisplayDevice
+WORLD_MAX_S=380 P=io.github.jimbambuli.ahl.evtest UP=/org/freedesktop/UPower DEV=/org/freedesktop/UPower/devices/DisplayDevice
 mkfifo $O/ev.ctl
 python3 -I $B/evfake.py $O/bus < $O/ev.ctl > $O/evfake.log 2>&1 & EF=$!
 exec 7> $O/ev.ctl
@@ -26,6 +26,7 @@ ev 'alarm set' 60; sleep 2; applog $P > $O/before.log   # (still on battery)
 battery false 1 30.0; ev 'ACTION_POWER_CONNECTED'; ev 'job 2 batterynotlow started'
 battery false 1 95.0; ev 'job 1 charging started' 30
 battery true 2 15.0; ev 'BATTERY_LOW'
+battery false 5 80.0; await 75 eval 'dumpsys jobscheduler > $O/limit.txt; grep -q "Considered charging: true" $O/limit.txt'   # plugged in, a charge limit holds the battery (UPower: pending-charge); BatteryService tells a new level once a minute
 battery false 1 30.0; ev 'BATTERY_OKAY'
 echo ethernet > $O/nm.ctl; ev 'job 3 unmetered started' 60
 dumpsys alarm > $O/alarm1.txt 2>&1   # DATE_CHANGED at the next local midnight (AlarmManagerService's ClockReceiver)
@@ -63,6 +64,8 @@ a "battery okay again at 25 %" 'registered android.intent.action.BATTERY_OKAY'
 na "POWER_CONNECTED not to a manifest receiver (targetSdk 36)" 'manifest android.intent.action.ACTION_POWER_CONNECTED'
 a "jobs scheduled" 'job 6 anynetwork scheduled true'
 a "job charging runs when BatteryStatsService reports charging (UPower: on the charger, 95 %)" 'job 1 charging started'
+chk "a battery held at a charge limit of 80 % on the charger counts as charging for JobScheduler, though it does not charge ($(grep -hE '(Power connected|Battery charging|Considered charging|Battery level): ' $O/limit.txt | tr -s ' \n' ' '))" \
+  "grep -q 'Battery charging: false' $O/limit.txt && grep -q 'Considered charging: true' $O/limit.txt && grep -q 'Battery level: 80' $O/limit.txt"
 a "job battery-not-low runs above the low level" 'job 2 batterynotlow started'
 # (against the charger itself: the jobs' controllers and the app's receivers hear of it in no order)
 chk "... both only after the charger came (not while on battery at 15 %)" "grep -q 'EV job 2 batterynotlow scheduled' $O/before.log && ! grep -qE 'EV job [12] .* started' $O/before.log"

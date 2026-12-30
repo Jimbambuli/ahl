@@ -8,7 +8,7 @@ import java.nio.file.Files;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** The Android world's native HAL processes: unchanged AOSP HALs of the x86_64 device build (bionic), started as init and servicemanager start them on a device; the device world's files are /system, /vendor, /apex. Declared instances come from the VINTF manifest fragments, started services from the class early_hal and hal rc files. */
+/** The Android world's native HAL processes: unchanged AOSP HALs of the device build (bionic), started as init and servicemanager start them on a device; the device world's files are /system, /vendor, /apex. Declared instances come from the VINTF manifest fragments, started services from the class early_hal and hal rc files. */
 final class Hals {
     /** uids of the rc files' users (android_filesystem_config.h) */
     private static final Map<String, Integer> AID = Map.ofEntries(Map.entry("system", 1000), Map.entry("media", 1013), Map.entry("keystore", 1017),
@@ -40,6 +40,7 @@ final class Hals {
         boolean fprint;
         boolean nfc;
         String seclabel;
+        CardSm cards;   // an allocator beside the world's (allocator)
         Process process;
         long started;
         boolean restarting;
@@ -60,6 +61,9 @@ final class Hals {
     private static final String FINGERPRINT = "vendor.fingerprint-ahl";
     private static final String NFC = "vendor.nfc-ahl";
     private static final String NFC_HAL = "android.hardware.nfc.INfc/default";
+    /** minigbm's allocator, whose rc file names no interface */
+    private static final String GRALLOC = "vendor.graphics.allocator";
+    static final String ALLOCATOR = "android.hardware.graphics.allocator.IAllocator/default";
     private static Set<String> declared;
     /** instances of the device's manifest this world does not declare (the GNSS HAL without GPS, the NFC HAL without a reader): their HALs never start, their addService would be refused */
     private static final Set<String> undeclared = new HashSet<>();
@@ -180,6 +184,61 @@ final class Hals {
         D.log("hals: " + name + " added by uid " + uid + " pid " + pid + " (getUidForPid " + android.os.Process.getUidForPid(pid) + ")");
         notifyAdded(name, b);
         return true;
+    }
+
+    /** The service manager of another card's allocator, which adds itself under the name of the world's: its own is handed out to the apps of that card alone. */
+    private static final class CardSm extends Broker.Sm {
+        final String card;
+        private IBinder service;
+        CardSm(String card) { this.card = card; }
+        @Override public synchronized void addService(String n, IBinder b, boolean iso, int prio) {
+            if (!n.equals(ALLOCATOR)) throw new SecurityException("addService " + n + " not allowed for a card's allocator");
+            service = b;
+            notifyAll();
+        }
+        /** ... once it has added itself: a caller is an app that is about to draw */
+        synchronized IBinder service() {
+            for (long end = System.nanoTime() + 10_000_000_000L; (service == null || !service.isBinderAlive()) && System.nanoTime() < end; )
+                try { wait(100); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return null; }
+            if (service == null) D.warn("hals: no allocator of the card " + card);
+            return service;
+        }
+    }
+    private static final Map<String, Rc> ALLOCATORS = new HashMap<>();   // by card
+    private static int allocators;
+
+    /** The allocator of the apps that draw with a card of their own (ahl.Cards): AOSP's program again, unchanged, with that card. Windows' buffers it puts where the world's card reaches them. */
+    static IBinder allocator(String card) {
+        Rc s;
+        synchronized (Hals.class) {
+            start(ALLOCATOR);   // (reads the rc files)
+            s = ALLOCATORS.get(card);
+            if (s == null) {
+                Rc world = services.stream().filter(r -> r.name.equals(GRALLOC)).findFirst().orElse(null);
+                if (world == null) { D.warn("hals: no service " + GRALLOC + " for the card " + card); return null; }
+                Rc of = s = new Rc(world.name + "-card" + ++allocators, world.argv, world.uid);
+                of.gpu = world.gpu; of.seclabel = world.seclabel;
+                of.cards = new CardSm(card);
+                ALLOCATORS.put(card, of);
+                try { LAUNCHER.submit(() -> { launch(of); return null; }).get(); }
+                catch (InterruptedException | java.util.concurrent.ExecutionException e) {
+                    ALLOCATORS.remove(card);
+                    D.warn("hals: cannot start " + of.name + ": " + (e.getCause() != null ? e.getCause() : e));
+                    return null;
+                }
+            }
+        }
+        return s.cards.service();
+    }
+
+    /** No app draws with the card any more: a laptop's can sleep. Buffers live on without their allocator. */
+    static void endAllocator(String card) {
+        synchronized (Hals.class) {
+            Rc s = ALLOCATORS.remove(card);
+            if (s == null) return;
+            s.stopped = true; s.restarting = false;
+            if (s.process != null) s.process.destroyForcibly();
+        }
     }
 
     private static final Map<String, IBinder.DeathRecipient> DEATHS = new ConcurrentHashMap<>();
@@ -372,7 +431,7 @@ final class Hals {
         // in /dev/socket of the device world, as init's sockets: a path under the data directory can pass the 108 bytes of sockaddr_un (libbinder aborts)
         String sock = "/dev/socket/hal-" + s.name + ".sock";
         String domain = domain(s);
-        Broker.serveAt(sock, s.uid, 0, domain);
+        Broker.serveAt(sock, s.cards != null ? s.cards : Broker.sm, s.uid, 0, domain);
         List<String> cmd = new ArrayList<>(List.of(System.getenv("AHL_N") + "/bin/ahl", "sandbox", "hal", sock, String.valueOf(s.uid)));
         cmd.addAll(s.argv);
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
@@ -382,6 +441,7 @@ final class Hals {
         if (s.kill) pb.environment().put("AHL_HAL_PIDS", "1");
         if (s.gpu) pb.environment().put("AHL_HAL_GPU", "1");
         if (s.name.equals("surfaceflinger")) pb.environment().put("AHL_HAL_COMPOSES", "1");
+        if (s.cards != null) { pb.environment().put(Cards.CARD, s.cards.card); pb.environment().put(Cards.SHOWN_ELSEWHERE, "1"); }
         if (s.net) pb.environment().put("AHL_HAL_NET", "1");
         if (!s.sockets.isEmpty()) pb.environment().put("AHL_HAL_SOCKETS", s.sockets.trim());
         if (s.display) pb.environment().put("AHL_HAL_DISPLAY", "1");

@@ -18,6 +18,7 @@ public class Main extends Activity implements InputManager.InputDeviceListener {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (getIntent().getBooleanExtra("held", false)) held();
         TextView t = new TextView(this); t.setText("gamepad test"); setContentView(t);
         im = getSystemService(InputManager.class);
         im.registerInputDeviceListener(this, new Handler(getMainLooper()));
@@ -32,6 +33,19 @@ public class Main extends Activity implements InputManager.InputDeviceListener {
         Vibrator v = getSystemService(Vibrator.class);
         log("system vibrator " + v.hasVibrator() + " amplitude " + v.hasAmplitudeControl());
         v.vibrate(VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE));
+    }
+
+    /** Its window comes once the test says so (the broadcast GO), 8 s at most: until then the start is under way. */
+    void held() {
+        HandlerThread t = new HandlerThread("go");
+        t.start();
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent i) { go.countDown(); }
+        }, new android.content.IntentFilter("io.github.jimbambuli.ahl.gamepad.GO"), null, new Handler(t.getLooper()), RECEIVER_EXPORTED);
+        log("held");
+        try { log("held until " + (go.await(8, java.util.concurrent.TimeUnit.SECONDS) ? "GO" : "8 s")); } catch (InterruptedException e) { }
+        t.quitSafely();
     }
 
     void outputs(InputDevice d) {

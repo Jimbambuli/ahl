@@ -31,7 +31,6 @@ final class SystemServices {
 
     interface Step { void run() throws Throwable; }
 
-    /** The steps of the list in its order on SystemServer's main thread; a failing step is logged and the next ones go on. The native services start before the steps, as init starts them before system_server. */
     /** Packages of hardware the world does not have are hidden (not installed for the user, their data stays) and shown again in a world that has it: those of the uid radio (TeleService, TelephonyProvider; a modem), the camera app and the NFC app (a contactless reader). Runs before ActivityManagerService starts the persistent apps. */
     static void hardwarePackages() throws android.os.RemoteException {
         android.content.pm.PackageManager pm = ctx.getPackageManager();
@@ -56,6 +55,7 @@ final class SystemServices {
     private static final java.util.Set<String> NEEDED = java.util.Set.of("ctx", "zygote", "compat", "installer", "urigrants", "access", "atms", "ams", "power",
             "display", "phase_display", "pms", "users", "setsys", "overlay", "resources", "providers", "content", "alarm", "input", "wms", "locksettings", "ready", "boot");
 
+    /** The steps of the list in its order on SystemServer's main thread; one that fails is logged and the next ones go on, unless it is NEEDED. The native services start before the steps, as init starts them before system_server. */
     static void boot(String list) throws Throwable {
         System.loadLibrary("android_servers");
         List<String> want = new java.util.ArrayList<>();
@@ -111,6 +111,28 @@ final class SystemServices {
         D.log("system services: " + want.size() + " steps after " + (System.nanoTime() - t0) / 1000000 + " ms");
     }
 
+    /** The main looper runs from here on. */
+    static void watched() {
+        com.android.server.Watchdog.getInstance().registerSettingsObserver(ctx);
+        com.android.server.Watchdog.getInstance().resumeWatchingCurrentThread("start");
+    }
+
+    /** The Watchdog asks before it kills this process: run/hung has the next world started after this one (rust/world), as init starts zygote again. */
+    private static final class Hang extends android.app.IActivityController.Stub {
+        @Override public int systemNotResponding(String what) {
+            D.warn("system services: no answer for too long, the world starts anew: " + what);
+            try { java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("AHL_RUN"), "hung"), ""); }
+            catch (java.io.IOException e) { D.warn("system services: run/hung: " + e); }
+            return -1;
+        }
+        // (ActivityManagerService has a controller of its own for the rest)
+        @Override public boolean activityStarting(android.content.Intent i, String pkg) { return true; }
+        @Override public boolean activityResuming(String pkg) { return true; }
+        @Override public boolean appCrashed(String process, int pid, String shortMsg, String longMsg, long time, String stack) { return true; }
+        @Override public int appEarlyNotResponding(String process, int pid, String annotation) { return 0; }
+        @Override public int appNotResponding(String process, int pid, String stats) { return 0; }
+    }
+
     private static Map<String, Step> steps() {
         Map<String, Step> steps = new HashMap<>();
         steps.put("ctx", SystemServices::context);
@@ -118,6 +140,13 @@ final class SystemServices {
         steps.put("art", () -> {
             Class<?> m = Class.forName("android.os.ArtModuleServiceManager");
             call("com.android.server.art.ArtModuleServiceInitializer", "setArtModuleServiceManager", new Class<?>[] {m}, m.getConstructor().newInstance());
+        });
+        // As SystemServer: an end of the world where its services block each other for 60 s. This thread runs the steps, however slow the machine, and is watched from watched() on.
+        steps.put("watchdog", () -> {
+            com.android.server.Watchdog w = com.android.server.Watchdog.getInstance();
+            w.pauseWatchingCurrentThread("start");
+            w.setActivityController(new Hang());
+            w.start();
         });
         steps.put("compat", () -> {
             compat = new com.android.server.compat.PlatformCompat(ctx);
@@ -164,6 +193,7 @@ final class SystemServices {
             call("com.android.internal.policy.AttributeCache", "init", new Class<?>[] {android.content.Context.class}, ctx);
             ams.setSystemProcess();
             compat.registerPackageReceiver(ctx);   // the shell's overrides of an app are checked again when it is installed or updated
+            com.android.server.Watchdog.getInstance().init(ctx, ams);
         });
         steps.put("overlay", () -> ssm.startService(new com.android.server.om.OverlayManagerService(ctx)));
         steps.put("resources", () -> {
@@ -248,7 +278,10 @@ final class SystemServices {
         steps.put("inputmethod", () -> ssm.startService(new com.android.server.inputmethod.InputMethodManagerService.Lifecycle(ctx, false)));
         steps.put("accessibility", () -> ssm.startService("com.android.server.accessibility.AccessibilityManagerService$Lifecycle"));
         steps.put("displayready", () -> wm.displayReady());
-        steps.put("storage", () -> ssm.startService("com.android.server.StorageManagerService$Lifecycle"));
+        steps.put("storage", () -> {
+            ssm.startService("com.android.server.StorageManagerService$Lifecycle");
+            android.os.storage.IStorageManager.Stub.asInterface(android.os.ServiceManager.getService("mount")).registerListener(Shell.STORAGE);
+        });
         steps.put("storagestats", () -> ssm.startService("com.android.server.usage.StorageStatsService$Lifecycle"));
         steps.put("files", () -> ssm.startService("com.android.server.files.FileService"));
         steps.put("uimode", () -> ssm.startService("com.android.server.UiModeManagerService"));
@@ -356,7 +389,6 @@ final class SystemServices {
         steps.put("audio", () -> {
             ssm.startService("com.android.server.audio.AudioService$Lifecycle");
             AppAudio.start(ctx, ams);
-            AudioDevices.start(ctx);
         });
         steps.put("soundtriggermiddleware", () -> ssm.startService("com.android.server.soundtrigger_middleware.SoundTriggerMiddlewareService$Lifecycle"));
         // the desktop's MIDI devices are ahl.DesktopMidi's
@@ -503,6 +535,7 @@ final class SystemServices {
                 try { hardwarePackages(); }
                 catch (Throwable e) { D.warn("system services: packages of hardware: " + android.util.Log.getStackTraceString(e)); }
                 ssm.startBootPhase(trace, SystemService.PHASE_ACTIVITY_MANAGER_READY);
+                AudioDevices.start(ctx);   // as UsbService and InputManagerService in this phase: AudioService broadcasts for a device, which AMS refuses before
                 ams.startObservingNativeCrashes();
                 try { ams.setAppOpsPolicy(new com.android.server.policy.AppOpsPolicy(ctx)); }
                 catch (Throwable e) { D.warn("system services: app ops policy: " + android.util.Log.getStackTraceString(e)); }
@@ -550,17 +583,16 @@ final class SystemServices {
             // startSystemUi: no SystemUI; WindowManager binds its keyguard (config_keyguardComponent: AhlDesktopFiles' DesktopKeyguard)
             wm.onSystemUiStarted();
         });
-        // No home activity whose first idle ends the boot (checkFinishBootingLocked -> postFinishBooting): AMS' entry of that path. finishBooting gives phase 1000 and unlocks user 0 if it has no credential; a secured user once DesktopKeyguard verified its credential. AHL: the product's upgrade steps of the settings of an older world.
+        // the product's upgrade steps of the settings of an older world
         steps.put("settingsupgrade", () -> SettingsUpgrade.run(ctx));
         // Android's colors from the desktop's accent color
         steps.put("desktoptheme", () -> DesktopTheme.start(ctx));
+        // No home activity whose first idle ends the boot (checkFinishBootingLocked -> postFinishBooting): AMS' entry of that path. finishBooting gives phase 1000 and unlocks user 0 if it has no credential; a secured user once DesktopKeyguard verified its credential.
         steps.put("boot", () -> {
             // The world starts with the app the user opens, not once a day as a device boots: ActivityManagerService ends processes over config_customizedMaxCachedProcesses from the start, not 10 minutes after unlock. AOSP has the value only as a device config flag, set here.
             call("android.provider.DeviceConfig", "setProperty", new Class<?>[] {String.class, String.class, String.class, boolean.class},
                     "activity_manager", "no_kill_cached_processes_post_boot_completed_duration_millis", "0", false);
-            // No download of the list of certificate logs (Certificate Transparency): Google no longer updates the format this Android reads, Conscrypt takes no list older than 70 days. CertificateTransparencyService reads the flag at boot completed.
-            call("android.provider.DeviceConfig", "setProperty", new Class<?>[] {String.class, String.class, String.class, boolean.class},
-                    "network_security", "CertificateTransparencyLogList__service_enabled", "false", false);
+            AppConfig.certificateList();
             ams.bootAnimationComplete();
             DesktopIdle.beforeBoot(ctx);
             java.lang.reflect.Method m = com.android.server.am.ActivityManagerService.class.getDeclaredMethod("ensureBootCompleted");
@@ -626,8 +658,15 @@ final class SystemServices {
         int i = 0;
         for (; i < 7000 && waiting.getBoolean(transitions); i++) Thread.sleep(5);
         if (!displayOn) D.log("system services: " + (i < 7000 ? "the display is on" : "the display is not on") + " after " + D.ms(t0) + " ms");
+        if (!displayOn) reportWindows(t0);
         displayOn = true;
         DesktopIdle.displayOn();   // before the first command starts an app
+    }
+
+    /** SurfaceFlinger tells the input dispatcher of windows only since its boot finished, with a next frame: an app that drew its only one before would get no focus, key or click. This brings that frame */
+    private static void reportWindows(long since) {
+        new android.view.SurfaceControl.Transaction()
+                .addWindowInfosReportedListener(() -> D.log("system services: the input dispatcher has the windows after " + D.ms(since) + " ms")).apply();
     }
 
     /** The packages' data directories are made (PackageManagerService does it on its own thread from its constructor on) */

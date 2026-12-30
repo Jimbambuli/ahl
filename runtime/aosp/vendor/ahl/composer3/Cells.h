@@ -8,7 +8,8 @@
 #include <vector>
 
 struct Cells {
-    enum Cell : uint8_t { kFree, kOwn, kCovered, kOther };   // kCovered: a layer of another window over the window's own
+    // kCovered: a layer of another window over the window's own; kMixed: one below its own, which is not opaque: a picture of both
+    enum Cell : uint8_t { kFree, kOwn, kCovered, kOther, kMixed };
     struct Layer {
         int32_t left, top, right, bottom;   // within the window
         bool own, opaque;
@@ -17,6 +18,8 @@ struct Cells {
     std::vector<int32_t> xs, ys;   // the edges
     std::vector<Cell> cells;       // row by row
     size_t columns = 0;
+
+    bool mixed() const { return std::find(cells.begin(), cells.end(), kMixed) != cells.end(); }
 
     // layers: bottom to top, none empty, of a window of w x h
     Cells(const std::vector<Layer>& layers, int32_t w, int32_t h) : xs{0, w}, ys{0, h} {
@@ -29,8 +32,8 @@ struct Cells {
         std::vector<Place> places;
         for (const Layer& l : layers) places.push_back({at(xs, l.left), at(ys, l.top), at(xs, l.right), at(ys, l.bottom)});
         cells.resize(columns * rows, kFree);
-        // of a row: over each cell the lowest own layer, the highest opaque own one and the highest of another window (from 1; 0: none)
-        std::vector<size_t> lowest(columns), opaque(columns), other(columns), next(columns + 1);
+        // of a row: over each cell the lowest and the highest own layer, the highest opaque own one and the highest of another window (from 1; 0: none)
+        std::vector<size_t> lowest(columns), highest(columns), opaque(columns), other(columns), next(columns + 1);
         const auto fill = [&](std::vector<size_t>* to, size_t row, bool up, auto which) {
             std::fill(to->begin(), to->end(), 0);
             for (size_t x = 0; x <= columns; x++) next[x] = x;   // the first cell from here on that is not written
@@ -47,11 +50,12 @@ struct Cells {
         };
         for (size_t row = 0; row < rows; row++) {
             fill(&lowest, row, true, [](const Layer& l) { return l.own; });
+            fill(&highest, row, false, [](const Layer& l) { return l.own; });
             fill(&opaque, row, false, [](const Layer& l) { return l.own && l.opaque; });
             fill(&other, row, false, [](const Layer& l) { return !l.own; });
             for (size_t x = 0; x < columns; x++)
                 cells[row * columns + x] = lowest[x] == 0 ? (other[x] == 0 ? kFree : kOther)
-                                           : other[x] > lowest[x] && other[x] > opaque[x] ? kCovered : kOwn;
+                                           : other[x] <= opaque[x] ? kOwn : other[x] > highest[x] ? kCovered : kMixed;
         }
     }
 };

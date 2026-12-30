@@ -4,7 +4,8 @@
 //! Venus only (--no-virgl): GLES is ANGLE on Vulkan, so virglrenderer's GL renderer is never needed.
 
 use crate::bwrap::{exec, real, Args};
-use crate::gpu::devices;
+use crate::filter::render;
+use crate::gpu::{self, given};
 use crate::{mkdir, World};
 use base::wait::{self, until_there, Came};
 use base::{env, About, Failed, Result};
@@ -13,11 +14,16 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// What a render server sees and has as its environment.
-fn server_sandbox(w: &World, cache: &Path) -> Result<(Args, PathBuf)> {
+/// The card this command's render server draws with (gpu::CARD).
+fn card() -> Option<String> {
+    env(gpu::CARD).and_then(|c| c.into_string().ok())
+}
+
+/// What a render server sees and has as its environment. CARD: a card's id, none: every card.
+fn server_sandbox(w: &World, cache: &Path, card: Option<&str>) -> Result<(Args, PathBuf)> {
     let venus = real(&w.tree.join("venus"))?;
     let mut a = Args::new();
     // no network, nothing of the user or the world
@@ -27,7 +33,12 @@ fn server_sandbox(w: &World, cache: &Path) -> Result<(Args, PathBuf)> {
     a.try_ro("/etc", "/etc");
     a.system_dirs();
     a.options("--proc /proc --dev /dev");
-    devices().iter().for_each(|d| a.add(&[&"--dev-bind-try", d, d]));
+    // (the driver the session names: host/src/world.rs)
+    let named = env("VK_DRIVER_FILES");
+    let given = given(card, named.as_ref().map(|d| d.to_str().unwrap_or("?")));
+    given.devices.iter().for_each(|d| a.add(&[&"--dev-bind-try", d, d]));
+    let calls = a.data(&render(given.measured))?;
+    a.add(&[&"--seccomp", &calls]);
     a.ro("/sys", "/sys");
     a.ro(&venus, &venus);
     a.options("--clearenv");
@@ -37,26 +48,36 @@ fn server_sandbox(w: &World, cache: &Path) -> Result<(Args, PathBuf)> {
     for v in ["vk_require_etc2", "vk_require_astc"] {
         a.set(v, env(v).unwrap_or("true".into()));
     }
-    // the driver the session names (host/src/world.rs)
-    if let Some(driver) = env("VK_DRIVER_FILES") {
-        a.set("VK_DRIVER_FILES", driver);
+    if let Some(drivers) = named.or(given.drivers.map(Into::into)) {
+        a.set("VK_DRIVER_FILES", drivers);
     }
     Ok((a, venus))
 }
 
+/// Whose server it is. The composer's alone also makes DRM syncobjs, for the desktop's explicit synchronization: every command more
+/// of a server is one more that an app reaches.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Of {
+    Composer,
+    Other,
+}
+
 /// The server with its socket DIR/vtest and its cache in CACHE; both made here, DIR anew.
-fn server(w: &World, dir: &Path, cache: &Path) -> Result<Args> {
+fn server(w: &World, dir: &Path, cache: &Path, of: Of, card: Option<&str>) -> Result<Args> {
     match std::fs::remove_dir_all(dir) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e).about(dir.display()),
         _ => {}
     }
     mkdir(dir)?;
     mkdir(cache)?;
-    let (mut a, venus) = server_sandbox(w, cache)?;
+    let (mut a, venus) = server_sandbox(w, cache, card)?;
     a.rw(dir, dir);
     a.rw(cache, cache);
     a.add(&[&"--chdir", &dir, &venus.join("bin/virgl_test_server")]);
     a.options("--venus --no-virgl --socket-path=vtest");
+    if of == Of::Composer {
+        a.options("--sync-objects");
+    }
     Ok(a)
 }
 
@@ -71,13 +92,17 @@ pub struct Server {
 }
 
 impl Server {
-    pub fn start(w: &World, dir: PathBuf, cache: &Path) -> Result<Server> {
-        Server::begin(dir.clone(), server(w, &dir, cache)?)
+    pub fn start(w: &World, dir: PathBuf, cache: &Path, of: Of) -> Result<Server> {
+        Server::start_on(w, dir, cache, of, card().as_deref())
     }
 
-    /// ... whose sandbox gets its cache later: what bwrap says of it (--info-fd) in INFO, which the sandbox does not have.
+    pub fn start_on(w: &World, dir: PathBuf, cache: &Path, of: Of, card: Option<&str>) -> Result<Server> {
+        Server::begin(dir.clone(), server(w, &dir, cache, of, card)?)
+    }
+
+    /// An app's, whose sandbox gets its cache later: what bwrap says of it (--info-fd) in INFO, which the sandbox does not have.
     pub fn start_neutral(w: &World, dir: PathBuf, cache: &Path, info: &Path) -> Result<Server> {
-        let mut a = server(w, &dir, cache)?;
+        let mut a = server(w, &dir, cache, Of::Other, card().as_deref())?;
         let fd = a.inherit(File::create(info).about(info.display())?)?;
         a.first(&[&"--info-fd", &fd]);
         Server::begin(dir, a)
@@ -124,11 +149,40 @@ impl Server {
 
 /// What check.sh asks of the graphics driver.
 pub fn driver(w: &World) -> Result<()> {
-    let (mut a, _) = server_sandbox(w, Path::new(""))?;
+    let (mut a, _) = server_sandbox(w, Path::new(""), card().as_deref())?;
     let native = real(&w.native)?;
     a.ro(&native, &native);
     a.add(&[&native.join("bin/ahl_check"), &"vulkan"]);
     exec(None, a, false)
+}
+
+/// The cards an app may draw with, a line each: ID NAME. Nothing where there is no choice; one without a Vulkan driver of its own is none.
+pub fn cards(w: &World) -> Result<()> {
+    let all = gpu::cards();
+    let mut asked = vec![];
+    for c in all.iter().filter(|_| all.len() > 1) {
+        let mut ask = w.command(&w.helper("ahl"));
+        ask.args(["sandbox", "driver"]).env(gpu::CARD, &c.id).stdin(Stdio::null()).stdout(Stdio::piped());
+        asked.push((c, ask.spawn().about("ahl sandbox driver")?));
+    }
+    let mut named = vec![];
+    for (c, answer) in asked {
+        let said = answer.wait_with_output().about("ahl sandbox driver")?;
+        named.extend(gpu::name(&String::from_utf8_lossy(&said.stdout)).map(|n| (&c.id, n)));
+    }
+    if named.len() > 1 {
+        named.iter().for_each(|(id, name)| println!("{id} {name}"));
+    }
+    Ok(())
+}
+
+/// The card CHOSEN names, by its id now; nothing if it is not there or the world's own.
+pub fn chosen(chosen: &str) {
+    let all = gpu::cards();
+    let world = card().and_then(|w| gpu::find(&all, &w));
+    if let Some(c) = gpu::find(&all, chosen).filter(|c| all.len() > 1 && world != Some(*c)) {
+        println!("{}", c.id);
+    }
 }
 
 /// The VA-API helper's codec process (rust/vaapi_codec), which reads the videos of apps and web pages: the GPU, the system's libraries and
@@ -143,7 +197,8 @@ pub fn codec(w: &World) -> Result<()> {
     a.try_ro("/etc", "/etc");
     a.system_dirs();
     a.options("--proc /proc --dev /dev");
-    devices().iter().for_each(|d| a.add(&[&"--dev-bind-try", d, d]));
+    // (the world's card: Android has one list of codecs for all apps)
+    given(card().as_deref(), None).devices.iter().for_each(|d| a.add(&[&"--dev-bind-try", d, d]));
     a.ro("/sys", "/sys");
     a.ro(&native, &native);
     a.options("--chdir / --clearenv");

@@ -4,7 +4,7 @@
 # a submit's fence exported as a sync_file; counterpart of patch external/mesa3d venus-vtest-dmabuf-and-fences) and -0002 (checks of what a client
 # sends, from the main branch; a release that has them makes it superfluous), -0004 and -0005 (memory that is not to be had is an answer; a software
 # driver such as lavapipe shares its memory as sealed memfds, without /dev/udmabuf; counterparts of external/mesa3d venus-failed-allocations and
-# venus-shared-memory-of-a-software-renderer).
+# venus-shared-memory-of-a-software-renderer), -0006 (DRM syncobjs for the composer: aosp/vendor/ahl/composer3 SyncObjects; only with --sync-objects).
 # Source: $C/src/virglrenderer (git checkout of VR_URL, make-ahl setup clones it at VR_TAG), the tag's commit checked. Result: bin/virgl_test_server,
 # libexec/virgl_render_server, lib/libvirglrenderer.so.1.
 DEPS=""

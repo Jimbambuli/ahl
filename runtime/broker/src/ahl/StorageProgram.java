@@ -76,7 +76,7 @@ final class StorageProgram {
     }
 
     /** whether the program or the process below it that serves is stopped */
-    private static boolean stopped(int pid) {
+    static boolean stopped(int pid) {
         for (String f : ("/proc/" + pid + "/stat " + children(pid)).trim().split(" ")) try {
             String s = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(f)), StandardCharsets.ISO_8859_1);
             char state = s.charAt(s.lastIndexOf(')') + 2);
@@ -163,10 +163,11 @@ final class StorageProgram {
         return p != null && p.applicationInfo.uid == uid && p.processName.equals(process);
     }
 
-    private static LocalSocket connect(int ms) throws IOException {
+    private static LocalSocket connect(int ms) throws IOException { return connect(SOCKET, ms); }
+    static LocalSocket connect(String path, int ms) throws IOException {
         for (long end = System.nanoTime() + ms * 1_000_000L; ; ) {
             LocalSocket c = new LocalSocket(LocalSocket.SOCKET_SEQPACKET);
-            try { c.connect(new LocalSocketAddress(SOCKET, LocalSocketAddress.Namespace.FILESYSTEM)); return c; }
+            try { c.connect(new LocalSocketAddress(path, LocalSocketAddress.Namespace.FILESYSTEM)); return c; }
             catch (IOException e) { close(c); if (System.nanoTime() >= end) throw e; }
             try { Thread.sleep(50); } catch (InterruptedException e) { throw new java.io.InterruptedIOException(); }
         }
@@ -186,5 +187,5 @@ final class StorageProgram {
         if (err != 0) throw new IOException(text);
         return text;
     }
-    private static void close(LocalSocket c) { if (c != null) try { c.close(); } catch (IOException e) { } }
+    static void close(LocalSocket c) { if (c != null) try { c.close(); } catch (IOException e) { } }
 }

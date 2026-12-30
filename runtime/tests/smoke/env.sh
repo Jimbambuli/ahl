@@ -46,6 +46,7 @@ for abi in $ABIS; do
   chk "$abi: a hidden field is hidden" "has java 'J hidden field|denied'"
   chk "$abi: a library loaded by its place in the APK is there, no copy in the cache" "grep -qE '^J dlopen in APK\\|APK!/lib/$abi/libenv.so\$' $J && has java 'J loaded from|APK' && has java 'J cache|[]'"
   chk "$abi: programs run after fork and vfork, 25 times each: $(grep -aE '^C v?fork exec' $N | cut -d'|' -f2 | tr '\n' ' ')" "has native 'C fork exec|25 of 25' && has native 'C vfork exec|25 of 25'"
+  chk "$abi: the app's render server makes no DRM syncobjs, as the composer's does: it ends the connection ($(grep '^C render server|' $N | cut -d'|' -f2))" "has native 'C render server|asked again 1, DRM syncobj made 0'"
   chk "$abi: popen's output and status" "grep -q '^C shell|uid=' $N && has native 'C popen|status 0' && has native 'C system|status 300'"
 done
 f=$O/arm64-v8a/native.txt; r=$(sed -n 's/^C reg midr_el1|//p' $f); hex() { printf '0x%x' $(( (0x${r:-0} >> $1) & $2 )); }

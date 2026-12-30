@@ -13,7 +13,7 @@ SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs /
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
   --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --bind $H.outside $H.outside --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H)   # /dev/dri (the render servers), /sys: as ahl (world_sandbox)
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
-devtools() { awk '$4 == "00010000" && $8 ~ /^@webview_devtools_remote_/ {print $7, $8}' /proc/net/unix; }
+devtools() { awk '$4 == "00010000" && $8 ~ /^@webview_devtools_remote_/ {print $7, $8}' ${1:-/proc/net/unix}; }   # [LIST of another network namespace]
 devtools > $O/devtools-before.txt
 setsid nice -n 19 "${SB[@]}" bash -c '/app/ahl/own/bin/ahl world & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
@@ -50,7 +50,8 @@ done > $O/native.txt 2>&1
 # the WebView zygote's socket: the world's socket directory and the network namespace's abstract sockets
 ls $H/run/device/socket/zygote_child > $O/zygote-child.txt 2>&1; grep -o '@com.android.internal.os.WebViewZygoteInit/[^ ]*' /proc/net/unix > $O/abstract.txt
 # the developer tools of the app's WebView, whose abstract socket every process of the network namespace can connect to: asked from outside the world
-devtools | grep -vxFf $O/devtools-before.txt | awk '{print $2}' > $O/devtools.txt
+APP=$(for p in $(desc $BW); do [ "$(tr '\0' ' ' 2> /dev/null < /proc/$p/cmdline | cut -d' ' -f1)" != io.github.jimbambuli.ahl.web ] || echo $p; done | head -1)
+devtools /proc/${APP:-self}/net/unix | grep -vxFf $O/devtools-before.txt | awk '{print $2}' > $O/devtools.txt   # (the app's network namespace, its own or this one)
 python3 -I - $(cat $O/devtools.txt) > $O/devtools-answer.txt 2>&1 <<'PY'
 import socket, sys
 for n in sys.argv[1:]:

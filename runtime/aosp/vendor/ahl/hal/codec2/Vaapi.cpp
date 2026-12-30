@@ -215,7 +215,8 @@ int32_t VaapiSession::ensureInput(uint32_t size) {
     return sendMsg(mSock, m, mInput);
 }
 
-int32_t VaapiSession::decode(const uint8_t* data, uint32_t size, uint64_t tag, bool eos, std::vector<Picture>* out) {
+int32_t VaapiSession::decode(const uint8_t* data, uint32_t size, uint64_t tag, bool eos, std::vector<Picture>* out,
+                             uint32_t* delay) {
     if (mSock < 0) return -EPIPE;
     if (int32_t r = ensureInput(size); r != 0) return r;
     if (size > 0) memcpy(mInputMap, data, size);
@@ -227,7 +228,10 @@ int32_t VaapiSession::decode(const uint8_t* data, uint32_t size, uint64_t tag, b
     if (int32_t r = sendMsg(mSock, m, -1); r != 0) return r;
     for (;;) {
         if (int32_t r = receive(&m, nullptr); r != 0) return r;
-        if (m.type == AHL_VAAPI_DONE) return m.status;
+        if (m.type == AHL_VAAPI_DONE) {
+            if (delay != nullptr && (m.flags & AHL_VAAPI_FLAG_DONE_DELAY) != 0u) *delay = m.size;
+            return m.status;
+        }
         if (m.type != AHL_VAAPI_FRAME) return -EPROTO;
         out->push_back({m.id, m.width, m.height, m.tag, (m.flags & AHL_VAAPI_FLAG_FRAME_10BIT) != 0u,
                         {m.primaries, m.transfer, m.matrix, m.range}, m.hdr});

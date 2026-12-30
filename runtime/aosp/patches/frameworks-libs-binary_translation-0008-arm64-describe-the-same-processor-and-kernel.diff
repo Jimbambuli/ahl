@@ -1,0 +1,348 @@
+arm64: describe the same processor and kernel everywhere
+
+TPIDRRO_EL0 is readable at EL0 but MRS raised SIGILL. Linux sets it for 32-bit processes only and
+leaves it 0 for 64-bit ones.
+
+The translators leave MRS of this register to the interpreter.
+
+/proc/cpuinfo listed features that AT_HWCAP did not have, and MIDR_EL1 was another core's
+(Cortex-A53, /proc/cpuinfo says Cortex-A55). The dot product, RDM, LRCPC and DCPOP instructions
+work and are named everywhere now, in ID_AA64ISAR0_EL1 and ID_AA64ISAR1_EL1 too. FPHP and ASIMDHP
+are no longer in /proc/cpuinfo: half-precision arithmetic runs, but does not yet give Arm's NaNs
+and estimates.
+
+Covers MRS in the interpreter and the MIDR_EL1 the lite translator resolves itself.
+
+The auxiliary vector lacked AT_PLATFORM ("aarch64"), AT_FLAGS and AT_HWCAP2. Linux passes them to
+every arm64 program; the last two are 0 here.
+
+PR_GET_TAGGED_ADDR_CTRL and PR_SET_TAGGED_ADDR_CTRL gave x86's EINVAL where arm64 answers 0. The
+tagged address ABI stays off: turning it on is still refused, as with abi.tagged_addr_disabled.
+
+diff --git a/cpu_emulation/decoder/include/berberis/decoder/arm64/decoder.h b/cpu_emulation/decoder/include/berberis/decoder/arm64/decoder.h
+index 3a5f658e7618df7d0ce6df184c2cee49bbc659b7..7198a9d602b0c51155792fa80f0be03ed39e0587 100644
+--- a/cpu_emulation/decoder/include/berberis/decoder/arm64/decoder.h
++++ b/cpu_emulation/decoder/include/berberis/decoder/arm64/decoder.h
+@@ -485,10 +485,11 @@ class Decoder {
+   enum class SystemReg : uint16_t {
+     // Values are computed from the op-field decomposition via SysRegEncoding() so an
+     // encoding can never diverge from its (op0,op1,CRn,CRm,op2) tuple.
+-    kTpidrEl0 = SysRegEncoding(3, 3, 13, 0, 2),  // TPIDR_EL0
+-    kNzcv = SysRegEncoding(3, 3, 4, 2, 0),       // NZCV
+-    kFpcr = SysRegEncoding(3, 3, 4, 4, 0),       // FPCR
+-    kFpsr = SysRegEncoding(3, 3, 4, 4, 1),       // FPSR
++    kTpidrEl0 = SysRegEncoding(3, 3, 13, 0, 2),    // TPIDR_EL0
++    kTpidrroEl0 = SysRegEncoding(3, 3, 13, 0, 3),  // TPIDRRO_EL0
++    kNzcv = SysRegEncoding(3, 3, 4, 2, 0),         // NZCV
++    kFpcr = SysRegEncoding(3, 3, 4, 4, 0),         // FPCR
++    kFpsr = SysRegEncoding(3, 3, 4, 4, 1),         // FPSR
+     // ARM ARM C5.2.6: CTR_EL0 is op2=1, DCZID_EL0 is op2=7 (NOT both op2=7).
+     // A prior hand-typed swap (kCtrEl0=0xD807, kDczidEl0=0xD80F) routed mrs DCZID_EL0
+     // to the CTR_EL0 handler, returning 0x8444c004 instead of 0x10 — which
+diff --git a/cpu_emulation/interpreter/arm64/interpreter.h b/cpu_emulation/interpreter/arm64/interpreter.h
+index 075c8594e8d7dfd852a9297b4a0c803216566e17..4391c1285be545c0e405f1d6dfa9f287a063365a 100644
+--- a/cpu_emulation/interpreter/arm64/interpreter.h
++++ b/cpu_emulation/interpreter/arm64/interpreter.h
+@@ -527,6 +527,8 @@ class Interpreter {
+     switch (sysreg) {
+       case Decoder::SystemReg::kTpidrEl0:
+         return state_->tls;
++      case Decoder::SystemReg::kTpidrroEl0:
++        return 0;  // Linux gives it to 32-bit processes only
+       case Decoder::SystemReg::kNzcv: {
+         // Convert internal flags to NZCV format: N[31] Z[30] C[29] V[28].
+         uint32_t nzcv = 0;
+@@ -556,11 +558,11 @@ class Interpreter {
+         // DZP=1 (DC ZVA prohibited), BS=4 (log2 of 64-byte block)
+         return 0x10ULL;  // DZP=1: DC ZVA not available
+       case Decoder::SystemReg::kMidrEl1:
+-        // MIDR_EL1: Main ID Register. Cortex-A53 r0p4 layout.
++        // MIDR_EL1: Main ID Register, the core /proc/cpuinfo names (FormatGuestCpuinfo).
+         //   Implementer 0x41 ('A' = ARM Ltd)
+-        //   Variant 0x0, Architecture 0xF (defined by ID_AA64*_EL1)
+-        //   PartNum 0xD03 (Cortex-A53), Revision 0x4
+-        return 0x410FD034ULL;
++        //   Variant 0x1, Architecture 0xF (defined by ID_AA64*_EL1)
++        //   PartNum 0xD05 (Cortex-A55), Revision 0x0
++        return 0x411FD050ULL;
+       case Decoder::SystemReg::kRndr:
+       case Decoder::SystemReg::kRndrrs: {
+         // RNDR / RNDRRS (FEAT_RNG): return a 64-bit random value and report
+@@ -628,10 +630,14 @@ class Interpreter {
+       case 4 << 3 | 0:  // ID_AA64PFR0_EL1: FP, AdvSIMD implemented (0); EL1, EL0 AArch64
+         *value = 0x11;
+         break;
+-      case 6 << 3 | 0:  // ID_AA64ISAR0_EL1: Atomics 2, CRC32 1, SHA2 1, SHA1 1, AES 2 (PMULL)
+-        *value = 0x211120;
++      case 6 << 3 |
++          0:  // ID_AA64ISAR0_EL1: DP 1, RDM 1, Atomics 2, CRC32 1, SHA2 1, SHA1 1, AES 2 (PMULL)
++        *value = 0x100010211120;
+         break;
+-      default:  // ID_AA64ISAR1_EL1, ID_AA64PFR1_EL1, ...: no visible feature advertised
++      case 6 << 3 | 1:  // ID_AA64ISAR1_EL1: LRCPC 1, DPB 1
++        *value = 0x100001;
++        break;
++      default:  // ID_AA64PFR1_EL1, ...: no visible feature advertised
+         *value = 0;
+         break;
+     }
+diff --git a/cpu_emulation/interpreter/arm64/interpreter_only_families_test.cc b/cpu_emulation/interpreter/arm64/interpreter_only_families_test.cc
+index 43bc28d03f09f6880e3dd279fb9ff745c4ec13d6..998caa4c0c48d11d6a6f2d6d7767da7af9858fc6 100644
+--- a/cpu_emulation/interpreter/arm64/interpreter_only_families_test.cc
++++ b/cpu_emulation/interpreter/arm64/interpreter_only_families_test.cc
+@@ -1194,19 +1194,28 @@ TEST_F(Arm64InterpreterOnlyTest, TaggedPointerValueSurvivesInRegister) {
+   EXPECT_EQ(state_.cpu.x[1], tagged);
+ }
+ 
++// Linux gives 64-bit processes TPIDRRO_EL0 as 0.
++TEST_F(Arm64InterpreterOnlyTest, MrsTpidrroEl0) {
++  state_.cpu.x[0] = 1;
++  static const uint32_t code[] = {0xd53bd060};  // mrs x0, TPIDRRO_EL0
++  state_.cpu.insn_addr = ToGuestAddr(code);
++  InterpretInsn(&state_);
++  EXPECT_EQ(state_.cpu.x[0], 0u);
++}
++
+ // MRS of the ID registers, as Linux emulates it for user space.
+ TEST_F(Arm64InterpreterOnlyTest, MrsIdRegisters) {
+   const struct {
+     uint32_t insn;
+     uint64_t value;
+   } kCases[] = {
+-      {0xd5380600, 0x211120},     // mrs x0, ID_AA64ISAR0_EL1
+-      {0xd5380620, 0},            // mrs x0, ID_AA64ISAR1_EL1
+-      {0xd5380400, 0x11},         // mrs x0, ID_AA64PFR0_EL1
+-      {0xd5380420, 0},            // mrs x0, ID_AA64PFR1_EL1
+-      {0xd5380700, 0},            // mrs x0, ID_AA64MMFR0_EL1
+-      {0xd53800a0, 1ULL << 31},   // mrs x0, MPIDR_EL1
+-      {0xd53800c0, 0},            // mrs x0, REVIDR_EL1
++      {0xd5380600, 0x100010211120},  // mrs x0, ID_AA64ISAR0_EL1
++      {0xd5380620, 0x100001},        // mrs x0, ID_AA64ISAR1_EL1
++      {0xd5380400, 0x11},            // mrs x0, ID_AA64PFR0_EL1
++      {0xd5380420, 0},               // mrs x0, ID_AA64PFR1_EL1
++      {0xd5380700, 0},               // mrs x0, ID_AA64MMFR0_EL1
++      {0xd53800a0, 1ULL << 31},      // mrs x0, MPIDR_EL1
++      {0xd53800c0, 0},               // mrs x0, REVIDR_EL1
+   };
+   for (const auto& c : kCases) {
+     state_.cpu.x[0] = 0xdeadbeef;
+diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_integer_ctrl.inc b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_integer_ctrl.inc
+index 4c5ac632b8e0f690dbe0b767d6d9caff4910bf4b..97c49b08a503ff332069c4ea6c5973a7a2562905 100644
+--- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_integer_ctrl.inc
++++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_integer_ctrl.inc
+@@ -797,13 +797,13 @@
+       return res;
+     }
+     if (sysreg == Decoder::SystemReg::kMidrEl1) {
+-      // MIDR_EL1: synthesised Cortex-A53 r0p4 layout. Same value the
++      // MIDR_EL1: the core /proc/cpuinfo names (Cortex-A55 r1p0). Same value the
+       // interpreter returns; keeping it JIT-resolved avoids a region
+       // exit on every CPU-detect MRS in hot code (Bionic ifunc
+       // resolvers, compression-lib feature probes).
+       Register res = AllocTempReg();
+       if (!success()) return no_register;
+-      as_.Movq(res, 0x410FD034ULL);
++      as_.Movq(res, 0x411FD050ULL);
+       return res;
+     }
+     Undefined();
+diff --git a/guest_loader/arm64/guest_loader_arch.cc b/guest_loader/arm64/guest_loader_arch.cc
+index 92b860e46ef464dcb0856eb54b8ef9e792659a9d..ff576676543594918e5817a6ede0ad7837686cca 100644
+--- a/guest_loader/arm64/guest_loader_arch.cc
++++ b/guest_loader/arm64/guest_loader_arch.cc
+@@ -52,29 +52,38 @@ GuestAddr InitKernelArgs(GuestAddr guest_sp,
+       (1UL << 6) |   // HWCAP_SHA2
+       (1UL << 7) |   // HWCAP_CRC32
+       (1UL << 8) |   // HWCAP_ATOMICS (LSE)
+-      (1UL << 11);   // HWCAP_CPUID: MRS of the ID registers is emulated
++      (1UL << 11) |  // HWCAP_CPUID: MRS of the ID registers is emulated
++      (1UL << 12) |  // HWCAP_ASIMDRDM
++      (1UL << 15) |  // HWCAP_LRCPC
++      (1UL << 16) |  // HWCAP_DCPOP
++      (1UL << 20);   // HWCAP_ASIMDDP
++  // Not FPHP and ASIMDHP: half-precision arithmetic runs, but not yet with Arm's NaNs and
++  // estimates.
+ 
+   // Bionic linker_main passes AT_EXECFN's string to __libc_shared_globals's
+   // init_progname; the riscv64 path also doesn't set it, but providing the
+   // executable path here matches what the kernel would set on a real exec().
+   const char* execfn = (argc > 0 && argv[0] != nullptr) ? argv[0] : "<guest>";
+   const uint64_t auxv[] = {
+-      AT_HWCAP,      kArm64ValueHwcap,
+-      AT_RANDOM,     ToGuestAddr(random_bytes),
+-      AT_SECURE,     false,
+-      AT_BASE,       linker_base_addr,
+-      AT_PHDR,       phdr,
+-      AT_PHENT,      sizeof(Elf64_Phdr),
+-      AT_PHNUM,      phdr_count,
+-      AT_ENTRY,      main_executable_entry_point,
+-      AT_PAGESZ,     static_cast<uint64_t>(sysconf(_SC_PAGESIZE)),
+-      AT_CLKTCK,     static_cast<uint64_t>(sysconf(_SC_CLK_TCK)),
++      AT_HWCAP,        kArm64ValueHwcap,
++      AT_RANDOM,       ToGuestAddr(random_bytes),
++      AT_SECURE,       false,
++      AT_BASE,         linker_base_addr,
++      AT_PHDR,         phdr,
++      AT_PHENT,        sizeof(Elf64_Phdr),
++      AT_PHNUM,        phdr_count,
++      AT_ENTRY,        main_executable_entry_point,
++      AT_PAGESZ,       static_cast<uint64_t>(sysconf(_SC_PAGESIZE)),
++      AT_CLKTCK,       static_cast<uint64_t>(sysconf(_SC_CLK_TCK)),
++      AT_PLATFORM,     reinterpret_cast<uint64_t>("aarch64"),
+       AT_SYSINFO_EHDR, ehdr_vdso,
+-      AT_UID,        getuid(),
+-      AT_EUID,       geteuid(),
+-      AT_GID,        getgid(),
+-      AT_EGID,       getegid(),
+-      AT_EXECFN,     reinterpret_cast<uint64_t>(execfn),
++      AT_UID,          getuid(),
++      AT_EUID,         geteuid(),
++      AT_GID,          getgid(),
++      AT_EGID,         getegid(),
++      AT_FLAGS,        0,
++      AT_HWCAP2,       0,
++      AT_EXECFN,       reinterpret_cast<uint64_t>(execfn),
+       AT_NULL,
+   };
+ 
+diff --git a/guest_loader/arm64/guest_loader_arch_test.cc b/guest_loader/arm64/guest_loader_arch_test.cc
+index a70d7d1aeba20efe9eadcc6276b1a708024fc42d..9fff4ea35f88c9c9b43aff9b3129f8032cb024c9 100644
+--- a/guest_loader/arm64/guest_loader_arch_test.cc
++++ b/guest_loader/arm64/guest_loader_arch_test.cc
+@@ -88,17 +88,24 @@ TEST(GuestLoaderArchArm64Test, PopulatesArgvEnvpAndAuxvWithAtPhentAndHwcapCpuid)
+   EXPECT_EQ(auxv[AT_EGID], getegid());
+   ASSERT_TRUE(auxv.count(AT_EXECFN));
+   EXPECT_STREQ(reinterpret_cast<const char*>(auxv[AT_EXECFN]), "/system/bin/test_app");
+-
+-  constexpr uint64_t kExpectedHwcap =
+-      (1UL << 0) |   // HWCAP_FP
+-      (1UL << 1) |   // HWCAP_ASIMD
+-      (1UL << 3) |   // HWCAP_AES
+-      (1UL << 4) |   // HWCAP_PMULL
+-      (1UL << 5) |   // HWCAP_SHA1
+-      (1UL << 6) |   // HWCAP_SHA2
+-      (1UL << 7) |   // HWCAP_CRC32
+-      (1UL << 8) |   // HWCAP_ATOMICS
+-      (1UL << 11);   // HWCAP_CPUID
++  ASSERT_TRUE(auxv.count(AT_PLATFORM));
++  EXPECT_STREQ(reinterpret_cast<const char*>(auxv[AT_PLATFORM]), "aarch64");
++  EXPECT_EQ(auxv.count(AT_FLAGS), 1u);
++  EXPECT_EQ(auxv.count(AT_HWCAP2), 1u);
++
++  constexpr uint64_t kExpectedHwcap = (1UL << 0) |   // HWCAP_FP
++                                      (1UL << 1) |   // HWCAP_ASIMD
++                                      (1UL << 3) |   // HWCAP_AES
++                                      (1UL << 4) |   // HWCAP_PMULL
++                                      (1UL << 5) |   // HWCAP_SHA1
++                                      (1UL << 6) |   // HWCAP_SHA2
++                                      (1UL << 7) |   // HWCAP_CRC32
++                                      (1UL << 8) |   // HWCAP_ATOMICS
++                                      (1UL << 11) |  // HWCAP_CPUID
++                                      (1UL << 12) |  // HWCAP_ASIMDRDM
++                                      (1UL << 15) |  // HWCAP_LRCPC
++                                      (1UL << 16) |  // HWCAP_DCPOP
++                                      (1UL << 20);   // HWCAP_ASIMDDP
+   EXPECT_EQ(auxv[AT_HWCAP], kExpectedHwcap);
+ }
+ 
+diff --git a/kernel_api/arm64/open_emulation.cc b/kernel_api/arm64/open_emulation.cc
+index 7731242cb31580bf829bc4b772660ee980db272d..e39d42d1da9ab65abc9e9aa266172b828a8a661a 100644
+--- a/kernel_api/arm64/open_emulation.cc
++++ b/kernel_api/arm64/open_emulation.cc
+@@ -115,10 +115,8 @@ std::string FormatGuestCpuinfo(int num_cpus) {
+     num_cpus = 1;
+   }
+   // One block per online CPU, in the ARM64 /proc/cpuinfo field layout the
+-  // guest cpuinfo library parses. The feature list is the ARM64 ISA surface
+-  // Digitalis translates (matches the HWCAPs the guest sees: LSE 'atomics',
+-  // FP16 'fphp'/'asimdhp', RDM 'asimdrdm', LRCPC 'lrcpc', DC CVAP 'dcpop',
+-  // dotprod 'asimddp', AES/PMULL/SHA1/SHA2/CRC32). The implementer/part/variant
++  // guest cpuinfo library parses. The feature list names the bits of AT_HWCAP
++  // (guest_loader_arch.cc), as the kernel's does. The implementer/part/variant
+   // describe a generic ARMv8 core (0x41 = 'ARM', 0xd05 = Cortex-A55); only the
+   // CPU count is taken from the real device, so a guest sees the emulator's
+   // actual online core count rather than a hard-coded value.
+@@ -126,11 +124,12 @@ std::string FormatGuestCpuinfo(int num_cpus) {
+   out.reserve(static_cast<size_t>(num_cpus) * 256);
+   for (int i = 0; i < num_cpus; ++i) {
+     char block[512];
+-    int n = snprintf(block, sizeof(block),
++    int n = snprintf(block,
++                     sizeof(block),
+                      "processor\t: %d\n"
+                      "BogoMIPS\t: 38.40\n"
+-                     "Features\t: fp asimd evtstrm aes pmull sha1 sha2 crc32 "
+-                     "atomics fphp asimdhp cpuid asimdrdm lrcpc dcpop asimddp\n"
++                     "Features\t: fp asimd aes pmull sha1 sha2 crc32 "
++                     "atomics cpuid asimdrdm lrcpc dcpop asimddp\n"
+                      "CPU implementer\t: 0x41\n"
+                      "CPU architecture: 8\n"
+                      "CPU variant\t: 0x1\n"
+diff --git a/kernel_api/arm64/syscall_abi_test.cc b/kernel_api/arm64/syscall_abi_test.cc
+index c222714c35f718567f5548db79498d5d32e053ce..86b1d337b1fb2addb70a9302c6f1c6ffd8bd2994 100644
+--- a/kernel_api/arm64/syscall_abi_test.cc
++++ b/kernel_api/arm64/syscall_abi_test.cc
+@@ -19,6 +19,7 @@
+ #include <sys/syscall.h>
+ #include <unistd.h>
+ 
++#include <cerrno>
+ #include <cstdint>
+ #include <memory>
+ 
+@@ -30,14 +31,17 @@ namespace berberis {
+ 
+ namespace {
+ 
++constexpr uint64_t kArm64NrPrctl = 167;
+ constexpr uint64_t kArm64NrGettid = 178;
+ 
+-int64_t Syscall(uint64_t x8) {
++int64_t Syscall(uint64_t x8, uint64_t arg0 = 0, uint64_t arg1 = 0) {
+   ThreadState state{};
+   std::unique_ptr<GuestThread, decltype(&GuestThread::Destroy)> guest_thread(
+       GuestThread::CreateForTest(&state), GuestThread::Destroy);
+   state.thread = guest_thread.get();
+   state.cpu.x[8] = x8;
++  state.cpu.x[0] = arg0;
++  state.cpu.x[1] = arg1;
+   RunGuestSyscall(&state);
+   return static_cast<int64_t>(state.cpu.x[0]);
+ }
+@@ -48,6 +52,14 @@ TEST(Arm64SyscallAbiTest, NumberIsW8) {
+   EXPECT_EQ(Syscall(0xdeadbeef'00000000 | kArm64NrGettid), syscall(SYS_gettid));
+ }
+ 
++TEST(Arm64SyscallAbiTest, TaggedAddressAbiStaysOff) {
++  constexpr uint64_t kSetTaggedAddrCtrl = 55;
++  constexpr uint64_t kGetTaggedAddrCtrl = 56;
++  EXPECT_EQ(Syscall(kArm64NrPrctl, kGetTaggedAddrCtrl), 0);
++  EXPECT_EQ(Syscall(kArm64NrPrctl, kSetTaggedAddrCtrl, 0), 0);
++  EXPECT_EQ(Syscall(kArm64NrPrctl, kSetTaggedAddrCtrl, 1), -EINVAL);
++}
++
+ }  // namespace
+ 
+ }  // namespace berberis
+diff --git a/kernel_api/sys_prctl_emulation.cc b/kernel_api/sys_prctl_emulation.cc
+index 84e6001043987109c412163980649017b54056a3..b702b5e1eaa0be9a9dba0bb25b3e545862d50dde 100644
+--- a/kernel_api/sys_prctl_emulation.cc
++++ b/kernel_api/sys_prctl_emulation.cc
+@@ -54,6 +54,17 @@ int PrctlForGuest(int option,
+     }
+   }
+ 
++  // region digitalis
++#if defined(NATIVE_BRIDGE_GUEST_ARCH_ARM64)
++  // x86 has no such options. The tagged address ABI stays off: arm64 says so (0), lets it be turned
++  // off, and refuses to turn it on (EINVAL, as with abi.tagged_addr_disabled).
++  if ((option == PR_GET_TAGGED_ADDR_CTRL || option == PR_SET_TAGGED_ADDR_CTRL) &&
++      (arg2 | arg3 | arg4 | arg5) == 0) {
++    return 0;
++  }
++#endif
++  // endregion
++
+   return prctl(option, arg2, arg3, arg4, arg5);
+ }
+ 

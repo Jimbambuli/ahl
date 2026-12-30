@@ -13,7 +13,7 @@ mod frame;
 mod value;
 
 use base::bus::zvariant::ObjectPath;
-use base::bus::{is_below, Bus, Call, CallError, Event, Message, Rule, Which, LIMIT};
+use base::bus::{Bus, Call, CallError, Event, Message, Rule, Which, LIMIT};
 use base::inbox::{inbox, Inbox, Post};
 use base::wire::Reader;
 use base::{wait, About, Failed, Result};
@@ -56,9 +56,7 @@ enum Operation {
     Watch,
     Export,
     Unexport,
-    ExportSubtree,
-    UnexportSubtree,
-    UniqueName,
+    UniqueName = 11,
     Reply,
     Error,
     Emit,
@@ -69,8 +67,7 @@ impl TryFrom<u32> for Operation {
 
     fn try_from(code: u32) -> std::result::Result<Operation, Refusal> {
         use Operation::*;
-        const ALL: [Operation; 14] =
-            [Connect, Close, Call, Subscribe, Unsubscribe, Watch, Export, Unexport, ExportSubtree, UnexportSubtree, UniqueName, Reply, Error, Emit];
+        const ALL: [Operation; 12] = [Connect, Close, Call, Subscribe, Unsubscribe, Watch, Export, Unexport, UniqueName, Reply, Error, Emit];
         ALL.into_iter().find(|o| *o as u32 == code).ok_or_else(|| Refusal::arguments("no such operation"))
     }
 }
@@ -129,8 +126,10 @@ enum On {
 enum What {
     /// a signal or a name, by the bus' number for it
     Bus(u32),
-    /// subtree: the objects below PATH too, whatever their names
-    Object { path: String, subtree: bool, interfaces: Vec<Interface> },
+    Object {
+        path: String,
+        interfaces: Vec<Interface>,
+    },
 }
 
 struct Registration {
@@ -244,21 +243,14 @@ impl Desktop {
         let Some(path) = header.path().map(|p| p.as_str()) else { return Ok(()) };
         let objects = || {
             self.registrations.iter().filter(|(_, r)| r.connection == connection).filter_map(|(n, r)| match &r.what {
-                What::Object { path, subtree, interfaces } => Some((*n, &**path, *subtree, interfaces)),
+                What::Object { path, interfaces } => Some((*n, &**path, interfaces)),
                 What::Bus(_) => None,
             })
         };
-        let at = |is: &dyn Fn(&str, bool) -> bool| -> Vec<(i32, &Interface)> {
-            objects().filter(|(_, p, subtree, _)| is(p, *subtree)).flat_map(|(n, _, _, all)| all.iter().map(move |i| (n, i))).collect()
-        };
-        // (an object of its own goes before those of a subtree)
-        let mut here = at(&|p, subtree| p == path && !subtree);
-        if here.is_empty() {
-            here = at(&|p, subtree| subtree && (p == path || is_below(path, p)));
-        }
+        let here: Vec<(i32, &Interface)> = objects().filter(|(_, p, _)| *p == path).flat_map(|(n, _, all)| all.iter().map(move |i| (n, i))).collect();
         let above = if path == "/" { "" } else { path };
         let below: BTreeSet<&str> =
-            objects().filter_map(|(_, p, _, _)| p.strip_prefix(above)?.strip_prefix('/')?.split('/').next().filter(|n| !n.is_empty())).collect();
+            objects().filter_map(|(_, p, _)| p.strip_prefix(above)?.strip_prefix('/')?.split('/').next().filter(|n| !n.is_empty())).collect();
         let verdict = export::call(&m, &here, &below);
         let Some(bus) = self.buses.get(&connection) else { return Ok(()) };
         let sent = match verdict {
@@ -337,13 +329,13 @@ impl Desktop {
                 let watching = bus.watch(On::Registered(registration), &name)?;
                 self.register(number, registration, What::Bus(watching));
             }
-            Operation::Export | Operation::ExportSubtree => {
+            Operation::Export => {
                 let registration = r.i32()?;
                 let [path, xml] = texts(&mut r)?;
                 ObjectPath::try_from(&*path).map_err(|_| Refusal::arguments("no path"))?;
                 let interfaces = export::interfaces(&xml)?;
                 let taken = |r: &Registration| match &r.what {
-                    What::Object { path: p, interfaces: there, .. } => {
+                    What::Object { path: p, interfaces: there } => {
                         r.connection == number && *p == path && there.iter().any(|t| interfaces.iter().any(|i| i.name == t.name))
                     }
                     What::Bus(_) => false,
@@ -351,9 +343,9 @@ impl Desktop {
                 if self.registrations.iter().any(|(n, r)| *n != registration && taken(r)) {
                     return Err(Refusal("org.freedesktop.DBus.Error.ObjectPathInUse".into(), format!("ahl: {path} has this interface already")));
                 }
-                self.register(number, registration, What::Object { path, subtree: what == Operation::ExportSubtree, interfaces });
+                self.register(number, registration, What::Object { path, interfaces });
             }
-            Operation::Unsubscribe | Operation::Unexport | Operation::UnexportSubtree => self.unregister(number, r.i32()?),
+            Operation::Unsubscribe | Operation::Unexport => self.unregister(number, r.i32()?),
             Operation::Connect | Operation::Reply | Operation::Error => {}
         }
         Ok(Some(out))

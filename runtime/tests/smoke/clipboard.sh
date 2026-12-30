@@ -118,6 +118,10 @@ clip --es file hello.png; waitfor 'HELLO clip set file hello.png' 10; bwait 'des
 shot i1; middle i1 7f3f1f; dwait 'selection image/png' 5
 tohello 8 $((NK + 4)); clip --es file hello.txt; waitfor 'HELLO clip set file hello.txt' 10; bwait 'desktop clipboard: the clip to the desktop: .*1 files through the document portal$' 10
 shot i2; middle i2 7f3f1f; dwait 'received transfer file-content-R6e' 5
+# an empty clip, by which an app clears what it has copied; a file of the apps' storage by the link /sdcard
+tohello 9 $((NK + 5)); NC=$(grep -c "the world.s clip was cleared" $L); clip --es set ""; waitfor 'HELLO clip set ""' 10; waitfor "the world.s clip was cleared" 5 $((NC + 1)); NCL=$(grep -c "the world.s clip was cleared" $L)
+echo own > $H/storage/0/of-an-app.txt
+desk bash $B/dndportal.sh $O/portal4 $T/own/bin/testdnd --clip --file /sdcard/of-an-app.txt; dwait 'selection set .*of-an-app' 5; tohello 10 $((NK + 6)); bwait "desktop clipboard: the desktop.s selection [0-9]+: the file /sdcard/of-an-app.txt|1 links or files" 10 2
 
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
@@ -144,6 +148,8 @@ chk "... hello without the focus reads nothing" "[ \$(grep -c 'HELLO clip read n
 chk "a PNG the desktop program copies: a document of AhlDesktopFiles in the clip, hello reads the image with its grant" "grep -qE 'desktop clipboard: the desktop.s selection [0-9]+ is the clip: 0 chars of text, an image image/png of [0-9]+ bytes \\(1 documents' $O/broker.log && grep -qE 'HELLO clip read uri image/png [0-9]+ bytes png task $T1' $L"
 chk "a file the desktop program copies as its document portal's FileTransfer: hello reads it" "grep -q 'filetransfer key' $D && grep -qE 'desktop clipboard: the desktop.s selection [0-9]+ is the clip: 0 chars of text, 1 links or files' $O/broker.log && grep -q 'HELLO clip read uri text/plain 17 bytes desktop-file-R6e task $T1' $L"
 chk "a file of AHL's own data in the desktop's selection: not taken" "grep -q 'the file $H/layout: .*not a file of the desktop' $O/broker.log && ! grep -q 'layout.*is the clip' $O/broker.log"
+chk "a file of the apps' storage there, by the link /sdcard: not taken" "grep -q 'the file /sdcard/of-an-app.txt: .*not a file of the desktop' $O/broker.log"
+chk "hello's empty clip: the desktop has nothing of the one before ($NC, then $NCL)" "grep -q 'HELLO clip set \"\"' $L && [ $NCL -gt $NC ]"
 chk "hello's PNG in its clip: the desktop program gets the image (image/png) and its file through the document portal" "grep -qE 'desktop clipboard: the clip to the desktop: .*1 files through the document portal, an image image/png of [0-9]+ bytes' $O/broker.log && grep -qE 'testdnd .* selection image/png [0-9]+ bytes png' $D && grep -qE 'testdnd .* selection uris file://.*/hello.png' $D"
 chk "hello's text file in its clip: the desktop program reads it as its document portal's file (text/uri-list) and FileTransfer" "grep -qE 'testdnd .* selection uris file://.*/hello.txt \\(file-content-R6e\\)' $D && grep -q 'testdnd .* received transfer file-content-R6e' $D"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"

@@ -64,6 +64,7 @@ final class AdvertiseBinder extends IBluetoothAdvertise.Stub {
         AdvertiseData data, scanResponse;
         int duration;   // in 10 ms, 0: until it is stopped
         int number;     // its advertisement at the helper; 0: not enabled
+        final List<IntConsumer> waiting = new ArrayList<>();   // the calls BlueZ's next answer is for: a later one registers what the earlier ones changed too
 
         Set(IAdvertisingSetCallback callback) { this.callback = callback; }
         @Override public void binderDied() { mService.runOnMain(() -> { if (mSets.remove(callback.asBinder(), this)) withdraw(this); }); }
@@ -167,12 +168,19 @@ final class AdvertiseBinder extends IBluetoothAdvertise.Stub {
     /** The set, as it is now, is registered at BlueZ (anew if it was); done hears the result as the app's callbacks name it */
     private void advertise(Set s, IntConsumer done) {
         withdraw(s);
+        s.waiting.add(done);
         int number = s.number = ++mNumber;
         mService.request(Protocol.ADVERTISE_REGISTER, reply -> {
             if (s.number != number) return;   // stopped or changed meanwhile
             if (reply.status != 0) { Log.w(TAG, "advertise: BlueZ did not take the advertisement of set " + s.id + ": " + reply.status); s.number = 0; }
-            done.accept(failure(reply.status));
+            answer(s, failure(reply.status));
         }, advertisement(s, number));
+    }
+
+    private static void answer(Set s, int status) {
+        List<IntConsumer> waiting = List.copyOf(s.waiting);
+        s.waiting.clear();
+        for (IntConsumer done : waiting) done.accept(status);
     }
 
     private void withdraw(Set s) {
@@ -235,7 +243,7 @@ final class AdvertiseBinder extends IBluetoothAdvertise.Stub {
         run(source, "enableAdvertisingSet", () -> {
             Set s = set(advertiserId);
             if (s == null) return;
-            if (!enable) { withdraw(s); tell(() -> s.callback.onAdvertisingEnabled(s.id, false, SUCCESS)); return; }
+            if (!enable) { withdraw(s); answer(s, SUCCESS); tell(() -> s.callback.onAdvertisingEnabled(s.id, false, SUCCESS)); return; }
             if (maxExtAdvEvents != 0) { tell(() -> s.callback.onAdvertisingEnabled(s.id, true, AdvertiseCallback.ADVERTISE_FAILED_FEATURE_UNSUPPORTED)); return; }
             s.duration = duration;
             advertise(s, status -> tell(() -> s.callback.onAdvertisingEnabled(s.id, true, status)));

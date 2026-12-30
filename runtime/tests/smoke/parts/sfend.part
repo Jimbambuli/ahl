@@ -5,6 +5,6 @@ limit=300
 files="notifyd.py pkg.sh sfend.sh windowshot.py"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-sfend
-  if guard $O env AHL_STARTER_APK=$TREE/broker/ststarter.apk bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/sfend.sh > $O.txt 2>&1
+  if guard $O env -u LC_ALL -u LC_MESSAGES LANG=C.UTF-8 AHL_STARTER_APK=$TREE/broker/ststarter.apk bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/sfend.sh > $O.txt 2>&1
   then echo "sfend ok $(( $(date +%s)-T0 )) s ($O)"; else echo "sfend FAILED ($O.txt)"; cat $O.txt; failed sfend; fi
 }

@@ -13,7 +13,7 @@ import java.util.Arrays;
 /**
  * "E-mail (desktop)": an e-mail in the desktop's mail program (the Email portal's ComposeEmail through the broker,
  * ahl.app_config "desktop" mail): addresses, subject and text of a mailto: link and of the intent's extras, its files
- * (EXTRA_STREAM) as attachments, read here with the rights this target got; a file it may not read is left out.
+ * (EXTRA_STREAM) as attachments, read here with the rights this target got; a file that it or the sender may not read is left out.
  */
 public final class DesktopMail extends Activity {
     @Override protected void onCreate(Bundle b) {
@@ -48,7 +48,9 @@ public final class DesktopMail extends Activity {
         ArrayList<String> names = new ArrayList<>();
         for (Uri u : streams) {
             Bundle f = new Bundle();
-            if (!"content".equals(u.getScheme()) || !DesktopOpen.file(this, u, f)) continue;
+            if (u == null || !"content".equals(u.getScheme())) continue;
+            if (!DesktopOpen.senderReads(this, u)) { Log.w(DesktopOpen.TAG, "desktop mail: the sender may not read " + u); continue; }
+            if (!DesktopOpen.file(this, u, f)) continue;
             fds.add(f.getParcelable("fd", ParcelFileDescriptor.class)); names.add(f.getString("name"));
         }
         if (!fds.isEmpty()) { x.putParcelableArrayList("fds", fds); x.putStringArrayList("names", names); }

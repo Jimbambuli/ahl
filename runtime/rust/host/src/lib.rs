@@ -1,6 +1,7 @@
 //! The desktop's side of AHL's start: which AHL this is and where its data are, what the system lacks for it, the world's sandbox with all it
 //! sees of the desktop, and what AHL leaves in the desktop's menu. The commands are in ahl/, the parts update, backup and check use this too.
 
+pub mod alarm;
 pub mod autostart;
 mod buses;
 pub mod data;

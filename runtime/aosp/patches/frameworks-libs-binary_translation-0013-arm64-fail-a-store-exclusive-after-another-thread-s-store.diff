@@ -1,0 +1,1784 @@
+From: Doctor Logix <doctor.logix@gmail.com>
+
+arm64: fail a store-exclusive after another thread's store-exclusive
+
+A store-exclusive only compared the value its load-exclusive had read, so it
+succeeded when other threads had changed the location and put the value back.
+Lock-free lists without a tag then installed a stale next pointer and handed the
+same node to two threads, which a guest later reports as a double free.
+
+Every 16-byte granule now maps to a version that each successful store-exclusive
+advances, shared by the interpreter, the lite translator and the heavy
+optimizer. A store-exclusive needs the version its load-exclusive saw, and still
+the value. Plain stores, LSE atomics, host code and other processes do not
+advance the version: a value they put back goes unnoticed, as before.
+
+Adapted from commit b58cc4b6143cc4e93f3cf6b62d549616c9c4fcee of
+https://github.com/denialwm/teto (Apache License 2.0): LDXP and STXP of 64-bit
+registers go through EmitAtomicPair64, and the test with the lock-free stack
+runs in all three tiers. Versions are found by a hash instead of address bits,
+so that threads at regular distances do not share one, and a store-exclusive
+that lost to another thread pauses, since retrying at once only delays the
+thread that is storing.
+
+On a Ryzen 9 an uncontended LDAXR/STLXR pair takes 3.8 ns instead of 2.6 ns. Four
+threads on one word take 55 ns a pair as before; without the pause it is 370 ns.
+
+In the child of a fork: a store-exclusive holds the version of its granule while
+it stores. A fork at that moment copies the held version, and no thread of the
+child ever releases it: every store-exclusive there would fail forever.
+
+On return from a signal handler the monitor is cleared, as an exception return
+does on a CPU. The address and value of the interrupted load-exclusive came back
+with the registers, so its store-exclusive succeeded even when the handler had
+used the monitor.
+
+diff --git a/cpu_emulation/assembler/instructions/insn_def_x86.json b/cpu_emulation/assembler/instructions/insn_def_x86.json
+index e3bcf5e939b3addaebe44991c8d9f71095d61b0f..95265c6c5561027c4f1135d110a263ef7313c7b0 100644
+--- a/cpu_emulation/assembler/instructions/insn_def_x86.json
++++ b/cpu_emulation/assembler/instructions/insn_def_x86.json
+@@ -1366,6 +1366,7 @@
+         "Lfence": { "opcodes": [ "0F", "AE", "E8" ] },
+         "Mfence": { "opcodes": [ "0F", "AE", "F0" ] },
+         "Nop": { "opcode": "90" },
++        "Pause": { "opcodes": [ "F3", "90" ] },
+         "Sfence": { "opcodes": [ "0F", "AE", "F8" ] },
+         "UD2": { "opcodes": [ "0F", "0B" ] },
+         "Wait": { "opcode": "9B" }
+diff --git a/cpu_emulation/backend/gen_lir_lib.py b/cpu_emulation/backend/gen_lir_lib.py
+index 5e97b02440d0fec410a42be773d260610ca9470b..93940bd9d5549b7cc975311237b65d267bf6e6ff 100755
+--- a/cpu_emulation/backend/gen_lir_lib.py
++++ b/cpu_emulation/backend/gen_lir_lib.py
+@@ -196,8 +196,8 @@ def _get_insn_operands(insn):
+   """
+   res = []
+   r = 0
+-  # Int3, Lfence, Mfence, Sfence, and UD2 have side effects not related to arguments.
+-  side_effects = insn['name'] in ('Int3', 'Lfence', 'Mfence', 'Sfence', 'UD2')
++  # Int3, Lfence, Mfence, Pause, Sfence, and UD2 have side effects not related to arguments.
++  side_effects = insn['name'] in ('Int3', 'Lfence', 'Mfence', 'Pause', 'Sfence', 'UD2')
+   for arg in insn.get('args'):
+     kind = arg.get('class')
+     if _is_reg(kind):
+diff --git a/cpu_emulation/backend/x86_64/lir_instructions.json b/cpu_emulation/backend/x86_64/lir_instructions.json
+index 454d72480051e4938836b1b62e588c6373355551..cd03ad60b19576c68c52901c46d533f1323846c3 100644
+--- a/cpu_emulation/backend/x86_64/lir_instructions.json
++++ b/cpu_emulation/backend/x86_64/lir_instructions.json
+@@ -228,6 +228,7 @@
+         "PaddwXRegXReg",
+         "PandXRegXReg",
+         "PandnXRegXReg",
++        "Pause",
+         "PclmulqdqXRegXRegImm",
+         "PcmpeqbXRegXReg",
+         "PcmpeqdXRegXReg",
+diff --git a/cpu_emulation/heavy_optimizer/arm64/frontend.cc b/cpu_emulation/heavy_optimizer/arm64/frontend.cc
+index c3cd4c5bf9df306bca92f10634d71a9fafecb238..1a80013cbc0238c002e52bd6f7a9f832d530e070 100644
+--- a/cpu_emulation/heavy_optimizer/arm64/frontend.cc
++++ b/cpu_emulation/heavy_optimizer/arm64/frontend.cc
+@@ -1,3 +1,5 @@
++// Exclusive monitor: modified by the Droidloom contributors in 2026 (github.com/denialwm/teto).
++
+ /*
+  * Copyright (C) 2026 utzcoz
+  *
+@@ -19,6 +21,7 @@
+ #include <algorithm>
+ #include <array>
+ #include <atomic>
++#include <bit>
+ #include <cinttypes>
+ #include <cstddef>
+ #include <cstdint>
+@@ -35,6 +38,7 @@
+ #include "berberis/base/tracing.h"
+ #include "berberis/guest_state/guest_addr.h"
+ #include "berberis/guest_state/guest_state.h"
++#include "berberis/runtime_primitives/exclusive_monitor.h"
+ 
+ namespace berberis {
+ 
+@@ -1824,18 +1828,121 @@ void HeavyOptimizerFrontend::EmitFcvtz(const Decoder::FpIntConvArgs& args,
+ //     same guest under tagged pointers.
+ //   * LDAR/STLR: x86-TSO gives acquire/release for plain loads/stores, so they
+ //     are a plain sized Load()/Store() (both emit fault recovery internally).
+-//   * LDXR/LDAXR: Load() the value, then record cpu.reservation_address = base
+-//     and cpu.reservation_value = value (64-bit slot, matching the lite tier and
+-//     interpreter; only LDXP/STXP use the full 128-bit width).
+-//   * STXR/STLXR: if cpu.reservation_address still equals base, do a sized
+-//     LOCK CMPXCHG of the saved reservation_value (expected, in the accumulator)
+-//     against [base] with Rt as the new value; clear cpu.reservation_address;
+-//     Rs gets 0 on CMPXCHG success (ZF=1), 1 on CMPXCHG failure or address
+-//     mismatch. XZR (reg 31) reads as 0 / discards writes.
+-// This deliberately reuses the lite tier's reservation_address + reservation_value
+-// + plain CMPXCHG monitor model (NOT the riscv64 heavy tier's
+-// MemoryRegionReservation owner-tracking model), so the heavy, lite, and
+-// interpreter tiers share one monitor scheme for the same guest.
++//   * LDXR/LDAXR: read the ExclusiveMonitor version, Load() the value, then
++//     record both with cpu.reservation_address = base (64-bit value slot,
++//     matching the lite tier and interpreter; only LDXP/STXP use all 128 bits).
++//   * STXR/STLXR: see StoreExclusive. XZR (reg 31) reads as 0 / discards writes.
++// The heavy, lite, and interpreter tiers share this one monitor scheme for the
++// same guest (the riscv64 tiers use MemoryRegionReservation).
++Register HeavyOptimizerFrontend::ExclusiveVersionAddress(Register base) {
++  Register offset =
++      std::get<0>(GenInPlace<x86_64::ShrqRegImm>(Copy(base), ExclusiveMonitor::kGranuleShift));
++  offset = std::get<0>(GenInPlace<x86_64::ImulqRegReg>(offset, GetImm(ExclusiveMonitor::kHash)));
++  offset = std::get<0>(GenInPlace<x86_64::ShrqRegImm>(offset, ExclusiveMonitor::kHashShift));
++  offset = std::get<0>(GenInPlace<x86_64::AndqRegImm>(offset, ExclusiveMonitor::kOffsetMask));
++  Register versions = GetImm(std::bit_cast<uint64_t>(ExclusiveMonitor::Versions()));
++  return std::get<0>(GenInPlace<x86_64::AddqRegReg>(offset, versions));
++}
++
++Register HeavyOptimizerFrontend::LoadExclusiveVersion(Register base) {
++  Register version = std::get<0>(Gen<x86_64::MovqRegOp>({.base = ExclusiveVersionAddress(base)}));
++  return std::get<0>(GenInPlace<x86_64::AndqRegImm>(version, int32_t{-2}));
++}
++
++// `swap` emits the LOCK CMPXCHG of guest memory at `base` against the reserved
++// value and returns its host flags. It runs when this thread's last
++// load-exclusive was at `base` and no other store-exclusive came since. Rs gets
++// 0 when it stored, otherwise 1. The reservation always ends.
++//
++// The status vreg is written only in the two terminal predecessors of the merge
++// block, never in the entry block, so its live range is the simple
++// two-def/one-use shape the lifetime analyzer expects.
++//
++// No fault-recovery split around the swap (unlike Load()/Store()): a prior
++// load-exclusive already faulted in this page, so a fault is pathological.
++// Splitting the block would also strand the FLAGS output across the recovery edge.
++template <typename Swap>
++void HeavyOptimizerFrontend::StoreExclusive(uint8_t rs, Register base, Swap&& swap) {
++  const int32_t resv_addr_off =
++      static_cast<int32_t>(offsetof(ThreadState, cpu.reservation_address));
++  const int32_t resv_version_off = static_cast<int32_t>(offsetof(ThreadState, reservation_version));
++
++  Register resv_addr =
++      std::get<0>(Gen<x86_64::MovqRegOp>({.base = x86_64::kMachineRegRBP, .disp = resv_addr_off}));
++  builder_.GenPutImm(resv_addr_off, 0);
++
++  Register status = AllocTempReg();
++  auto* ir = builder_.ir();
++  MachineBasicBlock* match_bb = ir->NewBasicBlock();       // reservation addr matches base
++  MachineBasicBlock* locked_bb = ir->NewBasicBlock();      // the version is still ours
++  MachineBasicBlock* stored_bb = ir->NewBasicBlock();      // the swap stored
++  MachineBasicBlock* not_stored_bb = ir->NewBasicBlock();  // the value had changed
++  MachineBasicBlock* lost_bb = ir->NewBasicBlock();        // another thread came first
++  MachineBasicBlock* fail_bb = ir->NewBasicBlock();
++  MachineBasicBlock* merge_bb = ir->NewBasicBlock();
++
++  ir->AddEdge(builder_.bb(), match_bb);
++  ir->AddEdge(builder_.bb(), fail_bb);
++  builder_.Gen<CondBranch>(x86_64::Assembler::Condition::kNotEqual,
++                           fail_bb,
++                           match_bb,
++                           std::get<0>(Gen<x86_64::CmpqRegReg>(resv_addr, base)));
++
++  // Take the version the load-exclusive saw.
++  builder_.StartBasicBlock(match_bb);
++  Register version_address = ExclusiveVersionAddress(base);
++  Register version = std::get<0>(
++      Gen<x86_64::MovqRegOp>({.base = x86_64::kMachineRegRBP, .disp = resv_version_off}));
++  Register locked = std::get<0>(GenInPlace<x86_64::AddqRegImm>(Copy(version), int32_t{1}));
++  auto [unused_rax, lock_flags] =
++      Gen<x86_64::LockCmpXchgqRegOpReg>(version, {.base = version_address}, locked);
++  UNUSED_ARGS(unused_rax);
++  ir->AddEdge(builder_.bb(), locked_bb);
++  ir->AddEdge(builder_.bb(), lost_bb);
++  builder_.Gen<CondBranch>(x86_64::Assembler::Condition::kNotZero, lost_bb, locked_bb, lock_flags);
++
++  builder_.StartBasicBlock(locked_bb);
++  Register swap_flags = swap();
++  ir->AddEdge(builder_.bb(), stored_bb);
++  ir->AddEdge(builder_.bb(), not_stored_bb);
++  builder_.Gen<CondBranch>(
++      x86_64::Assembler::Condition::kNotZero, not_stored_bb, stored_bb, swap_flags);
++
++  // Release the version, advanced. status = 0 (XOR self, with a PseudoDef to
++  // seat the value).
++  builder_.StartBasicBlock(stored_bb);
++  Register advanced = std::get<0>(GenInPlace<x86_64::AddqRegImm>(Copy(locked), int32_t{1}));
++  GenRaw<x86_64::MovqOpReg>({.base = version_address}, advanced);
++  builder_.Gen<PseudoDefReg>(status, kMeta<&x86_64::kGeneralReg64>);
++  GenRaw<x86_64::XorqRegReg>(status, status, GetFlagsRegister());
++  ir->AddEdge(stored_bb, merge_bb);
++  builder_.Gen<berberis::Branch>(merge_bb);
++
++  // Release the version as it was.
++  builder_.StartBasicBlock(not_stored_bb);
++  Register unchanged = std::get<0>(GenInPlace<x86_64::SubqRegImm>(Copy(locked), int32_t{1}));
++  GenRaw<x86_64::MovqOpReg>({.base = version_address}, unchanged);
++  ir->AddEdge(not_stored_bb, lost_bb);
++  builder_.Gen<berberis::Branch>(lost_bb);
++
++  builder_.StartBasicBlock(lost_bb);
++  for (int32_t i = 0; i < ExclusiveMonitor::kPauses; i++) {
++    GenRaw<x86_64::Pause>();
++  }
++  ir->AddEdge(lost_bb, fail_bb);
++  builder_.Gen<berberis::Branch>(fail_bb);
++
++  builder_.StartBasicBlock(fail_bb);
++  GenRaw<x86_64::MovqRegImm>(status, int64_t{1});
++  ir->AddEdge(fail_bb, merge_bb);
++  builder_.Gen<berberis::Branch>(merge_bb);
++
++  builder_.StartBasicBlock(merge_bb);
++  if (rs != 31) {
++    SetReg(rs, status);
++  }
++}
++
+ void HeavyOptimizerFrontend::LoadStoreExclusive(const Decoder::LoadStoreExclusiveArgs& args,
+                                                 Register base) {
+   if (!success()) {
+@@ -1847,6 +1954,7 @@ void HeavyOptimizerFrontend::LoadStoreExclusive(const Decoder::LoadStoreExclusiv
+   auto lss = static_cast<Decoder::LoadStoreSize>(args.size);
+   const int32_t resv_addr_off = static_cast<int32_t>(offsetof(ThreadState, cpu.reservation_address));
+   const int32_t resv_val_off = static_cast<int32_t>(offsetof(ThreadState, cpu.reservation_value));
++  const int32_t resv_version_off = static_cast<int32_t>(offsetof(ThreadState, reservation_version));
+ 
+   switch (args.op) {
+     case Decoder::AtomicOp::kLdar: {
+@@ -1875,7 +1983,8 @@ void HeavyOptimizerFrontend::LoadStoreExclusive(const Decoder::LoadStoreExclusiv
+     }
+ 
+     case Decoder::AtomicOp::kLdxr: {
+-      // Load-exclusive: load the value, then record the reservation.
++      // Load-exclusive: load the version and the value, then record both.
++      Register version = LoadExclusiveVersion(base);
+       Register res = Load(lss, /*is_signed=*/false, /*is_64bit_target=*/true, base, 0);
+       if (!success()) {
+         return;
+@@ -1885,6 +1994,8 @@ void HeavyOptimizerFrontend::LoadStoreExclusive(const Decoder::LoadStoreExclusiv
+       // reservation_value = res (low 64 bits of the 128-bit slot, as the lite
+       // tier does; the single-register forms only ever use 64 bits).
+       GenRaw<x86_64::MovqOpReg>({.base = x86_64::kMachineRegRBP, .disp = resv_val_off}, res);
++      GenRaw<x86_64::MovqOpReg>({.base = x86_64::kMachineRegRBP, .disp = resv_version_off},
++                                version);
+       if (args.rt != 31) {
+         SetReg(args.rt, res);
+       }
+@@ -1892,96 +2003,33 @@ void HeavyOptimizerFrontend::LoadStoreExclusive(const Decoder::LoadStoreExclusiv
+     }
+ 
+     case Decoder::AtomicOp::kStxr: {
+-      // Store-exclusive: compare-and-swap against the reservation. Structured to
+-      // mirror the riscv64 heavy frontend's MemoryRegionReservationExchange: the
+-      // status vreg (result) is written only in the two terminal predecessors of
+-      // the merge block (XOR -> 0 on success, MOVQ #1 on failure), never in the
+-      // entry block, so its live range is the simple two-def/one-use shape the
+-      // lifetime analyzer expects.
+       Register new_val = (args.rt != 31) ? GetReg(args.rt) : GetImm(0);
+-      Register resv_addr =
+-          std::get<0>(Gen<x86_64::MovqRegOp>({.base = x86_64::kMachineRegRBP, .disp = resv_addr_off}));
+       if (!success()) {
+         return;
+       }
+-
+-      // Clear the reservation (STXR always clears, success or not).
+-      builder_.GenPutImm(resv_addr_off, 0);
+-
+-      Register status = AllocTempReg();
+-      auto* ir = builder_.ir();
+-      auto* cur_bb = builder_.bb();
+-      MachineBasicBlock* match_bb = ir->NewBasicBlock();   // reservation addr matches base
+-      MachineBasicBlock* fail_bb = ir->NewBasicBlock();    // addr mismatch or CMPXCHG fail
+-      MachineBasicBlock* swap_ok_bb = ir->NewBasicBlock();  // CMPXCHG succeeded
+-      MachineBasicBlock* merge_bb = ir->NewBasicBlock();
+-      ir->AddEdge(cur_bb, match_bb);
+-      ir->AddEdge(cur_bb, fail_bb);
+-
+-      // if (reservation_address != base) goto fail_bb (status = 1).
+-      builder_.Gen<CondBranch>(x86_64::Assembler::Condition::kNotEqual,
+-                               fail_bb,
+-                               match_bb,
+-                               std::get<0>(Gen<x86_64::CmpqRegReg>(resv_addr, base)));
+-
+-      // --- match path: sized LOCK CMPXCHG(expected, [base], new_val). ---
+-      builder_.StartBasicBlock(match_bb);
+-      // Load the expected value (saved reservation) into the CMPXCHG accumulator.
+-      Register expected =
+-          std::get<0>(Gen<x86_64::MovqRegOp>({.base = x86_64::kMachineRegRBP, .disp = resv_val_off}));
+-      Register host_flags;
+-      switch (args.size) {
+-        case 0:
+-          std::tie(expected, host_flags) =
+-              Gen<x86_64::LockCmpXchgbRegOpReg>(expected, {.base = base}, new_val);
+-          break;
+-        case 1:
+-          std::tie(expected, host_flags) =
+-              Gen<x86_64::LockCmpXchgwRegOpReg>(expected, {.base = base}, new_val);
+-          break;
+-        case 2:
+-          std::tie(expected, host_flags) =
+-              Gen<x86_64::LockCmpXchglRegOpReg>(expected, {.base = base}, new_val);
+-          break;
+-        case 3:
+-          std::tie(expected, host_flags) =
+-              Gen<x86_64::LockCmpXchgqRegOpReg>(expected, {.base = base}, new_val);
+-          break;
+-        default:
+-          UndefinedReturningVoid();
+-          return;
+-      }
+-      // No fault-recovery split here (unlike Load()/Store()): the CMPXCHG runs
+-      // only when reservation_address == base, i.e. a prior LDXR already faulted
+-      // in this page, so a fault is pathological. Splitting the block would also
+-      // strand the CMPXCHG's FLAGS output across the recovery edge. This mirrors
+-      // the riscv64 heavy frontend's MemoryRegionReservationExchange, which also
+-      // omits recovery around the swap CMPXCHG.
+-
+-      // ZF=0 (kNotZero) means CMPXCHG failed -> fail_bb (status = 1); ZF=1 ->
+-      // swap_ok_bb (status = 0).
+-      ir->AddEdge(builder_.bb(), fail_bb);
+-      ir->AddEdge(builder_.bb(), swap_ok_bb);
+-      builder_.Gen<CondBranch>(
+-          x86_64::Assembler::Condition::kNotZero, fail_bb, swap_ok_bb, host_flags);
+-
+-      // --- success: status = 0 (XOR self, with a PseudoDef to seat the value). ---
+-      builder_.StartBasicBlock(swap_ok_bb);
+-      builder_.Gen<PseudoDefReg>(status, kMeta<&x86_64::kGeneralReg64>);
+-      GenRaw<x86_64::XorqRegReg>(status, status, GetFlagsRegister());
+-      ir->AddEdge(swap_ok_bb, merge_bb);
+-      builder_.Gen<berberis::Branch>(merge_bb);
+-
+-      // --- failure (addr mismatch or CMPXCHG miss): status = 1. ---
+-      builder_.StartBasicBlock(fail_bb);
+-      GenRaw<x86_64::MovqRegImm>(status, int64_t{1});
+-      ir->AddEdge(fail_bb, merge_bb);
+-      builder_.Gen<berberis::Branch>(merge_bb);
+-
+-      builder_.StartBasicBlock(merge_bb);
+-      if (args.rs != 31) {
+-        SetReg(args.rs, status);
++      if (args.size > 3) {
++        UndefinedReturningVoid();
++        return;
+       }
++      StoreExclusive(args.rs, base, [&] {
++        // The expected value goes into the CMPXCHG accumulator.
++        Register expected = std::get<0>(
++            Gen<x86_64::MovqRegOp>({.base = x86_64::kMachineRegRBP, .disp = resv_val_off}));
++        switch (args.size) {
++          case 0:
++            return std::get<1>(
++                Gen<x86_64::LockCmpXchgbRegOpReg>(expected, {.base = base}, new_val));
++          case 1:
++            return std::get<1>(
++                Gen<x86_64::LockCmpXchgwRegOpReg>(expected, {.base = base}, new_val));
++          case 2:
++            return std::get<1>(
++                Gen<x86_64::LockCmpXchglRegOpReg>(expected, {.base = base}, new_val));
++          default:
++            return std::get<1>(
++                Gen<x86_64::LockCmpXchgqRegOpReg>(expected, {.base = base}, new_val));
++        }
++      });
+       return;
+     }
+ 
+@@ -2438,6 +2486,7 @@ void HeavyOptimizerFrontend::LoadStoreExclusive(const Decoder::LoadStoreExclusiv
+       // monitor (reservation_address = base, reservation_value = the full pair).
+       // Mirrors lite_translator_int_carry_excl.inc's kLdxp. x86 TSO gives
+       // acquire order for free, so LDAXP needs no extra fence.
++      Register version = LoadExclusiveVersion(base);
+       if (args.size == 2) {
+         // 32-bit pair: a single aligned 64-bit load is atomic on x86.
+         Register pair = std::get<0>(Gen<x86_64::MovqRegOp>({.base = base}));
+@@ -2445,6 +2494,8 @@ void HeavyOptimizerFrontend::LoadStoreExclusive(const Decoder::LoadStoreExclusiv
+         // reservation_address = base; reservation_value = the 64-bit pair.
+         GenRaw<x86_64::MovqOpReg>({.base = x86_64::kMachineRegRBP, .disp = resv_addr_off}, base);
+         GenRaw<x86_64::MovqOpReg>({.base = x86_64::kMachineRegRBP, .disp = resv_val_off}, pair);
++        GenRaw<x86_64::MovqOpReg>({.base = x86_64::kMachineRegRBP, .disp = resv_version_off},
++                                  version);
+         if (args.rt != 31) {
+           // Rt = low 32, zero-extended (Movl clears the upper 32).
+           SetReg(args.rt, std::get<0>(Gen<x86_64::MovlRegReg>(pair)));
+@@ -2474,6 +2525,8 @@ void HeavyOptimizerFrontend::LoadStoreExclusive(const Decoder::LoadStoreExclusiv
+         GenRaw<x86_64::MovqOpReg>({.base = x86_64::kMachineRegRBP, .disp = resv_val_off}, old_lo);
+         GenRaw<x86_64::MovqOpReg>({.base = x86_64::kMachineRegRBP, .disp = resv_val_off + 8},
+                                   old_hi);
++        GenRaw<x86_64::MovqOpReg>({.base = x86_64::kMachineRegRBP, .disp = resv_version_off},
++                                  version);
+         if (args.rt != 31) {
+           SetReg(args.rt, old_lo);
+         }
+@@ -2487,17 +2540,7 @@ void HeavyOptimizerFrontend::LoadStoreExclusive(const Decoder::LoadStoreExclusiv
+     }
+ 
+     case Decoder::AtomicOp::kStxp: {
+-      // STXP/STLXP (store-exclusive pair). Stores Rt:Rt2 atomically iff the
+-      // monitor still holds the value LDXP read (an exact compare-and-swap
+-      // against reservation_value); reports success(0)/failure(1) in Rs and
+-      // clears the reservation. Mirrors lite's kStxp and the single-register
+-      // STXR structure: the status vreg is written only in the terminal
+-      // predecessors of the merge block (never in the entry block), so its live
+-      // range keeps the two-def/one-use shape the lifetime analyzer expects, and
+-      // — like STXR — the CMPXCHG's FLAGS feed the status branch, so NO recovery
+-      // split wraps the CMPXCHG (a split would strand the FLAGS across the edge;
+-      // and a faulting STXP is pathological because a prior LDXP already
+-      // validated the address when it armed the reservation).
++      // STXP/STLXP (store-exclusive pair): STXR for Rt:Rt2.
+       if (args.size == 2) {
+         // 32-bit pair: new = (Rt2_lo32 << 32) | Rt_lo32; single 64-bit CAS
+         // against the reserved 64-bit value.
+@@ -2508,106 +2551,27 @@ void HeavyOptimizerFrontend::LoadStoreExclusive(const Decoder::LoadStoreExclusiv
+           hi = std::get<0>(GenInPlace<x86_64::ShlqRegImm>(hi, int8_t{32}));
+           new_val = std::get<0>(GenInPlace<x86_64::OrqRegReg>(new_val, hi));
+         }
+-        Register resv_addr = std::get<0>(
+-            Gen<x86_64::MovqRegOp>({.base = x86_64::kMachineRegRBP, .disp = resv_addr_off}));
+-        builder_.GenPutImm(resv_addr_off, 0);  // STXP always clears the reservation.
+-
+-        Register status = AllocTempReg();
+-        auto* ir = builder_.ir();
+-        auto* cur_bb = builder_.bb();
+-        MachineBasicBlock* match_bb = ir->NewBasicBlock();
+-        MachineBasicBlock* fail_bb = ir->NewBasicBlock();
+-        MachineBasicBlock* swap_ok_bb = ir->NewBasicBlock();
+-        MachineBasicBlock* merge_bb = ir->NewBasicBlock();
+-        ir->AddEdge(cur_bb, match_bb);
+-        ir->AddEdge(cur_bb, fail_bb);
+-        builder_.Gen<CondBranch>(x86_64::Assembler::Condition::kNotEqual,
+-                                 fail_bb,
+-                                 match_bb,
+-                                 std::get<0>(Gen<x86_64::CmpqRegReg>(resv_addr, base)));
+-
+-        builder_.StartBasicBlock(match_bb);
+-        Register expected = std::get<0>(
+-            Gen<x86_64::MovqRegOp>({.base = x86_64::kMachineRegRBP, .disp = resv_val_off}));
+-        auto [unused_rax, host_flags] =
+-            Gen<x86_64::LockCmpXchgqRegOpReg>(expected, {.base = base}, new_val);
+-        UNUSED_ARGS(unused_rax);
+-        ir->AddEdge(builder_.bb(), fail_bb);
+-        ir->AddEdge(builder_.bb(), swap_ok_bb);
+-        builder_.Gen<CondBranch>(
+-            x86_64::Assembler::Condition::kNotZero, fail_bb, swap_ok_bb, host_flags);
+-
+-        builder_.StartBasicBlock(swap_ok_bb);
+-        builder_.Gen<PseudoDefReg>(status, kMeta<&x86_64::kGeneralReg64>);
+-        GenRaw<x86_64::XorqRegReg>(status, status, GetFlagsRegister());
+-        ir->AddEdge(swap_ok_bb, merge_bb);
+-        builder_.Gen<berberis::Branch>(merge_bb);
+-
+-        builder_.StartBasicBlock(fail_bb);
+-        GenRaw<x86_64::MovqRegImm>(status, int64_t{1});
+-        ir->AddEdge(fail_bb, merge_bb);
+-        builder_.Gen<berberis::Branch>(merge_bb);
+-
+-        builder_.StartBasicBlock(merge_bb);
+-        if (args.rs != 31) {
+-          SetReg(args.rs, status);
+-        }
++        StoreExclusive(args.rs, base, [&] {
++          Register expected = std::get<0>(
++              Gen<x86_64::MovqRegOp>({.base = x86_64::kMachineRegRBP, .disp = resv_val_off}));
++          return std::get<1>(Gen<x86_64::LockCmpXchgqRegOpReg>(expected, {.base = base}, new_val));
++        });
+         return;
+       }
+       if (args.size == 3) {
+         // 64-bit pair via LOCK CMPXCHG16B: expected = reservation_value
+-        // (RDX:RAX), desired = Rt:Rt2 (RCX:RBX). Guard on reservation_address ==
+-        // base; on mismatch the store fails without touching memory.
++        // (RDX:RAX), desired = Rt:Rt2 (RCX:RBX).
+         Register des_lo = (args.rt != 31) ? GetReg(args.rt) : GetImm(0);
+         Register des_hi = (args.rt2 != 31) ? GetReg(args.rt2) : GetImm(0);
+-        Register resv_addr = std::get<0>(
+-            Gen<x86_64::MovqRegOp>({.base = x86_64::kMachineRegRBP, .disp = resv_addr_off}));
+-        builder_.GenPutImm(resv_addr_off, 0);  // STXP always clears the reservation.
+-
+-        Register status = AllocTempReg();
+-        auto* ir = builder_.ir();
+-        auto* cur_bb = builder_.bb();
+-        MachineBasicBlock* match_bb = ir->NewBasicBlock();
+-        MachineBasicBlock* fail_bb = ir->NewBasicBlock();
+-        MachineBasicBlock* swap_ok_bb = ir->NewBasicBlock();
+-        MachineBasicBlock* merge_bb = ir->NewBasicBlock();
+-        ir->AddEdge(cur_bb, match_bb);
+-        ir->AddEdge(cur_bb, fail_bb);
+-        builder_.Gen<CondBranch>(x86_64::Assembler::Condition::kNotEqual,
+-                                 fail_bb,
+-                                 match_bb,
+-                                 std::get<0>(Gen<x86_64::CmpqRegReg>(resv_addr, base)));
+-
+-        builder_.StartBasicBlock(match_bb);
+-        // expected = reservation_value (low @ resv_val_off, high @ +8).
+-        Register exp_lo = std::get<0>(
+-            Gen<x86_64::MovqRegOp>({.base = x86_64::kMachineRegRBP, .disp = resv_val_off}));
+-        Register exp_hi = std::get<0>(Gen<x86_64::MovqRegOp>(
+-            {.base = x86_64::kMachineRegRBP, .disp = resv_val_off + 8}));
+-        auto res = Gen<x86_64::LockCmpXchg16bRegRegRegRegOp>(
+-            exp_lo, exp_hi, des_lo, des_hi, {.base = base});
+-        Register host_flags = std::get<2>(res);  // FLAGS (== GetFlagsRegister())
+-        // No recovery split here (like STXR): FLAGS feed the status branch.
+-        ir->AddEdge(builder_.bb(), fail_bb);
+-        ir->AddEdge(builder_.bb(), swap_ok_bb);
+-        builder_.Gen<CondBranch>(
+-            x86_64::Assembler::Condition::kNotZero, fail_bb, swap_ok_bb, host_flags);
+-
+-        builder_.StartBasicBlock(swap_ok_bb);
+-        builder_.Gen<PseudoDefReg>(status, kMeta<&x86_64::kGeneralReg64>);
+-        GenRaw<x86_64::XorqRegReg>(status, status, GetFlagsRegister());
+-        ir->AddEdge(swap_ok_bb, merge_bb);
+-        builder_.Gen<berberis::Branch>(merge_bb);
+-
+-        builder_.StartBasicBlock(fail_bb);
+-        GenRaw<x86_64::MovqRegImm>(status, int64_t{1});
+-        ir->AddEdge(fail_bb, merge_bb);
+-        builder_.Gen<berberis::Branch>(merge_bb);
+-
+-        builder_.StartBasicBlock(merge_bb);
+-        if (args.rs != 31) {
+-          SetReg(args.rs, status);
+-        }
++        StoreExclusive(args.rs, base, [&] {
++          // expected = reservation_value (low @ resv_val_off, high @ +8).
++          Register exp_lo = std::get<0>(
++              Gen<x86_64::MovqRegOp>({.base = x86_64::kMachineRegRBP, .disp = resv_val_off}));
++          Register exp_hi = std::get<0>(
++              Gen<x86_64::MovqRegOp>({.base = x86_64::kMachineRegRBP, .disp = resv_val_off + 8}));
++          return std::get<2>(Gen<x86_64::LockCmpXchg16bRegRegRegRegOp>(
++              exp_lo, exp_hi, des_lo, des_hi, {.base = base}));
++        });
+         return;
+       }
+       UndefinedReturningVoid();
+diff --git a/cpu_emulation/heavy_optimizer/arm64/frontend.h b/cpu_emulation/heavy_optimizer/arm64/frontend.h
+index 98857a36fd1f2b1dc6b42191582a800177084846..0fef11fc1edd18355ee3d1777511edf697a43749 100644
+--- a/cpu_emulation/heavy_optimizer/arm64/frontend.h
++++ b/cpu_emulation/heavy_optimizer/arm64/frontend.h
+@@ -1,3 +1,5 @@
++// Exclusive monitor: modified by the Droidloom contributors in 2026 (github.com/denialwm/teto).
++
+ /*
+  * Copyright (C) 2026 utzcoz
+  *
+@@ -326,14 +328,18 @@ class HeavyOptimizerFrontend {
+                 Register data);
+ 
+   // LDXR/STXR/LDAXR/STLXR (exclusive) and LDAR/STLR (acquire/release). Defined
+-  // in the .cc (STXR needs basic-block manipulation for the reservation-address
+-  // check and CMPXCHG status branch). Mirrors lite_translator.h::LoadStoreExclusive
+-  // exactly: LDXR records cpu.reservation_address + the 64-bit cpu.reservation_value;
+-  // STXR re-checks the address, does a sized LOCK CMPXCHG against the saved value,
+-  // and writes status 0 (success) / 1 (fail) to Rs. Acquire/release are free on
+-  // x86-TSO. The LSE atomics / pair / CAS / SWP ops in args.op still bail.
++  // in the .cc (STXR needs basic-block manipulation for the monitor checks and
++  // CMPXCHG status branch). Mirrors lite_translator.h::LoadStoreExclusive.
++  // Acquire/release are free on x86-TSO. The LSE atomics / pair / CAS / SWP ops in args.op still
++  // bail.
+   void LoadStoreExclusive(const Decoder::LoadStoreExclusiveArgs& args, Register base);
+ 
++  // ExclusiveMonitor access, defined with LoadStoreExclusive.
++  [[nodiscard]] Register ExclusiveVersionAddress(Register base);
++  [[nodiscard]] Register LoadExclusiveVersion(Register base);
++  template <typename Swap>
++  void StoreExclusive(uint8_t rs, Register base, Swap&& swap);
++
+   //
+   // System.
+   //
+diff --git a/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc b/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc
+index dcc43a5b342d623be05158d7f79a6637b10ef819..46c6ecea94ea9d83475f47921a178636319877df 100644
+--- a/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc
++++ b/cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc
+@@ -37,8 +37,12 @@
+ #include "berberis/guest_state/guest_addr.h"
+ #include "berberis/guest_state/guest_state.h"
+ #include "berberis/heavy_optimizer/arm64/heavy_optimize_region.h"
++#include "berberis/runtime_primitives/code_pool.h"
++#include "berberis/runtime_primitives/exclusive_monitor.h"
++#include "berberis/runtime_primitives/host_code.h"
+ #include "berberis/runtime_primitives/platform.h"
+ #include "berberis/runtime_primitives/translation_cache.h"
++#include "berberis/test_utils/lock_free_stack.h"
+ #include "berberis/test_utils/scoped_exec_region.h"
+ #include "berberis/test_utils/testing_run_generated_code.h"
+ 
+@@ -13906,6 +13910,7 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, Stxp64Success) {
+   state_.cpu.x[1] = 0xBBBBBBBBBBBBBBBBULL;  // new.hi
+   state_.cpu.x[2] = ToGuestAddr(&buf);
+   state_.cpu.reservation_address = ToGuestAddr(&buf);
++  state_.reservation_version = ExclusiveMonitor::Load(ToGuestAddr(&buf));
+   state_.cpu.reservation_value =
+       (static_cast<unsigned __int128>(0x2222222222222222ULL) << 64) | 0x1111111111111111ULL;
+   state_.cpu.insn_addr = ToGuestAddr(code);
+@@ -18829,4 +18834,61 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, FrecpeFrsqrteVecBail) {
+   }
+ }
+ 
++// A store-exclusive fails when another thread's store-exclusives changed the
++// value and put it back. See ExclusiveMonitor and the lite-translator twin.
++TEST_F(Arm64HeavyOptimizerFrontendTest, StoreExclusiveFailsWhenValueWasChangedAndRestored) {
++  static const uint32_t kLdxr = 0xC85F7D09U;               // ldxr x9, [x8]
++  static const uint32_t kStxr = 0xC80A7D0BU;               // stxr w10, x11, [x8]
++  static const uint32_t kLoads[] = {kLdxr, 0xC87F3109U};   // ldxp x9, x12, [x8]
++  static const uint32_t kStores[] = {kStxr, 0xC82A350BU};  // stxp w10, x11, x13, [x8]
++  for (int pair = 0; pair < 2; pair++) {
++    for (bool restored : {false, true}) {
++      SCOPED_TRACE(testing::Message() << "pair=" << pair << " restored=" << restored);
++      alignas(16) uint64_t mem[2] = {0xA, 0x1};
++      auto run = [&](const uint32_t& insn) {
++        state_.cpu.insn_addr = ToGuestAddr(&insn);
++        ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(&insn) + sizeof(insn)));
++      };
++      state_.cpu.x[8] = ToGuestAddr(mem);
++      state_.cpu.x[11] = 0xC;
++      state_.cpu.x[13] = 0x2;
++      run(kLoads[pair]);
++      EXPECT_EQ(state_.cpu.x[9], 0xAu);
++      if (restored) {
++        for (uint64_t value : {0xB, 0xA}) {
++          ThreadState other{};
++          other.cpu.x[8] = ToGuestAddr(mem);
++          other.cpu.x[11] = value;
++          other.cpu.insn_addr = ToGuestAddr(&kLdxr);
++          InterpretInsn(&other);
++          other.cpu.insn_addr = ToGuestAddr(&kStxr);
++          InterpretInsn(&other);
++          ASSERT_EQ(other.cpu.x[10], 0u);
++        }
++      }
++      run(kStores[pair]);
++      EXPECT_EQ(state_.cpu.x[10], restored ? 1u : 0u);
++      EXPECT_EQ(mem[0], restored ? 0xAu : 0xCu);
++      // The store ended the exclusive access, so a second one fails.
++      run(kStores[pair]);
++      EXPECT_EQ(state_.cpu.x[10], 1u);
++    }
++  }
++}
++
++// See lock_free_stack.h.
++TEST_F(Arm64HeavyOptimizerFrontendTest, LockFreeStackNeverHandsOutANodeTwice) {
++  auto translate = [](const uint32_t* code) {
++    MachineCode machine_code;
++    GuestAddr start = ToGuestAddr(code);
++    GuestAddr end = start + GuestLockFreeStack::kCodeSize;
++    auto [stop, ok, n] =
++        HeavyOptimizeRegion(start, &machine_code, HeavyOptimizeParams{.end_pc = end});
++    EXPECT_TRUE(ok);
++    EXPECT_EQ(stop, end);
++    return AsHostCode(GetDefaultCodePoolInstance()->Add(&machine_code));
++  };
++  EXPECT_EQ(GuestLockFreeStack::CountSharedNodes(translate), 0);
++}
++
+ }  // namespace berberis
+diff --git a/cpu_emulation/interpreter/arm64/interpreter.h b/cpu_emulation/interpreter/arm64/interpreter.h
+index a2c8b3541c02558db31c507f96f027a68af8af8d..cfe521ac624b3c0e2c821404313acaddc35a1b9b 100644
+--- a/cpu_emulation/interpreter/arm64/interpreter.h
++++ b/cpu_emulation/interpreter/arm64/interpreter.h
+@@ -1,3 +1,5 @@
++// Exclusive monitor: modified by the Droidloom contributors in 2026 (github.com/denialwm/teto).
++
+ /*
+  * Copyright (C) 2026 utzcoz
+  *
+@@ -42,6 +44,7 @@
+ #include "berberis/guest_state/guest_state.h"
+ #include "berberis/kernel_api/run_guest_syscall.h"
+ #include "berberis/runtime_library/runtime_library.h"
++#include "berberis/runtime_primitives/exclusive_monitor.h"
+ #include "berberis/runtime_primitives/interpret_helpers.h"
+ #include "berberis/runtime_primitives/platform.h"
+ 
+@@ -4030,10 +4033,13 @@ class Interpreter {
+       HandleMemoryFault(base);
+       return;
+     }
++    // As in the translators, the reservation holds the address without its tag.
++    base = ApplyTbi(base);
+ 
+     switch (args.op) {
+       case Decoder::AtomicOp::kLdxr:
+       case Decoder::AtomicOp::kLdar: {
++        const uint64_t version = ExclusiveMonitor::Load(base);
+         uint64_t val = 0;
+         switch (args.size) {
+           case 0: val = AtomicLoad<uint8_t>(host_addr); break;
+@@ -4044,6 +4050,7 @@ class Interpreter {
+         if (args.op == Decoder::AtomicOp::kLdxr) {
+           state_->cpu.reservation_address = base;
+           memcpy(&state_->cpu.reservation_value, &val, sizeof(val));
++          state_->reservation_version = version;
+         }
+         if (args.rt < 31) state_->cpu.x[args.rt] = val;
+         break;
+@@ -4053,15 +4060,18 @@ class Interpreter {
+         uint64_t new_val = (args.rt < 31) ? state_->cpu.x[args.rt] : 0;
+         uint64_t expected;
+         memcpy(&expected, &state_->cpu.reservation_value, sizeof(expected));
+-        bool success = false;
+-        if (state_->cpu.reservation_address == base) {
++        bool success = StoreExclusive(base, [&] {
+           switch (args.size) {
+-            case 0: success = AtomicCAS<uint8_t>(host_addr, expected, new_val); break;
+-            case 1: success = AtomicCAS<uint16_t>(host_addr, expected, new_val); break;
+-            case 2: success = AtomicCAS<uint32_t>(host_addr, expected, new_val); break;
+-            case 3: success = AtomicCAS<uint64_t>(host_addr, expected, new_val); break;
++            case 0:
++              return AtomicCAS<uint8_t>(host_addr, expected, new_val);
++            case 1:
++              return AtomicCAS<uint16_t>(host_addr, expected, new_val);
++            case 2:
++              return AtomicCAS<uint32_t>(host_addr, expected, new_val);
++            default:
++              return AtomicCAS<uint64_t>(host_addr, expected, new_val);
+           }
+-        }
++        });
+         state_->cpu.reservation_address = 0;
+         // Rs gets 0 on success, 1 on failure.
+         if (args.rs < 31) state_->cpu.x[args.rs] = success ? 0 : 1;
+@@ -4157,6 +4167,7 @@ class Interpreter {
+       // arms the exclusive monitor (modeled as an address reservation, like
+       // LDXR). args.size: 2 = 32-bit pair (8 bytes), 3 = 64-bit pair (16 bytes).
+       case Decoder::AtomicOp::kLdxp: {
++        state_->reservation_version = ExclusiveMonitor::Load(base);
+         if (args.size == 2) {
+           uint64_t pair = AtomicLoad<uint64_t>(host_addr);
+           if (args.rt < 31) state_->cpu.x[args.rt] = pair & 0xFFFFFFFF;
+@@ -4178,10 +4189,8 @@ class Interpreter {
+       }
+ 
+       // STXP/STLXP (store-exclusive pair). Writes Rt:Rt2 atomically and reports
+-      // success (0) / failure (1) in Rs. Both widths use an exact monitor: a
+-      // single compare-and-swap against the value LDXP read, so a concurrent
+-      // modification since LDXP makes the CAS (and thus the STXP) fail and
+-      // leaves memory untouched — the LL/SC contract lock-free code depends on.
++      // success (0) / failure (1) in Rs. Like STXR: a compare-and-swap against
++      // the value LDXP read, under the ExclusiveMonitor version LDXP saw.
+       case Decoder::AtomicOp::kStxp: {
+         bool success = false;
+         if (args.size == 2) {
+@@ -4190,20 +4199,17 @@ class Interpreter {
+           uint64_t new_pair = (new_hi << 32) | new_lo;
+           uint64_t expected;
+           memcpy(&expected, &state_->cpu.reservation_value, sizeof(expected));
+-          if (state_->cpu.reservation_address == base) {
+-            success = AtomicCAS<uint64_t>(host_addr, expected, new_pair);
+-          }
++          success = StoreExclusive(
++              base, [&] { return AtomicCAS<uint64_t>(host_addr, expected, new_pair); });
+         } else {  // args.size == 3
+-          if (state_->cpu.reservation_address == base) {
+-            uint64_t new_lo = (args.rt < 31) ? state_->cpu.x[args.rt] : 0;
+-            uint64_t new_hi = (args.rt2 < 31) ? state_->cpu.x[args.rt2] : 0;
+-            __uint128_t desired = (static_cast<__uint128_t>(new_hi) << 64) | new_lo;
+-            __uint128_t expected = state_->cpu.reservation_value;
+-            // CMPXCHG16B: stores desired and returns expected iff *addr ==
+-            // expected; otherwise returns the current value and stores nothing.
+-            __uint128_t prev = AtomicCASVal128(host_addr, expected, desired);
+-            success = (prev == expected);
+-          }
++          uint64_t new_lo = (args.rt < 31) ? state_->cpu.x[args.rt] : 0;
++          uint64_t new_hi = (args.rt2 < 31) ? state_->cpu.x[args.rt2] : 0;
++          __uint128_t desired = (static_cast<__uint128_t>(new_hi) << 64) | new_lo;
++          __uint128_t expected = state_->cpu.reservation_value;
++          // CMPXCHG16B: stores desired and returns expected iff *addr ==
++          // expected; otherwise returns the current value and stores nothing.
++          success = StoreExclusive(
++              base, [&] { return AtomicCASVal128(host_addr, expected, desired) == expected; });
+         }
+         state_->cpu.reservation_address = 0;
+         if (args.rs < 31) state_->cpu.x[args.rs] = success ? 0 : 1;
+@@ -10177,6 +10183,25 @@ class Interpreter {
+     __atomic_store_n(static_cast<T*>(addr), static_cast<T>(val), __ATOMIC_SEQ_CST);
+   }
+ 
++  // Runs `store`, a compare-and-swap of guest memory at `addr`, if the last
++  // load-exclusive still holds the monitor there.
++  template <typename Store>
++  bool StoreExclusive(GuestAddr addr, Store&& store) {
++    const uint64_t version = state_->reservation_version;
++    if (state_->cpu.reservation_address != addr) {
++      return false;
++    }
++    bool stored = false;
++    if (ExclusiveMonitor::TryLock(addr, version)) {
++      stored = store();
++      ExclusiveMonitor::Unlock(addr, version, stored);
++    }
++    for (int32_t i = 0; !stored && i < ExclusiveMonitor::kPauses; i++) {
++      asm volatile("pause");
++    }
++    return stored;
++  }
++
+   template <typename T>
+   bool AtomicCAS(void* addr, uint64_t expected, uint64_t desired) {
+     T exp = static_cast<T>(expected);
+diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translate_region_exec_tests.cc b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translate_region_exec_tests.cc
+index 94ae42f5cc84cea16e6174e1f04b33247ca53de4..6134feac22642794ae9e6374a7bee560f21d9e5b 100644
+--- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translate_region_exec_tests.cc
++++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translate_region_exec_tests.cc
+@@ -39,6 +39,7 @@
+ #include "berberis/runtime_primitives/host_code.h"
+ #include "berberis/runtime_primitives/platform.h"
+ #include "berberis/runtime_primitives/translation_cache.h"
++#include "berberis/test_utils/lock_free_stack.h"
+ #include "berberis/test_utils/testing_run_generated_code.h"
+ 
+ namespace berberis {
+@@ -48954,9 +48955,9 @@ TEST_F(Arm64LiteTranslateRegionTest, LdNrReplicateJit) {
+ TEST_F(Arm64LiteTranslateRegionTest, StxrUnderRegisterPressureJit) {
+   alignas(8) uint64_t mem = 0;
+   state_.cpu.x[8] = ToGuestAddr(&mem);
++  static const uint32_t ldxr = 0xc85f7d09U;  // ldxr x9, [x8]
++  Interpret(ldxr);
+   state_.cpu.x[9] = 42;
+-  state_.cpu.reservation_address = ToGuestAddr(&mem);
+-  state_.cpu.reservation_value = 0;
+   static const uint32_t c1[] = {0xc80a7d09U};  // stxr w10, x9, [x8]
+   { SCOPED_TRACE("c1");
+   EXPECT_TRUE(Run(c1, ToGuestAddr(c1) + sizeof(c1)));
+@@ -48964,8 +48965,7 @@ TEST_F(Arm64LiteTranslateRegionTest, StxrUnderRegisterPressureJit) {
+   EXPECT_EQ(mem, 42u);
+   }
+   static const uint32_t c2[] = {0x880afd09U};  // stlxr w10, w9, [x8]
+-  state_.cpu.reservation_address = ToGuestAddr(&mem);
+-  state_.cpu.reservation_value = 42;
++  Interpret(ldxr);
+   { SCOPED_TRACE("c2");
+   EXPECT_TRUE(Run(c2, ToGuestAddr(c2) + sizeof(c2)));
+   }
+@@ -50962,6 +50962,103 @@ TEST_F(Arm64LiteTranslateRegionTest, FrecpeFrsqrteBailInterpVsExpected) {
+   }
+ }
+ 
++// --- Exclusive monitor -------------------------------------------------------
++// A store-exclusive must fail when another thread's store-exclusive reached the
++// location since the load-exclusive, even if the old value is back (A -> B -> A).
++// Lock-free lists without a tag depend on it: they read head->next between the
++// load and the store, and would otherwise install a stale next pointer.
++
++constexpr uint32_t kLdxrX9X8 = 0xC85F7D09U;         // ldxr x9, [x8]
++constexpr uint32_t kStxrW10X11X8 = 0xC80A7D0BU;     // stxr w10, x11, [x8]
++constexpr uint32_t kLdxpX9X12X8 = 0xC87F3109U;      // ldxp x9, x12, [x8]
++constexpr uint32_t kStxpW10X11X13X8 = 0xC82A350BU;  // stxp w10, x11, x13, [x8]
++
++// Another guest thread stores `value` at `addr` with an LDXR/STXR pair.
++void StoreExclusiveFromAnotherThread(uint64_t* addr, uint64_t value) {
++  ThreadState other{};
++  other.cpu.x[8] = ToGuestAddr(addr);
++  other.cpu.x[11] = value;
++  other.cpu.insn_addr = ToGuestAddr(&kLdxrX9X8);
++  InterpretInsn(&other);
++  other.cpu.insn_addr = ToGuestAddr(&kStxrW10X11X8);
++  InterpretInsn(&other);
++  ASSERT_EQ(other.cpu.x[10], 0u);
++}
++
++TEST_F(Arm64LiteTranslateRegionTest, StxrFailsWhenValueWasChangedAndRestored) {
++  static const uint32_t ldxr[] = {kLdxrX9X8};
++  static const uint32_t stxr[] = {kStxrW10X11X8};
++  for (bool load_jit : {false, true}) {
++    for (bool store_jit : {false, true}) {
++      SCOPED_TRACE(testing::Message() << "load_jit=" << load_jit << " store_jit=" << store_jit);
++      alignas(16) uint64_t mem[2] = {0xA, 0};
++      state_.cpu.x[8] = ToGuestAddr(mem);
++      state_.cpu.x[11] = 0xC;
++      if (load_jit) {
++        ASSERT_TRUE(Run(ldxr, ToGuestAddr(ldxr) + sizeof(ldxr)));
++      } else {
++        Interpret(ldxr[0]);
++      }
++      ASSERT_EQ(state_.cpu.x[9], 0xAu);
++      StoreExclusiveFromAnotherThread(mem, 0xB);
++      StoreExclusiveFromAnotherThread(mem, 0xA);
++      if (store_jit) {
++        ASSERT_TRUE(Run(stxr, ToGuestAddr(stxr) + sizeof(stxr)));
++      } else {
++        Interpret(stxr[0]);
++      }
++      EXPECT_EQ(state_.cpu.x[10], 1u);
++      EXPECT_EQ(mem[0], 0xAu);
++    }
++  }
++}
++
++TEST_F(Arm64LiteTranslateRegionTest, StxpFailsWhenValueWasChangedAndRestored) {
++  static const uint32_t ldxp[] = {kLdxpX9X12X8};
++  static const uint32_t stxp[] = {kStxpW10X11X13X8};
++  for (bool jit : {false, true}) {
++    SCOPED_TRACE(testing::Message() << "jit=" << jit);
++    alignas(16) uint64_t mem[2] = {0xA, 0x1};
++    state_.cpu.x[8] = ToGuestAddr(mem);
++    state_.cpu.x[11] = 0xC;
++    state_.cpu.x[13] = 0x2;
++    if (jit) {
++      ASSERT_TRUE(Run(ldxp, ToGuestAddr(ldxp) + sizeof(ldxp)));
++    } else {
++      Interpret(ldxp[0]);
++    }
++    StoreExclusiveFromAnotherThread(mem, 0xB);
++    StoreExclusiveFromAnotherThread(mem, 0xA);
++    if (jit) {
++      ASSERT_TRUE(Run(stxp, ToGuestAddr(stxp) + sizeof(stxp)));
++    } else {
++      Interpret(stxp[0]);
++    }
++    EXPECT_EQ(state_.cpu.x[10], 1u);
++    EXPECT_EQ(mem[0], 0xAu);
++    EXPECT_EQ(mem[1], 0x1u);
++  }
++}
++
++// See lock_free_stack.h.
++TEST_F(Arm64LiteTranslateRegionTest, LockFreeStackNeverHandsOutANodeTwice) {
++  auto translate = [](const uint32_t* code) {
++    MachineCode machine_code;
++    GuestAddr start = ToGuestAddr(code);
++    GuestAddr end = start + GuestLockFreeStack::kCodeSize;
++    auto [ok, stop] = TryLiteTranslateRegion(
++        start, &machine_code, LiteTranslateParams{.end_pc = end, .allow_dispatch = false});
++    EXPECT_TRUE(ok);
++    EXPECT_EQ(stop, end);
++    return AsHostCode(GetDefaultCodePoolInstance()->Add(&machine_code));
++  };
++  EXPECT_EQ(GuestLockFreeStack::CountSharedNodes(translate), 0);
++}
++
++TEST_F(Arm64LiteTranslateRegionTest, LockFreeStackNeverHandsOutANodeTwiceInterpreted) {
++  EXPECT_EQ(GuestLockFreeStack::CountSharedNodes(nullptr), 0);
++}
++
+ }  // namespace
+ 
+ }  // namespace berberis
+diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator.h b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator.h
+index c9bfb930413ae792688b4f399941fa415ad3f1c1..0683cfa427b6139597e3577ae36bdff9a176a6fa 100644
+--- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator.h
++++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator.h
+@@ -1,3 +1,5 @@
++// Exclusive monitor: modified by the Droidloom contributors in 2026 (github.com/denialwm/teto).
++
+ /*
+  * Copyright (C) 2026 utzcoz
+  *
+@@ -18,6 +20,7 @@
+ #define BERBERIS_LITE_TRANSLATOR_ARM64_TO_X86_64_H_
+ 
+ #include <array>
++#include <bit>
+ #include <bitset>
+ #include <cstddef>
+ #include <cstdint>
+@@ -37,6 +40,7 @@
+ #include "berberis/guest_state/guest_state.h"
+ #include "berberis/interpreter/arm64/interpreter.h"
+ #include "berberis/lite_translator/lite_translate_region.h"
++#include "berberis/runtime_primitives/exclusive_monitor.h"
+ #include "berberis/runtime_primitives/platform.h"
+ 
+ #include "allocator.h"
+diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_int_carry_excl.inc b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_int_carry_excl.inc
+index a2c2b0fe982fdba99478a8128fb3f7ce29bb8b1d..57d5e82bc5ba9e0559cc910f1f813122272bde00 100644
+--- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_int_carry_excl.inc
++++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_int_carry_excl.inc
+@@ -1,3 +1,5 @@
++// Exclusive monitor: modified by the Droidloom contributors in 2026 (github.com/denialwm/teto).
++
+ /*
+  * Copyright (C) 2026 utzcoz
+  *
+@@ -266,6 +268,79 @@
+   void ConditionalCompare(bool is_neg, bool is_64bit, Register rn, Register rm,
+                            Decoder::Condition cond, uint8_t nzcv);  // implemented in .cc
+ 
++  // ExclusiveMonitor helpers. All of them clobber RAX and the host flags.
++
++  // Returns the version that guards the guest memory at `base`.
++  Register LoadExclusiveVersion(Register base) {
++    Register version = ExclusiveVersionAddress(base);
++    if (!success()) return version;
++    as_.Movq(version, {.base = version, .disp = 0});
++    as_.Andq(version, int32_t{-2});
++    return version;
++  }
++
++  Register ExclusiveVersionAddress(Register base) {
++    Register address = AllocTempReg();
++    if (!success()) return address;
++    as_.Movq(address, base);
++    as_.Shrq(address, ExclusiveMonitor::kGranuleShift);
++    as_.Movq(Assembler::rax, static_cast<int64_t>(ExclusiveMonitor::kHash));
++    as_.Imulq(address, Assembler::rax);
++    as_.Shrq(address, ExclusiveMonitor::kHashShift);
++    as_.Andq(address, ExclusiveMonitor::kOffsetMask);
++    as_.Movq(Assembler::rax, std::bit_cast<int64_t>(ExclusiveMonitor::Versions()));
++    as_.Addq(address, Assembler::rax);
++    return address;
++  }
++
++  // Ends the exclusive access of this thread and takes the version it saw.
++  // Jumps to `fail` when there is no exclusive access to `base`, and to `lost`
++  // when another store-exclusive came first. `locked` receives the version while
++  // taken.
++  void LockExclusive(Register base, Register version_address, Register locked,
++                     AssemblerBase::Label* fail, AssemblerBase::Label* lost) {
++    constexpr int32_t kAddressOffset = offsetof(ThreadState, cpu.reservation_address);
++    constexpr int32_t kVersionOffset = offsetof(ThreadState, reservation_version);
++    as_.Movq(Assembler::rax, {.base = Assembler::rbp, .disp = kAddressOffset});
++    as_.Movq({.base = Assembler::rbp, .disp = kAddressOffset}, static_cast<int32_t>(0));
++    as_.Cmpq(Assembler::rax, base);
++    as_.Jcc(Condition::kNotEqual, *fail);
++    as_.Movq(Assembler::rax, {.base = Assembler::rbp, .disp = kVersionOffset});
++    as_.Leaq(locked, {.base = Assembler::rax, .disp = 1});
++    as_.LockCmpXchgq({.base = version_address, .disp = 0}, locked);
++    as_.Jcc(Condition::kNotEqual, *lost);
++  }
++
++  // Releases the version unchanged: nothing was stored.
++  void UnlockExclusive(Register version_address, Register locked) {
++    as_.Subq(locked, 1);
++    as_.Movq({.base = version_address, .disp = 0}, locked);
++  }
++
++  // After the compare-and-swap of guest memory: releases the version, binds
++  // `fail` and `lost` and writes 0 (stored) or 1 to Rs. Consumes the host flags and both
++  // temps.
++  void FinishStoreExclusive(uint8_t rs, Register version_address, Register locked,
++                            AssemblerBase::Label* fail, AssemblerBase::Label* lost) {
++    AssemblerBase::Label* not_stored = as_.MakeLabel();
++    AssemblerBase::Label* end = as_.MakeLabel();
++    as_.Jcc(Condition::kNotEqual, *not_stored);
++    as_.Addq(locked, 1);
++    as_.Movq({.base = version_address, .disp = 0}, locked);
++    as_.Xorl(locked, locked);
++    as_.Jmp(*end);
++    as_.Bind(not_stored);
++    UnlockExclusive(version_address, locked);
++    as_.Bind(lost);
++    for (int32_t i = 0; i < ExclusiveMonitor::kPauses; i++) {
++      as_.Pause();
++    }
++    as_.Bind(fail);
++    as_.Movl(locked, 1);
++    as_.Bind(end);
++    if (rs < 31) SetRegNoRename(rs, locked);
++  }
++
+   // Stage sources before assigning the four implicit CMPXCHG16B operands.
+   // A renamed guest register can live in any of RBX, RCX and RDX.
+   void PushPairOperand(uint8_t reg) {
+@@ -300,11 +375,21 @@
+     const int32_t value = offsetof(ThreadState, cpu.reservation_value);
+     const Assembler::Operand lo{.base = Assembler::rbp, .disp = value};
+     const Assembler::Operand hi{.base = Assembler::rbp, .disp = value + 8};
+-    auto* done = as_.MakeLabel();
+-    if (args.op == Op::kStxp) {
+-      as_.Movl(Assembler::rax, 1);
+-      as_.Cmpq(*scratch, address);
+-      as_.Jcc(Condition::kNotEqual, *done);
++    // These may be RBX, RCX or RDX: they are used outside the push and pop only.
++    Register version = Assembler::no_register;
++    Register version_address = Assembler::no_register;
++    Register locked = Assembler::no_register;
++    auto* fail = as_.MakeLabel();
++    auto* lost = as_.MakeLabel();
++    if (args.op == Op::kLdxp) {
++      version = LoadExclusiveVersion(*scratch);
++      if (!success()) return;
++    } else if (args.op == Op::kStxp) {
++      version_address = ExclusiveVersionAddress(*scratch);
++      if (!success()) return;
++      locked = AllocTempReg();
++      if (!success()) return;
++      LockExclusive(*scratch, version_address, locked, fail, lost);
+     }
+ 
+     as_.Push(Assembler::rbx);
+@@ -347,22 +432,20 @@
+     as_.Bind(recovery);
+     // Restore guest mappings before the fault exit spills them.
+     restore();
++    if (args.op == Op::kStxp) {
++      UnlockExclusive(version_address, locked);
++    }
+     ExitGeneratedCode(GetInsnAddr());
+     as_.Bind(complete);
+-    if (args.op == Op::kStxp) {
+-      as_.Setcc(Condition::kNotEqual, Assembler::rax);
+-      as_.Movzxbl(Assembler::rax, Assembler::rax);
+-    } else {
++    if (args.op != Op::kStxp) {
+       as_.Movq(*scratch, Assembler::rdx);
+     }
+-    restore();
+-    as_.Bind(done);
++    restore();  // POP leaves the host flags alone.
+     if (args.op == Op::kStxp) {
+-      as_.Movq(address, int32_t{0});
+-      if (args.rs < 31) {
+-        SetRegNoRename(args.rs, Assembler::rax);
+-      }
++      FinishStoreExclusive(args.rs, version_address, locked, fail, lost);
+     } else if (args.op == Op::kLdxp) {
++      as_.Movq({.base = Assembler::rbp, .disp = offsetof(ThreadState, reservation_version)},
++               version);
+       as_.Movq(address, base);
+       as_.Movq(lo, Assembler::rax);
+       as_.Movq(hi, *scratch);
+@@ -549,6 +632,9 @@
+ 
+       case Decoder::AtomicOp::kLdxr: {
+         // Load-exclusive: load value and set reservation in ThreadState.
++        // The version comes first, see ExclusiveMonitor::Load.
++        Register version = LoadExclusiveVersion(base);
++        if (!success()) return;
+         Register res = Load(lss, /*is_signed=*/false, /*is_64bit_target=*/true, base, 0);
+         if (!success()) return;
+ 
+@@ -560,6 +646,9 @@
+         int32_t resv_val_off = offsetof(ThreadState, cpu.reservation_value);
+         as_.Movq({.base = Assembler::rbp, .disp = resv_val_off}, res);
+ 
++        int32_t resv_version_off = offsetof(ThreadState, reservation_version);
++        as_.Movq({.base = Assembler::rbp, .disp = resv_version_off}, version);
++
+         if (args.rt < 31) {
+           SetRegNoRename(args.rt, res);
+         }
+@@ -567,32 +656,29 @@
+       }
+ 
+       case Decoder::AtomicOp::kStxr: {
+-        // Store-exclusive: compare-and-swap using reservation.
++        // Store-exclusive: compare-and-swap against the value the load-exclusive
++        // read, under the version it saw.
+         //
+         // Keep the temp footprint minimal: STXR appears mid-region in LL/SC
+         // loops where most permanent register slots are already mapped, so
+         // every extra simultaneous temp here risks exhausting the temp
+         // reserve and failing the whole region at this instruction. RAX is
+-        // required by LOCK CMPXCHG anyway; use it as the scratch for both
+-        // the reservation-address compare and the expected value instead of
+-        // dedicating a temp to each.
++        // required by LOCK CMPXCHG anyway; it is the scratch for every compare.
+         int32_t resv_val_off = offsetof(ThreadState, cpu.reservation_value);
+-        int32_t resv_addr_off = offsetof(ThreadState, cpu.reservation_address);
+ 
+         // Get new value from rt.
+         Register new_val = (args.rt < 31) ? GetReg(args.rt) : AllocTempReg();
+         if (!success()) return;
+         if (args.rt >= 31) as_.Xorl(new_val, new_val);
+ 
+-        // Compare the reservation address with base (via RAX), clearing the
+-        // reservation in between — MOV does not touch flags, so the compare
+-        // survives the clear.
+-        as_.Movq(Assembler::rax, {.base = Assembler::rbp, .disp = resv_addr_off});
+-        as_.Movq({.base = Assembler::rbp, .disp = resv_addr_off},
+-                 static_cast<int32_t>(0));
++        Register version_address = ExclusiveVersionAddress(base);
++        if (!success()) return;
++        Register locked = AllocTempReg();
++        if (!success()) return;
++
+         AssemblerBase::Label* fail_label = as_.MakeLabel();
+-        as_.Cmpq(Assembler::rax, base);
+-        as_.Jcc(Condition::kNotEqual, *fail_label);
++        AssemblerBase::Label* lost_label = as_.MakeLabel();
++        LockExclusive(base, version_address, locked, fail_label, lost_label);
+ 
+         // Expected value into RAX for LOCK CMPXCHG.
+         as_.Movq(Assembler::rax, {.base = Assembler::rbp, .disp = resv_val_off});
+@@ -610,34 +696,11 @@
+         AssemblerBase::Label* recovery_cont = as_.MakeLabel();
+         as_.Jmp(*recovery_cont);
+         as_.Bind(recovery_label);
++        UnlockExclusive(version_address, locked);
+         ExitGeneratedCode(GetInsnAddr());
+         as_.Bind(recovery_cont);
+ 
+-        // CMPXCHG sets ZF on success. Rs = 0 on success, 1 on failure.
+-        if (args.rs < 31) {
+-          Register status = AllocTempReg();
+-          if (!success()) return;
+-          as_.Movq(status, static_cast<int64_t>(1));  // assume failure
+-          AssemblerBase::Label* done_label = as_.MakeLabel();
+-          as_.Jcc(Condition::kNotEqual, *done_label);  // ZF=0 means CAS failed
+-          as_.Xorl(status, status);  // success: status = 0
+-          as_.Bind(done_label);
+-          SetRegNoRename(args.rs, status);
+-        }
+-
+-        AssemblerBase::Label* end_label = as_.MakeLabel();
+-        as_.Jmp(*end_label);
+-
+-        // Reservation mismatch: store fails, Rs = 1.
+-        as_.Bind(fail_label);
+-        if (args.rs < 31) {
+-          Register fail_status = AllocTempReg();
+-          if (!success()) return;
+-          as_.Movq(fail_status, static_cast<int64_t>(1));
+-          SetRegNoRename(args.rs, fail_status);
+-        }
+-
+-        as_.Bind(end_label);
++        FinishStoreExclusive(args.rs, version_address, locked, fail_label, lost_label);
+         break;
+       }
+ 
+@@ -936,7 +999,10 @@
+       case Decoder::AtomicOp::kLdxp: {
+         const int32_t resv_addr_off = offsetof(ThreadState, cpu.reservation_address);
+         const int32_t resv_val_off = offsetof(ThreadState, cpu.reservation_value);
++        const int32_t resv_version_off = offsetof(ThreadState, reservation_version);
+         if (args.size == 2) {
++          Register version = LoadExclusiveVersion(base);
++          if (!success()) return;
+           // 32-bit pair: a single aligned 64-bit load is atomic on x86.
+           Register pair = AllocTempReg();
+           if (!success()) return;
+@@ -947,6 +1013,7 @@
+           // Reservation: address = base, value = the 64-bit pair.
+           as_.Movq({.base = Assembler::rbp, .disp = resv_addr_off}, base);
+           as_.Movq({.base = Assembler::rbp, .disp = resv_val_off}, pair);
++          as_.Movq({.base = Assembler::rbp, .disp = resv_version_off}, version);
+           // Rt = low 32 (zero-extended), Rt2 = high 32 (zero-extended).
+           if (args.rt < 31) {
+             Register lo = AllocTempReg();
+@@ -970,15 +1037,14 @@
+         break;
+       }
+ 
+-      // STXP/STLXP (store-exclusive pair). Stores Rt:Rt2 atomically iff the
+-      // exclusive monitor still holds the value LDXP read (an exact compare-and-
+-      // swap against reservation_value); reports success(0)/failure(1) in Rs and
+-      // clears the reservation. Mirrors interpreter.h's kStxp. The LOCK prefix is
+-      // a full barrier, so STLXP needs no extra fence.
++      // STXP/STLXP (store-exclusive pair). Stores Rt:Rt2 atomically, as STXR: a
++      // compare-and-swap against reservation_value under the version LDXP saw.
++      // The LOCK prefix is a full barrier, so STLXP needs no extra fence.
+       case Decoder::AtomicOp::kStxp: {
+-        const int32_t resv_addr_off = offsetof(ThreadState, cpu.reservation_address);
+         const int32_t resv_val_off = offsetof(ThreadState, cpu.reservation_value);
+         if (args.size == 2) {
++          AssemblerBase::Label* fail_label = as_.MakeLabel();
++          AssemblerBase::Label* lost_label = as_.MakeLabel();
+           // 32-bit pair: new = (Rt2_lo32 << 32) | Rt_lo32; single 64-bit CAS
+           // against the reserved 64-bit value.
+           Register new_val = AllocTempReg();
+@@ -995,49 +1061,23 @@
+             as_.Shlq(hi_tmp, int8_t{32});
+             as_.Orq(new_val, hi_tmp);
+           }
+-          Register expected_val = AllocTempReg();
++          Register version_address = ExclusiveVersionAddress(base);
+           if (!success()) return;
+-          as_.Movq(expected_val, {.base = Assembler::rbp, .disp = resv_val_off});
+-          Register resv_addr = AllocTempReg();
++          Register locked = AllocTempReg();
+           if (!success()) return;
+-          as_.Movq(resv_addr, {.base = Assembler::rbp, .disp = resv_addr_off});
+-          // Clear reservation.
+-          as_.Movq({.base = Assembler::rbp, .disp = resv_addr_off},
+-                   static_cast<int32_t>(0));
+-          AssemblerBase::Label* fail_label = as_.MakeLabel();
+-          as_.Cmpq(resv_addr, base);
+-          as_.Jcc(Condition::kNotEqual, *fail_label);
++          LockExclusive(base, version_address, locked, fail_label, lost_label);
+ 
+-          as_.Movq(Assembler::rax, expected_val);
++          as_.Movq(Assembler::rax, {.base = Assembler::rbp, .disp = resv_val_off});
+           AssemblerBase::Label* recovery_label = as_.MakeLabel();
+           as_.SetRecoveryPoint(recovery_label);
+           as_.LockCmpXchgq(mem, new_val);
+           AssemblerBase::Label* recovery_cont = as_.MakeLabel();
+           as_.Jmp(*recovery_cont);
+           as_.Bind(recovery_label);
++          UnlockExclusive(version_address, locked);
+           ExitGeneratedCode(GetInsnAddr());
+           as_.Bind(recovery_cont);
+-          // CMPXCHG sets ZF on success. Rs = 0 on success, 1 on failure.
+-          if (args.rs < 31) {
+-            Register status = AllocTempReg();
+-            if (!success()) return;
+-            as_.Movq(status, static_cast<int64_t>(1));
+-            AssemblerBase::Label* done_label = as_.MakeLabel();
+-            as_.Jcc(Condition::kNotEqual, *done_label);
+-            as_.Xorl(status, status);
+-            as_.Bind(done_label);
+-            SetRegNoRename(args.rs, status);
+-          }
+-          AssemblerBase::Label* end_label = as_.MakeLabel();
+-          as_.Jmp(*end_label);
+-          as_.Bind(fail_label);
+-          if (args.rs < 31) {
+-            Register fail_status = AllocTempReg();
+-            if (!success()) return;
+-            as_.Movq(fail_status, static_cast<int64_t>(1));
+-            SetRegNoRename(args.rs, fail_status);
+-          }
+-          as_.Bind(end_label);
++          FinishStoreExclusive(args.rs, version_address, locked, fail_label, lost_label);
+         } else if (args.size == 3) {
+           EmitAtomicPair64(args, base);
+         } else {
+diff --git a/device_arch_info/gen_device_insn_info_lib.py b/device_arch_info/gen_device_insn_info_lib.py
+index 7cd7bcc98f0387d9c118405121f5176b9a8ae479..dca9aab0f7379a916143104876ae5e794c02a5c3 100644
+--- a/device_arch_info/gen_device_insn_info_lib.py
++++ b/device_arch_info/gen_device_insn_info_lib.py
+@@ -69,10 +69,10 @@ class %s {
+       ',\n                  '.join(
+         [_get_asm_reference(insn),
+        '"%s"' % insn['mnemo'],
+-       # Int3, Lfence, Mfence, Sfence, and UD2 have side effects not related to arguments.
++       # Int3, Lfence, Mfence, Pause, Sfence, and UD2 have side effects not related to arguments.
+        # TODO: decide if we still need it (currently MachineIR treats all instructions without
+        # operands as volatile).
+-       'true' if insn['name'] in ('Int3', 'Lfence', 'Mfence', 'Sfence', 'UD2') or
++       'true' if insn['name'] in ('Int3', 'Lfence', 'Mfence', 'Pause', 'Sfence', 'UD2') or
+                  any(asm_defs.is_mem_op(arg['class']) and arg['usage'] != 'use'
+                      for arg in insn['args']) else 'false',
+        _get_opcode_reference(insn),
+diff --git a/guest_os_primitives/arm64/guest_context_arch.h b/guest_os_primitives/arm64/guest_context_arch.h
+index a365affc240045ca627e286d80a1cca70b0efb44..af350bbe8cea6c6943b836b438ec7d44d7609df0 100644
+--- a/guest_os_primitives/arm64/guest_context_arch.h
++++ b/guest_os_primitives/arm64/guest_context_arch.h
+@@ -79,6 +79,8 @@ class GuestContext {
+   void Restore(CPUState* cpu) const {
+     // Restore everything.
+     *cpu = cpu_;
++    // An exception return clears the exclusive monitor.
++    cpu->reservation_address = 0;
+ 
+     // Overwrite from context.
+     memcpy(cpu->x, ctx_.uc_mcontext.regs, sizeof(ctx_.uc_mcontext.regs));
+diff --git a/guest_os_primitives/arm64/guest_signal_handling_glibc_test.cc b/guest_os_primitives/arm64/guest_signal_handling_glibc_test.cc
+index 4bea7d4deaad56e84ac141f4f15ff3a9294d5282..08c2e2de871f83207b8c358c91c4c50b1ba21564 100644
+--- a/guest_os_primitives/arm64/guest_signal_handling_glibc_test.cc
++++ b/guest_os_primitives/arm64/guest_signal_handling_glibc_test.cc
+@@ -406,6 +406,56 @@ TEST(GuestSignalHandlingGlibcTest, SigactionRoundTripPreservesFlagsOnGlibc) {
+   EXPECT_EQ(prev.sa_flags, static_cast<unsigned long>(SA_SIGINFO | SA_RESTART));
+ }
+ 
++// A signal ends the exclusive access of the code it interrupts, even when its
++// handler starts one at the same address.
++TEST(GuestSignalHandlingGlibcTest, SignalClearsExclusiveMonitor) {
++  static uint64_t result;
++  result = 0;
++  std::thread([] {
++    InitBerberis();
++    GuestThread* thread = GetCurrentGuestThread();
++    ScopedGuestSignalAction restore(SIGUSR1);
++    alignas(16) static const uint32_t handler_code[] = {
++        0xc85f7f0f,  // ldxr x15, [x24]
++        0xd65f03c0,  // ret
++    };
++    ScopedExecutableCode exec_handler(handler_code, sizeof(handler_code));
++    Guest_sigaction new_sa{};
++    new_sa.guest_sa_sigaction = ToGuestAddr(&handler_code[0]);
++    int err = 0;
++    EXPECT_TRUE(SetGuestSignalHandler(SIGUSR1, &new_sa, nullptr, &err));
++
++    alignas(16) static const uint32_t code[] = {
++        0xc85f7f09,  // ldxr x9, [x24]
++        0xd4000001,  // svc #0 (__NR_tgkill)
++        0xd503201f,  // nop
++        0xc80a7f0b,  // stxr w10, x11, [x24]
++        0x14000001,  // b .+4
++    };
++    ScopedExecutableCode exec_code(code, sizeof(code));
++    alignas(16) static uint64_t mem;
++    mem = 1;
++    auto& cpu = thread->state()->cpu;
++    cpu.insn_addr = ToGuestAddr(&code[0]);
++    cpu.sp = thread->GetStackTop();
++    cpu.x[0] = getpid();
++    cpu.x[1] = GettidSyscall();
++    cpu.x[2] = SIGUSR1;
++    cpu.x[8] = 131;  // __NR_tgkill
++    cpu.x[11] = 2;
++    cpu.x[24] = ToGuestAddr(&mem);
++    const GuestAddr stop_pc = ToGuestAddr(&code[0]) + sizeof(code);
++    auto* cache = TranslationCache::GetInstance();
++    cache->SetStop(stop_pc);
++    ExecuteGuest(thread->state());
++    cache->TestingClearStop(stop_pc);
++    EXPECT_EQ(cpu.x[0], 0u);
++    EXPECT_EQ(mem, 1u);
++    result = cpu.x[10];
++  }).join();
++  EXPECT_EQ(result, 1u);
++}
++
+ }  // namespace
+ 
+ }  // namespace berberis
+diff --git a/guest_os_primitives/arm64/guest_thread_clone_glibc_test.cc b/guest_os_primitives/arm64/guest_thread_clone_glibc_test.cc
+index 1e72aa0d6858298c29cc2fbd3c644fbbb0887a5c..d87a416c4cf7ba360b2b52ff7cb4b4f8fe5c0b10 100644
+--- a/guest_os_primitives/arm64/guest_thread_clone_glibc_test.cc
++++ b/guest_os_primitives/arm64/guest_thread_clone_glibc_test.cc
+@@ -22,8 +22,10 @@
+ #include <linux/sched.h>
+ #include <pthread.h>
+ #include <sched.h>
++#include <signal.h>
+ #include <sys/syscall.h>
+ #include <sys/types.h>
++#include <sys/wait.h>
+ #include <time.h>
+ #include <unistd.h>
+ 
+@@ -32,6 +34,7 @@
+ #include <cstdint>
+ #include <cstdlib>
+ #include <cstring>
++#include <thread>
+ #include <vector>
+ 
+ #include "berberis/base/gettid.h"
+@@ -42,6 +45,7 @@
+ #include "berberis/guest_state/guest_addr.h"
+ #include "berberis/guest_state/guest_state.h"
+ #include "berberis/runtime/berberis.h"
++#include "berberis/runtime_primitives/exclusive_monitor.h"
+ 
+ #include "guest_thread_map.h"
+ 
+@@ -292,6 +296,28 @@ TEST(GuestThreadCloneGlibcTest, CloneVmWithoutStackOrVforkReturnsEinval) {
+   ASSERT_EQ(0, pthread_join(worker, nullptr));
+ }
+ 
++// A fork can copy an exclusive monitor that another thread holds. The child must
++// still be able to store there.
++TEST(GuestThreadCloneGlibcTest, ForkReleasesExclusiveMonitor) {
++  std::thread([] {
++    InitBerberis();
++    GuestThread* thread = GetCurrentGuestThread();
++    alignas(16) static uint64_t mem;
++    const GuestAddr addr = ToGuestAddr(&mem);
++    const uint64_t version = ExclusiveMonitor::Load(addr);
++    ASSERT_TRUE(ExclusiveMonitor::TryLock(addr, version));
++    pid_t pid = CloneGuestThread(thread, SIGCHLD, kNullGuestAddr, 0, 0, 0);
++    if (pid == 0) {
++      _exit(ExclusiveMonitor::TryLock(addr, ExclusiveMonitor::Load(addr)) ? 0 : 1);
++    }
++    ExclusiveMonitor::Unlock(addr, version, false);
++    ASSERT_GT(pid, 0);
++    int status = -1;
++    ASSERT_EQ(pid, waitpid(pid, &status, 0));
++    EXPECT_EQ(status, 0);
++  }).join();
++}
++
+ }  // namespace
+ 
+ }  // namespace berberis
+diff --git a/guest_os_primitives/guest_thread_manager.cc b/guest_os_primitives/guest_thread_manager.cc
+index 80bacac3d14faba17b67bd7859a736794b77e9ba..8e67da170f6234b0b04d56cb664416f5ef2975a5 100644
+--- a/guest_os_primitives/guest_thread_manager.cc
++++ b/guest_os_primitives/guest_thread_manager.cc
+@@ -27,6 +27,9 @@
+ #include "berberis/guest_os_primitives/guest_thread_manager.h"
+ #include "berberis/instrument/guest_thread.h"
+ #include "berberis/runtime_primitives/code_pool.h"  // ResetAllExecRegions
++// region digitalis
++#include "berberis/runtime_primitives/exclusive_monitor.h"
++// endregion
+ #include "guest_thread_manager_impl.h"
+ #include "guest_thread_map.h"
+ #include "scoped_signal_blocker.h"
+@@ -98,6 +101,11 @@ void ResetCurrentGuestThreadAfterFork(GuestThread* thread) {
+   CHECK_NE(gettid(), -1);
+ #endif
+   ResetAllExecRegions();
++  // region digitalis
++#if defined(NATIVE_BRIDGE_GUEST_ARCH_ARM64)
++  ExclusiveMonitor::ResetAfterFork();
++#endif
++  // endregion
+ }
+ 
+ bool GetGuestThreadAttr(pid_t tid,
+diff --git a/guest_state/arm64/include/berberis/guest_state/guest_state_arch.h b/guest_state/arm64/include/berberis/guest_state/guest_state_arch.h
+index 4ac53df1999092e9ebbab9e9d742c1d1c3d0a593..32a7d4fe81e6c3f15d6047e537b1927358cbe51b 100644
+--- a/guest_state/arm64/include/berberis/guest_state/guest_state_arch.h
++++ b/guest_state/arm64/include/berberis/guest_state/guest_state_arch.h
+@@ -1,3 +1,5 @@
++// Exclusive monitor: modified by the Droidloom contributors in 2026 (github.com/denialwm/teto).
++
+ /*
+  * Copyright (C) 2018 The Android Open Source Project
+  *
+@@ -60,6 +62,10 @@ struct ThreadState {
+   // Point to the guest thread memory start position.
+   void* thread_state_storage;
+ 
++  // ExclusiveMonitor version the last load-exclusive saw. Belongs with
++  // cpu.reservation_address, but the AOSP header defines CPUState.
++  uint64_t reservation_version;
++
+   // Is Optimized ABI currently enabled.
+   bool is_optimized_inter_region_abi_enabled = false;
+ };
+diff --git a/runtime_primitives/include/berberis/runtime_primitives/exclusive_monitor.h b/runtime_primitives/include/berberis/runtime_primitives/exclusive_monitor.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..f33c9d2531602511971a2bae02bc52632327b967
+--- /dev/null
++++ b/runtime_primitives/include/berberis/runtime_primitives/exclusive_monitor.h
+@@ -0,0 +1,126 @@
++/*
++ * Copyright (C) 2026 The Droidloom contributors
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ *
++ * The NOTICE file of Teto (https://github.com/denialwm/teto), from which this
++ * file and the changes that use it are derived:
++ *
++ *   Teto — Translation Engine with Target Optimization
++ *
++ *   Derived from DigitalisX64's ARM64 implementation of AOSP Berberis.
++ *
++ *   Copyright (C) The Android Open Source Project
++ *   Copyright (C) 2026 utzcoz
++ *   Copyright (C) 2026 The Droidloom Authors (Droidloom additions)
++ *
++ *   Applicable copyright, attribution and license notices remain in the individual
++ *   source files. The Apache License, Version 2.0 is reproduced in LICENSE; any
++ *   separately licensed files retain their own terms.
++ *
++ *   Original sources:
++ *   https://github.com/DigitalisX64/platform_frameworks_libs_binary_translation
++ *   https://android.googlesource.com/platform/frameworks/libs/binary_translation/
++ *
++ *   Droidloom development:
++ *   https://github.com/denialwm/teto
++ *   https://github.com/denialwm/droidloom
++ *
++ *   Droidloom changes include memory-reservation handling, floating-point rounding,
++ *   ARM64 breakpoint/ptrace support and JNI function-table isolation. Git history
++ *   records the changes and their authors. Existing upstream notices are retained;
++ *   renaming this repository does not transfer ownership of upstream contributions.
++ */
++
++#ifndef BERBERIS_RUNTIME_PRIMITIVES_EXCLUSIVE_MONITOR_H_
++#define BERBERIS_RUNTIME_PRIMITIVES_EXCLUSIVE_MONITOR_H_
++
++#include <atomic>
++#include <cstddef>
++#include <cstdint>
++
++#include "berberis/guest_state/guest_addr.h"
++
++namespace berberis {
++
++// The ARM64 exclusive monitor, shared by the interpreter and both translators.
++//
++// Comparing the value alone cannot tell "unchanged" from "changed and changed
++// back" (A -> B -> A), which a real monitor rejects and untagged lock-free lists
++// rely on. So every 16-byte granule maps to a version that each successful
++// store-exclusive advances, and a store-exclusive needs the version its
++// load-exclusive saw.
++//
++// Versions are even. A store-exclusive holds the version at odd while it
++// compares and swaps the guest memory, so the check and the store are one step
++// for every other exclusive. Loads only read the version: they never make
++// another thread's store fail. Granules that share a version only cause a
++// store to fail spuriously, which the architecture allows.
++//
++// Plain stores, LSE atomics, host code and other processes on shared memory do
++// not advance the version; the value comparison catches those, but not when they
++// put the old value back.
++class ExclusiveMonitor {
++ public:
++  // Generated code finds the version at
++  //   Versions() + (((addr >> kGranuleShift) * kHash >> kHashShift) & kOffsetMask)
++  // The hash (2^64 divided by the golden ratio) keeps addresses at regular
++  // distances apart, such as the same variable in several thread stacks: threads
++  // that share a version fail each other's stores.
++  static constexpr int8_t kGranuleShift = 4;
++  static constexpr uint64_t kHash = 0x9E3779B97F4A7C15;
++  static constexpr int32_t kVersionBits = 16;
++  static constexpr int8_t kHashShift = 64 - kVersionBits - 3;
++  static constexpr int32_t kOffsetMask = ((1 << kVersionBits) - 1) << 3;
++
++  // How many PAUSE instructions follow a store-exclusive that lost to another
++  // thread. Retrying at once would only take the version's cache line from the
++  // thread that is storing.
++  static constexpr int32_t kPauses = 16;
++
++  static void* Versions() { return versions_; }
++
++  // Read it before the guest memory. A store in progress reads as the version
++  // before it, which no longer matches once that store succeeds.
++  static uint64_t Load(GuestAddr addr) {
++    return Version(addr).load(std::memory_order_acquire) & ~uint64_t{1};
++  }
++
++  static bool TryLock(GuestAddr addr, uint64_t version) {
++    return Version(addr).compare_exchange_strong(version, version + 1);
++  }
++
++  static void Unlock(GuestAddr addr, uint64_t version, bool stored) {
++    Version(addr).store(stored ? version + 2 : version, std::memory_order_release);
++  }
++
++  // The child of a fork has no thread left to release a version that another
++  // thread of the parent held.
++  static void ResetAfterFork() {
++    for (auto& version : versions_) {
++      const uint64_t value = version.load(std::memory_order_relaxed);
++      if (value & 1) version.store(value + 1, std::memory_order_relaxed);
++    }
++  }
++
++ private:
++  static std::atomic<uint64_t>& Version(GuestAddr addr) {
++    return versions_[(((addr >> kGranuleShift) * kHash >> kHashShift) & kOffsetMask) >> 3];
++  }
++
++  alignas(64) static inline std::atomic<uint64_t> versions_[1 << kVersionBits];
++};
++
++}  // namespace berberis
++
++#endif  // BERBERIS_RUNTIME_PRIMITIVES_EXCLUSIVE_MONITOR_H_
+diff --git a/test_utils/include/berberis/test_utils/lock_free_stack.h b/test_utils/include/berberis/test_utils/lock_free_stack.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..2c72e4c8ff1c232206c0152a2e4298dfae4a735a
+--- /dev/null
++++ b/test_utils/include/berberis/test_utils/lock_free_stack.h
+@@ -0,0 +1,127 @@
++/*
++ * Copyright (C) 2026 The Droidloom contributors
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++#ifndef BERBERIS_TEST_UTILS_LOCK_FREE_STACK_H_
++#define BERBERIS_TEST_UTILS_LOCK_FREE_STACK_H_
++
++#include <atomic>
++#include <cstddef>
++#include <cstdint>
++#include <memory>
++#include <thread>
++#include <type_traits>
++#include <vector>
++
++#include "berberis/guest_state/guest_addr.h"
++#include "berberis/guest_state/guest_state.h"
++#include "berberis/interpreter/arm64/interpreter.h"
++#include "berberis/runtime_library/runtime_library.h"
++#include "berberis/runtime_primitives/translation_cache.h"
++
++namespace berberis {
++
++// An untagged lock-free stack in ARM64 code, popped and pushed by several threads.
++// Every popped node must belong to exactly one thread: a node handed out twice is
++// what a guest allocator later reports as a double free.
++class GuestLockFreeStack {
++ public:
++  static constexpr GuestAddr kCodeSize = 3 * sizeof(uint32_t);
++
++  // Returns how often a thread got a node that another one held. `translate` gives
++  // the host code of kCodeSize bytes of guest code; nullptr: they are interpreted.
++  template <typename Translate>
++  static int CountSharedNodes(Translate&& translate) {
++    static const uint32_t pop[] = {
++        0xC85FFD09U,  // ldaxr x9, [x8]
++        0xF940012AU,  // ldr x10, [x9]
++        0xC80BFD0AU,  // stlxr w11, x10, [x8]
++    };
++    static const uint32_t push[] = {
++        0xC85FFD0AU,  // ldaxr x10, [x8]
++        0xF900012AU,  // str x10, [x9]
++        0xC80BFD09U,  // stlxr w11, x9, [x8]
++    };
++    HostCode pop_code{};
++    HostCode push_code{};
++    constexpr bool kInterpret = std::is_null_pointer_v<std::decay_t<Translate>>;
++    if constexpr (!kInterpret) {
++      pop_code = translate(pop);
++      push_code = translate(push);
++    }
++    auto* cache = TranslationCache::GetInstance();
++    cache->SetStop(ToGuestAddr(pop) + kCodeSize);
++    cache->SetStop(ToGuestAddr(push) + kCodeSize);
++
++    static Node nodes[kNodes];
++    alignas(64) static uint64_t head;
++    head = 0;
++    for (Node& node : nodes) {
++      node.next = head;
++      node.owners = 0;
++      head = ToGuestAddr(&node);
++    }
++
++    std::atomic<int> shared_nodes{0};
++    std::vector<std::thread> threads;
++    for (int t = 0; t < kThreads; t++) {
++      threads.emplace_back([&] {
++        auto state = std::make_unique<ThreadState>();
++        auto run = [&](const uint32_t* code, HostCode host_code) {
++          do {
++            state->cpu.x[8] = ToGuestAddr(&head);
++            state->cpu.insn_addr = ToGuestAddr(code);
++            if constexpr (kInterpret) {
++              while (state->cpu.insn_addr != ToGuestAddr(code) + kCodeSize) {
++                InterpretInsn(state.get());
++              }
++            } else {
++              berberis_RunGeneratedCode(state.get(), host_code);
++            }
++          } while (state->cpu.x[11] != 0);
++        };
++        for (int i = 0; i < 300000 && shared_nodes == 0; i++) {
++          uint64_t held[2];
++          for (uint64_t& node : held) {
++            run(pop, pop_code);
++            node = state->cpu.x[9];
++            if (reinterpret_cast<Node*>(node)->owners.fetch_add(1) != 0) shared_nodes++;
++          }
++          for (uint64_t node : held) {
++            reinterpret_cast<Node*>(node)->owners.fetch_sub(1);
++            state->cpu.x[9] = node;
++            run(push, push_code);
++          }
++        }
++      });
++    }
++    for (std::thread& thread : threads) thread.join();
++    cache->TestingClearStop(ToGuestAddr(pop) + kCodeSize);
++    cache->TestingClearStop(ToGuestAddr(push) + kCodeSize);
++    return shared_nodes;
++  }
++
++ private:
++  struct alignas(16) Node {
++    uint64_t next;
++    std::atomic<int> owners;
++  };
++  static constexpr int kThreads = 4;
++  static constexpr int kNodes = 2 * kThreads + 2;  // Never empty: a thread holds at most two.
++};
++
++}  // namespace berberis
++
++#endif  // BERBERIS_TEST_UTILS_LOCK_FREE_STACK_H_

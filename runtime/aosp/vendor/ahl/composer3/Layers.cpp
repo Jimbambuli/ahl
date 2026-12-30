@@ -225,7 +225,7 @@ void State::layout(Display* display, int64_t now) {
         }
         if (t->awaitsSize != 0 && resized) {   // the size restored, or the one Android gave it: this frame is its window's first
             t->resizing = false;
-            configureFirst(t.get(), t->configureSerial);
+            configureFirst(t.get(), t->configures.back().serial);
         }
         if (t->hidden) {   // Android shows the hidden task again: its window shows its frames again
             t->hidden = false;
@@ -335,12 +335,133 @@ void State::dropSheets(Task* t) {
     t->sheets = nullptr, t->separated = false;
 }
 
+// Which windows' layers this frame's client target has (validateDisplay; mu held): all, unless one's that are not opaque lie over
+// another's. The one that waited longest goes first, of the same the upper one; with it who is not mixed with it. A window
+// SurfaceFlinger composes a layer of itself is in every frame. bounds: the windows' places
+void State::takeTurns(const std::vector<std::pair<int32_t, Layer*>>& layers, const std::map<int32_t, std::array<int32_t, 5>>& bounds,
+                      const std::map<int64_t, const char*>& reasons) {
+    waiting.clear();
+    const bool asked = std::exchange(turnAsked, false);
+    const auto drawn = [&] {
+        for (const auto& [id, layer] : layers)
+            if (waiting.count(id) == 0)
+                clientLayers.push_back({id, layer->getDisplayFrame(), layer->getBlendMode() == common::BlendMode::NONE && layer->getPlaneAlpha() >= 1.0f});
+    };
+    drawn();
+    if (clientTasks.size() < 2) {
+        turns.clear();
+        return;
+    }
+    // two windows by themselves: one of a third over both would hide that they are mixed
+    std::set<std::pair<int32_t, int32_t>> mixed;
+    const auto over = [&](int32_t id, int32_t under) {
+        const auto& b = bounds.at(id);
+        const int32_t w = b[2] - b[0], h = b[3] - b[1];
+        std::vector<Cells::Layer> in;
+        bool others = false, own = false;
+        for (const ClientLayer& c : clientLayers) {
+            if (c.window != id && c.window != under) continue;
+            const common::Rect f{std::clamp(c.frame.left - b[0], 0, w), std::clamp(c.frame.top - b[1], 0, h), std::clamp(c.frame.right - b[0], 0, w), std::clamp(c.frame.bottom - b[1], 0, h)};
+            if (f.left >= f.right || f.top >= f.bottom) continue;
+            in.push_back({f.left, f.top, f.right, f.bottom, c.window == id, c.opaque});
+            others |= c.window == under;
+            own |= others && c.window == id;   // (above one of the other window)
+        }
+        return own && Cells(in, w, h).mixed();
+    };
+    for (auto a = clientTasks.begin(); a != clientTasks.end(); ++a)
+        for (auto b = std::next(a); b != clientTasks.end(); ++b) {
+            const auto &pa = bounds.at(*a), &pb = bounds.at(*b);
+            if (pa[0] < pb[2] && pb[0] < pa[2] && pa[1] < pb[3] && pb[1] < pa[3] && (over(*a, *b) || over(*b, *a))) mixed.insert({*a, *b});
+        }
+    if (mixed.empty()) {
+        turns.clear();
+        return;
+    }
+    const auto apart = [&](int32_t a, int32_t b) { return mixed.count(std::minmax(a, b)) == 0; };
+    std::set<int32_t> always;
+    std::map<int32_t, size_t> now;
+    for (const auto& [id, layer] : layers) {
+        if (layer->getCompositionType() == Composition::CLIENT) always.insert(id);
+        const common::Rect f = layer->getDisplayFrame();
+        const common::FRect c = layer->getSourceCrop();
+        size_t& sum = now[id];
+        const auto add = [&sum](auto v) { sum = sum * 1000003 + std::hash<decltype(v)>{}(v); };
+        add(layer->getId()), add(static_cast<const void*>(layer->getBuffer().getBuffer())), add(layer->getZOrder()), add(layer->getPlaneAlpha());
+        add(f.left), add(f.top), add(f.right), add(f.bottom), add(c.left), add(c.top), add(c.right), add(c.bottom), add(static_cast<int32_t>(layer->getTransform()));
+    }
+    std::vector<int32_t> order;
+    for (int32_t id : clientTasks) {
+        if (std::none_of(clientTasks.begin(), clientTasks.end(), [&](int32_t o) { return o != id && !apart(id, o); })) {
+            turns.erase(id);
+            continue;
+        }
+        Turn& t = turns[id];
+        if (!asked || t.layers != now[id]) t.owed = true;
+        t.layers = now[id];
+        order.push_back(id);
+    }
+    std::erase_if(turns, [this](const auto& t) { return clientTasks.count(t.first) == 0; });
+    std::sort(order.begin(), order.end(), [&](int32_t a, int32_t b) {
+        const Turn &ta = turns[a], &tb = turns[b];
+        const auto key = [&](int32_t id, const Turn& t) { return std::tuple(always.count(id) == 0, !t.owed, t.drew, -bounds.at(id)[4]); };
+        return key(a, ta) < key(b, tb);
+    });
+    std::vector<int32_t> in;
+    ++turn;
+    for (int32_t id : order) {
+        if (always.count(id) == 0 && std::any_of(in.begin(), in.end(), [&](int32_t o) { return !apart(id, o); })) {
+            waiting.insert(id);
+            continue;
+        }
+        in.push_back(id);
+        turns[id].drew = turn, turns[id].owed = false;
+    }
+    if (std::any_of(waiting.begin(), waiting.end(), [&](int32_t id) {
+            return turns[id].owed && std::none_of(always.begin(), always.end(), [&](int32_t o) { return o != 0 && !apart(id, o); });
+        })) {
+        turnAsked = true;
+        display->refresh();
+    }
+    const int64_t at = nowNs();
+    if (turnsCost.since == 0) turnsCost.since = at;
+    turnsCost.frames++, turnsCost.windows = std::max(turnsCost.windows, order.size());
+    for (int32_t id : order) {
+        Turn& t = turns[id];
+        if (t.waits != 0) turnsCost.longest = std::max(turnsCost.longest, at - t.waits);
+        if (waiting.count(id) == 0 || !t.owed) {
+            t.waits = 0;
+            continue;
+        }
+        if (t.waits == 0) t.waits = at;
+        turnsCost.leftOut++;
+        for (const auto& [window, layer] : layers)
+            if (auto r = reasons.find(layer->getId()); window == id && r != reasons.end() && r->second != nullptr) turnsCost.kinds[r->second]++;
+    }
+    clientLayers.clear();
+    drawn();
+}
+
+// a rare line of what the turns cost, nothing of the windows' contents or apps (mu held)
+void State::tellTurns(int64_t now) {
+    if (now - turnsCost.since < turnsToldEvery) return;
+    std::string kinds;
+    for (const auto& [kind, n] : turnsCost.kinds) kinds += (kinds.empty() ? "; layers: " : ", ") + std::to_string(n) + " " + std::string(kind);
+    ALOGI("hwc3-wayland: turns in %" PRId64 " s at scale %.3f: %" PRIu64 " frames with windows mixed (%zu at most), %" PRIu64
+          " times a window's new frame left out, the longest wait %.1f ms%s",
+          (now - turnsCost.since) / 1000000000, scale, turnsCost.frames, turnsCost.windows, turnsCost.leftOut,
+          static_cast<double>(turnsCost.longest) / 1e6, kinds.c_str());
+    turnsCost = {}, turnsToldEvery = 60000000000;
+}
+
 // SurfaceFlinger has one client target for the display, where Android's tasks lie over each other while the desktop shows
 // their windows side by side. Where a layer of another window is in this window's part of it (mu held), the window gets a copy
 // without it: transparent where the window has no such layer itself, and the last pixels it had where the other one covers its
-// own layer (NAMED LIMIT: that part stands still until it is uncovered). before: the client target it showed until now
-void State::separate(Task* t, Buffer* target, Buffer* before) {
+// own layer (NAMED LIMIT: that part stands still until it is uncovered) or is mixed with it for want of turns (takeTurns). before: the
+// client target it showed until now. waits: nothing of the window is in this one, it keeps its picture
+void State::separate(Task* t, Buffer* target, Buffer* before, bool waits) {
     const bool was = t->separated;
+    if (waits && was && t->sheets != nullptr && t->sheets->w == t->w && t->sheets->h == t->h) return;
     t->separated = false;
     if (t->surface == nullptr || t->w <= 0 || t->h <= 0) return;
     const auto clip = [t](const common::Rect& f) {
@@ -348,8 +469,10 @@ void State::separate(Task* t, Buffer* target, Buffer* before) {
                             std::clamp(f.right - t->x, 0, t->w), std::clamp(f.bottom - t->y, 0, t->h)};
     };
     std::vector<Cells::Layer> in;
-    bool others = false;
+    bool others = waits;
+    if (waits) in = {{0, 0, t->w, t->h, true, false}, {0, 0, t->w, t->h, false, true}};
     for (const ClientLayer& c : clientLayers) {
+        if (waits) break;
         const common::Rect f = clip(c.frame);
         if (f.left >= f.right || f.top >= f.bottom) continue;
         in.push_back({f.left, f.top, f.right, f.bottom, c.window == t->id, c.opaque});
@@ -451,7 +574,7 @@ void State::separate(Task* t, Buffer* target, Buffer* before) {
                                 copyPixels(px + skip, part.px + static_cast<size_t>(dy - partY) * part.stride + (dx + skip - partX), static_cast<size_t>(most), swapped(target));
                             got += most;
                         }
-                    } else if (cell == Cells::kCovered && kept != nullptr && y < keptH && x < keptW) {
+                    } else if ((cell == Cells::kCovered || cell == Cells::kMixed) && kept != nullptr && y < keptH && x < keptW) {
                         got = std::min(n, keptW - x);
                         copyPixels(px, kept + static_cast<size_t>(y) * keptStride + x, static_cast<size_t>(got), swap);
                     }
@@ -488,14 +611,11 @@ void State::commit(Task* t) {
     for (auto& [id, p] : planes)
         if (p->task == t->id && !p->colour && p->current != nullptr && p->current->params != nullptr) t->waits = true;
     if (t->waits) return;
-    if (t->configureSerial != 0 && t->xsurface != nullptr && (t->w != t->sinceW || t->h != t->sinceH)) {   // the configure's answer
-        xdg_surface_ack_configure(t->xsurface, t->configureSerial);
-        t->configureSerial = 0;
-    }
     if (t->resizing && (t->w != t->fromW || t->h != t->fromH)) {   // the broker's resize is answered: the next size, if any
         t->resizing = false;
         resize(t);
     }
+    answer(t);
     const int32_t m = t->inset();
     const bool moved = m != t->margin;   // the window's place in its surface changed: every subsurface moves with it
     if (moved)
@@ -535,7 +655,7 @@ void State::commit(Task* t) {
         if (p->colour) {
             if (p->pixel.wl == nullptr && !makePixel(&p->pixel)) continue;
             *p->pixel.at = p->argb;
-            wl_surface_attach(p->surface, p->pixel.wl, 0, 0);
+            attach(p->surface, &p->sync, p->pixel);
             wl_surface_damage_buffer(p->surface, 0, 0, 1, 1);
             wp_viewport_set_source(p->viewport, wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1));
             wl_surface_set_buffer_transform(p->surface, WL_OUTPUT_TRANSFORM_NORMAL);
@@ -544,9 +664,8 @@ void State::commit(Task* t) {
             p->colorSurface = nullptr;
         } else {
             if (p->attached != p->current) {
-                wl_surface_attach(p->surface, p->current->wl, 0, 0);
+                attach(p->surface, &p->sync, p->current);
                 wl_surface_damage_buffer(p->surface, 0, 0, INT32_MAX, INT32_MAX);
-                p->current->busy = true;
                 p->attached = p->current;
             }
             // the crop in the buffer as the transform turns it (the viewport's source is in the surface's coordinates)
@@ -605,21 +724,19 @@ void State::commit(Task* t) {
         const common::FRect whole{separated ? 0.0f : static_cast<float>(t->x), separated ? 0.0f : static_cast<float>(t->y),
                                   static_cast<float>(t->w + (separated ? 0 : t->x)), static_cast<float>(t->h + (separated ? 0 : t->y))};
         const common::FRect c = part(whole, {0, 0, logical(t->w), logical(t->h)}, {t->cutX, t->cutY, t->cutX + t->cutW, t->cutY + t->cutH});
-        wl_surface_attach(t->target, target->wl, 0, 0);
+        attach(t->target, &t->targetSync, target);
         wp_viewport_set_source(t->targetViewport, wl_fixed_from_double(c.left), wl_fixed_from_double(c.top),
                                wl_fixed_from_double(c.right - c.left), wl_fixed_from_double(c.bottom - c.top));
         if (!separated) t->targetX = t->x, t->targetY = t->y, t->targetW = t->w, t->targetH = t->h;
         wp_viewport_set_destination(t->targetViewport, t->cutW, t->cutH);
         wl_surface_damage_buffer(t->target, 0, 0, INT32_MAX, INT32_MAX);
-        target->busy = true;
     } else if (target != nullptr && within) {
-        wl_surface_attach(t->target, target->wl, 0, 0);
+        attach(t->target, &t->targetSync, target);
         wp_viewport_set_source(t->targetViewport, wl_fixed_from_int(separated ? 0 : t->x), wl_fixed_from_int(separated ? 0 : t->y),
                                wl_fixed_from_int(t->w), wl_fixed_from_int(t->h));
         if (!separated) t->targetX = t->x, t->targetY = t->y, t->targetW = t->w, t->targetH = t->h;
         wp_viewport_set_destination(t->targetViewport, logical(t->w), logical(t->h));
         wl_surface_damage_buffer(t->target, 0, 0, INT32_MAX, INT32_MAX);
-        target->busy = true;
     } else {
         wl_surface_attach(t->target, nullptr, 0, 0);   // hidden
     }

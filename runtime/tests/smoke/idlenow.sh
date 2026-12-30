@@ -16,9 +16,11 @@ sleep 11; stays open
 # Opener opens gamepad and ends; what starts for it is held
 sh activity broadcast -n $FX/.Cmd --es cmd open --es how finish > /dev/null 2>&1
 below() { ps -eo pid=,ppid= | awk -v top=$BW '{up[$1] = $2} END {for (p in up) {q = p; while (q > 1 && q != top) q = up[q]; if (q == top) print p}}' | sort; }   # the world's processes
+kept() { local p; for p in $(world_pids '^zygote64$'); do [ -n "$(cat /proc/$p/uid_map)" ] || echo $p; done; }   # the zygote of the sandbox made ahead, which the app gets: it has no uid yet
+held=; for p in $(kept); do kill -STOP $p && held+=" $p"; done; echo "ahead $(wc -w <<< "$held")" >> $R
 below > $O/before.txt
 sh activity broadcast -n $FX/.Cmd --es cmd go > /dev/null 2>&1
-held=; for i in $(seq 60); do for p in $(below | comm -13 $O/before.txt -); do   # all that comes up for it
+for i in $(seq 60); do for p in $(below | comm -13 $O/before.txt -); do   # all that comes up for it
   case " $held " in *" $p "*) ;; *) kill -STOP $p 2> /dev/null && held+=" $p";; esac; done; sleep 0.05; done
 echo "held $(wc -w <<< "$held")" >> $R
 sleep 9; stays handover; echo "starting $(grep -c "app $E starts" $O/broker.log)" >> $R

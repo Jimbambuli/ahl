@@ -1,6 +1,7 @@
 #!/bin/bash
 # Smoke test "sleep": the machine's sleep (logind's PrepareForSleep, deskfake.py) while two apps call the shared storage without a pause: the kernel could not freeze a
 # process in such a call. logind waits until Android's display sleeps, the apps know and every process of theirs is stopped; then they go on: no ANR, no end.
+# Also a display that takes its time to go off (Android's animations four times as slow): waited for; one that takes longer than logind waits: not.
 # usage: sleep.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" -- "$@"
 F1=io.github.jimbambuli.ahl.files F2=io.github.jimbambuli.ahl.files2 P=io.github.jimbambuli.ahl.screentest
@@ -43,17 +44,25 @@ for i in 1 2 3 4 5; do
   [ $(grep -c '^io.*[0-9] T$' $O/held$i.txt) = 3 ] && ! grep -q 'media.module [0-9]* .*T' $O/held$i.txt && [ "$(calls $F1) $(calls $F2)" = "$a $b" ] && stopped=$((stopped + 1))
   desk sleep false; await 5 on $a $b && await 5 eval "[ \$(asked) = $((i + 1)) ]" && await 10 eval "[ \$(cnt $P SCREEN_ON) = $i ]" && went=$((went + 1)); echo "released after $t ms, calls $a $b" >> $O/rounds.txt; sleep 2
 done
+# the display's fade out, 400 ms, takes 1.6 s, then 8 s with a logind that waits 3 s
+off() { local t=$(date +%s%3N); desk sleep true; await 8 eval "[ \$(held) = $1 ]"; t=$(( $(date +%s%3N) - t )); procs > $O/held$1.txt; echo "$t $(grep -a 'machine sleep: the display is' $O/broker.log | tail -1 | sed 's/.*machine sleep: //')"; }
+awake() { desk sleep false; await 5 eval "[ \$(asked) = $(($1 + 1)) ]"; sleep 3; }
+sh settings put global animator_duration_scale 4; sleep 1; late4=$(off 6); told4=$(cnt $P 'SCREEN broadcast android.intent.action.SCREEN_OFF')
+desk delaymax 3000; awake 6; sh settings put global animator_duration_scale 20; sleep 1; late20=$(off 7); desk delaymax 5000; sh settings put global animator_duration_scale 1; awake 7
+{ echo "slow: $late4 ms"; echo "too slow: $late20 ms"; } >> $O/rounds.txt
 # the desktop does not say that the machine is awake
-desk sleep true; await 6 eval "[ \$(held) = 6 ]"; a=$(calls $F1) b=$(calls $F2); t=$SECONDS; await 15 on $a $b && late=$((SECONDS - t)); desk sleep false; sleep 12
+desk sleep true; await 6 eval "[ \$(held) = 8 ]"; a=$(calls $F1) b=$(calls $F2); t=$SECONDS; await 15 on $a $b && late=$((SECONDS - t)); desk sleep false; sleep 12
 procs | grep -v media.module | cut -d' ' -f1,2 | sort > $O/after.txt; grep -aE 'ANR in|FATAL EXCEPTION|am_anr' $L > $O/anr.txt
 # the broker's end while they are stopped
-desk sleep true; await 6 eval "[ \$(held) = 7 ]"; q=$(procs | cut -d' ' -f2); k=$(pgrep -s $BW -f '^/system/bin/app_process64.*ahl.D broker' | head -1); [ -n "$k" ] || k=$(pgrep -s $BW -f '^system_server' | head -1); echo "broker $k: $q" > $O/killed.txt; [ -z "$k" ] || kill -KILL $k
+desk sleep true; await 6 eval "[ \$(held) = 9 ]"; q=$(procs | cut -d' ' -f2); k=$(pgrep -s $BW -f '^/system/bin/app_process64.*ahl.D broker' | head -1); [ -n "$k" ] || k=$(pgrep -s $BW -f '^system_server' | head -1); echo "broker $k: $q" > $O/killed.txt; [ -z "$k" ] || kill -KILL $k
 gone() { for x in $q; do [ ! -d /proc/$x ] || return 1; done; }; await 20 gone && ended=yes
 world_stop; exec 7>&-; kill $DF 2>/dev/null; wait $DF 2>/dev/null
 chk "logind may let the machine sleep in less than 4 s, 5 times of 5 ($(sed 's/,.*//; s/released after //' $O/rounds.txt | xargs))" "[ $slept = 5 ]"
 chk "... then an app has got SCREEN_OFF" "[ $told = 5 ]"
 chk "... every thread of the three apps is stopped, MediaProvider runs on" "[ $stopped = 5 ]"
 chk "the machine is awake: the apps' calls go on, all with their data, the display is on" "[ $went = 5 ]"
+chk "a display that takes 2 s to go off: logind waits for it, the app has got SCREEN_OFF ($late4)" "[ $told4 = 6 ] && [ ${late4%% *} -gt 1500 ] && [ ${late4%% *} -lt 4500 ] && [[ '$late4' = *'display is off'* ]] && [ $(grep -c '^io.*[0-9] T$' $O/held6.txt) = 3 ]"
+chk "... one that takes longer than logind waits, 3 s: the apps are stopped before that ($late20)" "[ ${late20%% *} -lt 3000 ] && [[ '$late20' = *'still on'* ]] && [ $(grep -c '^io.*[0-9] T$' $O/held7.txt) = 3 ]"
 chk "no word of the wake: the apps go on after 9 s ($late s)" "[ ${late:-99} -ge 6 ] && [ ${late:-99} -le 11 ]"
 chk "the processes are the same as before, no ANR, no crash" "[ -s $O/before.txt ] && cmp -s $O/before.txt $O/after.txt && [ ! -s $O/anr.txt ]"
 chk "the broker ends while the apps are stopped: none stays" "grep -q '^broker [0-9]*: [0-9]' $O/killed.txt && [ '$ended' = yes ]"

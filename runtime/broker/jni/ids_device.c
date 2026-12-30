@@ -4,12 +4,16 @@
  * its like, in the owner of a file by its path, in a socket peer's credentials, and in a change of owner back to the kernel's. Only the
  * kernel's own uid and gid are translated, others stay. The desktop user's uid may be any, also one that Android gives an app.
  * Not translated: fstat, by which the C library compares the property area's owner with the kernel's uid. A compatibility view, no
- * security boundary; a caller's identity is its RPC session's. Without AHL_UID everything is the C library's. */
+ * security boundary; a caller's identity is its RPC session's. Without AHL_UID everything is the C library's.
+ * And malloc() leaves errno alone (prctl), as in the sandboxes of apps, services and the shell, whose filter does it (rust/world filter.rs). */
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <errno.h>
 #include <fcntl.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -105,4 +109,19 @@ ssize_t recvmsg(int fd, struct msghdr *m, int flags) {
         if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_CREDENTIALS && c->cmsg_len >= CMSG_LEN(sizeof(struct ucred)))
             peer_in((struct ucred *)CMSG_DATA(c));
     return r;
+}
+
+/* Scudo's malloc() names its memory. A kernel without such names (CONFIG_ANON_VMA_NAME) answers EINVAL, which stayed in the caller's errno; every device's kernel has them.
+ * The C library's prctl is this call and nothing else; dlsym here would wait for the linker's lock with one of Scudo's held. */
+int prctl(int op, ...) {
+    va_list l;
+    va_start(l, op);
+    unsigned long a[4];
+    for (int32_t i = 0; i < 4; i++) a[i] = va_arg(l, unsigned long);
+    va_end(l);
+    const int before = errno;
+    const int r = (int)syscall(SYS_prctl, op, a[0], a[1], a[2], a[3]);
+    if (op != PR_SET_VMA || r == 0 || errno != EINVAL) return r;
+    errno = before;
+    return 0;
 }

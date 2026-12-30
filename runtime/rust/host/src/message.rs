@@ -59,6 +59,21 @@ impl Message {
         Message::question(t.updated, t.restart_do)
     }
 
+    /// Android ended by itself, and the next world comes without the apps that were open.
+    pub fn again() -> Message {
+        Message::note(texts::of_desktop().again)
+    }
+
+    /// ... and none comes before the user opens an app.
+    pub fn off() -> Message {
+        Message { failed: true, ..Message::note(texts::of_desktop().off) }
+    }
+
+    /// The app the user opened, by its LABEL.
+    pub fn not_started(label: &str) -> Message {
+        Message::note(&with(texts::of_desktop().not_started, label))
+    }
+
     /// What the system lacks; without a text of its own, or in one of a later AHL, the English one.
     pub fn lack(lack: &Lack) -> Message {
         let t = texts::of_desktop();
@@ -70,6 +85,7 @@ impl Message {
             "glibc" => t.glibc,
             "vulkan" => t.vulkan,
             "closed" => t.closed,
+            "services" => t.services,
             "userns" => t.userns,
             "fuse" => t.fuse,
             _ => return Message::failed(&lack.text),
@@ -125,6 +141,7 @@ mod tests {
         let of = |key: Option<&str>| Message::lack(&Lack { key: key.map(str::to_string), text: "in English".into(), status: 1 });
         assert!(of(Some("glibc 2.39")).text.contains("glibc 2.39"));
         assert!(of(Some("userns sudo sysctl -w a=1")).text.ends_with("sudo sysctl -w a=1"));
+        assert!(of(Some("services /a b/broker.log")).text.ends_with(" /a b/broker.log"));
         assert_eq!((of(None).text.as_str(), of(Some("later 1")).text.as_str()), ("in English", "in English"));
         assert!(of(Some("allow")).failed && of(None).button.is_none());
     }

@@ -1,0 +1,9 @@
+# smoke part wake: the computer wakes for the next alarm clock only, and not in a bag (wake.sh). build sources it in its group in the order of `order`
+group=2
+order=299
+limit=460
+files="wake.sh deskfake.py world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-wake
+  if guard $O env bash $TREE/broker/wake.sh $TREE $O > $O.txt 2>&1; then echo "wake     ok $(( $(date +%s)-T0 )) s ($O)"; else echo "wake     FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed wake; fi
+}

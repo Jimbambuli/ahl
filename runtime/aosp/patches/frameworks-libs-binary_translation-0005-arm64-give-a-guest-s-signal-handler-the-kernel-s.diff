@@ -1,0 +1,536 @@
+arm64: give a guest's signal handler the kernel's frame
+
+pstate held CPUState::flags, which has the layout of the host's flags. A guest handler therefore
+read wrong condition flags, and a change it made to them was lost or hit another flag. Convert
+from and to PSTATE.{N,Z,C,V}, bits 31 to 28.
+
+fault_address was always 0. Linux stores the address of the refused access there for SIGSEGV and
+SIGBUS.
+
+Undefined instructions and BRK came as SI_TKILL without an address. Linux gives ILL_ILLOPC and
+TRAP_BRKPT with the address of the instruction. A SIGILL with si_code > 0 was taken for a fault of
+translated code; it is one only if its address is the host's program counter.
+
+A jump to an address that is not mapped always had SEGV_ACCERR, which is right only for a mapped page without execute
+permission.
+
+Linux appends an esr_context record for SIGSEGV and SIGBUS. Handlers, such as those of garbage
+collectors and sanitizers, read from it whether the access was a write. Take that from the page
+fault error code of the x86-64 host and add the exception class and a permission or translation
+fault status (Arm ARM, ESR_EL1).
+
+A handler got the address of the current instruction in si_addr for every
+SIGTRAP. In one sent by kill(), tgkill() or sigqueue() that place holds the
+sender's pid and uid. BRK gives its address where it raises the signal.
+
+A test runs one instruction with a guest handler that records fault_address, the ESR record and
+si_code, for loads, stores, jumps, BRK and undefined instructions.
+
+diff --git a/guest_os_primitives/arm64/guest_context_arch.h b/guest_os_primitives/arm64/guest_context_arch.h
+index 374b15b937105b5452f23df537a74b0c19ee4d95..a365affc240045ca627e286d80a1cca70b0efb44 100644
+--- a/guest_os_primitives/arm64/guest_context_arch.h
++++ b/guest_os_primitives/arm64/guest_context_arch.h
+@@ -46,7 +46,11 @@ class GuestContext {
+     memcpy(ctx_.uc_mcontext.regs, cpu->x, sizeof(ctx_.uc_mcontext.regs));
+     ctx_.uc_mcontext.sp = cpu->sp;
+     ctx_.uc_mcontext.pc = cpu->insn_addr;
+-    ctx_.uc_mcontext.pstate = cpu->flags;
++    // PSTATE has N, Z, C, V in bits 31 to 28 (CPUState::flags has the host's layout).
++    ctx_.uc_mcontext.pstate = ((cpu->flags & CPUState::kFlagNegative) ? 1u << 31 : 0) |
++                              ((cpu->flags & CPUState::kFlagZero) ? 1u << 30 : 0) |
++                              ((cpu->flags & CPUState::kFlagCarry) ? 1u << 29 : 0) |
++                              ((cpu->flags & CPUState::kFlagOverflow) ? 1u << 28 : 0);
+ 
+     // Per the Linux arm64 ABI, FPSIMD state is delivered to the guest signal
+     // handler as a chained _aarch64_ctx block at the start of
+@@ -80,7 +84,11 @@ class GuestContext {
+     memcpy(cpu->x, ctx_.uc_mcontext.regs, sizeof(ctx_.uc_mcontext.regs));
+     cpu->sp = ctx_.uc_mcontext.sp;
+     cpu->insn_addr = ctx_.uc_mcontext.pc;
+-    cpu->flags = static_cast<uint16_t>(ctx_.uc_mcontext.pstate);
++    const uint64_t pstate = ctx_.uc_mcontext.pstate;
++    cpu->flags = static_cast<uint16_t>(((pstate >> 31 & 1) ? CPUState::kFlagNegative : 0) |
++                                       ((pstate >> 30 & 1) ? CPUState::kFlagZero : 0) |
++                                       ((pstate >> 29 & 1) ? CPUState::kFlagCarry : 0) |
++                                       ((pstate >> 28 & 1) ? CPUState::kFlagOverflow : 0));
+ 
+     // Restore FPSIMD from the chained block at the start of __reserved.
+     // If the guest handler clobbered or unchained the FPSIMD context, the
+@@ -95,11 +103,28 @@ class GuestContext {
+     }
+   }
+ 
++  // The address of a memory access the kernel refused (sigcontext's fault_address).
++  void SetFaultAddress(uint64_t address) { ctx_.uc_mcontext.fault_address = address; }
++
++  // Appends the esr_context record that Linux adds for a memory fault: an instruction or data abort
++  // from EL0, whether it was a write, and a permission or translation fault (level 3).
++  void SetEsr(bool is_fetch, bool is_write, bool is_permission) {
++    struct {
++      Guest_aarch64_ctx head;
++      uint64_t esr;
++    } record = {{ESR_MAGIC, 16}, 0};
++    record.esr = (uint64_t{is_fetch ? 0x20u : 0x24u} << 26) | (uint64_t{1} << 25) |
++                 (!is_fetch && is_write ? 1u << 6 : 0u) | (is_permission ? 0x0fu : 0x07u);
++    static_assert(sizeof(record) == 16);
++    memcpy(ctx_.uc_mcontext.__reserved + sizeof(Guest_fpsimd_context), &record, sizeof(record));
++  }
++
+   void* ptr() { return &ctx_; }
+   size_t size() const { return sizeof(ctx_); }
+ 
+  private:
+   static constexpr uint32_t FPSIMD_MAGIC = 0x46508001;
++  static constexpr uint32_t ESR_MAGIC = 0x45535201;
+ 
+   // See bionic/libc/kernel/uapi/asm-arm64/asm/sigcontext.h
+   struct Guest_sigcontext {
+diff --git a/guest_os_primitives/arm64/guest_signal_handling_glibc_test.cc b/guest_os_primitives/arm64/guest_signal_handling_glibc_test.cc
+index fb79f7f003b2afdd686ce8707239707c71707e6b..85efc7b6221dd0f51b15984ca8e9da66120f3a93 100644
+--- a/guest_os_primitives/arm64/guest_signal_handling_glibc_test.cc
++++ b/guest_os_primitives/arm64/guest_signal_handling_glibc_test.cc
+@@ -24,12 +24,14 @@
+ 
+ #include <cstdint>
+ #include <cstring>
++#include <thread>
+ 
+ #include "berberis/base/gettid.h"
+ #include "berberis/guest_os_primitives/guest_map_shadow.h"
+ #include "berberis/guest_os_primitives/guest_signal.h"
+ #include "berberis/guest_os_primitives/guest_thread.h"
+ #include "berberis/guest_os_primitives/guest_thread_manager.h"
++#include "berberis/guest_os_primitives/scoped_pending_signals.h"
+ #include "berberis/guest_state/guest_addr.h"
+ #include "berberis/guest_state/guest_state.h"
+ #include "berberis/runtime/berberis.h"
+@@ -169,6 +171,178 @@ TEST(GuestSignalHandlingGlibcTest, DeliversSigusr1WithUcontextOnGuestStack) {
+   ASSERT_EQ(0, pthread_join(worker, nullptr));
+ }
+ 
++struct FaultCapture {
++  uint64_t count = 0;
++  uint64_t fault_address = 0;
++  uint64_t esr = 0;
++  uint64_t resume = 0;
++  int32_t code = 0;
++};
++
++static_assert(offsetof(FaultCapture, fault_address) == 8);
++static_assert(offsetof(FaultCapture, esr) == 16);
++static_assert(offsetof(FaultCapture, resume) == 24);
++static_assert(offsetof(FaultCapture, code) == 32);
++
++// Runs `insn` as guest code with a guest handler for `sig` that records the fault and goes on with
++// the next instruction.
++void RunFaultingInsn(int sig, uint32_t insn, uint64_t address, FaultCapture* capture) {
++  struct Args {
++    int sig;
++    uint32_t insn;
++    uint64_t address;
++    FaultCapture* capture;
++  } args{sig, insn, address, capture};
++  pthread_t worker;
++  ASSERT_EQ(
++      0,
++      pthread_create(
++          &worker,
++          nullptr,
++          [](void* p) -> void* {
++            auto* args = static_cast<Args*>(p);
++            InitBerberis();
++            GuestThread* thread = GetCurrentGuestThread();
++            ScopedGuestSignalAction restore(args->sig);
++            const uint64_t capture_addr = ToGuestAddr(args->capture);
++            alignas(16) uint32_t handler_code[] = {
++                0x580001c9,  // ldr x9, .+56
++                0xf940012a,  // ldr x10, [x9]
++                0x9100054a,  // add x10, x10, #1
++                0xf900012a,  // str x10, [x9]
++                0xf940584a,  // ldr x10, [x2, #176]  // uc_mcontext.fault_address
++                0xf900052a,  // str x10, [x9, #8]
++                0xf941f44a,  // ldr x10, [x2, #1000]  // esr_context.esr after the FPSIMD record
++                0xf900092a,  // str x10, [x9, #16]
++                0xb940082a,  // ldr w10, [x1, #8]  // info->si_code
++                0xb900212a,  // str w10, [x9, #32]
++                0xf9400d2a,  // ldr x10, [x9, #24]
++                0xf900dc4a,  // str x10, [x2, #440]  // uc_mcontext.pc
++                0xd65f03c0,  // ret
++                0xd503201f,  // nop
++                static_cast<uint32_t>(capture_addr & 0xffffffffULL),
++                static_cast<uint32_t>(capture_addr >> 32),
++            };
++            ScopedExecutableCode exec_handler(handler_code, sizeof(handler_code));
++            Guest_sigaction new_sa{};
++            new_sa.guest_sa_sigaction = ToGuestAddr(&handler_code[0]);
++            new_sa.sa_flags = SA_SIGINFO;
++            int err = 0;
++            EXPECT_TRUE(SetGuestSignalHandler(args->sig, &new_sa, nullptr, &err));
++
++            alignas(16) const uint32_t code[] = {args->insn, 0x14000001};  // b .+4
++            ScopedExecutableCode exec_code(code, sizeof(code));
++            args->capture->resume = ToGuestAddr(&code[1]);
++            auto& cpu = thread->state()->cpu;
++            cpu.insn_addr = ToGuestAddr(&code[0]);
++            cpu.sp = thread->GetStackTop();
++            cpu.x[1] = args->address;
++            const GuestAddr stop_pc = ToGuestAddr(&code[0]) + sizeof(code);
++            auto* cache = TranslationCache::GetInstance();
++            cache->SetStop(stop_pc);
++            {
++              ScopedPendingSignalsEnabler enabler(thread);
++              ExecuteGuest(thread->state());
++            }
++            cache->TestingClearStop(stop_pc);
++            EXPECT_EQ(cpu.insn_addr, stop_pc);
++            return nullptr;
++          },
++          &args));
++  ASSERT_EQ(0, pthread_join(worker, nullptr));
++}
++
++TEST(GuestSignalHandlingGlibcTest, MemoryFaultHasKernelFrame) {
++  constexpr uint64_t kAddress = 0x1230;
++  const struct {
++    uint32_t insn;
++    uint64_t esr;
++  } kCases[] = {
++      {0xf9400024, 0x92000007},  // ldr x4, [x1]: data abort, read, translation fault
++      {0xf9000024, 0x92000047},  // str x4, [x1]: data abort, write, translation fault
++      {0xd61f0020, 0x82000007},  // br x1: instruction abort, translation fault
++  };
++  for (const auto& c : kCases) {
++    FaultCapture capture;
++    RunFaultingInsn(SIGSEGV, c.insn, kAddress, &capture);
++    EXPECT_EQ(capture.count, 1u) << std::hex << c.insn;
++    EXPECT_EQ(capture.fault_address, kAddress) << std::hex << c.insn;
++    EXPECT_EQ(capture.esr, c.esr) << std::hex << c.insn;
++    EXPECT_EQ(capture.code, SEGV_MAPERR) << std::hex << c.insn;
++  }
++}
++
++TEST(GuestSignalHandlingGlibcTest, JumpToMappedPageWithoutExecHasAccerr) {
++  alignas(16) static uint32_t data[4] = {};
++  FaultCapture capture;
++  RunFaultingInsn(SIGSEGV, 0xd61f0020 /* br x1 */, ToGuestAddr(&data[0]), &capture);
++  EXPECT_EQ(capture.count, 1u);
++  EXPECT_EQ(capture.fault_address, ToGuestAddr(&data[0]));
++  EXPECT_EQ(capture.esr, 0x8200000fu);  // instruction abort, permission fault
++  EXPECT_EQ(capture.code, SEGV_ACCERR);
++}
++
++TEST(GuestSignalHandlingGlibcTest, UndefinedInsnHasKernelSiCode) {
++  for (uint32_t insn : {
++           0x00000007u,  // udf #7
++           0xd4400020u,  // hlt #1
++           0xd4000002u,  // hvc #0
++       }) {
++    FaultCapture capture;
++    RunFaultingInsn(SIGILL, insn, 0, &capture);
++    EXPECT_EQ(capture.count, 1u) << std::hex << insn;
++    EXPECT_EQ(capture.code, ILL_ILLOPC) << std::hex << insn;
++  }
++  FaultCapture capture;
++  RunFaultingInsn(SIGTRAP, 0xd4200060 /* brk #3 */, 0, &capture);
++  EXPECT_EQ(capture.count, 1u);
++  EXPECT_EQ(capture.code, TRAP_BRKPT);
++}
++
++// Only the kernel's siginfo of a BRK has an address: one from tgkill() has the
++// sender in its place.
++TEST(GuestSignalHandlingGlibcTest, SentSigtrapKeepsItsSender) {
++  static uint64_t sender;
++  sender = 0;
++  std::thread([] {
++    InitBerberis();
++    GuestThread* thread = GetCurrentGuestThread();
++    ScopedGuestSignalAction restore(SIGTRAP);
++    alignas(16) static const uint32_t handler_code[] = {
++        0xf940082f,  // ldr x15, [x1, #16]  // info->si_pid, si_uid
++        0xf900030f,  // str x15, [x24]
++        0xd65f03c0,  // ret
++    };
++    ScopedExecutableCode exec_handler(handler_code, sizeof(handler_code));
++    Guest_sigaction new_sa{};
++    new_sa.guest_sa_sigaction = ToGuestAddr(&handler_code[0]);
++    new_sa.sa_flags = SA_SIGINFO;
++    int err = 0;
++    EXPECT_TRUE(SetGuestSignalHandler(SIGTRAP, &new_sa, nullptr, &err));
++
++    alignas(16) static const uint32_t code[] = {
++        0xd4000001,  // svc #0 (__NR_tgkill)
++        0xd503201f,  // nop
++        0x14000001,  // b .+4
++    };
++    ScopedExecutableCode exec_code(code, sizeof(code));
++    auto& cpu = thread->state()->cpu;
++    cpu.insn_addr = ToGuestAddr(&code[0]);
++    cpu.sp = thread->GetStackTop();
++    cpu.x[0] = getpid();
++    cpu.x[1] = GettidSyscall();
++    cpu.x[2] = SIGTRAP;
++    cpu.x[8] = 131;  // __NR_tgkill
++    cpu.x[24] = ToGuestAddr(&sender);
++    const GuestAddr stop_pc = ToGuestAddr(&code[0]) + sizeof(code);
++    auto* cache = TranslationCache::GetInstance();
++    cache->SetStop(stop_pc);
++    ExecuteGuest(thread->state());
++    cache->TestingClearStop(stop_pc);
++  }).join();
++  EXPECT_EQ(sender, (static_cast<uint64_t>(getuid()) << 32) | static_cast<uint32_t>(getpid()));
++}
++
+ TEST(GuestSignalHandlingGlibcTest, SigactionRoundTripPreservesFlagsOnGlibc) {
+   ScopedGuestSignalAction restore(SIGUSR2);
+ 
+diff --git a/guest_os_primitives/arm64/ucontext_layout_test.cc b/guest_os_primitives/arm64/ucontext_layout_test.cc
+index bfe634588f16ad9266047f4b2fd6ca8ad486398f..2046b431e4f34a50b504c86ad71c9e64f5d1ee6f 100644
+--- a/guest_os_primitives/arm64/ucontext_layout_test.cc
++++ b/guest_os_primitives/arm64/ucontext_layout_test.cc
+@@ -77,7 +77,7 @@ void FillCpuState(CPUState* cpu) {
+   }
+   cpu->sp = 0xBB00BB00BB00BB00ULL;
+   cpu->insn_addr = 0xCC00CC00CC00CC00ULL;
+-  cpu->flags = 0xABCDU;
++  cpu->flags = CPUState::kFlagNegative | CPUState::kFlagCarry | CPUState::kFlagOverflow;
+   // FPSR bit 27 (QC, saturation) + bit 7 (IDC) — distinct, non-zero pattern
+   // that maps onto bits we actually emulate.
+   cpu->emulated_fpsr = (1U << 27) | (1U << 7);
+@@ -111,8 +111,8 @@ TEST(UContextLayout, SigcontextOffsetsMatchBionic) {
+   }
+   EXPECT_EQ(ReadAt<uint64_t>(mctx, kSpOff), 0xBB00BB00BB00BB00ULL);
+   EXPECT_EQ(ReadAt<uint64_t>(mctx, kPcOff), 0xCC00CC00CC00CC00ULL);
+-  // pstate is uint64; CPUState::flags is uint16, zero-extended at the boundary.
+-  EXPECT_EQ(ReadAt<uint64_t>(mctx, kPstateOff), 0xABCDULL);
++  // PSTATE: N, Z, C, V in bits 31 to 28.
++  EXPECT_EQ(ReadAt<uint64_t>(mctx, kPstateOff), 0xB0000000ULL);
+ }
+ 
+ TEST(UContextLayout, FpsimdEmbeddedInReservedWithBionicMagic) {
+@@ -152,6 +152,24 @@ TEST(UContextLayout, FpsimdEmbeddedInReservedWithBionicMagic) {
+       << "missing NULL terminator size after FPSIMD block";
+ }
+ 
++TEST(UContextLayout, EsrRecordFollowsFpsimd) {
++  GuestContext ctx;
++  CPUState cpu{};
++  FillCpuState(&cpu);
++  ctx.Save(&cpu);
++  ctx.SetFaultAddress(0x1238);
++  ctx.SetEsr(/*is_fetch=*/false, /*is_write=*/true, /*is_permission=*/true);
++
++  const uint8_t* mctx = static_cast<const uint8_t*>(ctx.ptr()) + kUcMcontextOff;
++  EXPECT_EQ(ReadAt<uint64_t>(mctx, kFaultAddressOff), 0x1238u);
++  const uint8_t* record = mctx + kReservedOff + kFpsimdContextSize;
++  EXPECT_EQ(ReadAt<uint32_t>(record, 0), 0x45535201u);
++  EXPECT_EQ(ReadAt<uint32_t>(record, 4), 16u);
++  EXPECT_EQ(ReadAt<uint64_t>(record, 8), 0x9200004Fu);  // data abort from EL0, write, permission
++  EXPECT_EQ(ReadAt<uint32_t>(record, 16), 0u);
++  EXPECT_EQ(ReadAt<uint32_t>(record, 20), 0u);
++}
++
+ TEST(UContextLayout, RestoreRoundTrip) {
+   GuestContext ctx;
+   CPUState orig{};
+diff --git a/guest_os_primitives/guest_signal_handling.cc b/guest_os_primitives/guest_signal_handling.cc
+index fb4d89fa029932ced37dded6e28c710ba7fcfb03..002581e497a9e028afd7c84ea00c288e895666c1 100644
+--- a/guest_os_primitives/guest_signal_handling.cc
++++ b/guest_os_primitives/guest_signal_handling.cc
+@@ -80,7 +80,13 @@ bool IsPotentiallyFatalSignal(int signal) {
+ //
+ // Note that a _user_ sent signal which is typically synchronious, such as SIGSEGV,
+ // can continue until pending signals check.
+-bool IsPendingSignalWithoutRecoveryCodeFatal(siginfo_t* info) {
++// region digitalis
++bool IsPendingSignalWithoutRecoveryCodeFatal(siginfo_t* info, uintptr_t host_pc) {
++  // An undefined guest instruction (UndefinedInsn) names the guest's address, not the host's.
++  if (info->si_signo == SIGILL && info->si_addr != reinterpret_cast<void*>(host_pc)) {
++    return false;
++  }
++  // endregion
+   return IsPotentiallyFatalSignal(info->si_signo) && SI_FROMKERNEL(info);
+ }
+ 
+@@ -179,6 +185,13 @@ void HandleHostSignal(int sig, siginfo_t* info, void* context) {
+   // and for this signal now. While running the handlers, enable nested signals
+   // to be pending.
+   bool prev_pending_signals_enabled = thread->TestAndEnablePendingSignals();
++  // region digitalis
++#if defined(__x86_64__)
++  if (sig == SIGSEGV || sig == SIGBUS) {
++    thread->set_last_fault_is_write(ucontext->uc_mcontext.gregs[REG_ERR] & 2);
++  }
++#endif
++  // endregion
+   thread->EnqueueSignalFromHost(*info, ucontext);
+   if (!prev_pending_signals_enabled) {
+     CHECK_EQ(GetResidence(*thread->state()), kOutsideGeneratedCode);
+@@ -198,7 +211,9 @@ void HandleHostSignal(int sig, siginfo_t* info, void* context) {
+       if (!IsConfigFlagSet(kAccurateSigsegv)) {
+         // We often get asynchronious signals at instructions with recovery code.
+         // This is okay when the recovery is accurate, but highly fragile with inaccurate recovery.
+-        if (!IsPendingSignalWithoutRecoveryCodeFatal(info)) {
++        // region digitalis
++        if (!IsPendingSignalWithoutRecoveryCodeFatal(info, addr)) {
++          // endregion
+           TRACE("Skipping imprecise context recovery for non-fatal signal");
+           TRACE("Guest signal handler suspended, continue");
+           // region digitalis
+@@ -288,7 +303,9 @@ void HandleHostSignal(int sig, siginfo_t* info, void* context) {
+       // Failed to find recovery code.
+       // Translated code should be arranged to continue till
+       // the next pending signals check unless it's fatal.
+-      if (IsPendingSignalWithoutRecoveryCodeFatal(info)) {
++      // region digitalis
++      if (IsPendingSignalWithoutRecoveryCodeFatal(info, addr)) {
++        // endregion
+         // region digitalis - log fatal no-recovery host signals to logcat.
+         // Promoted from TRACE-only (visible only when berberis.tracing is set)
+         // to __android_log_print so the diagnostic is captured unconditionally.
+@@ -378,11 +395,6 @@ bool IsReservedSignal(int signal) {
+ void ConvertHostSiginfoToGuest(siginfo_t* signal_info, const ThreadState* state) {
+   switch (signal_info->si_signo) {
+     case SIGILL:
+-    // region digitalis - BRK raises a synchronous SIGTRAP; like SIGILL/SIGFPE
+-    // its faulting address is the current guest instruction (the BRK), which a
+-    // guest breakpoint/sanitizer handler reads to recover the BRK immediate.
+-    case SIGTRAP:
+-    // endregion
+     case SIGFPE:
+       signal_info->si_addr = ToHostAddr<void>(GetInsnAddr(GetCPUState(*state)));
+       break;
+diff --git a/guest_os_primitives/guest_signal_handling_arch.cc b/guest_os_primitives/guest_signal_handling_arch.cc
+index 10e853db847dc16eef732ee9cd177161ed0d7bfe..5d06518e6c1542288fae9a239d88ee727a10ffa7 100644
+--- a/guest_os_primitives/guest_signal_handling_arch.cc
++++ b/guest_os_primitives/guest_signal_handling_arch.cc
+@@ -57,6 +57,19 @@ void ProcessGuestSignal(GuestThread* thread, const Guest_sigaction* sa, Guest_si
+   ThreadState* state = thread->state();
+   GuestContext ctx;
+   ctx.Save(&state->cpu);
++  // region digitalis
++#if defined(NATIVE_BRIDGE_GUEST_ARCH_ARM64)
++  if (info->si_signo == SIGSEGV || info->si_signo == SIGBUS) {
++    ctx.SetFaultAddress(reinterpret_cast<uintptr_t>(info->si_addr));
++    // Sent by the kernel or by berberis_HandleNoExec, whose address is the pc.
++    if (info->si_code > 0) {
++      ctx.SetEsr(ToGuestAddr(info->si_addr) == GetInsnAddr(state->cpu),
++                 thread->last_fault_is_write(),
++                 info->si_signo == SIGSEGV && info->si_code == SEGV_ACCERR);
++    }
++  }
++#endif
++  // endregion
+ 
+   // region digitalis - capture pre-altstack SP for diagnostics (arm64-guest
+   // only; consumed by the forensics TRACE below).
+diff --git a/guest_os_primitives/include/berberis/guest_os_primitives/guest_thread.h b/guest_os_primitives/include/berberis/guest_os_primitives/guest_thread.h
+index ab0301750e2c75a7964556007a37678da213ee6b..1172fd9426dee405c9a42a93eda156a2326b6fd2 100644
+--- a/guest_os_primitives/include/berberis/guest_os_primitives/guest_thread.h
++++ b/guest_os_primitives/include/berberis/guest_os_primitives/guest_thread.h
+@@ -125,6 +125,11 @@ class GuestThread {
+   // Use to unshare signal handlers for CLONE_VM without CLONE_SIGHAND.
+   void CloneSignalActionsTableFrom(GuestSignalActionsTable* from_table);
+ 
++  // region digitalis
++  [[nodiscard]] bool last_fault_is_write() const { return last_fault_is_write_; }
++  void set_last_fault_is_write(bool value) { last_fault_is_write_ = value; }
++  // endregion
++
+  private:
+   GuestThread() = default;
+   static GuestThread* Create();
+@@ -164,6 +169,10 @@ class GuestThread {
+   ThreadState* state_ = nullptr;
+ 
+   SignalQueue pending_signals_;
++  // region digitalis
++  // Whether the access of the last synchronous SIGSEGV or SIGBUS was a write.
++  bool last_fault_is_write_ = false;
++  // endregion
+   // When created with CreateClone guest threads either share or fork signal handlers
+   // from the parent. We implement this using shared_ptr semantics.
+   // When created with CreatePthread guest threads use the default global handlers,
+diff --git a/runtime/runtime_library/runtime_library.cc b/runtime/runtime_library/runtime_library.cc
+index 0ef1dc060f7ab2537e287d55288e8a6ceb334be4..f69dcdbcf064db2edd0d955107d52b61bd46440c 100644
+--- a/runtime/runtime_library/runtime_library.cc
++++ b/runtime/runtime_library/runtime_library.cc
+@@ -16,6 +16,9 @@
+ 
+ #include "berberis/runtime_library/runtime_library.h"
+ 
++// region digitalis
++#include <sys/mman.h>
++// endregion
+ #include <sys/syscall.h>
+ 
+ #include "berberis/base/checks.h"
+@@ -63,8 +66,13 @@ extern "C" __attribute__((used, __visibility__("hidden"))) void berberis_HandleN
+   // endregion
+   siginfo_t info{};
+   info.si_signo = SIGSEGV;
+-  info.si_code = SEGV_ACCERR;
+   info.si_addr = ToHostAddr<void>(GetInsnAddr(cpu));
++  // region digitalis
++  const uintptr_t page = GetInsnAddr(cpu) & ~uintptr_t{4095};
++  unsigned char resident;
++  const bool mapped = mincore(reinterpret_cast<void*>(page), 1, &resident) == 0;
++  info.si_code = mapped ? SEGV_ACCERR : SEGV_MAPERR;
++  // endregion
+   syscall(SYS_rt_tgsigqueueinfo, GetpidSyscall(), GettidSyscall(), SIGSEGV, &info);
+ }
+ 
+diff --git a/runtime_primitives/interpret_helpers_arm64.cc b/runtime_primitives/interpret_helpers_arm64.cc
+index 3a889405d32129bb95debd530e3b4405a3794cff..11cea574ae6d516d42ba773b3d254fc1cd737a02 100644
+--- a/runtime_primitives/interpret_helpers_arm64.cc
++++ b/runtime_primitives/interpret_helpers_arm64.cc
+@@ -29,21 +29,26 @@
+ 
+ namespace berberis {
+ 
++namespace {
++
++// A synchronous signal of the guest instruction at pc, with the kernel's si_code and si_addr.
++void RaiseAtGuestPc(int sig, int code, GuestAddr pc) {
++  siginfo_t info{};
++  info.si_signo = sig;
++  info.si_code = code;
++  info.si_addr = ToHostAddr<void>(pc);
++  syscall(SYS_rt_tgsigqueueinfo, syscall(__NR_getpid), syscall(__NR_gettid), sig, &info);
++}
++
++}  // namespace
++
+ void UndefinedInsn(GuestAddr pc) {
+   auto* addr = ToHostAddr<const uint32_t>(pc);
+   // ARM64 instructions are always 4 bytes.
+   uint32_t code;
+   memcpy(&code, addr, sizeof(code));
+   TRACE_AND_ALOGE("Undefined arm64 instruction 0x%" PRIx32 " at %p", code, addr);
+-#ifdef __GLIBC__
+-  // Our old 2.17 glibc has a bug resulting in raise() failing after any CLONE_VM.
+-  // Work around by calling tgkill directly.
+-  pid_t pid = syscall(__NR_getpid);
+-  pid_t tid = syscall(__NR_gettid);
+-  syscall(SYS_tgkill, pid, tid, SIGILL);
+-#else
+-  raise(SIGILL);
+-#endif
++  RaiseAtGuestPc(SIGILL, ILL_ILLOPC, pc);
+ }
+ 
+ void BreakpointInsn(GuestAddr pc) {
+@@ -58,13 +63,7 @@ void BreakpointInsn(GuestAddr pc) {
+   uint32_t code;
+   memcpy(&code, addr, sizeof(code));
+   TRACE("BRK arm64 instruction 0x%" PRIx32 " at %p -> SIGTRAP", code, addr);
+-#ifdef __GLIBC__
+-  pid_t pid = syscall(__NR_getpid);
+-  pid_t tid = syscall(__NR_gettid);
+-  syscall(SYS_tgkill, pid, tid, SIGTRAP);
+-#else
+-  raise(SIGTRAP);
+-#endif
++  RaiseAtGuestPc(SIGTRAP, TRAP_BRKPT, pc);
+ }
+ 
+ }  // namespace berberis

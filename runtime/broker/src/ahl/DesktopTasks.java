@@ -31,6 +31,7 @@ final class DesktopTasks {
     // the launcher's activation token of a start under way (the shell's, AppConfig)
     private static final java.util.Map<String, String> launcherTokens = new java.util.concurrent.ConcurrentHashMap<>();
     private static volatile int active;
+    private static volatile DesktopFocus focus;
     // the task a user-wanted start is bringing up, until the desktop activates or refuses a window
     private static volatile int wanted;
     private static final java.util.Map<Integer, int[]> asked = new java.util.concurrent.ConcurrentHashMap<>();   // the size (W, H) the desktop asked for last
@@ -61,10 +62,10 @@ final class DesktopTasks {
     }
 
     private static void tellParent(int id, ComponentName activity) {
-        Integer of = asking.remove(activity);
-        if (of != null && of != id) parents.put(id, of);
-        of = parents.get(id);
-        if (of != null) send("parent " + id + " " + of);
+        // (one known already keeps its parent: what is expected now is another start's)
+        Integer of = parents.get(id);
+        if (of == null && (of = asking.remove(activity)) != null) parents.put(id, of);
+        if (of != null && of != id) send("parent " + id + " " + of);
     }
 
     // the activation token of the user's click on a notification while its PendingIntent is sent: the start runs on this thread
@@ -107,6 +108,7 @@ final class DesktopTasks {
         Broker.own(COMMANDS, new Commands());
         WindowBar.start(ctx);
         DesktopBack.start(ctx);
+        focus = new DesktopFocus(atm, TASKS, shownTasks::contains);
         atm.registerTaskStackListener(new android.app.TaskStackListener() {
             @Override public void onTaskCreated(int id, ComponentName c) {
                 final long at = android.os.SystemClock.uptimeMillis();
@@ -167,11 +169,13 @@ final class DesktopTasks {
                     grown.remove(id);
                     placed.remove(id);
                     shownTasks.remove(id);
+                    focus.removed(id);
                     hidden.remove(id);
                     leaving.remove(id);
                     raised.remove(id);
                     homeFirst.remove(id);
                     free.remove(id);
+                    sized.remove(id);
                     turnedByDesktop.remove(id);
                     synchronized (DesktopTasks.class) { aspects.remove(id); aspectBars.remove(id); }
                     pkgOf.remove(id);
@@ -202,11 +206,14 @@ final class DesktopTasks {
                 final String pkg = a.packageName, clicked = clickToken.get();
                 final boolean home = task.configuration.windowConfiguration.getActivityType() == WindowConfiguration.ACTIVITY_TYPE_HOME;
                 if (!home) placeFirst(atm, id);   // (a new task that did not come to the front)
+                // now, on the thread of the start: the next one of the same dialog may be expected before the lines are made
+                final Integer of = asking.remove(started), forApp = caller == android.os.Process.SYSTEM_UID ? startsFor.remove(pkg) : null;
+                if (of != null) parents.put(id, of);
                 // now: the app may end the active task right after its start
                 final ActivityManager.RunningTaskInfo by = home ? null : activeTask(atm);
                 final boolean front = (info.getIntent().getFlags() & android.content.Intent.FLAG_ACTIVITY_NEW_TASK) != 0;
                 final boolean up = raised.remove(id);
-                TASKS.execute(() -> { if (asking.containsKey(started)) tellParent(id, started); if (home) home(id); else launched(atm, ctx, id, pkg, caller, by, clicked, front, up); });
+                TASKS.execute(() -> { if (of != null) tellParent(id, started); if (home) home(id); else launched(atm, ctx, id, pkg, forApp != null ? forApp : caller, by, clicked, front, up); });
             }
         });
         D.thread("desktop-tasks", () -> {
@@ -215,6 +222,7 @@ final class DesktopTasks {
                 D.log("desktop tasks: the Wayland bridge connected");
                 synchronized (DesktopTasks.class) { bridge = c.getOutputStream(); bridgeSocket = c; }
                 hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_UNKNOWN);
+                focus.forget();
                 for (int h : hidden) hidden(h, false);
                 for (int d : dialogs) WindowBar.removed(d);
                 dialogs.clear();
@@ -248,6 +256,7 @@ final class DesktopTasks {
                     if (w[0].equals("shown") && id > 0) {
                         Splash.tell("done");
                         shownTasks.add(id);
+                        focus.shown(id);
                         final int shownId = id;
                         TASKS.execute(() -> {
                             grow(atm, shownId);
@@ -326,7 +335,7 @@ final class DesktopTasks {
                         leaving.remove(id);
                         TASKS.execute(() -> kept = 0);
                         WindowBar.focus(id, true);
-                        atm.setFocusedTask(id);
+                        focus.active(id);
                         raised.remove(id);
                         hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_TASK);
                         OverlayArea.follow(id);
@@ -353,7 +362,7 @@ final class DesktopTasks {
                     } else if (w[0].equals("refused") && w.length > 2 && w[2].matches("[1-9][0-9]*")) {
                         // the desktop did not activate the task Android brought to the front: the active window keeps the focus
                         wanted = 0;
-                        atm.setFocusedTask(Integer.parseInt(w[2]));
+                        focus.refused(id, Integer.parseInt(w[2]));
                     }
                 } catch (RuntimeException e) {
                     D.warn("desktop tasks: " + line + ": " + e);
@@ -510,6 +519,9 @@ final class DesktopTasks {
         for (java.util.Map.Entry<Integer, String> e : pkgOf.entrySet()) if (e.getValue().equals(pkg)) lastSize.remove(e.getKey());
     }
 
+    // tasks whose window told its size (kept)
+    private static final java.util.Set<Integer> sized = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     private static void remember(int id) {
         String pkg = pkgOf.get(id), size = lastSize.remove(id);
         if (pkg == null || size == null || !remembers(pkg)) return;
@@ -530,6 +542,8 @@ final class DesktopTasks {
         }
         int[] a = own.get(id), hs = a == null || !grown.contains(id) && width == a[0] && height == a[1] ? new int[2] : WindowBar.heights(id);
         String size = dp(width, height - hs[0] - hs[1], me.configuration.densityDpi / (float) android.util.DisplayMetrics.DENSITY_DEFAULT);
+        // a window opened before AHL Settings' size was chosen tells it the size it opened with: that is no later choice
+        if (sized.add(id) && AppConfig.get(pkg, "chosen") != null && AppConfig.get(pkg, "size") != null && !size.equals(AppConfig.get(pkg, "size"))) return;
         lastSize.put(id, size);
         TASKS.schedule(() -> { if (size.equals(lastSize.get(id))) remember(id); }, 500, java.util.concurrent.TimeUnit.MILLISECONDS);
     }
@@ -748,8 +762,6 @@ final class DesktopTasks {
         final int id = full != null ? full : started;
         // the keyguard's prompt takes the token of the shell's start it holds up (Shell.unlocked)
         String token = caller == android.os.Process.SHELL_UID || pkg.equals(AppConfig.DESKTOP_FILES) && caller == uid(ctx, pkg) ? launcherTokens.remove(pkg) : null;
-        Integer forApp = caller == android.os.Process.SYSTEM_UID ? startsFor.remove(pkg) : null;
-        if (forApp != null) caller = forApp;
         if (token == null) token = clicked;
         if (token != null) {
             D.log("desktop tasks: task " + id + " started from " + (clicked == null ? "the launcher" : "a notification") + " (its activation token)");
@@ -772,9 +784,10 @@ final class DesktopTasks {
                 && b.baseActivity.flattenToString().equals(AppConfig.DESKTOP_FILES + "/" + AppConfig.DESKTOP_FILES + ".DesktopKeyguardPrompt");
         if (uid == caller || prompt) { send("launched " + id + " " + by); homeFirst.remove(id); wanted = id; return; }
         // nothing shows the user wants it: the focus stays with the desktop's active window
-        D.log("desktop tasks: task " + id + " started without the user: the focus stays with task " + by);
-        kept = by;
-        atm.setFocusedTask(by);
+        if (focus.keep(by)) {
+            D.log("desktop tasks: task " + id + " started without the user: the focus stays with task " + by);
+            kept = by;
+        }
         if (unseen) attention(id, up);
     }
 
@@ -841,6 +854,7 @@ final class DesktopTasks {
     /** HOME on the desktop is "show the desktop": every world window is minimized (the home activity is no window); activating a window brings its task back */
     private static void home(int id) {
         int n = 0;
+        focus.forget();
         for (java.util.Map.Entry<Integer, String> e : told.entrySet())
             // (not the window of a task that has just ended, the home app's own among them: the desktop would restore it minimized)
             if (e.getValue().startsWith("app ") && (served == null || info(served, e.getKey()) != null)) {
@@ -953,6 +967,13 @@ final class DesktopTasks {
 
     /** null: no such task (any thread but under ATMS's lock) */
     static ActivityManager.RunningTaskInfo task(int id) { return served == null ? null : info(served, id); }
+
+    /** The name of the app PKG where a task shows it or is about to, else null */
+    static String opened(String pkg) {
+        if (served != null) for (ActivityManager.RunningTaskInfo i : served.getTasks(Integer.MAX_VALUE))
+            if ((i.isVisible || i.isVisibleRequested) && i.topActivity != null && i.topActivity.getPackageName().equals(pkg)) return title(String.valueOf(DesktopNotifications.label(SystemServices.ctx, pkg)));
+        return null;
+    }
 
     private static synchronized void send(String line) { send(line, null); }
 
@@ -1110,7 +1131,7 @@ final class DesktopTasks {
         wct.setBounds(me.token, b);
         try { atm.getWindowOrganizerController().applyTransaction(wct); }
         catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
-        OverlayArea.follow(me.taskId);
+        TASKS.execute(() -> OverlayArea.follow(me.taskId));   // not here: a start holds WindowManager's lock, which follow takes inside its own
     }
 
     /** the bounds of a new task: WMS's, or the app's start size, within the display */
@@ -1224,16 +1245,8 @@ final class DesktopTasks {
             return;
         }
         pinned.add(id);
-        entering(atm, true);
         placePip(atm, me);
         send("pip " + id + " on");
-        entering(atm, false);
-    }
-
-    /** Activity.onPictureInPictureUiStateChanged at the way into picture-in-picture, as WMShell's PipUiStateChangeController tells it */
-    private static void entering(com.android.server.wm.ActivityTaskManagerService atm, boolean on) {
-        atm.onPictureInPictureUiStateChanged(new android.app.PictureInPictureUiState.Builder().setTransitioningToPip(on).build(),
-                android.view.Display.DEFAULT_DISPLAY);
     }
 
     /** the pinned task's bounds and controls by its activity's parameters */

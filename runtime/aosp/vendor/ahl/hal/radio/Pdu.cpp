@@ -82,7 +82,7 @@ std::string gsmToUtf8(const std::vector<uint8_t>& septets) {
     for (size_t i = 0; i < septets.size(); i++) {
         if (septets[i] == ESC && i + 1 < septets.size()) {
             const uint8_t s = septets[++i];
-            char32_t cp = kGsm[s];
+            char32_t cp = s == ESC ? U' ' : kGsm[s];   // (a further table's: a space)
             for (const Ext& e : kGsmExt) if (e.septet == s) cp = e.cp;
             appendUtf8(r, cp);
         } else if (septets[i] != ESC) appendUtf8(r, kGsm[septets[i] & 0x7F]);
@@ -264,7 +264,7 @@ std::optional<Submit> parseSubmit(const std::string& smscHex, const std::string&
     if ((toa & 0x70) == 0x50) {   // alphanumeric
         r.number = gsmToUtf8(unpack(std::vector<uint8_t>(b.begin() + i, b.begin() + i + (digits + 1) / 2), 0, digits * 4 / 7));
     } else {
-        r.number = bcdDigits(&b[i], (digits + 1) / 2, digits);
+        r.number = bcdDigits(b.data() + i, (digits + 1) / 2, digits);
         if ((toa & 0x70) == 0x10) r.number = "+" + r.number;
     }
     i += (digits + 1) / 2;
@@ -294,7 +294,7 @@ std::optional<Submit> parseSubmit(const std::string& smscHex, const std::string&
         for (size_t k = 1; k + 1 < headerOctets;) {
             const uint8_t iei = ud[k], len = ud[k + 1];
             if (k + 2 + len > headerOctets) return std::nullopt;
-            const uint8_t* v = &ud[k + 2];
+            const uint8_t* v = ud.data() + k + 2;
             if (iei == 0x00 && len == 3) { r.concatRef = v[0]; r.parts = v[1]; r.part = v[2]; }
             else if (iei == 0x08 && len == 4) { r.concatRef = v[0] << 8 | v[1]; r.parts = v[2]; r.part = v[3]; }
             else if (iei == 0x04 || iei == 0x05) r.ports = true;

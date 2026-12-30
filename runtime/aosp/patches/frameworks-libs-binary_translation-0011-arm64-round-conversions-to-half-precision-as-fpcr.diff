@@ -1,0 +1,1041 @@
+arm64: round conversions to half precision as FPCR says
+
+The interpreter cut the fraction off (FCVT Hd and FP16 arithmetic). The translators always rounded
+to nearest, because VCVTPS2PH had the rounding mode in its immediate; let it use MXCSR, which
+holds the guest's mode. After an FP16 FRINT the conversion is exact, so it stays as it is.
+
+FCVT Hd, Dn went through single precision in the translators and was rounded twice. Now the single
+is rounded to odd, so that VCVTPS2PH does the only rounding. The interpreter takes NaNs, for
+FPCR.DN, and 0 < |x| <= 2^-126, where FPCR.FZ would flush the single.
+
+Covers the interpreter, the lite translator and the heavy optimizer.
+
+diff --git a/cpu_emulation/heavy_optimizer/arm64/fp_vectors_half_test.cc b/cpu_emulation/heavy_optimizer/arm64/fp_vectors_half_test.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..89a613d2ecbda8242bd4e701a907946d44c90f4d
+--- /dev/null
++++ b/cpu_emulation/heavy_optimizer/arm64/fp_vectors_half_test.cc
+@@ -0,0 +1,280 @@
++/*
++ * Copyright (C) 2026 utzcoz
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++// Results of Arm for half precision: one rounding, in the mode of FPCR.
++// The operands are those of a random comparison with qemu (Cortex-A76) that differed before.
++
++#include "fp_vectors_test.h"
++
++namespace berberis {
++
++namespace {
++
++constexpr FpVector kHalf[] = {
++    // fcvt h0,s1
++    {{0x1e23c020, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xdfb8f095206cee2f, 0x3be91ec75acfa4b9},
++     {0x31de663c98ea34ab, 0x3d5dde8c8f94264f},
++     {0x3fff6ee3f42b8bb2, 0x41b61a03252321ba},
++     {0x0, 0x0},
++     0x18},
++    // fcvt h0,s1
++    {{0x1e23c020, 0xd503201f, 0xd503201f},
++     0x00400000,
++     {0xdfb8f095206cee2f, 0x3be91ec75acfa4b9},
++     {0x31de663c98ea34ab, 0x3d5dde8c8f94264f},
++     {0x3fff6ee3f42b8bb2, 0x41b61a03252321ba},
++     {0x1, 0x0},
++     0x18},
++    // fcvt h0,s1
++    {{0x1e23c020, 0xd503201f, 0xd503201f},
++     0x00800000,
++     {0xdfb8f095206cee2f, 0x3be91ec75acfa4b9},
++     {0x31de663c98ea34ab, 0x3d5dde8c8f94264f},
++     {0x3fff6ee3f42b8bb2, 0x41b61a03252321ba},
++     {0x0, 0x0},
++     0x18},
++    // fcvt h0,s1
++    {{0x1e23c020, 0xd503201f, 0xd503201f},
++     0x00c00000,
++     {0xdfb8f095206cee2f, 0x3be91ec75acfa4b9},
++     {0x31de663c98ea34ab, 0x3d5dde8c8f94264f},
++     {0x3fff6ee3f42b8bb2, 0x41b61a03252321ba},
++     {0x0, 0x0},
++     0x18},
++    // fcvt h0,s1
++    {{0x1e23c020, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0xdfb8f095206cee2f, 0x3be91ec75acfa4b9},
++     {0x31de663c98ea34ab, 0x3d5dde8c8f94264f},
++     {0x3fff6ee3f42b8bb2, 0x41b61a03252321ba},
++     {0x0, 0x0},
++     0x18},
++    // fcvt h0,d1
++    {{0x1e63c020, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xc4ba2b54e905dbe4, 0xbff0000000000000},
++     {0x39cd6b92bf9ba1f0, 0x417ac18fd89e5986},
++     {0x609cca868ceccb8a, 0xbf2ee78bb6ffecb1},
++     {0xfc00, 0x0},
++     0x14},
++    // fcvt h0,d1
++    {{0x1e63c020, 0xd503201f, 0xd503201f},
++     0x00400000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0xfbff, 0x0},
++     0x14},
++    // fcvt h0,d1
++    {{0x1e63c020, 0xd503201f, 0xd503201f},
++     0x00800000,
++     {0x9bbd37c918eb719c, 0x58b4086e86d9691f},
++     {0x310a9bea784b7704, 0xd7fcf61dfcf823e5},
++     {0x481d48f038cfd3ca, 0x2b2f8a04f87e65a1},
++     {0x8001, 0x0},
++     0x18},
++    // fcvt h0,d1
++    {{0x1e63c020, 0xd503201f, 0xd503201f},
++     0x00c00000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0xfbff, 0x0},
++     0x14},
++    // fcvt h0,d1
++    {{0x1e63c020, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0xc4ba2b54e905dbe4, 0xbff0000000000000},
++     {0x39cd6b92bf9ba1f0, 0x417ac18fd89e5986},
++     {0x609cca868ceccb8a, 0xbf2ee78bb6ffecb1},
++     {0xfc00, 0x0},
++     0x14},
++    // fcvt s0,h1
++    {{0x1ee24020, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x779256b7209ffc6b, 0x86dffd7e9a331743},
++     {0x5, 0x28a20d3360caba11},
++     {0x83, 0x3b74d3c2fb4bf7ed},
++     {0xffcd6000, 0x0},
++     0x1},
++    // fcvtl2 v0.4s,v1.8h
++    {{0x4e217820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xaba799af8e84fa35, 0xfc8eb7e6844942d9},
++     {0x13df33eaf33e9bd5, 0x3ac7c4a839f328ba},
++     {0xf54323b1180d9d3a, 0x8000000000000000},
++     {0xb8892000405b2000, 0xffd1c000befcc000},
++     0x1},
++    // mov v0.16b,v3.16b; fcvtn2 v0.8h,v1.4s
++    {{0x4ea31c60, 0x4e216820, 0xd503201f},
++     0x00000000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x3ab8f9dc943b8a08, 0x9152fe09fc007c00},
++     0x15},
++    // mov v0.16b,v3.16b; fcvtn2 v0.8h,v1.4s
++    {{0x4ea31c60, 0x4e216820, 0xd503201f},
++     0x00400000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x3ab8f9dc943b8a08, 0x9152fe09fbff7c00},
++     0x15},
++    // mov v0.16b,v3.16b; fcvtn2 v0.8h,v1.4s
++    {{0x4ea31c60, 0x4e216820, 0xd503201f},
++     0x00800000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x3ab8f9dc943b8a08, 0x9153fe09fc007c00},
++     0x15},
++    // mov v0.16b,v3.16b; fcvtn2 v0.8h,v1.4s
++    {{0x4ea31c60, 0x4e216820, 0xd503201f},
++     0x00c00000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x3ab8f9dc943b8a08, 0x9152fe09fbff7c00},
++     0x15},
++    // mov v0.16b,v3.16b; fcvtn2 v0.8h,v1.4s
++    {{0x4ea31c60, 0x4e216820, 0xd503201f},
++     0x02000000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x3ab8f9dc943b8a08, 0x91527e00fc007c00},
++     0x15},
++};
++
++// fcvt h0,d1 with qemu's results: ties a rounding by way of single gets wrong, the denormals and
++// the overflow of half and single, NaNs; in the four rounding modes, with FPCR.FZ to nearest and
++// up, and with FPCR.DN.
++constexpr struct {
++  uint32_t fpcr;
++  uint64_t x;
++  uint16_t half;
++  uint32_t fpsr;
++} kDoubleToHalf[] = {
++    {0x00000000, 0x3ff0020000000001, 0x3c01, 0x10}, {0x00400000, 0x3ff0020000000001, 0x3c01, 0x10},
++    {0x00800000, 0x3ff0020000000001, 0x3c00, 0x10}, {0x00c00000, 0x3ff0020000000001, 0x3c00, 0x10},
++    {0x01000000, 0x3ff0020000000001, 0x3c01, 0x10}, {0x01400000, 0x3ff0020000000001, 0x3c01, 0x10},
++    {0x02000000, 0x3ff0020000000001, 0x3c01, 0x10}, {0x00000000, 0xbff0060000000000, 0xbc02, 0x10},
++    {0x00400000, 0xbff0060000000000, 0xbc01, 0x10}, {0x00800000, 0xbff0060000000000, 0xbc02, 0x10},
++    {0x00c00000, 0xbff0060000000000, 0xbc01, 0x10}, {0x01000000, 0xbff0060000000000, 0xbc02, 0x10},
++    {0x01400000, 0xbff0060000000000, 0xbc01, 0x10}, {0x02000000, 0xbff0060000000000, 0xbc02, 0x10},
++    {0x00000000, 0x3ff0060000000001, 0x3c02, 0x10}, {0x00400000, 0x3ff0060000000001, 0x3c02, 0x10},
++    {0x00800000, 0x3ff0060000000001, 0x3c01, 0x10}, {0x00c00000, 0x3ff0060000000001, 0x3c01, 0x10},
++    {0x01000000, 0x3ff0060000000001, 0x3c02, 0x10}, {0x01400000, 0x3ff0060000000001, 0x3c02, 0x10},
++    {0x02000000, 0x3ff0060000000001, 0x3c02, 0x10}, {0x00000000, 0x3ff005ffffffffff, 0x3c01, 0x10},
++    {0x00400000, 0x3ff005ffffffffff, 0x3c02, 0x10}, {0x00800000, 0x3ff005ffffffffff, 0x3c01, 0x10},
++    {0x00c00000, 0x3ff005ffffffffff, 0x3c01, 0x10}, {0x01000000, 0x3ff005ffffffffff, 0x3c01, 0x10},
++    {0x01400000, 0x3ff005ffffffffff, 0x3c02, 0x10}, {0x02000000, 0x3ff005ffffffffff, 0x3c01, 0x10},
++    {0x00000000, 0x3f10000000000001, 0x0400, 0x10}, {0x00400000, 0x3f10000000000001, 0x0401, 0x10},
++    {0x00800000, 0x3f10000000000001, 0x0400, 0x10}, {0x00c00000, 0x3f10000000000001, 0x0400, 0x10},
++    {0x01000000, 0x3f10000000000001, 0x0400, 0x10}, {0x01400000, 0x3f10000000000001, 0x0401, 0x10},
++    {0x02000000, 0x3f10000000000001, 0x0400, 0x10}, {0x00000000, 0x3e60000000000001, 0x0001, 0x18},
++    {0x00400000, 0x3e60000000000001, 0x0001, 0x18}, {0x00800000, 0x3e60000000000001, 0x0000, 0x18},
++    {0x00c00000, 0x3e60000000000001, 0x0000, 0x18}, {0x01000000, 0x3e60000000000001, 0x0001, 0x18},
++    {0x01400000, 0x3e60000000000001, 0x0001, 0x18}, {0x02000000, 0x3e60000000000001, 0x0001, 0x18},
++    {0x00000000, 0xbe60000000000000, 0x8000, 0x18}, {0x00400000, 0xbe60000000000000, 0x8000, 0x18},
++    {0x00800000, 0xbe60000000000000, 0x8001, 0x18}, {0x00c00000, 0xbe60000000000000, 0x8000, 0x18},
++    {0x01000000, 0xbe60000000000000, 0x8000, 0x18}, {0x01400000, 0xbe60000000000000, 0x8000, 0x18},
++    {0x02000000, 0xbe60000000000000, 0x8000, 0x18}, {0x00000000, 0x3e70000000000000, 0x0001, 0x00},
++    {0x00400000, 0x3e70000000000000, 0x0001, 0x00}, {0x00800000, 0x3e70000000000000, 0x0001, 0x00},
++    {0x00c00000, 0x3e70000000000000, 0x0001, 0x00}, {0x01000000, 0x3e70000000000000, 0x0001, 0x00},
++    {0x01400000, 0x3e70000000000000, 0x0001, 0x00}, {0x02000000, 0x3e70000000000000, 0x0001, 0x00},
++    {0x00000000, 0x40effdffffffffff, 0x7bff, 0x10}, {0x00400000, 0x40effdffffffffff, 0x7c00, 0x14},
++    {0x00800000, 0x40effdffffffffff, 0x7bff, 0x10}, {0x00c00000, 0x40effdffffffffff, 0x7bff, 0x10},
++    {0x01000000, 0x40effdffffffffff, 0x7bff, 0x10}, {0x01400000, 0x40effdffffffffff, 0x7c00, 0x14},
++    {0x02000000, 0x40effdffffffffff, 0x7bff, 0x10}, {0x00000000, 0xc0effe0000000000, 0xfc00, 0x14},
++    {0x00400000, 0xc0effe0000000000, 0xfbff, 0x10}, {0x00800000, 0xc0effe0000000000, 0xfc00, 0x14},
++    {0x00c00000, 0xc0effe0000000000, 0xfbff, 0x10}, {0x01000000, 0xc0effe0000000000, 0xfc00, 0x14},
++    {0x01400000, 0xc0effe0000000000, 0xfbff, 0x10}, {0x02000000, 0xc0effe0000000000, 0xfc00, 0x14},
++    {0x00000000, 0x40effdfffff00000, 0x7bff, 0x10}, {0x00400000, 0x40effdfffff00000, 0x7c00, 0x14},
++    {0x00800000, 0x40effdfffff00000, 0x7bff, 0x10}, {0x00c00000, 0x40effdfffff00000, 0x7bff, 0x10},
++    {0x01000000, 0x40effdfffff00000, 0x7bff, 0x10}, {0x01400000, 0x40effdfffff00000, 0x7c00, 0x14},
++    {0x02000000, 0x40effdfffff00000, 0x7bff, 0x10}, {0x00000000, 0x47efffffffffffff, 0x7c00, 0x14},
++    {0x00400000, 0x47efffffffffffff, 0x7c00, 0x14}, {0x00800000, 0x47efffffffffffff, 0x7bff, 0x14},
++    {0x00c00000, 0x47efffffffffffff, 0x7bff, 0x14}, {0x01000000, 0x47efffffffffffff, 0x7c00, 0x14},
++    {0x01400000, 0x47efffffffffffff, 0x7c00, 0x14}, {0x02000000, 0x47efffffffffffff, 0x7c00, 0x14},
++    {0x00000000, 0xc7f0000000000000, 0xfc00, 0x14}, {0x00400000, 0xc7f0000000000000, 0xfbff, 0x14},
++    {0x00800000, 0xc7f0000000000000, 0xfc00, 0x14}, {0x00c00000, 0xc7f0000000000000, 0xfbff, 0x14},
++    {0x01000000, 0xc7f0000000000000, 0xfc00, 0x14}, {0x01400000, 0xc7f0000000000000, 0xfbff, 0x14},
++    {0x02000000, 0xc7f0000000000000, 0xfc00, 0x14}, {0x00000000, 0x7fefffffffffffff, 0x7c00, 0x14},
++    {0x00400000, 0x7fefffffffffffff, 0x7c00, 0x14}, {0x00800000, 0x7fefffffffffffff, 0x7bff, 0x14},
++    {0x00c00000, 0x7fefffffffffffff, 0x7bff, 0x14}, {0x01000000, 0x7fefffffffffffff, 0x7c00, 0x14},
++    {0x01400000, 0x7fefffffffffffff, 0x7c00, 0x14}, {0x02000000, 0x7fefffffffffffff, 0x7c00, 0x14},
++    {0x00000000, 0x3810000000000001, 0x0000, 0x18}, {0x00400000, 0x3810000000000001, 0x0001, 0x18},
++    {0x00800000, 0x3810000000000001, 0x0000, 0x18}, {0x00c00000, 0x3810000000000001, 0x0000, 0x18},
++    {0x01000000, 0x3810000000000001, 0x0000, 0x18}, {0x01400000, 0x3810000000000001, 0x0001, 0x18},
++    {0x02000000, 0x3810000000000001, 0x0000, 0x18}, {0x00000000, 0xb810000000000000, 0x8000, 0x18},
++    {0x00400000, 0xb810000000000000, 0x8000, 0x18}, {0x00800000, 0xb810000000000000, 0x8001, 0x18},
++    {0x00c00000, 0xb810000000000000, 0x8000, 0x18}, {0x01000000, 0xb810000000000000, 0x8000, 0x18},
++    {0x01400000, 0xb810000000000000, 0x8000, 0x18}, {0x02000000, 0xb810000000000000, 0x8000, 0x18},
++    {0x00000000, 0x380fffffffffffff, 0x0000, 0x18}, {0x00400000, 0x380fffffffffffff, 0x0001, 0x18},
++    {0x00800000, 0x380fffffffffffff, 0x0000, 0x18}, {0x00c00000, 0x380fffffffffffff, 0x0000, 0x18},
++    {0x01000000, 0x380fffffffffffff, 0x0000, 0x18}, {0x01400000, 0x380fffffffffffff, 0x0001, 0x18},
++    {0x02000000, 0x380fffffffffffff, 0x0000, 0x18}, {0x00000000, 0x8010000000000000, 0x8000, 0x18},
++    {0x00400000, 0x8010000000000000, 0x8000, 0x18}, {0x00800000, 0x8010000000000000, 0x8001, 0x18},
++    {0x00c00000, 0x8010000000000000, 0x8000, 0x18}, {0x01000000, 0x8010000000000000, 0x8000, 0x18},
++    {0x01400000, 0x8010000000000000, 0x8000, 0x18}, {0x02000000, 0x8010000000000000, 0x8000, 0x18},
++    {0x00000000, 0x0000000000000001, 0x0000, 0x18}, {0x00400000, 0x0000000000000001, 0x0001, 0x18},
++    {0x00800000, 0x0000000000000001, 0x0000, 0x18}, {0x00c00000, 0x0000000000000001, 0x0000, 0x18},
++    {0x01000000, 0x0000000000000001, 0x0000, 0x80}, {0x01400000, 0x0000000000000001, 0x0000, 0x80},
++    {0x02000000, 0x0000000000000001, 0x0000, 0x18}, {0x00000000, 0x0000000000000000, 0x0000, 0x00},
++    {0x00400000, 0x0000000000000000, 0x0000, 0x00}, {0x00800000, 0x0000000000000000, 0x0000, 0x00},
++    {0x00c00000, 0x0000000000000000, 0x0000, 0x00}, {0x01000000, 0x0000000000000000, 0x0000, 0x00},
++    {0x01400000, 0x0000000000000000, 0x0000, 0x00}, {0x02000000, 0x0000000000000000, 0x0000, 0x00},
++    {0x00000000, 0x8000000000000000, 0x8000, 0x00}, {0x00400000, 0x8000000000000000, 0x8000, 0x00},
++    {0x00800000, 0x8000000000000000, 0x8000, 0x00}, {0x00c00000, 0x8000000000000000, 0x8000, 0x00},
++    {0x01000000, 0x8000000000000000, 0x8000, 0x00}, {0x01400000, 0x8000000000000000, 0x8000, 0x00},
++    {0x02000000, 0x8000000000000000, 0x8000, 0x00}, {0x00000000, 0x7ff0000000000000, 0x7c00, 0x00},
++    {0x00400000, 0x7ff0000000000000, 0x7c00, 0x00}, {0x00800000, 0x7ff0000000000000, 0x7c00, 0x00},
++    {0x00c00000, 0x7ff0000000000000, 0x7c00, 0x00}, {0x01000000, 0x7ff0000000000000, 0x7c00, 0x00},
++    {0x01400000, 0x7ff0000000000000, 0x7c00, 0x00}, {0x02000000, 0x7ff0000000000000, 0x7c00, 0x00},
++    {0x00000000, 0xfff0000000000000, 0xfc00, 0x00}, {0x00400000, 0xfff0000000000000, 0xfc00, 0x00},
++    {0x00800000, 0xfff0000000000000, 0xfc00, 0x00}, {0x00c00000, 0xfff0000000000000, 0xfc00, 0x00},
++    {0x01000000, 0xfff0000000000000, 0xfc00, 0x00}, {0x01400000, 0xfff0000000000000, 0xfc00, 0x00},
++    {0x02000000, 0xfff0000000000000, 0xfc00, 0x00}, {0x00000000, 0x7ff8000000000001, 0x7e00, 0x00},
++    {0x00400000, 0x7ff8000000000001, 0x7e00, 0x00}, {0x00800000, 0x7ff8000000000001, 0x7e00, 0x00},
++    {0x00c00000, 0x7ff8000000000001, 0x7e00, 0x00}, {0x01000000, 0x7ff8000000000001, 0x7e00, 0x00},
++    {0x01400000, 0x7ff8000000000001, 0x7e00, 0x00}, {0x02000000, 0x7ff8000000000001, 0x7e00, 0x00},
++    {0x00000000, 0xfff0000000000001, 0xfe00, 0x01}, {0x00400000, 0xfff0000000000001, 0xfe00, 0x01},
++    {0x00800000, 0xfff0000000000001, 0xfe00, 0x01}, {0x00c00000, 0xfff0000000000001, 0xfe00, 0x01},
++    {0x01000000, 0xfff0000000000001, 0xfe00, 0x01}, {0x01400000, 0xfff0000000000001, 0xfe00, 0x01},
++    {0x02000000, 0xfff0000000000001, 0x7e00, 0x01}, {0x00000000, 0x7ff5555555555555, 0x7f55, 0x01},
++    {0x00400000, 0x7ff5555555555555, 0x7f55, 0x01}, {0x00800000, 0x7ff5555555555555, 0x7f55, 0x01},
++    {0x00c00000, 0x7ff5555555555555, 0x7f55, 0x01}, {0x01000000, 0x7ff5555555555555, 0x7f55, 0x01},
++    {0x01400000, 0x7ff5555555555555, 0x7f55, 0x01}, {0x02000000, 0x7ff5555555555555, 0x7e00, 0x01},
++};
++
++}  // namespace
++
++TEST_F(Arm64FpVectorTest, Half) {
++  for (const FpVector& v : kHalf) Check(v);
++}
++
++TEST_F(Arm64FpVectorTest, DoubleToHalf) {
++  for (const auto& v : kDoubleToHalf) {
++    Check({{0x1e63c020, 0xd503201f, 0xd503201f}, v.fpcr, {v.x, ~v.x}, {}, {}, {v.half, 0}, v.fpsr},
++          /*dn=*/true);
++  }
++}
++
++}  // namespace berberis
+diff --git a/cpu_emulation/heavy_optimizer/arm64/fp_vectors_test.h b/cpu_emulation/heavy_optimizer/arm64/fp_vectors_test.h
+index 365df2cdf1acbf9ee754f1a484da02f0982c8e8e..560dc7076f67de691a0905d1dbeb6cfa0ab64a29 100644
+--- a/cpu_emulation/heavy_optimizer/arm64/fp_vectors_test.h
++++ b/cpu_emulation/heavy_optimizer/arm64/fp_vectors_test.h
+@@ -54,7 +54,8 @@ class Arm64FpVectorTest : public ::testing::Test {
+   void SetUp() override { mxcsr_ = _mm_getcsr(); }
+   void TearDown() override { _mm_setcsr(mxcsr_); }
+ 
+-  void Check(const FpVector& v) {
++  // dn: the translators give Arm's result under FPCR.DN too.
++  void Check(const FpVector& v, bool dn = false) {
+     code_[0] = 0xd51b4400;  // msr fpcr, x0
+     code_[1] = 0xd51b443f;  // msr fpsr, xzr
+     memcpy(code_ + 2, v.code, sizeof(v.code));
+@@ -62,7 +63,7 @@ class Arm64FpVectorTest : public ::testing::Test {
+     for (Tier tier : {kInterpreter, kLite, kHeavy}) {
+       // The translators keep the host's NaN under FPCR.DN and its exception flags (see
+       // LiteTranslator::FpNaNGuardSources): there only values in the other modes are compared.
+-      if (tier != kInterpreter && (v.fpcr & (1u << 25))) continue;
++      if (tier != kInterpreter && (v.fpcr & (1u << 25)) && !dn) continue;
+       if (!Run(v, tier)) continue;
+       const uint64_t* got = reinterpret_cast<const uint64_t*>(&state_.cpu.v[0]);
+       const char* name = tier == kInterpreter ? "interpreter" : tier == kLite ? "lite" : "heavy";
+diff --git a/cpu_emulation/heavy_optimizer/arm64/frontend.cc b/cpu_emulation/heavy_optimizer/arm64/frontend.cc
+index acdb59682e2fb583a551f5c886eecf1c64f9fd2e..e59e55155fef45bfc39b5985e66ececa457364f6 100644
+--- a/cpu_emulation/heavy_optimizer/arm64/frontend.cc
++++ b/cpu_emulation/heavy_optimizer/arm64/frontend.cc
+@@ -5142,28 +5142,38 @@ void HeavyOptimizerFrontend::FpDataProc1Lowering(const Decoder::FpDataProc1Args&
+     return;
+   }
+ 
+-  // FCVT Hd, Sn / FCVT Hd, Dn (opcode 0b000111): narrow to half. Needs F16C. For
+-  // a double source, narrow double->single first (into a zeroed reg so lanes 1..3
+-  // stay +0.0), then VCVTPS2PH single->half. Mirrors lite_translator_fp_dataproc.
++  // FCVT Hd, Sn / FCVT Hd, Dn (opcode 0b000111): narrow to half. Needs F16C.
++  // The single goes into a zeroed reg, so lanes 1..3 stay +0.0. Mirrors
++  // lite_translator_fp_dataproc.
+   if (args.opcode == 0b000111) {
+     if (!host_platform::kHasF16C) {
+       UndefinedReturningVoid();
+       return;
+     }
+     FpRegister src = GetVRegScalar(args.rn, is_double);
+-    FpRegister s32 = AllocZeroedSimdReg();  // lanes 1..3 = +0.0
+     if (is_double) {
+-      // Narrow double->single into a fresh reg, then MOVSS lane 0 into the
+-      // zeroed s32. Funneling the double path through the same MOVSS-into-zeroed
+-      // step as the single path keeps the narrow's input identical for both (a
+-      // Cvtsd2ss result read directly by the in-place VCVTPS2PH does not
+-      // materialize under the local optimizer).
++      // To single, rounded to odd, so that VCVTPS2PH does the only rounding. NaNs and
++      // 0 < |x| <= 2^-126 are the interpreter's. Lite's arm says more.
++      InterpretIf(x86_64::Assembler::Condition::kParityEven,
++                  std::get<0>(Gen<x86_64::UcomisdXRegXReg>(src.machine_reg(), src.machine_reg())));
++      Register bits = std::get<0>(Gen<x86_64::MovqRegXReg>(src.machine_reg()));
++      Register exponent = std::get<0>(Gen<x86_64::LeaqRegOp>(
++          {.base = bits, .index = bits, .scale = x86_64::Assembler::kTimesOne, .disp = -1}));
++      exponent = std::get<0>(GenInPlace<x86_64::ShrqRegImm>(exponent, int8_t{53}));
++      Register flags = std::get<0>(Gen<x86_64::CmplRegImm>(exponent, int32_t{897}));
++      InterpretIf(x86_64::Assembler::Condition::kBelow, flags);
++      Register sticky =
++          std::get<0>(GenInPlace<x86_64::AndlRegImm>(Copy(bits), int32_t{0x1fffffff}));
++      sticky = std::get<0>(GenInPlace<x86_64::AddlRegImm>(sticky, int32_t{0x1fffffff}));
++      Register odd = std::get<0>(GenInPlace<x86_64::OrqRegReg>(sticky, bits));
++      odd = std::get<0>(GenInPlace<x86_64::AndqRegImm>(odd, int32_t{-0x20000000}));
++      GenRaw<x86_64::MovqXRegReg>(src.machine_reg(), odd);
+       FpRegister single = AllocZeroedSimdReg();
+-      GenRaw<x86_64::Cvtsd2ssXRegXReg>(single.machine_reg(), src.machine_reg());
+-      GenRaw<x86_64::MovssXRegXReg>(s32.machine_reg(), single.machine_reg());
+-    } else {
+-      GenRaw<x86_64::MovssXRegXReg>(s32.machine_reg(), src.machine_reg());  // lane 0 only
++      GenRaw<x86_64::Cvtsd2ssXRegXReg>(single.machine_reg(), src.machine_reg());  // exact
++      src = single;
+     }
++    FpRegister s32 = AllocZeroedSimdReg();  // lanes 1..3 = +0.0
++    GenRaw<x86_64::MovssXRegXReg>(s32.machine_reg(), src.machine_reg());  // lane 0 only
+     EmitNarrowF32ToHalfAndStore(args.rd, s32);
+     return;
+   }
+@@ -16882,6 +16892,21 @@ Register HeavyOptimizerFrontend::TestNaNMask(SimdReg nan_mask, int bytes) {
+   return std::get<0>(Gen<x86_64::TestqRegReg>(low, low));
+ }
+ 
++// Before the instruction writes anything: leaves the region to the interpreter if `cond` holds.
++void HeavyOptimizerFrontend::InterpretIf(x86_64::Assembler::Condition cond, Register flags) {
++  auto* ir = builder_.ir();
++  auto* cur_bb = builder_.bb();
++  MachineBasicBlock* exit_bb = ir->NewBasicBlock();
++  MachineBasicBlock* cont_bb = ir->NewBasicBlock();
++  exit_bb->MarkAsCold();
++  ir->AddEdge(cur_bb, exit_bb);
++  ir->AddEdge(cur_bb, cont_bb);
++  builder_.Gen<CondBranch>(cond, exit_bb, cont_bb, flags);
++  builder_.StartBasicBlock(exit_bb);
++  builder_.Gen<Jump>(GetInsnAddr(), Jump::Kind::kInterpret);
++  builder_.StartBasicBlock(cont_bb);
++}
++
+ void HeavyOptimizerFrontend::FpNaNGuardSources(std::initializer_list<uint8_t> srcs,
+                                                bool is_double,
+                                                int lanes) {
+diff --git a/cpu_emulation/heavy_optimizer/arm64/frontend.h b/cpu_emulation/heavy_optimizer/arm64/frontend.h
+index acac5e2428e88c8bd697ffea0674b3d6d2721867..be81ab8a771bc0459fd502ae30e3ee36fb8a25d5 100644
+--- a/cpu_emulation/heavy_optimizer/arm64/frontend.h
++++ b/cpu_emulation/heavy_optimizer/arm64/frontend.h
+@@ -865,11 +865,11 @@ class HeavyOptimizerFrontend {
+   }
+ 
+   // Narrow the FP32 in lane 0 of `val` (lanes 1..3 must be +0.0) to FP16 and
+-  // commit to V[reg] scalar with upper bytes zeroed. VCVTPS2PH RNE (imm=0) is the
+-  // single rounding; +0.0 upper lanes narrow to 0x0000 so bits[31:16] of lane 0
+-  // are zero when SetVRegScalar copies it. Caller must have checked F16C.
++  // commit to V[reg] scalar with upper bytes zeroed. VCVTPS2PH imm=4 (the mode of
++  // MXCSR, the guest's) is the single rounding; +0.0 upper lanes narrow to 0x0000 so bits[31:16] of
++  // lane 0 are zero when SetVRegScalar copies it. Caller must have checked F16C.
+   void EmitNarrowF32ToHalfAndStore(uint8_t reg, FpRegister val) {
+-    GenRaw<x86_64::Vcvtps2phXRegXRegImm>(val.machine_reg(), val.machine_reg(), int8_t{0});
++    GenRaw<x86_64::Vcvtps2phXRegXRegImm>(val.machine_reg(), val.machine_reg(), int8_t{4});
+     SetVRegScalar(reg, val, /*is_double=*/false);
+   }
+ 
+@@ -903,15 +903,15 @@ class HeavyOptimizerFrontend {
+   }
+ 
+   // Narrow FP32 arithmetic results back to FP16 and commit to V[rd]. `lo` holds the 4
+-  // result FP32 for lanes 0..3; for q, `hi` holds lanes 4..7. VCVTPS2PH RNE (imm=0) is
+-  // the single rounding (exact for one FP16 op — FP32 mantissa strictly contains FP16's);
+-  // it packs 4 halves into the low 64 of its dst and zeroes the upper 64. For .8H the
+-  // high group is shifted into the upper 64 (PSLLDQ 8) and OR'd in. SetVRegFull zeroes
++  // result FP32 for lanes 0..3; for q, `hi` holds lanes 4..7. VCVTPS2PH imm=4 (the mode of
++  // MXCSR, the guest's) is the single rounding (exact for one FP16 op — FP32 mantissa strictly
++  // contains FP16's); it packs 4 halves into the low 64 of its dst and zeroes the upper 64. For .8H
++  // the high group is shifted into the upper 64 (PSLLDQ 8) and OR'd in. SetVRegFull zeroes
+   // Vd[127:64] for q=0. Caller must have checked host_platform::kHasF16C.
+   void EmitNarrowHalfVecAndStore(uint8_t rd, FpRegister lo, FpRegister hi, bool q) {
+-    GenRaw<x86_64::Vcvtps2phXRegXRegImm>(lo.machine_reg(), lo.machine_reg(), int8_t{0});
++    GenRaw<x86_64::Vcvtps2phXRegXRegImm>(lo.machine_reg(), lo.machine_reg(), int8_t{4});
+     if (q) {
+-      GenRaw<x86_64::Vcvtps2phXRegXRegImm>(hi.machine_reg(), hi.machine_reg(), int8_t{0});
++      GenRaw<x86_64::Vcvtps2phXRegXRegImm>(hi.machine_reg(), hi.machine_reg(), int8_t{4});
+       GenRaw<x86_64::PslldqXRegImm>(hi.machine_reg(), int8_t{8});
+       GenRaw<x86_64::PorXRegXReg>(lo.machine_reg(), hi.machine_reg());
+     }
+@@ -1112,6 +1112,7 @@ class HeavyOptimizerFrontend {
+   void GenJump(GuestAddr target);
+   void ExitGeneratedCode(GuestAddr target);
+ 
++  void InterpretIf(x86_64::Assembler::Condition cond, Register flags);
+   // NaN guards: FMAX/FMIN-family instructions with a NaN source leave the region for the
+   // interpreter (Jump kind kInterpret); arithmetic results holding x86's negative default NaN get
+   // Arm's positive one. Mirrors lite's FpNaNGuardSources/FpNaNGuardResult, which say more.
+diff --git a/cpu_emulation/interpreter/arm64/interpreter.h b/cpu_emulation/interpreter/arm64/interpreter.h
+index 4391c1285be545c0e405f1d6dfa9f287a063365a..4ad4d2a44935d79c3e894755528643afe201b696 100644
+--- a/cpu_emulation/interpreter/arm64/interpreter.h
++++ b/cpu_emulation/interpreter/arm64/interpreter.h
+@@ -28,6 +28,10 @@
+ #include <random>
+ #include <type_traits>
+ 
++#if defined(__x86_64__)
++#include <smmintrin.h>
++#endif
++
+ #include "../faulty_memory_accesses.h"
+ 
+ #include "berberis/base/bit_util.h"
+@@ -37,8 +41,9 @@
+ #include "berberis/guest_state/guest_addr.h"
+ #include "berberis/guest_state/guest_state.h"
+ #include "berberis/kernel_api/run_guest_syscall.h"
+-#include "berberis/runtime_primitives/interpret_helpers.h"
+ #include "berberis/runtime_library/runtime_library.h"
++#include "berberis/runtime_primitives/interpret_helpers.h"
++#include "berberis/runtime_primitives/platform.h"
+ 
+ namespace berberis {
+ 
+@@ -5522,8 +5527,9 @@ class Interpreter {
+           return;
+         }
+         case 0b000111: {  // FCVT Hd, Dn (double -> half) - approximate
+-          float f = static_cast<float>(src);
+-          uint16_t half = FpSingleToHalf(f);
++          // One rounding: through the single rounded to odd.
++          if (std::isnan(src)) FpProcessNaNs({src});  // IOC
++          uint16_t half = FpSingleToHalf(std::bit_cast<float>(FpDoubleToFloatRtO(src)));
+           state_->cpu.v[args.rd] = 0;
+           memcpy(&state_->cpu.v[args.rd], &half, 2);
+           return;
+@@ -8010,9 +8016,7 @@ class Interpreter {
+           for (uint8_t i = 0; i < 4; i++) {
+             uint16_t h;
+             memcpy(&h, reinterpret_cast<const uint8_t*>(&src) + src_off + i * 2, 2);
+-            _Float16 hf;
+-            memcpy(&hf, &h, 2);
+-            float f = static_cast<float>(hf);
++            float f = FpHalfToSingle(h);
+             memcpy(reinterpret_cast<uint8_t*>(&result) + i * 4, &f, 4);
+           }
+         } else {
+@@ -8033,17 +8037,14 @@ class Interpreter {
+             memcpy(reinterpret_cast<uint8_t*>(&result) + dst_off + i * 4, &f, 4);
+           }
+         } else if (args.size == 0b00) {
+-          // FP32 -> FP16 narrow (4 lanes), round-to-nearest-even (the _Float16
+-          // conversion matches the JIT's VCVTPS2PH imm8=0). FCVTN2 (Q=1) writes
++          // FP32 -> FP16 narrow (4 lanes) in the FPCR's rounding mode. FCVTN2 (Q=1) writes
+           // the high 64 bits and preserves the low half.
+           result = args.q ? state_->cpu.v[args.rd] : static_cast<__uint128_t>(0);
+           uint8_t dst_off = args.q ? 8 : 0;
+           for (uint8_t i = 0; i < 4; i++) {
+             float f;
+             memcpy(&f, reinterpret_cast<const uint8_t*>(&src) + i * 4, 4);
+-            _Float16 hf = static_cast<_Float16>(f);
+-            uint16_t h;
+-            memcpy(&h, &hf, 2);
++            uint16_t h = FpSingleToHalf(f);
+             memcpy(reinterpret_cast<uint8_t*>(&result) + dst_off + i * 2, &h, 2);
+           }
+         } else {
+@@ -10298,7 +10299,19 @@ class Interpreter {
+   //
+ 
+   // Half-precision float conversion helpers (IEEE 754 binary16).
+-  static uint16_t FpSingleToHalf(float f) {
++  uint16_t FpSingleToHalf(float f) {
++    if (std::isnan(f) && (state_->cpu.cached_fpcr & (1u << 25))) {  // DN
++      FpProcessNaNs({f});                                           // IOC
++      return 0x7e00;
++    }
++#if defined(__x86_64__)
++    // The host's conversion has the rounding mode, the quiet NaN and the exception flags.
++    if (host_platform::kHasF16C) {
++      __m128 half;
++      asm volatile("vcvtps2ph $4, %1, %0" : "=x"(half) : "x"(_mm_set_ss(f)));
++      return static_cast<uint16_t>(_mm_cvtsi128_si32(_mm_castps_si128(half)));
++    }
++#endif
+     uint32_t fbits;
+     memcpy(&fbits, &f, 4);
+     uint16_t sign = (fbits >> 16) & 0x8000;
+@@ -10472,6 +10485,13 @@ class Interpreter {
+   }
+ 
+   static float FpHalfToSingle(uint16_t h) {
++#if defined(__x86_64__)
++    if (host_platform::kHasF16C) {
++      __m128 single;
++      asm volatile("vcvtph2ps %1, %0" : "=x"(single) : "x"(_mm_cvtsi32_si128(h)));
++      return _mm_cvtss_f32(single);
++    }
++#endif
+     uint32_t sign = static_cast<uint32_t>(h & 0x8000) << 16;
+     uint32_t exp = (h >> 10) & 0x1F;
+     uint32_t frac = h & 0x3FF;
+diff --git a/cpu_emulation/interpreter/arm64/interpreter_only_families_test.cc b/cpu_emulation/interpreter/arm64/interpreter_only_families_test.cc
+index 998caa4c0c48d11d6a6f2d6d7767da7af9858fc6..f21487caef7a2baba7388f8c29dfbf672c4a0244 100644
+--- a/cpu_emulation/interpreter/arm64/interpreter_only_families_test.cc
++++ b/cpu_emulation/interpreter/arm64/interpreter_only_families_test.cc
+@@ -1203,6 +1203,21 @@ TEST_F(Arm64InterpreterOnlyTest, MrsTpidrroEl0) {
+   EXPECT_EQ(state_.cpu.x[0], 0u);
+ }
+ 
++// FCVT Hd, Dn rounds once: by way of single the second value would become a tie and end as 0x3c00.
++TEST_F(Arm64InterpreterOnlyTest, FcvtDoubleToHalfRoundsOnce) {
++  const struct {
++    double value;
++    uint16_t half;
++  } kCases[] = {
++      {2.0, 0x4000}, {0x1.0020000001p0, 0x3c01}, {0x1.002p0, 0x3c00}, {-0x1.0020000001p0, 0xbc01}};
++  for (const auto& c : kCases) {
++    state_.cpu.v[1] = 0;
++    memcpy(&state_.cpu.v[1], &c.value, sizeof(c.value));
++    Interpret(0x1e63c020);  // fcvt h0, d1
++    EXPECT_TRUE(state_.cpu.v[0] == c.half) << c.value;
++  }
++}
++
+ // MRS of the ID registers, as Linux emulates it for user space.
+ TEST_F(Arm64InterpreterOnlyTest, MrsIdRegisters) {
+   const struct {
+diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc
+index 01b65802ff226212b6df552ab239623c5291d0d7..8db5594f00e3d3dbc59de81731c7d62653cbd340 100644
+--- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc
++++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc
+@@ -266,22 +266,50 @@
+       return;
+     }
+     // FCVT Hd, Sn / FCVT Hd, Dn — narrow to half.  Needs F16C for VCVTPS2PH.
+-    // For FP64 source, first narrow double->single via CVTSD2SS into a
+-    // zeroed XMM, then VCVTPS2PH narrows single->half and zeroes upper 64.
+     if (args.opcode == 0b000111) {
+-      if (!host_platform::kHasF16C) { success_ = false; return; }
++      if (!host_platform::kHasF16C) {
++        success_ = false;
++        return;
++      }
+       SimdRegister xmm_src = AllocTempSimdReg();
+       SimdRegister xmm_dst = AllocTempSimdReg();
+       if (!success()) { return; }
+       if (is_double) {
++        Register bits = AllocTempReg();
++        Register tmp = AllocTempReg();
++        if (!success()) {
++          return;
++        }
++        Assembler::Label* exit = as_.MakeLabel();
++        // A NaN is the interpreter's: with FPCR.DN the result is the default NaN.
+         as_.Movsd(xmm_src, {.base = Assembler::rbp, .disp = src_offset});
++        as_.Ucomisd(xmm_src, xmm_src);
++        as_.Jcc(Assembler::Condition::kParityEven, *exit);
++        as_.Movq(bits, xmm_src);
++        // So is 0 < |x| <= 2^-126: the single would be denormal, which FPCR.FZ makes 0. The top 11
++        // bits of 2x - 1 are the exponent, but all ones for x = 0.
++        as_.Leaq(tmp, {.base = bits, .index = bits, .scale = Assembler::kTimesOne, .disp = -1});
++        as_.Shrq(tmp, int8_t{53});
++        as_.Cmpl(tmp, int32_t{897});
++        as_.Jcc(Assembler::Condition::kBelow, *exit);
++        recovery_exits_.push_back(
++            {exit, GetInsnAddr(), CaptureModifiedRegs(), fp_dirty_, /*interpret=*/true});
++        // Round to odd, so that VCVTPS2PH does the only rounding: the 29 bits a single has no room
++        // for go into its last bit.
++        as_.Movl(tmp, bits);
++        as_.Andl(tmp, int32_t{0x1fffffff});
++        as_.Addl(tmp, int32_t{0x1fffffff});
++        as_.Orq(bits, tmp);
++        as_.Andq(bits, int32_t{-0x20000000});
++        as_.Movq(xmm_src, bits);
+         as_.Pxor(xmm_dst, xmm_dst);
+-        as_.Cvtsd2ss(xmm_dst, xmm_src);            // single in xmm_dst lane 0
+-        as_.Vcvtps2ph(xmm_dst, xmm_dst, int8_t{0}); // half in xmm_dst lane 0
+-      } else {
+-        as_.Movss(xmm_src, {.base = Assembler::rbp, .disp = src_offset});
+-        as_.Vcvtps2ph(xmm_dst, xmm_src, int8_t{0}); // half in xmm_dst lane 0
++        as_.Cvtsd2ss(xmm_dst, xmm_src);  // exact
++        as_.Vcvtps2ph(xmm_dst, xmm_dst, int8_t{4});
++        as_.Movdqu({.base = Assembler::rbp, .disp = dst_offset}, xmm_dst);
++        return;
+       }
++      as_.Movss(xmm_src, {.base = Assembler::rbp, .disp = src_offset});
++      as_.Vcvtps2ph(xmm_dst, xmm_src, int8_t{4}); // half in xmm_dst lane 0
+       as_.Movdqu({.base = Assembler::rbp, .disp = dst_offset}, xmm_dst);
+       return;
+     }
+@@ -657,7 +685,7 @@
+       // 64 bits of the XMM dest; lanes 1-3 of the FP32 are zero so the FP16
+       // lanes 1-3 are also zero. Storing all 128 bits gives the correct guest
+       // register layout: result in low 16, rest zero.
+-      as_.Vcvtps2ph(xmm_n, xmm_n, int8_t{0});
++      as_.Vcvtps2ph(xmm_n, xmm_n, int8_t{4});
+       as_.Movdqu({.base = Assembler::rbp, .disp = dst_off}, xmm_n);
+       return;
+     }
+diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_fp_scalar.inc b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_fp_scalar.inc
+index 04fe9a5b836bc7b2273c1c553f8234c1f57a7eec..ff471947c6198ed44cc6fbdd5e1c21f4a3654194 100644
+--- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_fp_scalar.inc
++++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_fp_scalar.inc
+@@ -574,7 +574,7 @@
+       // = 0.  Storing the full 128 bits gives the correct Hd layout
+       // (result in bits[15:0], all other bits zero).
+       as_.Vcvtpd2ps(xmm_a, xmm_a);
+-      as_.Vcvtps2ph(xmm_a, xmm_a, int8_t{0});
++      as_.Vcvtps2ph(xmm_a, xmm_a, int8_t{4});
+       as_.Movdqu({.base = Assembler::rbp, .disp = dst_off}, xmm_a);
+       return;
+     }
+diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_fp_misc.inc b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_fp_misc.inc
+index d1d0b1f910a4c49f5bd6e7b066e7e4e2fc66103a..dd364e0715bd3370a7300285795f469e9885b3d8 100644
+--- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_fp_misc.inc
++++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_fp_misc.inc
+@@ -162,7 +162,7 @@
+         SimdRegister xmm_res = emit_fp32_core(xmm_n_fp16, xmm_m_fp16,
+                                               xmm_d_fp16, xmm_sign_fp16,
+                                               xmm_lane_fp16);
+-        as_.Vcvtps2ph(xmm_res, xmm_res, int8_t{0});
++        as_.Vcvtps2ph(xmm_res, xmm_res, int8_t{4});
+         // Vcvtps2ph(xmm,xmm,0) auto-zeroes the upper 64 bits.
+         as_.Movdqu({.base = Assembler::rbp, .disp = dst_off_fp16}, xmm_res);
+       } else {
+@@ -179,7 +179,7 @@
+         SimdRegister xmm_res1 = emit_fp32_core(xmm_n_fp16, xmm_m_fp16,
+                                                xmm_d_fp16, xmm_sign_fp16,
+                                                xmm_lane_fp16);
+-        as_.Vcvtps2ph(xmm_res1, xmm_res1, int8_t{0});
++        as_.Vcvtps2ph(xmm_res1, xmm_res1, int8_t{4});
+         as_.Movdqa(xmm_lo_save_fp16, xmm_res1);
+ 
+         // Pass 2 (high 4 FP16 lanes): re-read each operand at +8.
+@@ -194,7 +194,7 @@
+         SimdRegister xmm_res2 = emit_fp32_core(xmm_n_fp16, xmm_m_fp16,
+                                                xmm_d_fp16, xmm_sign_fp16,
+                                                xmm_lane_fp16);
+-        as_.Vcvtps2ph(xmm_res2, xmm_res2, int8_t{0});
++        as_.Vcvtps2ph(xmm_res2, xmm_res2, int8_t{4});
+         as_.Pslldq(xmm_res2, int8_t{8});
+         as_.Por(xmm_res2, xmm_lo_save_fp16);
+         as_.Movdqu({.base = Assembler::rbp, .disp = dst_off_fp16}, xmm_res2);
+@@ -490,7 +490,7 @@
+         SimdRegister xmm_res = emit_fp32_core(xmm_n_fp16, xmm_m_fp16,
+                                               xmm_d_fp16, xmm_sign_fp16,
+                                               xmm_lane_fp16);
+-        as_.Vcvtps2ph(xmm_res, xmm_res, int8_t{0});
++        as_.Vcvtps2ph(xmm_res, xmm_res, int8_t{4});
+         as_.Movdqu({.base = Assembler::rbp, .disp = dst_off_fp16}, xmm_res);
+       } else {
+         // .8H indexed: 4 output pairs (lanes 0..7). Two passes.
+@@ -504,7 +504,7 @@
+         SimdRegister xmm_res1 = emit_fp32_core(xmm_n_fp16, xmm_m_fp16,
+                                                xmm_d_fp16, xmm_sign_fp16,
+                                                xmm_lane_fp16);
+-        as_.Vcvtps2ph(xmm_res1, xmm_res1, int8_t{0});
++        as_.Vcvtps2ph(xmm_res1, xmm_res1, int8_t{4});
+         as_.Movdqa(xmm_lo_save_fp16, xmm_res1);
+ 
+         as_.Movq(xmm_n_fp16, {.base = Assembler::rbp, .disp = src_n_off_fp16 + 8});
+@@ -517,7 +517,7 @@
+         SimdRegister xmm_res2 = emit_fp32_core(xmm_n_fp16, xmm_m_fp16,
+                                                xmm_d_fp16, xmm_sign_fp16,
+                                                xmm_lane_fp16);
+-        as_.Vcvtps2ph(xmm_res2, xmm_res2, int8_t{0});
++        as_.Vcvtps2ph(xmm_res2, xmm_res2, int8_t{4});
+         as_.Pslldq(xmm_res2, int8_t{8});
+         as_.Por(xmm_res2, xmm_lo_save_fp16);
+         as_.Movdqu({.base = Assembler::rbp, .disp = dst_off_fp16}, xmm_res2);
+diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_indexed.inc b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_indexed.inc
+index 4de8038ef1d835c061ef3ad26f85872a4c62fc95..89e543c6962911640e32ec3b27b1567c75eb05d8 100644
+--- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_indexed.inc
++++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_indexed.inc
+@@ -1067,7 +1067,7 @@
+           as_.Movq(xn_f32, {.base = Assembler::rbp, .disp = vn_off});
+           as_.Vcvtph2ps(xn_f32, xn_f32);
+           as_.Mulps(xn_f32, xm_f32);
+-          as_.Vcvtps2ph(xres, xn_f32, int8_t{0});
++          as_.Vcvtps2ph(xres, xn_f32, int8_t{4});
+           // Vcvtps2ph auto-zeroes upper 64 bits.
+           as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xres);
+         } else {
+@@ -1077,12 +1077,12 @@
+           as_.Movq(xn_f32, {.base = Assembler::rbp, .disp = vn_off});
+           as_.Vcvtph2ps(xn_f32, xn_f32);
+           as_.Mulps(xn_f32, xm_f32);
+-          as_.Vcvtps2ph(xlo, xn_f32, int8_t{0});
++          as_.Vcvtps2ph(xlo, xn_f32, int8_t{4});
+           as_.Movdqu(xn_hi, {.base = Assembler::rbp, .disp = vn_off});
+           as_.Psrldq(xn_hi, int8_t{8});
+           as_.Vcvtph2ps(xn_f32, xn_hi);
+           as_.Mulps(xn_f32, xm_f32);
+-          as_.Vcvtps2ph(xres, xn_f32, int8_t{0});
++          as_.Vcvtps2ph(xres, xn_f32, int8_t{4});
+           as_.Pslldq(xres, int8_t{8});
+           as_.Por(xlo, xres);
+           as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xlo);
+@@ -1138,7 +1138,7 @@
+         as_.Movq(xd_f32, {.base = Assembler::rbp, .disp = vd_off});
+         as_.Vcvtph2ps(xd_f32, xd_f32);
+         emit_quad();
+-        as_.Vcvtps2ph(xres, xres, int8_t{0});
++        as_.Vcvtps2ph(xres, xres, int8_t{4});
+         as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xres);
+       } else {
+         // .8H — low quad + high quad, recombine via Pslldq + Por.
+@@ -1147,7 +1147,7 @@
+         as_.Movq(xd_f32, {.base = Assembler::rbp, .disp = vd_off});
+         as_.Vcvtph2ps(xd_f32, xd_f32);
+         emit_quad();
+-        as_.Vcvtps2ph(xlo, xres, int8_t{0});
++        as_.Vcvtps2ph(xlo, xres, int8_t{4});
+ 
+         as_.Movdqu(xn_f32, {.base = Assembler::rbp, .disp = vn_off});
+         as_.Psrldq(xn_f32, int8_t{8});
+@@ -1156,7 +1156,7 @@
+         as_.Psrldq(xd_f32, int8_t{8});
+         as_.Vcvtph2ps(xd_f32, xd_f32);
+         emit_quad();
+-        as_.Vcvtps2ph(xres, xres, int8_t{0});
++        as_.Vcvtps2ph(xres, xres, int8_t{4});
+ 
+         as_.Pslldq(xres, int8_t{8});
+         as_.Por(xlo, xres);
+@@ -1572,7 +1572,7 @@
+       // FMULX's PSLLD/Pcmpeqd-with-itself/Pand all leave dword lanes 1..3
+       // at zero, and Mulss/Vcvtpd2ps only write lane 0).  Word lanes 1..7
+       // of the narrowed xmm_result are therefore 0.
+-      as_.Vcvtps2ph(xmm_result, xmm_result, int8_t{0});
++      as_.Vcvtps2ph(xmm_result, xmm_result, int8_t{4});
+       as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xmm_result);
+       return;
+     }
+diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_scalar_pairwise_shift.inc b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_scalar_pairwise_shift.inc
+index 6489c02bdfdc66bfa4d29a35e993e39edeec1e4d..799358724972561c3a6b3633659e991414008f62 100644
+--- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_scalar_pairwise_shift.inc
++++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_scalar_pairwise_shift.inc
+@@ -241,7 +241,7 @@
+     // destination xmm, so a full 128-bit Movdqu store delivers
+     // Vd[15:0]=result and Vd[127:16]=0.
+     if (args.is_fp16) {
+-      as_.Vcvtps2ph(xmm_a, xmm_a, int8_t{0});
++      as_.Vcvtps2ph(xmm_a, xmm_a, int8_t{4});
+       as_.Movdqu({.base = Assembler::rbp, .disp = dst_off}, xmm_a);
+     } else {
+       as_.Pxor(xmm_b, xmm_b);
+diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_scalar_three_same.inc b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_scalar_three_same.inc
+index 6d932d4bb2114f6a1bf96e2105fe8f04d986c3bd..1af5466f8d0c9e2ba1547a51ca94959a5ac195a2 100644
+--- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_scalar_three_same.inc
++++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_scalar_three_same.inc
+@@ -1837,7 +1837,7 @@
+       // word lanes 4..7 are 0 (auto-zero).  Full 128-bit Movdqu then writes
+       // Vd[15:0] = FP16 result with Vd[127:16] = 0.
+       if (args.is_fp16) {
+-        as_.Vcvtps2ph(xmm_a, xmm_a, int8_t{0});
++        as_.Vcvtps2ph(xmm_a, xmm_a, int8_t{4});
+         as_.Movdqu({.base = Assembler::rbp, .disp = dst_off}, xmm_a);
+       } else {
+         // Zero Vd above the lane, then write the scalar result at lane 0.
+@@ -2072,7 +2072,7 @@
+       // word lanes 1..3 are 0x0000.  Full 128-bit Movdqu writes Vd[15:0] =
+       // FP16 result with Vd[127:16] = 0.
+       if (args.is_fp16) {
+-        as_.Vcvtps2ph(xmm_m, xmm_m, int8_t{0});
++        as_.Vcvtps2ph(xmm_m, xmm_m, int8_t{4});
+         as_.Movdqu({.base = Assembler::rbp, .disp = dst_off}, xmm_m);
+       } else {
+         // Zero Vd above the result lane, then write the scalar lane 0.
+@@ -2175,7 +2175,7 @@
+     // result, not an FP-width mask), which auto-zeroes upper 64 bits of dst
+     // xmm; full Movdqu then writes Vd[15:0]=FP16 result, Vd[127:16]=0.
+     if (args.is_fp16) {
+-      as_.Vcvtps2ph(xmm_input_unord, xmm_input_unord, int8_t{0});
++      as_.Vcvtps2ph(xmm_input_unord, xmm_input_unord, int8_t{4});
+       as_.Movdqu({.base = Assembler::rbp, .disp = dst_off}, xmm_input_unord);
+     } else {
+       as_.Pxor(xmm_two, xmm_two);
+diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_three_same.inc b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_three_same.inc
+index f05781f886819a7fda7f720426cb6ff953f440cc..8c4f901cc2c68370b85abfb2dafe0561567047ec 100644
+--- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_three_same.inc
++++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_three_same.inc
+@@ -1508,7 +1508,7 @@
+           as_.Movq(xm, {.base = Assembler::rbp, .disp = vm_off});
+           as_.Vcvtph2ps(xm, xm);
+           fp_op(xn, xm);
+-          as_.Vcvtps2ph(xn, xn, int8_t{0});
++          as_.Vcvtps2ph(xn, xn, int8_t{4});
+           // Vcvtps2ph auto-zeroes upper 64 bits.
+           as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xn);
+         } else {
+@@ -1528,8 +1528,8 @@
+           as_.Vcvtph2ps(xm_hi, xm_hi);
+           fp_op(xn, xm);
+           fp_op(xn_hi, xm_hi);
+-          as_.Vcvtps2ph(xn, xn, int8_t{0});
+-          as_.Vcvtps2ph(xn_hi, xn_hi, int8_t{0});
++          as_.Vcvtps2ph(xn, xn, int8_t{4});
++          as_.Vcvtps2ph(xn_hi, xn_hi, int8_t{4});
+           as_.Pslldq(xn_hi, int8_t{8});
+           as_.Por(xn, xn_hi);
+           as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xn);
+@@ -1585,7 +1585,7 @@
+           as_.Vcvtph2ps(xm, xm);
+           as_.Subps(xn, xm);
+           as_.Pand(xn, mask);
+-          as_.Vcvtps2ph(xn, xn, int8_t{0});
++          as_.Vcvtps2ph(xn, xn, int8_t{4});
+           // Vcvtps2ph auto-zeroes the upper 64 bits.
+           as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xn);
+         } else {
+@@ -1607,8 +1607,8 @@
+           as_.Subps(xn_hi, xm_hi);
+           as_.Pand(xn, mask);
+           as_.Pand(xn_hi, mask);
+-          as_.Vcvtps2ph(xn, xn, int8_t{0});
+-          as_.Vcvtps2ph(xn_hi, xn_hi, int8_t{0});
++          as_.Vcvtps2ph(xn, xn, int8_t{4});
++          as_.Vcvtps2ph(xn_hi, xn_hi, int8_t{4});
+           as_.Pslldq(xn_hi, int8_t{8});
+           as_.Por(xn, xn_hi);
+           as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xn);
+@@ -1898,7 +1898,7 @@
+             as_.Movdqa(xn, t_mask_a);
+           }
+           if (is_max) as_.Pxor(xn, sign_mask);
+-          as_.Vcvtps2ph(xn, xn, int8_t{0});
++          as_.Vcvtps2ph(xn, xn, int8_t{4});
+           // Vcvtps2ph auto-zeroes upper 64 bits.
+           as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xn);
+           return;
+@@ -1983,8 +1983,8 @@
+           as_.Movdqa(xn_hi, t_mask_a);
+         }
+         if (is_max) { as_.Pxor(xn, sign_mask); as_.Pxor(xn_hi, sign_mask); }
+-        as_.Vcvtps2ph(xn, xn, int8_t{0});
+-        as_.Vcvtps2ph(xn_hi, xn_hi, int8_t{0});
++        as_.Vcvtps2ph(xn, xn, int8_t{4});
++        as_.Vcvtps2ph(xn_hi, xn_hi, int8_t{4});
+         as_.Pslldq(xn_hi, int8_t{8});
+         as_.Por(xn, xn_hi);
+         as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xn);
+@@ -2092,7 +2092,7 @@
+             as_.Movq(xm, {.base = Assembler::rbp, .disp = vm_off});
+             as_.Vcvtph2ps(xm, xm);
+             emit_pass();
+-            as_.Vcvtps2ph(xiu, xiu, int8_t{0});
++            as_.Vcvtps2ph(xiu, xiu, int8_t{4});
+             // Vcvtps2ph auto-zeroes upper 64 bits.
+             as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xiu);
+           } else {
+@@ -2103,7 +2103,7 @@
+             as_.Movq(xm, {.base = Assembler::rbp, .disp = vm_off});
+             as_.Vcvtph2ps(xm, xm);
+             emit_pass();
+-            as_.Vcvtps2ph(xlo, xiu, int8_t{0});
++            as_.Vcvtps2ph(xlo, xiu, int8_t{4});
+             // xlo holds 4 FP16 lanes in low 64 (lanes 0..3 of result).
+ 
+             as_.Movdqu(xn, {.base = Assembler::rbp, .disp = vn_off});
+@@ -2113,7 +2113,7 @@
+             as_.Psrldq(xm, int8_t{8});
+             as_.Vcvtph2ps(xm, xm);
+             emit_pass();
+-            as_.Vcvtps2ph(xiu, xiu, int8_t{0});
++            as_.Vcvtps2ph(xiu, xiu, int8_t{4});
+             // xiu holds 4 FP16 lanes in low 64 (lanes 4..7 of result).
+ 
+             as_.Pslldq(xiu, int8_t{8});
+@@ -2295,7 +2295,7 @@
+             as_.Movq(xd_f32, {.base = Assembler::rbp, .disp = vd_off});
+             as_.Vcvtph2ps(xd_f32, xd_f32);
+             emit_quad();
+-            as_.Vcvtps2ph(xres, xres, int8_t{0});
++            as_.Vcvtps2ph(xres, xres, int8_t{4});
+             // Vcvtps2ph auto-zeroes upper 64 bits.
+             as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xres);
+           } else {
+@@ -2310,7 +2310,7 @@
+             as_.Movq(xd_f32, {.base = Assembler::rbp, .disp = vd_off});
+             as_.Vcvtph2ps(xd_f32, xd_f32);
+             emit_quad();
+-            as_.Vcvtps2ph(xlo, xres, int8_t{0});
++            as_.Vcvtps2ph(xlo, xres, int8_t{4});
+             // xlo: 4 FP16 lanes in low 64 (lanes 0..3 of result).
+ 
+             as_.Movdqu(xn_f32, {.base = Assembler::rbp, .disp = vn_off});
+@@ -2323,7 +2323,7 @@
+             as_.Psrldq(xd_f32, int8_t{8});
+             as_.Vcvtph2ps(xd_f32, xd_f32);
+             emit_quad();
+-            as_.Vcvtps2ph(xres, xres, int8_t{0});
++            as_.Vcvtps2ph(xres, xres, int8_t{4});
+             // xres: 4 FP16 lanes in low 64 (lanes 4..7 of result).
+ 
+             as_.Pslldq(xres, int8_t{8});
+@@ -2495,7 +2495,7 @@
+             as_.Movq(xm, {.base = Assembler::rbp, .disp = vm_off});
+             as_.Vcvtph2ps(xm, xm);
+             emit_pass();
+-            as_.Vcvtps2ph(xmul, xmul, int8_t{0});
++            as_.Vcvtps2ph(xmul, xmul, int8_t{4});
+             // Vcvtps2ph auto-zeroes upper 64 bits.
+             as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xmul);
+           } else {
+@@ -2506,7 +2506,7 @@
+             as_.Movq(xm, {.base = Assembler::rbp, .disp = vm_off});
+             as_.Vcvtph2ps(xm, xm);
+             emit_pass();
+-            as_.Vcvtps2ph(xlo, xmul, int8_t{0});
++            as_.Vcvtps2ph(xlo, xmul, int8_t{4});
+             // xlo has 4 FP16 lanes in low 64 bits.
+ 
+             as_.Movdqu(xn, {.base = Assembler::rbp, .disp = vn_off});
+@@ -2516,7 +2516,7 @@
+             as_.Psrldq(xm, int8_t{8});
+             as_.Vcvtph2ps(xm, xm);
+             emit_pass();
+-            as_.Vcvtps2ph(xmul, xmul, int8_t{0});
++            as_.Vcvtps2ph(xmul, xmul, int8_t{4});
+             // xmul has 4 FP16 lanes in low 64 bits.
+ 
+             as_.Pslldq(xmul, int8_t{8});
+@@ -5666,20 +5666,20 @@
+           as_.Vcvtph2ps(xhi, xhi);
+           as_.Haddps(xlo, xhi);
+           if (!args.q) {
+-            as_.Vcvtps2ph(xlo, xlo, int8_t{0});
++            as_.Vcvtps2ph(xlo, xlo, int8_t{4});
+             // Vcvtps2ph already zeroes the upper 64 bits; no MaskLow64 needed.
+             as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xlo);
+             return;
+           }
+           // .8H: stash lanes 0..3, then fold Vm's two halves into lanes 4..7.
+-          as_.Vcvtps2ph(xacc, xlo, int8_t{0});
++          as_.Vcvtps2ph(xacc, xlo, int8_t{4});
+           as_.Movq(xlo, {.base = Assembler::rbp, .disp = vm_off});
+           as_.Vcvtph2ps(xlo, xlo);
+           as_.Movdqu(xhi, {.base = Assembler::rbp, .disp = vm_off});
+           as_.Psrldq(xhi, int8_t{8});
+           as_.Vcvtph2ps(xhi, xhi);
+           as_.Haddps(xlo, xhi);
+-          as_.Vcvtps2ph(xlo, xlo, int8_t{0});
++          as_.Vcvtps2ph(xlo, xlo, int8_t{4});
+           as_.Pslldq(xlo, int8_t{8});
+           as_.Por(xacc, xlo);
+           as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xacc);
+diff --git a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_two_reg_misc.inc b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_two_reg_misc.inc
+index 9b4487479eb14a683c19bf93b9d14620ec12e9ac..f26dde53763bf1b1533e4c9982d77c703c76baec 100644
+--- a/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_two_reg_misc.inc
++++ b/cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator_simd_two_reg_misc.inc
+@@ -378,7 +378,7 @@
+           // FP32 -> FP16 narrow (4 lanes) via F16C, round-to-nearest-even
+           // (imm8=0). Result in low 64, upper zeroed.
+           if (!host_platform::kHasF16C) { success_ = false; return; }
+-          as_.Vcvtps2ph(xn, xn, int8_t{0});
++          as_.Vcvtps2ph(xn, xn, int8_t{4});
+         } else {
+           success_ = false;
+           return;
+@@ -2393,7 +2393,7 @@
+             as_.Movq(xlo, {.base = Assembler::rbp, .disp = vn_off});
+             as_.Vcvtph2ps(xlo, xlo);
+             as_.Sqrtps(xlo, xlo);
+-            as_.Vcvtps2ph(xlo, xlo, int8_t{0});
++            as_.Vcvtps2ph(xlo, xlo, int8_t{4});
+             // Vcvtps2ph already zeroes the upper 64 bits of xlo.
+             as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xlo);
+           } else {
+@@ -2411,8 +2411,8 @@
+             as_.Sqrtps(xlo, xlo);
+             as_.Sqrtps(xhi, xhi);
+             // Narrow each back to 4 FP16 in the low 64 bits.
+-            as_.Vcvtps2ph(xlo, xlo, int8_t{0});
+-            as_.Vcvtps2ph(xhi, xhi, int8_t{0});
++            as_.Vcvtps2ph(xlo, xlo, int8_t{4});
++            as_.Vcvtps2ph(xhi, xhi, int8_t{4});
+             // Shift high result into the upper 64 bits and OR with low.
+             as_.Pslldq(xhi, int8_t{8});
+             as_.Por(xlo, xhi);
+@@ -2989,7 +2989,7 @@
+           // lanes into the low 64 bits, so the scalar result is at byte 0;
+           // shifting left then right by 14 bytes keeps those two bytes and
+           // zeroes the upper 112 bits of Hd.
+-          as_.Vcvtps2ph(xn, xn, int8_t{0});
++          as_.Vcvtps2ph(xn, xn, int8_t{4});
+           as_.Pslldq(xn, int8_t{14});
+           as_.Psrldq(xn, int8_t{14});
+         } else {

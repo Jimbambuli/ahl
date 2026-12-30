@@ -14,6 +14,13 @@ clip() { sh activity broadcast -a $P.CLIP -p $P --es "$@" >> $O/broadcast.txt 2>
 bwait() { await $2 grep -qE "$1" $O/broker.log; }
 paste() { timeout 5 wl-paste "$@" 2>&1; }
 alive() { kill -0 $BW 2>/dev/null && timeout 20 $T/own/bin/ahl sandbox am cmd cmd activity get-current-user 2>/dev/null | grep -qx 0; }
+# more descriptors of the user's programs under way than the session's soft limit of open files: the kernel lets a process under that limit send none (200 and 100 here, no other program feels it)
+python3 -I -c '
+import array, socket
+f = open("/dev/null"); a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+a.sendmsg([b"x"], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [f.fileno()] * 200))])
+print("sent", flush=True); input()' < <(sleep 60) > $O/underway.txt 2>&1 & UW=$!
+await 10 grep -q sent $O/underway.txt; (ulimit -Sn 100; sh package path $P) > $O/underway-path.txt 2>&1; kill $UW
 sh activity broadcast -a $P.LIMITS -p $P --es step names > $O/names.txt 2>&1; waitfor 'HELLO limits names done' 60
 clip file break$T1.png; waitfor "HELLO clip set file break" 10; sleep 3
 clip file hang.txt; waitfor 'HELLO clip set file hang.txt' 10; sleep 1; T0=$(date +%s)
@@ -39,6 +46,7 @@ step orphan; world_pids '^/system/bin/sleep 9871$' > $O/orphan.txt; sh activity 
 await 25 world_none '^/system/bin/sleep 9871$'; world_pids '^/system/bin/sleep 9871$' > $O/orphan-left.txt
 bwait "system zygote: AOSP's zygote of uid $(uidof $P) ended: no process of its app left" 5
 world_stop; kill $(world_pids '^/system/bin/sleep 9871$') 2> /dev/null
+chk "a shell command while 200 descriptors are under way, more than its session's limit of open files (100): $(tail -1 $O/underway-path.txt | cut -c1-60)" "grep -q sent $O/underway.txt && grep -q '^package:/data/app/' $O/underway-path.txt"
 chk "a title of 60000 bytes: the desktop's connection stands" "grep -q 'HELLO limits title' $L $WL/*.log && ! grep -q \"compositor's connection broke\|Data too big\" $L"
 chk "service names no service can have are not noted, others at most 4096 times ($(grep -c 'may not find limits.name' $O/broker.log))" \
   "grep -q 'HELLO limits names done' $L $WL/*.log && ! grep -q 'may not find long' $O/broker.log && [ \$(grep -c 'may not find limits.name' $O/broker.log) -lt 4097 ] && grep -q 'may not find limits.name1\$' $O/broker.log"

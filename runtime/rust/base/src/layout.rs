@@ -15,8 +15,8 @@ pub struct Layout {
     pub home: PathBuf,
     /// installed packages (Android's /data/app)
     pub reg: PathBuf,
-    /// apps/PKG/: an app's data: ce/, de/, prof/, root/ (its /data), gpu/ (its render server's shader cache); system and shared-uid packages are in a group's
-    /// directory (apps/sys/pkg/PKG, apps/uid-UID/PKG)
+    /// apps/PKG/: an app's data: ce/, de/, prof/, root/ (its /data), gpu/ (its render server's shader cache). root/ and gpu/ of the system's
+    /// packages are in apps/sys/, those of a shared user id in apps/uid-UID/
     pub apps: PathBuf,
     /// broker/: the Android world's /data (system/: the system services' state)
     pub sys: PathBuf,

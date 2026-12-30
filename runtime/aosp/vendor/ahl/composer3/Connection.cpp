@@ -131,6 +131,8 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
     } else if (!strcmp(iface, wp_color_representation_manager_v1_interface.name)) {
         st->colorReps = static_cast<wp_color_representation_manager_v1*>(bind(&wp_color_representation_manager_v1_interface, 1));
         wp_color_representation_manager_v1_add_listener(st->colorReps, &kColorReps, st);
+    } else if (!strcmp(iface, wp_linux_drm_syncobj_manager_v1_interface.name)) {
+        st->syncManager = static_cast<wp_linux_drm_syncobj_manager_v1*>(bind(&wp_linux_drm_syncobj_manager_v1_interface, 1));
     } else if (!strcmp(iface, wp_alpha_modifier_v1_interface.name)) {
         st->alphaModifier = static_cast<wp_alpha_modifier_v1*>(bind(&wp_alpha_modifier_v1_interface, 1));
     } else if (!strcmp(iface, wp_presentation_interface.name)) {
@@ -245,7 +247,7 @@ void State::loop() {
                 if (t->awaitsSize == 0 || now - t->awaitsSize < kToldWithinNs) continue;
                 ALOGW("hwc3-wayland: task %d: not at its restored size in %" PRId64 " ms", id, (now - t->awaitsSize) / 1000000);
                 t->resizing = false;
-                configureFirst(t.get(), t->configureSerial);
+                configureFirst(t.get(), t->configures.back().serial);
                 commitFirst(t.get());
             }
             for (auto& [id, t] : tasks) {   // not told in time: no window (no makeshift one), a loud error
@@ -297,6 +299,8 @@ void State::loop() {
                 if (timesNow(nowNs()) != times && display != nullptr) display->refresh();
                 timeout = std::min(timeout, kFastLookNs);
             }
+            if (turnsCost.since != 0) tellTurns(nowNs());   // (the windows may have stopped drawing)
+            if (turnsCost.since != 0) timeout = std::min(timeout, turnsCost.since + turnsToldEvery - nowNs() + 1000000);
         }
         bool behind;
         {
@@ -407,6 +411,7 @@ bool State::connect() {
         s.dpy = nullptr;
         return false;
     }
+    s.openSync();
     if (s.dataDevices != nullptr && s.seat != nullptr) {   // the clipboard (State::selectionOffer)
         s.dataDevice = wl_data_device_manager_get_data_device(s.dataDevices, s.seat);
         wl_data_device_add_listener(s.dataDevice, &kDataDevice, &s);

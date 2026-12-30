@@ -77,6 +77,12 @@
     <!-- No two minutes without sounds of notifications after BOOT_COMPLETED (NotificationAttentionHelper's StrategyAvalanche): they are for a
          device's boot, the world starts with an app many times a day. The cooldown of each app stays -->
     <integer name="config_notifAvalancheTimeoutMillis">0</integer>
+    <!-- When the device counts as idle for JobScheduler (DeviceIdlenessTracker; ART Service's background dexopt waits for it) while it is on
+         mains power: a minute after its display went off or its last app was closed (ahl.DesktopIdle). The desktop has waited itself before it
+         finds its user away, and many suspend the machine 10 minutes later; without an app the world ends after 5: AOSP's 31 minutes never
+         pass. No window for the alarm, which is for a sleeping phone's batches. On battery AOSP's value stays -->
+    <integer name="config_jobSchedulerInactivityIdleThresholdOnStablePower">60000</integer>
+    <integer name="config_jobSchedulerIdleWindowSlop">0</integer>
     <!-- overlays ThemeManagerService removes: those AHL made itself before Android 17 -->
     <string-array name="theming_legacy_overlays">
         <item>android|neutral</item>

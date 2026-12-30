@@ -2,7 +2,7 @@
 # From build: TREE, LOGD, PARTS (",a,b," or empty: all), KEEP_GOING. A part's file has group, order, files, perhaps limit and slow, and part(), which calls guard,
 # open_part and failed.
 # The parts run in AHL_SMOKE_GROUPS (default 3, one slot each) groups at the same time, each part with a private runtime directory, compositor socket, bus and output
-# directory; groups share the tree and the dexopt image (read only). The assignment balances the part durations; group 0 runs alone after the others.
+# directory; groups share the tree and the dexopt image (read only). A group takes the next part no other has taken: they end together; group 0 runs alone after the others.
 FAILED_PARTS=()
 
 smoke() {
@@ -43,7 +43,7 @@ mine() {   # PART-FILE: it is asked for and one of this group (AHL_SMOKE_GROUP)
   [ -z "$PARTS" ] || wanted $part || return 1
   [ $SGROUPS != 1 ] || return 0
   if [ $group = 0 ] || [ $AHL_SMOKE_GROUP = 0 ]; then [ $group = $AHL_SMOKE_GROUP ]; return; fi
-  [ $(( (group - 1) % SGROUPS + 1 )) = $AHL_SMOKE_GROUP ]
+  mkdir $LOGD/smoke-taken/$part 2> /dev/null   # a fixed share left one group idle for up to 18 min of a run (r345)
 }
 parts_in_order() { local f; for f in $R/tests/smoke/parts/*.part; do echo "$(part_field $f order) $f"; done | sort -n | cut -d' ' -f2; }
 smoke_parts() {   # every part of one group, in the order of the parts' files
@@ -56,7 +56,7 @@ smoke_parts() {   # every part of one group, in the order of the parts' files
 }
 smoke_groups() {
   local g t=$(date +%s) all=$(seq $SGROUPS)
-  rm -f $LOGD/stalled
+  rm -f $LOGD/stalled; [ ! -e $LOGD/smoke-taken ] || rmtree $LOGD/smoke-taken > /dev/null; mkdir $LOGD/smoke-taken
   guarded_groups "smoke groups" $all
   guarded_groups "smoke group 0" 0
   for g in 0 $all; do cat $LOGD/smoke-group$g.out; done

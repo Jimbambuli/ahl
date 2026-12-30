@@ -19,7 +19,7 @@ usage: appdrive.py OUTDIR APPLOG HOOKS FAKEIN RESOURCECLASS ACTION...
   scale:F[=>LOGPATTERN]    the desktop's display scale becomes F (kscreen-doctor, as its display settings)
   edge:N[,STEPS,MS]        the window's right edge (2 px right of its client area) dragged N to the right in STEPS steps MS apart
   resize:W,H[=>LOGPATTERN] the desktop resizes the app's newest window to a client area of W x H (KWin scripting)
-  move:X,Y                 the desktop moves the app's newest window: its frame's top left to X, Y (KWin scripting)
+  move:X,Y                 the desktop moves the app's newest window: its frame's top left to X, Y (KWin scripting); PASS if it stays there
   minimize:0|1             the desktop minimises (1) or shows the app's windows again
   maximize:0|1             the desktop maximises (1) or restores the app's windows
   fullscreen:0|1           the desktop makes the app's windows fullscreen (1, as its window menu) or not
@@ -95,6 +95,23 @@ def geometry(rc=None):
                 return [tuple(float(v) for v in p[i + 1:i + 5]) for i in range(0, len(p) - 4, 5)]
         time.sleep(0.05)
     return []
+def moved(x, y):   # the app's newest window's frame put at X, Y, or that of the next one once KWin has it: whether it stays there
+    # KWin places a new window, then puts it there again when the app has answered its first configure: a move before that is undone, and made again here
+    tag = "AHLMOVE%d" % (nscript[0] + 1)
+    kwin_js('const x = %d, y = %d, there = w => Math.abs(w.frameGeometry.x - x) <= 1 && Math.abs(w.frameGeometry.y - y) <= 1;\n'
+            'function put(w) {\n  const set = () => { const f = w.frameGeometry; if (!there(w)) w.frameGeometry = {x: x, y: y, width: f.width, height: f.height}; };\n'
+            '  const t = new QTimer(); t.singleShot = true; t.interval = 1000;\n'
+            '  t.timeout.connect(() => { w.frameGeometryChanged.disconnect(set); '
+            'callDBus("io.github.jimbambuli.ahl.drive", "/drive", "io.github.jimbambuli.ahl.Drive", "geo", "%s|" + (there(w) ? "there" : "elsewhere")); });\n'
+            '  set(); w.frameGeometryChanged.connect(set); t.start();\n}\n'
+            'const l = workspace.windowList().filter(w => ours(w, "%s"));\n'
+            'function added(w) { if (ours(w, "%s")) { workspace.windowAdded.disconnect(added); put(w); } }\n'
+            'if (l.length) put(l[l.length - 1]); else workspace.windowAdded.connect(added);' % (x, y, tag, RC, RC))
+    for _ in range(300):
+        m = re.search(tag + r"\|(\w+)", open(MON, errors="replace").read())
+        if m: return m.group(1) == "there"
+        time.sleep(0.05)
+    return False
 def color_at(hexc):   # the middle of what shows RRGGBB in a screenshot (within 5 s), in the desktop's logical pixels, or None
     from PIL import Image, ImageChops, ImageFilter
     want = tuple(int(hexc[i:i + 2], 16) for i in (0, 2, 4)); p = "%s/shot-color.png" % O; box = None
@@ -151,7 +168,7 @@ def main():
     time.sleep(0.3)
     for a in sys.argv[6:]:
         kind, _, arg = a.partition(":")
-        arg, _, pat = arg.partition("=>") if kind in ("click", "dclick", "type", "notify-click", "tap", "tapxy", "scroll", "scale", "resize", "close", "fullscreen", "clickcolor", "fake", "output", "dragin", "dragcolor", "tdragcolor") else (arg, "", "")
+        arg, _, pat = arg.partition("=>") if kind in ("click", "dclick", "edge", "type", "notify-click", "tap", "tapxy", "scroll", "scale", "resize", "close", "fullscreen", "clickcolor", "fake", "output", "dragin", "dragcolor", "tdragcolor") else (arg, "", "")
         since = log_len()
         if kind == "app":
             RC, LOG = arg, os.path.join(os.path.dirname(LOG), arg + ".log")
@@ -176,12 +193,36 @@ def main():
                 for k in range(1, 9): cmd += ["tmove", "0", str(c1[0] + (c2[0] - c1[0]) * k / 8), str(c1[1] + (c2[1] - c1[1]) * k / 8), "tframe", "sleep", "80"]
                 subprocess.run(cmd + ["sleep", "300", "tup", "0", "tframe", "sleep", "300"])
             step(a, bool(c1 and c2) and (not pat or wait_log(pat, since, 10.0)))
-        elif kind == "edge":   # N[,STEPS,MS]: the window's right edge dragged by N logical pixels, in STEPS steps MS apart (30, 25)
+        elif kind == "edge":   # N[,STEPS,MS]: the window's right edge dragged by N logical pixels, in STEPS steps MS apart (30, 25); with a pattern the next step comes once the log
+            # has a line of it for the step before (5 s at most, "missed" then; the first steps, before the compositor's drag begins, have none)
             v = [int(x) for x in arg.split(",")]; n = v[0]; steps, ms = (v[1], v[2]) if len(v) > 2 else (30, 25); geo = geometry()
             if geo:
                 gx, gy, gw, gh = geo[-1]; cmd = [FAKEIN, "abs", str(gx + gw + 2), str(gy + gh / 2), "sleep", "200", "btn", "272", "1", "sleep", "100"]
-                for i in range(1, steps + 1): cmd += ["abs", str(gx + gw + 2 + n * i / steps), str(gy + gh / 2), "sleep", str(ms)]
-                subprocess.run(cmd + ["btn", "272", "0", "sleep", "300"])
+                sent, seen = ["%s/edge-%s-%%d" % (O, w) for w in ("sent", "seen")]
+                for i in range(1, steps + 1):
+                    for f in (sent % i, seen % i):
+                        if os.path.exists(f): os.remove(f)
+                    cmd += ["abs", str(gx + gw + 2 + n * i / steps), str(gy + gh / 2)] + (["mark", sent % i, "until", seen % i, "6000"] if pat else ["sleep", str(ms)])
+                drag = subprocess.Popen(cmd + ["btn", "272", "0", "sleep", "300"])
+                if pat:
+                    got = before = missed = 0; rest = b""; trace = open(O + "/edge.txt", "w")
+                    with open(LOG, "rb") as f:
+                        f.seek(since)
+                        for i in range(1, steps + 1):
+                            while not os.path.exists(sent % i) and drag.poll() is None: time.sleep(0.002)
+                            end = time.time() + (5 if got else 0.1)
+                            while got == before and time.time() < end:
+                                *lines, rest = (rest + f.read()).split(b"\n"); lines = [l.decode(errors="replace") for l in lines]; lines = [l for l in lines if re.search(pat, l)]; got += len(lines)
+                                for l in lines: print("line", l, file=trace)
+                                time.sleep(0.002)
+                            missed += got == before and got > 0; before = got
+                            print("step %d at %.3f, %d lines" % (i, time.time() % 60, got), file=trace)
+                            open(seen % i, "w").close()
+                    print("EDGE %d steps, %d lines, missed %d" % (steps, got, missed), flush=True)
+                drag.wait()
+                if not pat:   # let go at once: the width it settles at
+                    time.sleep(1); after = geometry()
+                    print("EDGE width %d by %d: %d" % (gw, n, after[-1][2] if after else -1), flush=True)
             step(a, bool(geo))
         elif kind == "dclick":   # double click (DocumentsUI with a mouse: a click selects, a double click opens)
             p = target(arg)
@@ -199,9 +240,8 @@ def main():
             step(a, not pat or wait_log(pat, since))
         elif kind == "move":   # X,Y: the frame's top left in logical pixels
             x, y = [int(v) for v in arg.split(",")]
-            kwin_js('const l = workspace.windowList().filter(w => ours(w, "%s")); const w = l[l.length - 1]; '
-                    'if (w) { const f = w.frameGeometry; w.frameGeometry = {x: %d, y: %d, width: f.width, height: f.height}; }' % (RC, x, y))
-            step(a, bool(geometry()))
+            # AHL says "shown" once it has sent the first frame: KWin has the window only when it has worked that off
+            step(a, moved(x, y))
         elif kind == "minimize":
             kwin_js('for (const w of workspace.windowList()) if (ours(w, "%s")) { w.minimized = %s; if (!w.minimized) workspace.activeWindow = w; }' % (RC, "true" if arg == "1" else "false"))
             step(a, True)

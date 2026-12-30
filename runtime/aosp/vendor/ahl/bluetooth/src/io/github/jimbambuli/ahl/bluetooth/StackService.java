@@ -328,7 +328,9 @@ public class StackService extends Service implements Helper.Listener {
         endDiscovery(true);
         mSessionTransport = -1;
         startService(new Intent(this, PowerObserver.class));
-        if (!mBluetoothAdapter.disable(true)) Log.e(TAG, "BluetoothManagerService did not take the switch-off");
+        if (mBluetoothAdapter.disable(true)) return;
+        Log.e(TAG, "BluetoothManagerService did not take the switch-off");
+        mLeaving = false;   // asked again with the adapter's next change
     }
 
     private void deviceChanged(Protocol.Device now) {

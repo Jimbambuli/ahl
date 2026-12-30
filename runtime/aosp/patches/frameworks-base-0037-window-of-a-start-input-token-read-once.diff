@@ -1,0 +1,24 @@
+The window of a startInput token is forgotten when it was read
+
+mImeTargetWindowMap has the window of each startInput token, until the input
+method answers with the token. Its entries were never removed: the keys are
+weak, but the state of the window in ImeVisibilityStateComputer, whose map has
+the window as its weak key, holds the window's last token. So the two maps hold
+each other's keys, and the windows of all apps that ever had the input stay. The
+binder of such a window keeps the RPC session of its process, which has
+descriptors, also after the process ended.
+
+An input method answers once for each token. A fault of AOSP's own.
+
+diff --git a/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java b/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
+--- a/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
++++ b/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
+@@ -2923,7 +2923,7 @@
+         if (Flags.optimizeImeInputTargetUpdate()) {
+             return;
+         }
+-        final IBinder targetWindowToken = mImeTargetWindowMap.get(startInputToken);
++        final IBinder targetWindowToken = mImeTargetWindowMap.remove(startInputToken);
+         if (targetWindowToken != null) {
+             mWindowManagerInternal.updateImeTargetWindow(targetWindowToken);
+         }

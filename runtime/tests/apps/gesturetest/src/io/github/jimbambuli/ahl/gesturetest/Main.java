@@ -88,13 +88,19 @@ public final class Main extends Activity {
             });
         }
 
+        /** The two fingers' distance in the first sample of the event: an app that draws late gets several in one, of which a ScaleGestureDetector sees the last. */
+        private static double first(MotionEvent e) {
+            return e.getHistorySize() == 0 ? Math.hypot(e.getX(1) - e.getX(0), e.getY(1) - e.getY(0))
+                    : Math.hypot(e.getHistoricalX(1, 0) - e.getHistoricalX(0, 0), e.getHistoricalY(1, 0) - e.getHistoricalY(0, 0));
+        }
         @Override public boolean onTouchEvent(MotionEvent e) {
             int action = e.getActionMasked();
             if (e.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) pointer(true);
             if (action == MotionEvent.ACTION_DOWN) { scrolled = false; a0 = Double.NaN; }
             InputDevice d = e.getDevice();
             log("touch " + MotionEvent.actionToString(e.getAction()) + " n " + e.getPointerCount() + " " + source(e) + where(e) + " meta 0x" + Integer.toHexString(e.getMetaState())
-                    + " flags 0x" + Integer.toHexString(e.getFlags()) + tool(e) + String.format(java.util.Locale.ROOT, " major %.1f minor %.1f size %.3f pressure %.2f", e.getTouchMajor(), e.getTouchMinor(), e.getSize(), e.getPressure()) + " dev " + (d != null ? d.getName().replace(' ', '_') : "-") + " t " + e.getEventTimeNanos());
+                    + " flags 0x" + Integer.toHexString(e.getFlags()) + tool(e) + String.format(java.util.Locale.ROOT, " major %.1f minor %.1f size %.3f pressure %.2f", e.getTouchMajor(), e.getTouchMinor(), e.getSize(), e.getPressure()) + " dev " + (d != null ? d.getName().replace(' ', '_') : "-") + " t " + e.getEventTimeNanos()
+                    + (e.getPointerCount() == 2 ? String.format(java.util.Locale.ROOT, " first span %.1f", first(e)) : ""));
             if (e.getPointerCount() == 2 && (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP)) {
                 double dx = e.getX(1) - e.getX(0), dy = e.getY(1) - e.getY(0);
                 double a = Math.toDegrees(Math.atan2(dy, dx)), s = Math.hypot(dx, dy);

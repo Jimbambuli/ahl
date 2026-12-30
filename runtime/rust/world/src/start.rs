@@ -4,14 +4,16 @@ use crate::broker::{self, Preparation};
 use crate::desktop::{self, Desktop};
 use crate::events::{Child, Events};
 use crate::folders::Folders;
+use crate::graphics;
 use crate::linker::{self, Real};
 use crate::props::{self, Props};
-use crate::{data, filter, log, log_line, relink, starter, webview_address, MountPoints, Paths};
+use crate::{data, log, log_line, relink, starter, webview_address, MountPoints, Paths};
 use base::dir::Dir;
 use base::{About, Failed, Result};
 use rustix::io::{fcntl_setfd, FdFlags};
 use rustix::net::sockopt::set_socket_passcred;
-use sandbox::render::Server;
+use sandbox::filter;
+use sandbox::render::{Of, Server};
 use std::ffi::OsString;
 use std::fs::File;
 use std::os::fd::{AsRawFd, OwnedFd};
@@ -95,7 +97,9 @@ pub fn world(p: &Paths, numbers: broker::Numbers) -> Result<()> {
     let mut session: Session = webview_address()?.into_iter().map(|a| ("AHL_WEBVIEW_ADDRESS", a.into())).collect();
     let mut desktop = Desktop::ask(p, &session)?;
     let venus = p.v.join("venus");
-    let gpu = Server::start(&p.w, venus.clone(), &p.w.at.home.join("venus-cache/venus"))?;
+    session.extend(graphics::choose(p, &events)?);
+    let card = session.iter().find(|(n, _)| *n == sandbox::gpu::CARD).and_then(|(_, c)| c.to_str()).filter(|c| !c.is_empty()).map(String::from);
+    let gpu = Server::start_on(&p.w, venus.clone(), &p.w.at.home.join("venus-cache/venus"), Of::Other, card.as_deref())?;
 
     let mut mounts = MountPoints::default();
     root(p, &mut mounts)?;
@@ -653,12 +657,12 @@ fn dropped(path: &Path) -> Result<()> {
 /// MediaProvider opens with O_NOFOLLOW.
 fn product(p: &Paths, starter: Option<&Path>) -> Result<()> {
     let (from, to) = (Path::new("/system/product"), p.public("product"));
-    for d in ["", "etc", "etc/permissions", "priv-app"] {
+    for d in ["", "etc", "etc/default-permissions", "etc/permissions", "priv-app"] {
         std::fs::create_dir_all(to.join(d)).about(d)?;
         let Ok(entries) = std::fs::read_dir(from.join(d)) else { continue };
         for e in entries.flatten() {
             let below = Path::new(d).join(e.file_name());
-            if !["etc", "etc/permissions", "priv-app"].iter().any(|own| below == Path::new(own)) {
+            if !["etc", "etc/default-permissions", "etc/permissions", "priv-app"].iter().any(|own| below == Path::new(own)) {
                 relink(&from.join(&below), &to.join(&below))?;
             }
         }
@@ -673,7 +677,10 @@ fn product(p: &Paths, starter: Option<&Path>) -> Result<()> {
     use rustix::fs::{utimensat, AtFlags, Timespec, Timestamps, CWD};
     let time = Timespec { tv_sec: time.mtime(), tv_nsec: time.mtime_nsec() as _ };
     utimensat(CWD, &own, &Timestamps { last_access: time, last_modification: time }, AtFlags::empty()).about(own.display())?;
-    std::fs::copy(p.w.broker.join("etc/permissions").join(name), to.join("etc/permissions").join(name)).map(|_| ()).about(name)
+    for f in [Path::new("etc/permissions").join(name), "etc/default-permissions/default-permissions-ahl-settings.xml".into()] {
+        std::fs::copy(p.w.broker.join(&f), to.join(&f)).about(f.display())?;
+    }
+    Ok(())
 }
 
 /// /product as an app's sandbox mounts it: what is a link into the system's is mounted there, so that its canonical path is below /product.
@@ -703,14 +710,18 @@ fn shared(p: &Paths, folders: &Folders) -> Result<Session> {
         std::fs::create_dir_all(&d).about(d.display())?;
         Ok(d)
     };
-    Ok(vec![
+    let mut session = vec![
         // shown (ANDROID=DESKTOP:...); all there are
         ("AHL_FOLDERS", folders.list("/storage/emulated/0/", true)),
         ("AHL_DESKTOP_DIRS", folders.list("", false)),
         ("AHL_STORAGE", view("fuse")?.join("sock").into()),
         ("AHL_READER", view("reader")?.join("sock").into()),
         ("AHL_READER_COPIES", view("copies")?.into()),
-    ])
+    ];
+    if appnet::wanted() {
+        session.push(("AHL_APPNET", view("appnet")?.join("sock").into()));
+    }
+    Ok(session)
 }
 
 fn reader(p: &Paths, session: &[(&'static str, OsString)]) -> Result<Child> {

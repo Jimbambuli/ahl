@@ -3,7 +3,7 @@
 # configuration with the world's real paths, as the linker checks namespaces at the realpath), composer3, the broker's natives.
 DEPS="aosp"
 LUNCH=$(source $R/components/aosp.sh; echo $LUNCH)   # the product of the tree $X: every m in the tree has the same environment (aosp_env)
-WORLD_ROOT=/app/ahl/device   # where the world's sandbox has this (broker/host.sh)
+WORLD_ROOT=/app/ahl/device   # where the world's sandbox has this (rust/host/src/world.rs)
 HWC3=$A_OUT/soong/.intermediates/device/generic/goldfish/hals/hwc3/android.hardware.graphics.composer3-service.ranchu/android_vendor_$A_VARIANT/android.hardware.graphics.composer3-service.ranchu
 keytext() {
   echo "lunch $LUNCH"; echo "root $WORLD_ROOT"
@@ -14,8 +14,8 @@ keytext() {
     data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/audio_effects_config.xml \
     data/ahl_health.xml data/primary_audio_policy_configuration.xml data/seccomp \
     broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/uinput_device.c \
-    broker/jni/ahlpath.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c \
-    broker/jni/initsock_device.c broker/jni/preload_test.c data/ahl_resolv.rc broker/jni/hostname_device.c \
+    broker/jni/ahlpath.c broker/jni/appzygote_device.c broker/jni/appnet.h broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c \
+    broker/jni/ids_device.c broker/jni/initsock_device.c broker/jni/preload_test.c data/ahl_resolv.rc broker/jni/hostname_device.c \
     aosp/vendor/ahl/appconfig tests/cts/adbd
 }
 build() {

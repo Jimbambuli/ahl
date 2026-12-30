@@ -72,6 +72,15 @@ final class AppConfig {
         finally { Binder.restoreCallingIdentity(id); }
     }
     static synchronized void forget(String pkg) { if (all().keySet().removeIf(k -> k.startsWith(pkg + " "))) save(); }
+    /** The packages for which key has value. */
+    static synchronized java.util.List<String> having(String key, String value) {
+        java.util.List<String> r = new java.util.ArrayList<>();
+        for (Map.Entry<String, String> e : all().entrySet()) if (e.getKey().endsWith(" " + key) && e.getValue().equals(value)) r.add(e.getKey().substring(0, e.getKey().indexOf(' ')));
+        return r;
+    }
+    private static boolean inet(android.content.pm.ApplicationInfo a) {
+        return SystemServices.ctx.getPackageManager().checkPermission(android.Manifest.permission.INTERNET, a.packageName) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
     private static void save() {
         if (all == null) { D.warn("broker: " + FILE + " not written: it could not be read"); return; }
         StringBuilder sb = new StringBuilder();
@@ -134,6 +143,29 @@ final class AppConfig {
         if ("1".equals(x.getString("boot"))) x.putString("background", "always");
         else if (x.containsKey("background") && !x.containsKey("boot")) x.putString("boot", !"always".equals(x.getString("background")) ? null : boot() ? "1" : "0");
     }
+    private static final String CT_LISTS = "https://www.gstatic.com/android/certificate_transparency/";
+    /** Android's daily list of certificate logs (Certificate Transparency), before phase 1000 and with each change: CertificateTransparencyService follows its flag at once. Off, it deletes the list too, so that Conscrypt checks nothing
+     *  with an old one. The choice is kept here: Android may reset its flags after crashes. */
+    static void certificateList() {
+        String space = "network_security", flag = "CertificateTransparencyLogList__service_enabled";
+        try {
+            if ("off".equals(get(STARTER, "ctlist"))) SystemServices.call("android.provider.DeviceConfig", "setProperty", new Class<?>[] {String.class, String.class, String.class, boolean.class}, space, flag, "false", false);
+            else SystemServices.call("android.provider.DeviceConfig", "deleteProperty", new Class<?>[] {String.class, String.class}, space, flag);
+        } catch (Throwable e) { throw new IllegalStateException("DeviceConfig: " + e, e); }
+    }
+    /** ... on again, it is asked for now, as by the service's alarm: that one is inexact, and with no other such alarm it comes up to 18 hours later */
+    private static void certificateListNow() {
+        SystemServices.ctx.sendBroadcastAsUser(new android.content.Intent(android.os.ConfigUpdate.ACTION_UPDATE_CT_LOGS).setPackage(SystemServices.ctx.getPackageName()), android.os.UserHandle.SYSTEM);
+    }
+    /** ... what it had asked DownloadManager for is not tried again */
+    private static void noCertificateList() {
+        android.app.DownloadManager d = SystemServices.ctx.getSystemService(android.app.DownloadManager.class);
+        try (android.database.Cursor c = d.query(new android.app.DownloadManager.Query())) {
+            while (c != null && c.moveToNext())
+                if (String.valueOf(c.getString(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_URI))).startsWith(CT_LISTS)) d.remove(c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_ID)));
+        } catch (RuntimeException e) { D.warn("broker: downloads of the list of certificate logs: " + e); }
+    }
+
     /** The starter's «Verbose logs» for the broker (D.verbose) and the native services (ahl.logs); at the world's start also AHL_LOGS=verbose, until the setting changes. */
     static void logs(boolean start) {
         D.verbose = "verbose".equals(get(STARTER, "logs")) || start && "verbose".equals(System.getenv("AHL_LOGS"));
@@ -145,11 +177,13 @@ final class AppConfig {
         if (!ok) switch (key) {
             case "mouse": ok = v.equals("0") || v.equals("1"); break;
             case "gestures": ok = v.equals("0"); break;
+            case "computer": ok = v.equals("1"); break;   // may reach the computer's own services at localhost (AppNet)
             case "debug": ok = v.equals("debug") || v.equals("full"); break;
             case "size": ok = v.matches("[1-9]\\d{1,3}(\\.\\d{1,2})?x[1-9]\\d{1,3}(\\.\\d{1,2})?"); break;
             case "fullscreen": ok = v.equals("1"); break;
             case "gamemode": ok = v.matches("[234]"); break;   // GameManager's: performance, battery, custom
             case "vsync": ok = v.equals("fast"); break;
+            case "card": ok = v.matches("[!-~]{1,80}") && !pkg.equals(STARTER); break;   // (an id of Cards.all)
             case "overlay": ok = v.equals("1"); break;
             case "overlayshows": ok = !v.isEmpty() && Meter.ALL.containsAll(java.util.List.of(v.split(","))); break;
             case "fps": ok = v.matches("[2-9]|[1-9]\\d"); break;
@@ -162,8 +196,8 @@ final class AppConfig {
             case "background": ok = BACKGROUND.contains(v) && pkg.equals(STARTER); break;
             case "boot": ok = v.matches("[01]") && pkg.equals(STARTER); break;
             case "downloads": case "documents": case "pictures": case "music": case "videos": case "splash": ok = v.equals("off") && pkg.equals(STARTER); break;
-            case "tray": ok = v.equals("off") && pkg.equals(STARTER); break;
-            case "reserve": ok = (v.equals("on") || v.equals("off")) && pkg.equals(STARTER); break;
+            case "tray": case "ctlist": ok = v.equals("off") && pkg.equals(STARTER); break;
+            case "reserve": case "wake": ok = (v.equals("on") || v.equals("off")) && pkg.equals(STARTER); break;
             case "updates": ok = v.matches("daily|weekly|monthly") && pkg.equals(STARTER); break;
             case "logs": ok = v.equals("verbose") && pkg.equals(STARTER); break;
             default: ok = false;
@@ -237,17 +271,27 @@ final class AppConfig {
 
     /** A file the desktop's drag or selection names, to read. A web page may have written the name: nothing of AHL's own data, of the system's processes or of the world's paths, and only a regular file */
     static android.os.ParcelFileDescriptor desktopFile(String path) throws java.io.IOException {
-        String home = System.getenv("AHL_HOME");
         Path p = Paths.get(path).toAbsolutePath().normalize();
-        for (String no : new String[] {home, new java.io.File(home).getCanonicalPath(), "/data", "/storage", "/mnt/user", "/proc", "/sys", "/dev"})
-            if (p.startsWith(no)) throw new IOException("not a file of the desktop's");
+        ofDesktop(p);
         java.io.FileDescriptor fd = null;
         try {
             fd = android.system.Os.open(p.toString(), android.system.OsConstants.O_RDONLY | android.system.OsConstants.O_NONBLOCK | android.system.OsConstants.O_CLOEXEC, 0);
             if (!android.system.OsConstants.S_ISREG(android.system.Os.fstat(fd).st_mode)) throw new IOException("no regular file");
-            return android.os.ParcelFileDescriptor.dup(fd);
+            android.os.ParcelFileDescriptor r = android.os.ParcelFileDescriptor.dup(fd);
+            boolean ours = true;
+            // where a link led (/sdcard): the kernel's name of it, as realpath() here names the desktop's shared folders below /storage (jni/ahlpath.c)
+            try { ofDesktop(Paths.get(android.system.Os.readlink("/proc/self/fd/" + r.getFd()))); ours = false; }
+            finally { if (ours) r.close(); }
+            return r;
         } catch (android.system.ErrnoException e) { throw new IOException(e.getMessage(), e);
         } finally { if (fd != null) try { android.system.Os.close(fd); } catch (android.system.ErrnoException e) { } }
+    }
+
+    private static void ofDesktop(Path p) throws java.io.IOException {
+        String home = System.getenv("AHL_HOME"), outside = System.getenv("AHL_OUTSIDE");
+        for (String no : new String[] {home, new java.io.File(home).getCanonicalPath(), outside, new java.io.File(outside).getCanonicalPath(),
+                "/data", "/storage", "/mnt/user", "/proc", "/sys", "/dev"})
+            if (p.startsWith(no)) throw new IOException("not a file of the desktop's");
     }
 
     static void forgetDocument(android.net.Uri u) {
@@ -325,15 +369,17 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "vsync", "overlay", "overlayshows", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "updates", "logs", "tray"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "vsync", "card", "overlay", "overlayshows", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "updates", "logs", "tray", "ctlist"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     r.putBoolean("mouse_touch", mouseAsTouch(pkg));   // ("mouse": the user's choice)
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
+                    if (AppNet.on() && inet(a)) r.putString("computer", "1".equals(get(pkg, "computer")) ? "1" : "0");   // (absent: no choice to make)
                     if (pkg.equals(STARTER)) r.putString("autostart", Autostart.state());
                     if (pkg.equals(STARTER)) r.putString("boot", boot() ? "1" : "0");
                     if (pkg.equals(STARTER)) r.putBoolean("tray_there", DesktopTray.there());
                     if (pkg.equals(STARTER)) r.putString("reserve", Reserve.on() ? "on" : "off");   // (the default is the machine's)
+                    if (pkg.equals(STARTER) && DesktopAlarm.there()) r.putString("wake", DesktopAlarm.on() ? "on" : "off");   // (absent: nothing here can wake the computer)
                     if (pkg.equals(STARTER)) r.putString("data_dir", System.getenv("AHL_HOME"));
                     if (pkg.equals(STARTER)) {
                         java.util.Map<String, String> shown = DesktopFolders.shown(), desktop = DesktopFolders.desktop();
@@ -356,9 +402,17 @@ final class AppConfig {
                         if (method.equals("put")) put(pkg, n, x.getString(n)); else if (x.getString(n) != null) ONCE.put(pkg + " " + n, x.getString(n));
                     }
                     if (method.equals("put") && x.containsKey("size")) DesktopTasks.sizeSet(pkg);
+                    if (x.containsKey("computer")) { AppNet.allowed(); return null; }   // holds at once, for the next connection
                     if (x.containsKey("logs")) { logs(false); return null; }
                     if (x.containsKey("tray")) { DesktopTray.settings(); return null; }
                     if (x.containsKey("updates")) { update("due"); return null; }
+                    if (x.containsKey("ctlist")) {
+                        certificateList();
+                        // (the service follows its flag on a thread of its own)
+                        com.android.internal.os.BackgroundThread.getHandler().postDelayed(x.getString("ctlist") != null ? AppConfig::noCertificateList : AppConfig::certificateListNow, 2_000);
+                        return null;
+                    }
+                    if (x.containsKey("wake")) { DesktopAlarm.later(); return null; }
                     if (x.containsKey("reserve")) { Reserve.later(); return null; }
                     // the app's next window takes them
                     if (x.containsKey("fullscreen") || x.containsKey("remember") || x.containsKey("place")) {
@@ -415,6 +469,8 @@ final class AppConfig {
                     if (!pkg.equals(STARTER)) throw new IllegalArgumentException("save " + pkg);
                     DesktopSave.save(x);
                     return null;
+                case "cards":
+                    return Cards.all(a);
                 case "game":
                     return GameModes.call(SystemServices.ctx, pkg, x);
                 case "perf":

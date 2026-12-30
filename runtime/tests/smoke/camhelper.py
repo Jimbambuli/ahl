@@ -2,7 +2,7 @@
 """The camera HAL's side of its helper's socket (ahl_camera.h): camhelper.py OUTDIR COMMAND..., COMMAND's standard input is the helper's end
 (tests/smoke/camhelper.sh). Prints "NAME: RESULT" per step; a frame of each camera in OUTDIR/NAME.jpg.
 --none in OUTDIR's place: whether the helper names no device within 3 s (tests/smoke/cam.sh, without PipeWire)."""
-import os, select, socket, struct, subprocess, sys, time
+import json, os, select, socket, struct, subprocess, sys, time
 
 M = struct.Struct('<IiIIIIIIIIQ32s')   # ahl_camera_msg
 ADDED, MODE, READY, REMOVED, FRAME, DONE, START, QUEUE, STOP = 1, 2, 3, 4, 5, 6, 16, 17, 18
@@ -64,6 +64,18 @@ def start(device, mode=None, buffers=4, short=0):
     return fd, size
 
 
+def steady(device, at=0):
+    """until a frame of DEVICE came at the camera's pace, 15 a second: its next one is some time off. After a start the test camera sends those it is late with at once;
+    GStreamer's sink crashes when its stream ends while it sends one, stays there in its fault handler and holds up all of PipeWire (pipewiresink 1.6.12)"""
+    while until(lambda: frames[device], 5):
+        index, n, now = frames[device].pop(0)
+        request(QUEUE, device, index)
+        if at and now - at > 40 * 10**6:
+            return
+        at = now
+    raise TimeoutError('no steady frames')
+
+
 def stream(device, count):
     """the last of COUNT frames"""
     fd, size = start(device)
@@ -79,6 +91,7 @@ def stream(device, count):
         late = time.monotonic_ns() - at
         jpeg = os.pread(fd, n, index * size)
         request(QUEUE, device, index)
+    steady(device, at)
     request(STOP, device)
     os.close(fd)
     if answer(device) or n > size or not 0 <= late < 10**9:
@@ -119,6 +132,9 @@ def busy():
     answer(0)
     start(1)
     r = answer(1)
+    for i in range(4):
+        request(QUEUE, 0, i)
+    steady(0)
     request(STOP, 0)
     answer(0)
     return r
@@ -136,6 +152,24 @@ def wrong():
     request(QUEUE, 77, 1)
     request(STOP, 2**32 - 1)
     return 'goes on' if stream(0, 2)[0] else 'no frames'
+
+
+def failed():
+    """a stream that fails while its camera stays: the helper's node is destroyed from outside, the device goes and comes and streams again"""
+    start(0)
+    if answer(0):
+        return 'not started'
+    for i in range(4):
+        request(QUEUE, 0, i)
+    steady(0)
+    props = lambda o: (o.get('info') or {}).get('props') or {}
+    nodes = [o['id'] for o in json.loads(subprocess.check_output(['pw-dump'])) if props(o).get('media.class') == 'Stream/Input/Video']
+    if len(nodes) != 1:
+        return f'{len(nodes)} streams'
+    subprocess.check_call(['pw-cli', 'destroy', str(nodes[0])], stdout=subprocess.DEVNULL)
+    gone = until(lambda: 0 not in devices, 10)
+    come = until(lambda: 0 in devices and devices[0]['ready'], 10)
+    return f"{'gone' if gone else 'stays'}, {'come' if come else 'not come'}, {'streams' if come and stream(0, 3)[0] else 'no frames'}"
 
 
 def again():
@@ -159,7 +193,7 @@ for device in [d for d in sorted(devices) if d != 1]:
     if jpeg:
         with open(f'{out}/{name}.jpg', 'wb') as f:
             f.write(jpeg)
-for step in sees, refused, busy, stopped, wrong, again:
+for step in sees, refused, busy, wrong, failed, stopped, again:   # (stopped ends a stream at any moment, see steady: PipeWire starts anew after it)
     try:
         say(step.__name__, step())
     except (OSError, EOFError, StopIteration, KeyError) as e:

@@ -101,6 +101,8 @@ fn start(p: &Paths, all: &mut Preparation) -> Result<Child> {
     preload.push(&all.classes.0);
     all.mounts.add("/dev/__properties__", &view);
     all.mounts.add("/data/app", &p.w.at.reg.canonicalize().about("/data/app")?);
+    // (CertificateTransparencyService makes a link to its list by the canonical path, and the apps follow it)
+    all.mounts.add("/data/misc/keychain", &p.w.real.join("keychain"));
     let mut path = OsString::new();
     if p.w.tree.join("bin").is_dir() {
         path.push(p.w.tree.join("bin"));
@@ -130,6 +132,8 @@ fn start(p: &Paths, all: &mut Preparation) -> Result<Child> {
     classes.push(&all.classes.1);
     c.arg(classes).args(["/system/bin", "ahl.D", "broker"]).arg(p.w.at.run.join("sock"));
 
+    // (of one that crashed: whether this one serves is told by it)
+    let _ = std::fs::remove_file(p.w.at.run.join("sock/shell.sock"));
     let create = |f: &Path| File::create(f).about(f.display());
     dup2(create(&p.v.join("marker"))?, &mut all.numbers.marker).about("the marker")?;
     let alive = create(&p.w.at.run.join("alive.lock"))?;
@@ -159,6 +163,18 @@ fn end(p: &Paths, mut broker: Child, all: Preparation) -> Result<()> {
     if let Some(reason) = power.strip_prefix("reboot,ahl-") {
         std::fs::write(p.w.at.run.join("restart"), format!("{reason}\n")).about("restart")?;
         log_line!("sys.powerctl: {power}");
+    }
+    // its Watchdog has ended it (ahl.SystemServices): the next world, as init starts zygote again
+    let hung = std::fs::remove_file(p.w.at.run.join("hung")).is_ok();
+    if hung && broker.ended().is_some() {
+        std::fs::write(p.w.at.run.join("restart"), "watchdog\n").about("restart")?;
+        log("the Android services did not answer any more: the world starts anew");
+    }
+    // ... or it crashed, though it served: its end in order takes the socket away
+    let crashed = broker.ended().is_some_and(|e| e.status != 0) && p.w.at.run.join("sock/shell.sock").exists();
+    if crashed && !hung && power.is_empty() {
+        std::fs::write(p.w.at.run.join("restart"), "crash\n").about("restart")?;
+        log("the Android services crashed: the world starts anew");
     }
     let five = || Instant::now() + Duration::from_secs(5);
     // the broker gets SIGTERM, as init sends its services, and 5 s

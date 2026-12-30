@@ -53,7 +53,9 @@ run a-scan2 $P2 scan,3000,scanstop; since > $O/a-scan2.txt
 run a-scanpi $P scanpi,3000,pistop; since > $O/a-scanpi.txt
 s0=$(fakecalls StopDiscovery); sleep 1; c state; grep '^state ' $FL | tail -1 > $O/a-state-after-scans.txt
 # scan_timeout_millis (set by .bt4, the shell may not write it): a filterless scan turns opportunistic and BlueZ's discovery ends; a filtered one goes on
-INSTALL_ARGS=-g install_apks $B/bt4.apk; run a-timeout-set ${P}4 timeout3000; since > $O/a-timeout-set.txt
+# (a package that joins its uid gives it other groups: PermissionManagerService ends the Bluetooth app, ActivityManagerService starts it again within a second)
+t0=$(bt $P | wc -l); INSTALL_ARGS=-g install_apks $B/bt4.apk; run a-timeout-set ${P}4 timeout3000; since > $O/a-timeout-set.txt
+remark $P $t0; step timeout-back 'recv STATE_CHANGED 11 12' 20
 mark $P; start a-timeout $P/$P.Main --es url scanall,6000,scanstop; step timeout-started 'BT scan started without a filter'
 sleep 1.5; c state; grep '^state ' $FL | tail -1 > $O/a-timeout-before.txt
 sleep 3; c state; grep '^state ' $FL | tail -1 > $O/a-timeout-after.txt; step timeout-done 'BT done scanstop' 10
@@ -108,7 +110,7 @@ ra1=$(grep -c ' RegisterAdvertisement' $FL); c set $HCI $AD Roles "['central', '
 mark $P; start a-server $P/$P.Main --es url server; step server-added 'BT server added 0 true'; c state; grep '^state ' $FL | tail -1 > $O/a-server-state.txt
 c link $LE true; step server-connected 'BT server state C0:00:00:00:00:01 2'
 for x in read desc write command offset notify; do c central $x; sleep 0.4; done; step server-sent 'BT server sent 0'
-n0=$N0; c central slow; step server-slow 'BT server slow'; mark $P2; run a-serverother $P2 serverother 30; mark $P; remark $P $n0; for i in $(seq 80); do grep -q 'central slow' $FL && break; sleep 0.1; done; sleep 0.5
+n0=$N0; c central slow; step server-slow 'BT server slow'; mark $P2; run a-serverother $P2 serverother 30; since > $O/a-serverother.txt; mark $P; remark $P $n0; for i in $(seq 80); do grep -q 'central slow' $FL && break; sleep 0.1; done; sleep 0.5
 c central unsubscribe; step server-unsubscribed 'BT server config true \[0, 0\]'
 c link $LE false; step server-disconnected 'BT server state C0:00:00:00:00:01 0'; since > $O/a-server.txt
 sc0=$(grep -c " Connect ${LE#$HCI}" $FL); mark $P; run a-serverconnect $P serverconnect; step server-own 'BT server state C0:00:00:00:00:01 2'; sc1=$(grep -c " Connect ${LE#$HCI}" $FL)
@@ -276,11 +278,13 @@ chk "an RFCOMM server by a service's UUID: BlueZ has its profile (record, a chan
 chk "... closed by the app: the profile is unregistered at BlueZ" "stepped srv-closed && grep -q '^state .* profiles 0 ' $O/a-srv-after.txt"
 chk "advertising: BlueZ has the app's advertisement (connectable, the service, the manufacturer data, the adapter's name), and has it no more when the app stops" "stepped adv-started && grep -q 'BT adv supported true' $O/a-adv.txt && grep -q \"advertisement .*'Includes', \['local-name'\].*'ManufacturerData', {4660: \[7, 8\]}.*'ServiceUUIDs', \['0000180d-0000-1000-8000-00805f9b34fb'\].*'Type', 'peripheral'\" $O/fake-a.log && grep -q '^state .* adverts 1 ' $O/a-adv-state.txt && grep -q '^state .* adverts 0 ' $O/a-advstop-state.txt"
 chk "an advertising set with a duration: started, new data registered at BlueZ while it runs, ended by BlueZ after the duration (disabled), stopped" "grep -q 'BT advset started 0 tx .* set true' $O/a-advset.txt && grep -q 'BT advset data 0' $O/a-advset.txt && grep -q \"advertisement .*'ServiceData', {'0000180d-0000-1000-8000-00805f9b34fb': \[5\]}.*'Timeout', 2\" $O/fake-a.log && grep -q 'BT advset enabled false 0' $O/a-advset.txt && grep -q '^advertisement released' $O/fake-a.log && stepped advset-stopped && grep -q '^state .* adverts 0 ' $O/a-advset-state.txt"
+chk "... two changes at once: each is answered" "[ \$(grep -c 'BT advset data 0' $O/a-advset.txt) = 2 ]"
 chk "an adapter without the role peripheral: no advertising for an app (the failure callback), BlueZ is not asked" "grep -q 'BT adv supported false' $O/a-noadv.txt && stepped noadv && [ $ra1 = $ra0 ]"
 chk "a GATT server: the app's service is registered at BlueZ (the characteristic's flags; the client configuration is BlueZ's own)" "stepped server-added && grep -q 'BT server true true' \$S && grep -q \"application .*'UUID': '$OWN', 'Primary': True.*'Flags': \['read', 'write', 'notify'\], 'NotifyAcquired': False.*'UUID': '00002901-\" $O/fake-a.log && ! grep -q \"application .*00002902-\" $O/fake-a.log && grep -q '^state .* apps 1 ' $O/a-server-state.txt"
 chk "... a central connects; its reads of the characteristic and a descriptor and its writes are answered by the app, an error of the app is the central's" "stepped server-connected && grep -q 'BT server read C0:00:00:00:00:01 true offset 0' \$S && grep -q \"central read b'value'\" $O/fake-a.log && grep -q \"central desc b'text'\" $O/fake-a.log && grep -q 'BT server write ping response true' \$S && grep -q 'central write ok' $O/fake-a.log && grep -q 'BT server write push ' \$S && grep -q 'central offset .*InvalidOffset' $O/fake-a.log"
 chk "... its subscription is the write of the app's configuration descriptor, the app's notification reaches it, and so its unsubscribing; it disconnects" "grep -q 'BT server config true \[1, 0\]' \$S && grep -q 'central notified \[42\]' $O/fake-a.log && stepped server-sent && stepped server-unsubscribed && stepped server-disconnected"
 chk "... a read is answered and a subscriber notified by the app whose service it is, not by another app's server" "stepped server-slow && grep -q \"central slow b'value'\" $O/fake-a.log && ! grep -q \"b'other'\|central notified \[66\]\" $O/fake-a.log"
+chk "... a server opened later hears of the device that is connected already" "grep -q 'BT other server state C0:00:00:00:00:01 2' $O/a-serverother.txt"
 chk "... the server connects to a device itself: BlueZ connects for the world, the server has the device; it cancels: BlueZ disconnects" "grep -q 'BT server connect true' $O/a-steps-server.txt && stepped server-own && [ $sc1 = $((sc0 + 1)) ] && stepped server-own-gone && [ $sd1 = $((sd0 + 1)) ]"
 chk "... closed by the app: the service is unregistered at BlueZ" "grep -q '^state .* apps 0 ' $O/a-serverclose-state.txt"
 chk "an app with an advertisement, a GATT service and a server socket ends: all three are unregistered at BlueZ, by the helper, which lives on" "stepped all-adv && stepped all-server && stepped all-srv && grep -q '^state .* adverts 1 profiles 1 apps 1 ' $O/a-all-state.txt && grep -q '^state .* adverts 0 profiles 0 apps 0 ' $O/a-all-after.txt && [ \$(grep -c . $O/a-all-unregistered.txt) = 3 ] && [ $g1 = $g0 ]"

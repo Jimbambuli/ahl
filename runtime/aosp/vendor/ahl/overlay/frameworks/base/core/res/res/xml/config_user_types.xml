@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android has one user here, the desktop's: an app's sandbox holds user 0's data only, so in a profile every app and
+     provider would fail at its first file and be started again and again. As on a device without them, no profile can be made
+     (UserTypeFactory). config_multiuserMaximumUsers, 1, refuses the other users, but not one for a shop's demonstration. -->
+<user-types>
+    <full-type name="android.os.usertype.full.DEMO" enabled="0" />
+    <profile-type name="android.os.usertype.profile.MANAGED" enabled="0" />
+    <profile-type name="android.os.usertype.profile.CLONE" enabled="0" />
+    <profile-type name="android.os.usertype.profile.COMMUNAL" enabled="0" />
+    <profile-type name="android.os.usertype.profile.PRIVATE" enabled="0" />
+    <profile-type name="android.os.usertype.profile.SUPERVISING" enabled="0" />
+</user-types>

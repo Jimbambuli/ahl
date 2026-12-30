@@ -33,7 +33,9 @@ SK=$(mktemp -d /tmp/ahl-sm.XXXXXX); BO=(--die-with-parent --as-pid-1 --unshare-p
 await 5 eval "pgrep -P $S1 && pgrep -P $S2" > /dev/null; python3 -I $O/sm/gone.py $SK/s & sleep 0.5
 ( cd $O/sm; exec timeout 20 $SM $SK/s 10123 $O/sm/mnt a.b --into $S1 $(pgrep -P $S1) -- --cache $O/sm/gpu $O/sm/cache $(pgrep -P $S2) --own a.b ) > $O/sm/gone.txt 2>&1; echo "rc $?" >> $O/sm/gone.txt
 kill $S1 $S2; sleep 1; for p in $(pgrep -x storagemount); do [ "$(readlink /proc/$p/cwd)" != $O/sm ] || { echo $p; kill -KILL $p; }; done > $O/sm/left.txt; rm -r $SK
-WORLD_MAX_S=500 world_start
+threshold() { sed "s/^ro.ahl.reserve.memory_mb=.*/ro.ahl.reserve.memory_mb=$1/" $T/device/system/product/etc/build.prop > $2; }
+threshold 1 $O/any.prop   # one is kept here whatever memory the machine has, a phone's too
+WORLD_MAX_S=500 world_start --ro-bind $O/any.prop /app/ahl/device/system/product/etc/build.prop
 install_apks $B/hello.apk $B/isoapp.apk $B/isoapp2.apk $B/isoshare.apk $B/isoaside.apk
 BL=$O/broker.log; said() { [ $(grep -cE "$1" $BL) -gt ${2:-0} ]; }; count() { grep -cE "$1" $BL; }
 MADE="its zygote's socket"; ENDED="the neutral sandbox n[0-9]+ ended"
@@ -65,6 +67,9 @@ run $A2 --es step away --ei port $PORT --es abstract $ABS > /dev/null 2>&1; awai
 run $A --es step away --ei port $PORT --es abstract $ABS > /dev/null 2>&1; await 30 eval "said_by $A 'done away' | grep -q ."
 said_by $A2 'away' > $O/away-none.txt; said_by $A 'away' > $O/away-inet.txt
 NET="$(readlink /proc/self/ns/net) $(readlink /proc/$(up $(apps $A))/ns/net) $(readlink /proc/$(up $(apps $A2))/ns/net)"
+# --- how many files each may have open, soft and hard, by which the kernel also counts descriptors under way
+files() { awk '/^Max open files/ { print $4, $5 }' /proc/$1/limits; }
+FA=$(files $(apps $A)) FB=$(files $BP); echo "app $FA, broker $FB, this session's hard limit $(ulimit -Hn)" > $O/files.txt
 # --- orphans, signals
 run $A2 --es step orphans > /dev/null 2>&1; await 40 eval "said_by $A2 'done orphans' | grep -q ."; said_by $A2 'orphans' > $O/orphans.txt; AFTER=$(up $(apps $A2))
 # --- a sandbox that is an app's, once more: another's data into it
@@ -117,7 +122,7 @@ await 60 have; timeout 60 $T/own/bin/ahl sandbox am config put $ST reserve off >
 await 40 said "$ENDED: none is kept" $E; OFF=$?; sleep 6; have; NONE=$?; sh activity force-stop $P; sleep 12; sh activity start-activity -W -n $P/.Main > $O/start-off.txt 2>&1
 world_stop; kill $MACHINE; cp $BL $O/broker-1.log
 # --- a machine below the threshold of memory: none by itself, one by the user's choice, none again once that is taken back
-sed 's/^ro.ahl.reserve.memory_mb=.*/ro.ahl.reserve.memory_mb=100000000/' $T/device/system/product/etc/build.prop > $O/build.prop; grep -c 'memory_mb=100000000' $O/build.prop > $O/small.txt
+threshold 100000000 $O/build.prop; grep -c 'memory_mb=100000000' $O/build.prop > $O/small.txt
 conf() { timeout 60 $T/own/bin/ahl sandbox am config put $ST "$@" >> $O/small.txt 2>&1; }
 WORLD_MAX_S=200 world_start --ro-bind $O/build.prop /app/ahl/device/system/product/etc/build.prop
 install_apks $B/hello.apk; sh activity start-activity -W -n $P/.Main > $O/start-small.txt 2>&1; sleep 12; have && SMALL=one || SMALL=none
@@ -125,15 +130,23 @@ conf reserve on; await 20 have && CHOSEN=one || CHOSEN=none; Z=$KP1
 conf reserve; await 20 eval "[ ! -d /proc/${Z:-self} ]" && BACK=none || BACK=one
 world_stop
 
+[ "$(ulimit -Hn)" != unlimited ] && [ $(ulimit -Hn) -lt 65536 ] || chk "an app may have as many files open as on a device and cannot raise it, the broker twice as many ($(cat $O/files.txt))" "[ '$FA' = '32768 32768' ] && [ '${FB% *}' = 65536 ]"
 chk "one waits, with no uid, and nothing in it but its zygote and the process that waits for the native one ($(tr -s ' \n' ' ' < $O/kept-children.txt))" "[ \$(wc -l < $O/kept-children.txt) = 1 ] && grep -q 'zygote_next-ini' $O/kept-children.txt"
 chk "nothing of any app is mounted in it" "[ \$(wc -l < $O/kept-mounts.txt) -ge 20 ] && ! grep -qE '/apps/|/data/data/|/storage/emulated|\.uid-' $O/kept-mounts.txt"
 chk "ActivityManagerService knows no process of it" "[ '$KNOWN' = 0 ]"
 chk "the next app's start takes it: $(sed 's/.*: the neutral/the neutral/' $O/taken.txt | head -1)" "grep -q '^Status: ok' $O/start-taken.txt && grep -qE '^ *10[0-9]+ +[0-9]+ +1$' $O/taken-map.txt && [ -n '$ZW' ] && [ '$ZW' = '$TAKENW' ]"
+if own_network; then
+  # (each has a network of its own; isoapp's sockets are made outside, tests/appnet.sh has the rule)
+  chk "isoapp (INTERNET): only a loopback device in its own network, every process and thread" "[ \$(grep -c ' devices' $O/away-inet.txt) -ge 6 ] && ! grep ' devices' $O/away-inet.txt | grep -qv ' devices lo\$'"
+  chk "... the machine's service and its abstract socket: refused" "grep -q '^away machine tcp e111' $O/away-inet.txt && grep -q '^away machine abstract e' $O/away-inet.txt && ! grep -q accepted $O/machine-heard.txt"
+  chk "the namespaces: three ($NET)" "set -- $NET; [ -n \"\$3\" ] && [ \$1 != \$2 ] && [ \$1 != \$3 ] && [ \$2 != \$3 ]"
+else
 chk "control: isoapp (INTERNET) sees the machine's network devices and reaches its service: $(grep -m1 ' devices' $O/away-inet.txt)" "grep -qE '^away .* devices .*(e|w)[a-z0-9]+' $O/away-inet.txt && grep -q '^away machine tcp OPEN' $O/away-inet.txt"
+fi
 chk "isoapp2 (without): only a loopback device in its own process, every other and every thread" "[ \$(grep -c ' devices' $O/away-none.txt) -ge 6 ] && ! grep ' devices' $O/away-none.txt | grep -qv ' devices lo\$'"
 chk "... it gets no namespace, no descriptor and no hold of the zygote and the others" "[ \$(grep -c ' attach ' $O/away-none.txt) -ge 2 ] && ! grep -E ' (ns|attach|join|joinpid|unshare) ' $O/away-none.txt | grep -q OPEN && ! grep ' descriptors ' $O/away-none.txt | grep -qv ' descriptors 0 '"
 chk "... and reaches neither the machine's service nor its abstract socket; its own loopback device is up" "! grep '^away machine' $O/away-none.txt | grep -q OPEN && [ \$(grep -c '^away machine' $O/away-none.txt) = 2 ] && grep -q '^away machine tcp e111' $O/away-none.txt"
-chk "the namespaces: the machine's for isoapp, another for isoapp2 ($NET)" "set -- $NET; [ \$1 = \$2 ] && [ -n \"\$3\" ] && [ \$3 != \$1 ]"
+own_network || chk "the namespaces: the machine's for isoapp, another for isoapp2 ($NET)" "set -- $NET; [ \$1 = \$2 ] && [ -n \"\$3\" ] && [ \$3 != \$1 ]"
 chk "processes whose parent ended are reaped, the app may send the first process no signal ($(cat $O/orphans.txt | head -1))" "grep -q '^orphans zombies 0 left 0 first main' $O/orphans.txt && ! grep -q '=sent' $O/orphans.txt && [ -n '$AFTER' ] && [ '$AFTER' = '$TAKEN' ]"
 chk "an app's sandbox becomes no other's: refused ($(head -1 $O/again.txt)), nothing in it changed, the app goes on" "grep -q '^rc [1-9]' $O/again.txt && grep -qi 'uid_map.*not permitted' $O/again.txt && [ '$SAME' = yes ] && grep -q '^Status: ok' $O/start-again.txt && [ '$AGAIN' = '$Z2' ]"
 chk "whoever asks the waiting zygote without an assignment, or half of one, gets nothing and ends it" "[ \$(grep -c '^ended' $O/forged.txt) = 3 ] && [ \$(grep -c '^forked 0' $O/forged.txt) = 3 ] && ! grep -q 'none waits' $O/forged.txt"

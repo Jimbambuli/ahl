@@ -4,10 +4,9 @@ In AHL each app plays through a dynamic policy mix on an output bus of its
 own. AOSP knows such outputs from cars and treats their volume and routing as
 a car's.
 
-- The volume index of such an output came from the bus, which the volume keys
-  never change. Take that of the device the engine selects.
-- A change of the engine's devices moved the client off its bus. Its mix
-  routes it, so only a change of the mix does that now.
+The volume index of such an output came from the bus, which the volume keys
+never change. Take that of the device the engine selects. (Android 17 itself
+keeps a client on its mix's bus when the engine's devices change.)
 
 If the engine itself selects a bus, as in a car, the volume is as before.
 

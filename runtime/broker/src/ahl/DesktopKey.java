@@ -85,6 +85,27 @@ final class DesktopKey {
         if (k != null && awake && !locked) k.handler.post(() -> { if (k.active()) k.unlock("the desktop is unlocked"); });
     }
 
+    private static final long UNLOCK_MS = 1_000, GONE_MS = 500;
+
+    /** The desktop is unlocked and Android's display about to wake: Android's lock goes first, so that the apps behind it, stopped in its sleep, go on in an unlocked Android as on a
+     *  device. Not with a lock of the user's own or a lost key: their prompt needs the display. Waits UNLOCK_MS at most. */
+    static void beforeWake() {
+        locked = false;
+        final DesktopKey k;
+        synchronized (DesktopKey.class) { k = instance; }
+        if (k == null) return;
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        k.handler.post(() -> { if (k.active() && k.unlock("the desktop is unlocked")) k.awaitGone(); done.countDown(); });
+        try { if (!done.await(UNLOCK_MS, TimeUnit.MILLISECONDS)) D.warn("broker: desktop key: Android's display wakes locked: not verified within " + UNLOCK_MS + " ms"); }
+        catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
+
+    /** the keyguard has told WindowManager that it is gone (its process may be ending: then it is told once it is back) */
+    private void awaitGone() {
+        android.app.KeyguardManager m = ctx.getSystemService(android.app.KeyguardManager.class);
+        for (long end = android.os.SystemClock.uptimeMillis() + GONE_MS; keyguard != null && m.isKeyguardLocked() && android.os.SystemClock.uptimeMillis() < end; ) android.os.SystemClock.sleep(2);
+    }
+
     private boolean active() {
         String[] s = salt();
         return s != null && lpu.isSecure(USER) && Long.parseLong(s[1]) == protector();
@@ -471,7 +492,6 @@ final class DesktopKey {
         try (LockscreenCredential c = old) {
             if (!lpu.verifyCredential(c, USER, 0).isMatched()) { D.warn("broker: desktop key: recovery: the code's credential does not match the screen lock"); return r; }
             lpu.userPresent(USER);
-            recover = false;
             r.arg1 = 1;
             D.log("broker: desktop key: recovery: Android unlocked with the recovery code");
             if (secret.isDone() && !secret.isCompletedExceptionally()) {
@@ -479,13 +499,14 @@ final class DesktopKey {
                 StringBuilder b = new StringBuilder();
                 for (int i = 0; i < 24; i += 4) b.append(i > 0 ? "-" : "").append(code, i, i + 4);
                 if (set(c, b.toString())) {
+                    recover = false;
                     D.log("broker: desktop key: recovery: the screen lock is a new desktop's key now (the same recovery code)");
                 } else D.warn("broker: desktop key: recovery: LockSettingsService did not set the new key");
-            } else {
-                recover = true;
-                D.log("broker: desktop key: recovery: no keyring's secret: the key stays until the keyring is back");
-            }
-        } catch (java.security.GeneralSecurityException | IOException e) { D.warn("broker: desktop key: recovery: " + e); }
+            } else D.log("broker: desktop key: recovery: no keyring's secret: the key stays until the keyring is back");
+        } catch (java.security.GeneralSecurityException | IOException e) {
+            D.warn("broker: desktop key: recovery: " + e);
+            recover = active();   // the old key is the lock still: the code is needed the next time too
+        }
         tellKeyguard(TELL_UNLOCKED);
         return r;
     }

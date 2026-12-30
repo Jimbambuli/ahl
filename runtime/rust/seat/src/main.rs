@@ -1,7 +1,7 @@
 //! ahl_seat: what the desktop's seats, its first output and its buffers have now, for what a world starts with (ahl world, ahl.DesktopDensity,
 //! ahl.DesktopBuffers): "touch" if a seat has touch; "scale N", the first output's pixels per logical pixel in 1/120 (as the composer HAL finds it);
 //! "dmabuf FOURCC MODIFIER...", the DRM format modifiers (hexadecimal) it takes for each format of an Android window. Without a compositor it says
-//! nothing. Mutter gives a seat touch only after the first touch since the session started; KWin while a touch device is there.
+//! nothing. ahl_seat card: MAJOR:MINOR of the graphics card the compositor draws with, alone. Mutter gives a seat touch only after the first touch since the session started; KWin while a touch device is there.
 
 #![forbid(unsafe_code)]
 
@@ -10,7 +10,7 @@ use std::fmt::Write;
 use std::process::ExitCode;
 use wayland_client::protocol::{wl_output, wl_registry, wl_seat};
 use wayland_client::{delegate_noop, Connection, Dispatch, QueueHandle, WEnum};
-use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1;
+use wayland_protocols::wp::linux_dmabuf::zv1::client::{zwp_linux_dmabuf_feedback_v1, zwp_linux_dmabuf_v1};
 use wayland_protocols::xdg::xdg_output::zv1::client::{zxdg_output_manager_v1, zxdg_output_v1};
 
 /// The formats of an Android window, by their DRM names.
@@ -32,8 +32,54 @@ struct Desktop {
 }
 
 fn main() -> ExitCode {
-    base::ended("ahl_seat", run())
+    let card = std::env::args_os().nth(1).is_some_and(|a| a == "card");
+    base::ended("ahl_seat", if card { run_card() } else { run() })
 }
+
+/// The compositor's card, as it tells who allocates buffers for it.
+#[derive(Default)]
+struct Compositor {
+    card: Option<u64>,
+}
+
+fn run_card() -> Result<()> {
+    let Ok(connection) = base::wayland::connect() else { return Ok(()) };
+    let mut queue = connection.new_event_queue();
+    connection.display().get_registry(&queue.handle(), ());
+    let mut compositor = Compositor::default();
+    queue.roundtrip(&mut compositor).about("the globals")?;
+    queue.roundtrip(&mut compositor).about("the compositor's card")?;
+    if let Some(card) = compositor.card {
+        println!("{}:{}", rustix::fs::major(card), rustix::fs::minor(card));
+    }
+    Ok(())
+}
+
+impl Dispatch<wl_registry::WlRegistry, ()> for Compositor {
+    fn event(_: &mut Self, r: &wl_registry::WlRegistry, e: wl_registry::Event, _: &(), _: &Connection, all: &QueueHandle<Self>) {
+        let wl_registry::Event::Global { name, interface, version } = e else { return };
+        if interface == "zwp_linux_dmabuf_v1" && version >= 4 {
+            r.bind::<zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1, _, _>(name, 4, all, ()).get_default_feedback(all, ());
+        }
+    }
+}
+
+impl Dispatch<zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1, ()> for Compositor {
+    fn event(
+        c: &mut Self,
+        _: &zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1,
+        e: zwp_linux_dmabuf_feedback_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let zwp_linux_dmabuf_feedback_v1::Event::MainDevice { device } = e {
+            c.card = device.try_into().ok().map(u64::from_ne_bytes); // (a dev_t)
+        }
+    }
+}
+
+delegate_noop!(Compositor: ignore zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1);
 
 fn run() -> Result<()> {
     let Ok(connection) = base::wayland::connect() else { return Ok(()) };

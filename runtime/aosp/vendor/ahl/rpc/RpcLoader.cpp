@@ -495,13 +495,22 @@ void rpcStopDns(JNIEnv* env, jclass, jstring path) {
     env->ReleaseStringUTFChars(path, c);
 }
 
-// a duplicate of the descriptor pid handed over while its fork record names the same process, else -1
+int32_t copyToEnd(int32_t fd, int32_t c);
+
+// a memfd with what the smaps pid handed over say now, while its fork record names the same process, else -1: libmeminfo
+// reopens it by its path /proc/self/fd/N, which the kernel refuses for that smaps (its open checks access to the process)
 int handedOverSmaps(pid_t pid) {
-    std::lock_guard<std::mutex> l(gServersMutex);
-    auto h = gSmaps.find(pid);
-    auto forked = gForkedUid.find(pid);
-    if (h == gSmaps.end() || forked == gForkedUid.end() || forked->second.start != h->second.start) return -1;
-    return fcntl(h->second.fd.get(), F_DUPFD_CLOEXEC, 0);
+    android::base::unique_fd smaps;
+    {
+        std::lock_guard<std::mutex> l(gServersMutex);
+        auto h = gSmaps.find(pid);
+        auto forked = gForkedUid.find(pid);
+        if (h == gSmaps.end() || forked == gForkedUid.end() || forked->second.start != h->second.start) return -1;
+        smaps.reset(fcntl(h->second.fd.get(), F_DUPFD_CLOEXEC, 0));
+    }
+    android::base::unique_fd copy(memfd_create("ahl-smaps", MFD_CLOEXEC));
+    if (!smaps.ok() || !copy.ok() || copyToEnd(smaps.get(), copy.get()) != 0 || lseek(copy.get(), 0, SEEK_END) <= 0) return -1;
+    return copy.release();
 }
 
 void rpcForked(JNIEnv*, jclass, jint pid, jint uid) {
@@ -921,7 +930,7 @@ struct Gate {
     size_t maxSessions;
     bool accepting = true;
     std::list<Waiting> waiting;
-    std::vector<wp<RpcSession>> sessions;
+    wp<RpcServer> rpc;
     std::list<std::chrono::steady_clock::time_point> asked;   // new sessions handed on, not made yet
 };
 std::mutex gGatesMutex;
@@ -941,23 +950,27 @@ Header headerOf(int32_t fd) {
     return n < 16 + std::min<ssize_t>(id, 32) ? Header::kPart : Header::kKnown;
 }
 
-// with gGatesMutex: how many sessions the socket has, and how many are about to be
+// Without gGatesMutex (the server may call gateSession with its own lock): how many sessions are about to be, and how many the server has.
+// Its list, not the objects alive: those of processes that ended stay as long as any service holds a binder of theirs.
 size_t sessionsOf(Gate& g) {
-    const auto old = std::chrono::steady_clock::now() - std::chrono::seconds(10);
-    while (!g.asked.empty() && g.asked.front() < old) g.asked.pop_front();   // failed before it was made
-    std::erase_if(g.sessions, [](const wp<RpcSession>& s) { return s.promote() == nullptr; });
-    return g.sessions.size() + g.asked.size();
+    size_t asked;
+    {
+        std::lock_guard<std::mutex> l(gGatesMutex);
+        const auto old = std::chrono::steady_clock::now() - std::chrono::seconds(10);
+        while (!g.asked.empty() && g.asked.front() < old) g.asked.pop_front();   // failed before it was made
+        asked = g.asked.size();
+    }
+    const sp<RpcServer> rpc = g.rpc.promote();
+    return asked + (rpc != nullptr ? rpc->listSessions().size() : 0);
 }
 
-void gateSession(const std::string& path, const wp<RpcSession>& session) {
+void gateSession(const std::string& path) {
     std::lock_guard<std::mutex> l(gGatesMutex);
     auto g = gGates.find(path);
-    if (g == gGates.end()) return;
-    if (!g->second->asked.empty()) g->second->asked.pop_front();
-    g->second->sessions.push_back(session);
+    if (g != gGates.end() && !g->second->asked.empty()) g->second->asked.pop_front();
 }
 
-// hands fd on to the socket's RpcServer
+// hands fd on to the socket's RpcServer, without gGatesMutex
 void handOn(Gate& g, int32_t fd, bool isNew) {
     if (isNew && sessionsOf(g) >= g.maxSessions) {
         LOG(ERROR) << "rpc: " << g.path << " has " << g.maxSessions << " sessions: no more";
@@ -976,6 +989,7 @@ void handOn(Gate& g, int32_t fd, bool isNew) {
     h->cmsg_type = SCM_RIGHTS;
     h->cmsg_len = CMSG_LEN(sizeof(int32_t));
     memcpy(CMSG_DATA(h), &fd, sizeof fd);
+    std::lock_guard<std::mutex> l(gGatesMutex);   // asked before the server has made it
     if (TEMP_FAILURE_RETRY(sendmsg(g.server.get(), &m, MSG_NOSIGNAL | MSG_DONTWAIT)) < 0) {
         PLOG(ERROR) << "rpc: a connection to " << g.path << " not handed on";
     } else if (isNew) {
@@ -990,6 +1004,8 @@ void gateLoop() {
         const auto now = std::chrono::steady_clock::now();
         bool full = false;
         some = false;
+        struct Ready { std::shared_ptr<Gate> gate; android::base::unique_fd fd; bool isNew; };
+        std::vector<Ready> ready;
         {
             std::lock_guard<std::mutex> l(gGatesMutex);
             for (auto& [path, g] : gGates) {
@@ -1003,11 +1019,11 @@ void gateLoop() {
                     g->waiting.push_back({std::move(c), now + kHeaderTime});
                 }
                 for (auto w = g->waiting.begin(); w != g->waiting.end();) {
-                    const bool ready = std::any_of(e, e + std::max(n, 0), [&w](const epoll_event& x) { return x.data.fd == w->fd.get(); });
-                    const Header h = ready ? headerOf(w->fd.get()) : Header::kPart;
+                    const bool told = std::any_of(e, e + std::max(n, 0), [&w](const epoll_event& x) { return x.data.fd == w->fd.get(); });
+                    const Header h = told ? headerOf(w->fd.get()) : Header::kPart;
                     if (h == Header::kPart && now < w->until) { ++w; continue; }
                     epoll_ctl(gGateEpoll, EPOLL_CTL_DEL, w->fd.get(), nullptr);
-                    if (h == Header::kNew || h == Header::kKnown) handOn(*g, w->fd.get(), h == Header::kNew);
+                    if (h == Header::kNew || h == Header::kKnown) ready.push_back({g, std::move(w->fd), h == Header::kNew});
                     w = g->waiting.erase(w);
                 }
                 some |= !g->waiting.empty();
@@ -1018,13 +1034,15 @@ void gateLoop() {
                 }
             }
         }
+        for (const Ready& c : ready) handOn(*c.gate, c.fd.get(), c.isNew);
         if (full) usleep(10000);   // no descriptor free: until another connection ends
     }
 }
 
 // path served through the gate: the bootstrap socket for its RpcServer, or -1
-android::base::unique_fd openGate(const std::string& path, size_t maxSessions) {
+android::base::unique_fd openGate(const std::string& path, size_t maxSessions, const sp<RpcServer>& rpc) {
     auto g = std::make_shared<Gate>();
+    g->rpc = rpc;
     g->path = path;
     g->maxSessions = maxSessions;
     sockaddr_un a = {};
@@ -1079,7 +1097,7 @@ jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jin
     if (app) {
         static const size_t ofUid = android::base::GetUintProperty<size_t>("ro.ahl.rpc.sessions", 128);
         static const size_t ofIsolated = android::base::GetUintProperty<size_t>("ro.ahl.rpc.sessions_isolated", 8);
-        android::base::unique_fd bootstrap = openGate(p, uid % AID_USER_OFFSET >= AID_ISOLATED_START ? ofIsolated : ofUid);
+        android::base::unique_fd bootstrap = openGate(p, uid % AID_USER_OFFSET >= AID_ISOLATED_START ? ofIsolated : ofUid, server);
         st = bootstrap.ok() ? server->setupUnixDomainSocketBootstrapServer(std::move(bootstrap)) : UNKNOWN_ERROR;
     } else {
         st = server->setupUnixDomainServer(p.c_str());
@@ -1094,7 +1112,7 @@ jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jin
     server->setMaxThreads(ahl::kConnections);   // per session: what its client connects (rpcConnect, libbinder's UDS service manager)
     server->setSupportedFileDescriptorTransportModes({RpcSession::FileDescriptorTransportMode::UNIX});
     server->setPerSessionRootObject([rootBinder, denied, uid, sandbox, sid, app, p](wp<RpcSession> weak, const void*, size_t) {
-        if (app) gateSession(p, weak);
+        if (app) gateSession(p);
         sp<RpcSession> session = weak.promote();
         pid_t pid = 0;
         uid_t peerUid = 0;
@@ -1241,6 +1259,7 @@ private:
         jthrowable e = env->ExceptionOccurred();
         if (e == nullptr) return binder::Status::ok();
         env->ExceptionClear();
+        env->PushLocalFrame(8);   // a native thread's references would stay for its life
         int32_t code = binder::Status::EX_ILLEGAL_STATE;
         if (env->IsInstanceOf(e, env->FindClass("java/lang/SecurityException"))) code = binder::Status::EX_SECURITY;
         else if (env->IsInstanceOf(e, env->FindClass("java/lang/IllegalArgumentException"))) code = binder::Status::EX_ILLEGAL_ARGUMENT;
@@ -1253,6 +1272,7 @@ private:
             msg = c;
             env->ReleaseStringUTFChars(m, c);
         }
+        env->PopLocalFrame(nullptr);
         env->DeleteLocalRef(e);
         return binder::Status::fromExceptionCode(code, String8(msg.c_str()));
     }

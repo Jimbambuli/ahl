@@ -62,6 +62,8 @@ if [ "$mode" = in ]; then
   # system's measure of every process (dumpsys meminfo: Debug.getMemoryInfo in the broker, from the descriptor of the start)
   run $A --es step smaps; wait_done $A smaps
   timeout 120 /app/ahl/own/bin/ahl sandbox am cmd dumpsys meminfo > $O/meminfo.txt 2>&1
+  # ... and its brief measure (dumpsys meminfo --oom: Debug.getPss, smaps_rollup's fields from the same descriptor)
+  timeout 120 /app/ahl/own/bin/ahl sandbox am cmd dumpsys meminfo --oom > $O/meminfo-oom.txt 2>&1
   echo "pids broker $BP $A $PA inner $IA zygote $ZA $AB $PB inner $IB zygote $ZB" > $O/ns.txt
   { echo "ns self $$ pidns $(readlink /proc/self/ns/pid) mntns $(readlink /proc/self/ns/mnt) userns $(readlink /proc/self/ns/user)"
     row broker $BP; row $A $PA; row $A-zygote $ZA; row $AB $PB; row $AB-zygote $ZB
@@ -362,6 +364,8 @@ if [ "$mode" = check ]; then
     "[ \$(grep -c '^NSP smaps $A sent ' $O/app-a.txt) = 4 ] && [ \$(refused 'it handed one over already') = 1 ] && [ \$(refused 'not a file of procfs') = 2 ] && [ \$(refused 'not its own smaps') = 1 ]"
   pss() { awk '/^Total PSS by process/ {p = 1; next} p && /^$/ {p = 0} p' $O/meminfo.txt | sed -n "s/^ *\([0-9,]*\)K: $A (pid $PA[ )].*/\1/p" | tr -d ,; }
   chk "dumpsys meminfo: the app's PSS as the system measures it, more than 0 and not the file's 999999 kB" "p=\$(pss) && [ -n \"\$p\" ] && [ \"\$p\" -gt 0 ] && [ \"\$p\" -lt 999999 ]"
+  oompss() { awk '/^Total PSS by OOM adjustment/ {p = 1; next} p && /^$/ {p = 0} p' $O/meminfo-oom.txt | sed -n "s/^ *\([0-9,]*\)K: $A (pid $PA[ )].*/\1/p" | tr -d ,; }
+  chk "dumpsys meminfo --oom: the app's PSS by Debug.getPss, more than 0 and not the file's 999999 kB (a process without one is left out)" "p=\$(oompss) && [ -n \"\$p\" ] && [ \"\$p\" -gt 0 ] && [ \"\$p\" -lt 999999 ]"
   # a flood of another sandbox's socket (isoapp: four threads for 20 s, its queue full) holds no hand-over and no start of isoapp2
   PB2=$(sed -n "s/^restarted $AB \([0-9]*\) .*/\1/p" $O/ns.txt)
   echo "note flood: $(grep -m1 '^NSP flood .* ended ' $O/app-a.txt | cut -d' ' -f4-)" >> $O/summary.txt
@@ -404,10 +408,13 @@ if [ "$mode" = check ]; then
   for L in $O/app-a.txt $O/app-b.txt $O/share-1.txt $O/share-2.txt; do
     chk "${L##*/}: the app's process is not dumpable" "grep -q '^NSP me .* dumpable 0\$' $L && ! grep '^NSP me ' $L | grep -qv ' dumpable 0\$'"; done
   L=$O/share-1.txt
-  # an app with INTERNET shares the host's network namespace (NAMED DEVIATION: the host's loopback), an app without it has
+  # an app with INTERNET shares the host's network namespace (NAMED DEVIATION: the host's loopback) or, with AHL_OWN_NETWORK, has its own, an app without it has
   # one of its own; abstract sockets outside its sandbox are closed to both (Landlock's scope, from ABI 6: below it as the report says)
+  if own_network; then chk "isoapp (INTERNET) reaches neither the host's loopback service nor its abstract socket, which hear of nobody" "grep -q '^NSP t net tcp-loopback .* =e111\$' $O/app-a.txt && grep -q '^NSP t net abstract @ahl-pidns-host-[0-9]* =e' $O/app-a.txt && ! grep -q accepted $O/host-net.txt"
+  else
   chk "isoapp (INTERNET) reaches the host's loopback service (the deliberate deviation from a device)" "grep -q '^NSP t net tcp-loopback .* =OPEN\$' $O/app-a.txt"
   chk "isoapp (INTERNET) does not reach the host's abstract socket (EPERM), which hears of nobody" "grep -q '^NSP t net abstract @ahl-pidns-host-[0-9]* =e1\$' $O/app-a.txt && ! grep -q 'accepted abstract' $O/host-net.txt"
+  fi
   chk "isoshare2 reaches isoshare's abstract socket (one sandbox)" "grep -q '^NSP t own listen @ahl-pidns-$S1 =OPEN\$' $O/share-1.txt && grep -q '^NSP t net abstract @ahl-pidns-$S1 =OPEN\$' $O/share-2.txt"
   chk "isoapp2 (without INTERNET) reaches neither the host's loopback service, nor its abstract socket, nor isoapp's" "[ \$(grep -c '^NSP t net ' $O/app-b.txt) = 3 ] && ! grep '^NSP t net ' $O/app-b.txt | grep -q '=OPEN'"
   # the other way: the app's private data are not in the sandbox of the system's packages nor in a native service's

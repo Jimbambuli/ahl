@@ -164,6 +164,8 @@ sh activity force-stop com.android.settings >> $O/drive.txt 2>&1
 mark; run keystate,keymake,keyuse; step e-made 'DEV done keyuse' 30; since > $O/e-keys.txt
 desk saver true
 await 30 eval "kg | grep -q 'showing true'" && echo "e-locked ok" >> $O/steps.txt; kg > $O/e-kg-locked.txt
+# KWin has no lock here that keeps the input: a key at the app's window
+$T/own/bin/fakein key 45 1 sleep 40 key 45 0 sleep 1000 >> $O/drive.txt 2>&1; dumpsys power | grep -a '^ *mWakefulness=' > $O/e-wake-key.txt; grep -a 'PowerGroup: Waking up' $L | tail -1 >> $O/e-wake-key.txt
 kstate e-keys-locked e-keys-locked.txt
 dumpsys activity activities > $O/e-activities-locked.txt 2>&1
 desk saver false
@@ -177,6 +179,12 @@ await 30 eval "tail -n +$((F0 + 1)) $O/fpfake.log | grep -q '^fprint VerifyStart
 sleep 1; shot key-prompt; dumpsys activity activities > $O/e-dialog.txt 2>&1
 c finger verify-match
 step e-prompt-op 'DEV key prompt op = ' 30; since > $O/e-keyprompt.txt
+# the reader goes while the dialog waits for a finger: the desktop's password instead
+c pkanswer wait; F0=$(wc -l < $O/fpfake.log)
+mark; run keyprompt; await 60 eval "tail -n +$((F0 + 1)) $O/fpfake.log | grep -q '^fprint VerifyStart'" && echo "e-gone-verify ok" >> $O/steps.txt
+c die net.reactivated.Fprint
+await 30 eval "tail -n +$((F0 + 1)) $O/fpfake.log | grep -q '^polkit CheckAuthorization'" && echo "e-gone-asked ok" >> $O/steps.txt
+c pkreply yes; step e-gone-op 'DEV key prompt op = ' 30; since > $O/e-gone.txt; c back net.reactivated.Fprint
 WKEEP=1 world_stop
 cp $O/logcat.txt $O/e-logcat.txt; cp $O/broker.log $O/e-broker.log; mv $O/log $O/e-log
 HK=$H
@@ -331,11 +339,16 @@ chk "world 5: the keys of the user's authentication made and usable (setting the
   "grep -q 'key state secure true locked false' $O/e-keys.txt && grep -q 'key make auth = made' $O/e-keys.txt && grep -q 'key make op = made' $O/e-keys.txt && grep -q 'key use auth = ok 32' $O/e-keys.txt"
 chk "world 5: the desktop locked (screen saver): Android's display sleeps, the keyguard locks, the device locked: the key of the unlocked device refused" \
   "stepped e-locked && grep -q 'relocked true' $O/e-kg-locked.txt && grep -q 'key state secure true locked true' $O/e-keys-locked.txt && ! grep -q 'key use udr = ok' $O/e-keys-locked.txt"
+chk "world 5: ... a key that reaches Android all the same does not wake its display ($(sed -n '1s/ *//p' $O/e-wake-key.txt))" "grep -q 'mWakefulness=Asleep' $O/e-wake-key.txt"
 chk "world 5: ... no prompt of Android while the desktop is locked" "! grep -q 'DesktopKeyguardPrompt' $O/e-activities-locked.txt"
+chk "world 5: ... before the display wakes: no app goes on in a locked Android" \
+  "awk '/keyguard: showing \(going to sleep\)/ {s = 1} s && !g && /keyguard: gone/ {g = \$2} s && !w && /screen_toggled: 1/ {w = \$2} END {exit !(g && w && g <= w)}' $O/e-logcat.txt"
 chk "world 5: the desktop unlocked: Android unlocked with the desktop's key, no prompt, the keys usable (gatekeeper's new token)" \
   "stepped e-unlocked && grep -aq 'desktop key: the desktop is unlocked: Android unlocked with the desktop.s key' $E && grep -q 'key state secure true locked false' $O/e-keys-unlocked.txt && grep -q 'key use udr = ok 32' $O/e-keys-unlocked.txt && grep -q 'key use auth = ok 32' $O/e-keys-unlocked.txt && ! grep -q 'DesktopKeyguardPrompt' $O/e-activities-unlocked.txt"
 chk "world 5: BiometricPrompt with the device credential: the desktop's reader confirms the desktop's key, the key of each use works with its token (shot-key-prompt.png)" \
   "stepped e-dialog && stepped e-verify && grep -aq 'biometric prompt: the desktop.s key: fingerprint matched' $O/e-logcat.txt && grep -aq 'desktop key: the device credential confirmed' $E && grep -q 'key prompt succeeded 1' $O/e-keyprompt.txt && grep -q 'key prompt op = 32' $O/e-keyprompt.txt"
+chk "world 5: the reader goes while the dialog waits for a finger: the desktop's password is asked, the key works with it" \
+  "stepped e-gone-verify && stepped e-gone-asked && grep -aq 'biometric prompt: the desktop.s key: the reader ended' $O/e-logcat.txt && grep -q 'key prompt succeeded 1' $O/e-gone.txt && grep -q 'key prompt op = 32' $O/e-gone.txt"
 chk "world 5b: an end right after the lock was set: the next start knows the desktop's key and its code, nothing is left over" \
   "grep -aq 'the screen lock set before the last end is the desktop.s key' $O/e2-broker.log && grep -qx RUNNING_UNLOCKED $O/e2-ustate.txt && cmp -s $O/e-key.txt $O/e2-key.txt && ! grep -q 'key_next' $O/e-files.txt $O/e2-files.txt"
 chk "world 6: locked at the start, unlocked with the desktop's key without a prompt; the shell's start goes on, the keys work" \

@@ -6,6 +6,8 @@
 //!   adbd                          AOSP's adbd in the shell's sandbox, only in a CTS test world
 //!   reader SOCK                   read-only views of the storage and the apps' data
 //!   driver                        what the graphics driver says (ahl_check vulkan), asked in a render server's sandbox
+//!   cards                         the graphics cards an app may draw with, "ID NAME" a line, where there is a choice (ahl.Cards)
+//!   card ID                       the id of the card a choice names, if it is there and not the world's
 //!   connect SOCKET                beside a helper's sandbox: its connections to a service of the desktop
 //!   helper NAME [ARG...]         a helper of a HAL that has a sandbox of its own: what the desktop has for it
 //!   codec                         the VA-API helper's codec process (rust/vaapi)
@@ -17,6 +19,7 @@
 mod app;
 pub mod bwrap;
 mod connect;
+pub mod filter;
 pub mod gpu;
 mod hal;
 pub mod helper;
@@ -28,6 +31,7 @@ use base::dir::Dir;
 use base::layout::Layout;
 use base::{env, About, Failed, Result};
 use bwrap::Args;
+use rustix::process::{getrlimit, setrlimit, Resource, Rlimit};
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::MetadataExt;
@@ -46,11 +50,34 @@ pub fn run(args: Vec<OsString>) -> Result<()> {
         ("adbd", []) => shell::run(&w, &[], true),
         ("reader", [sock]) => reader::run(&w, Path::new(sock)),
         ("driver", []) => render::driver(&w),
+        ("cards", []) => render::cards(&w),
+        ("card", [id]) => {
+            render::chosen(id.to_str().unwrap_or(""));
+            Ok(())
+        }
         ("connect", [socket]) => connect::run(Path::new(socket)),
         ("helper", [name, args @ ..]) => helper::run(&w, name, args),
         ("codec", []) => render::codec(&w),
         (role, _) => Err(usage(&format!("ROLE ARG...: no role {role} with these arguments"))),
     }
+}
+
+/// How many files an app may have open, init.rc's nofile.
+const FILES: u64 = 32768;
+
+/// Every process inherits it: a desktop session's soft limit of 1024 makes the bionic linker answer EMFILE with "library ... not found" (hwui's EGL wrapper, the broker
+/// aborts); the broker also holds every session's descriptors. And the kernel refuses a sender (ETOOMANYREFS: Binder calls fail) while the user's programs, all of them
+/// together, have more descriptors under way than his own limit: twice an app's (app_files), for apps alone cannot come that far.
+pub fn open_files() -> Result<()> {
+    let files = getrlimit(Resource::Nofile);
+    let most = Some(files.maximum.map_or(2 * FILES, |m| m.min(2 * FILES)));
+    setrlimit(Resource::Nofile, Rlimit { current: most, ..files }).about("the limit of open files")
+}
+
+/// An app's: hard as init's, it cannot raise it.
+pub fn app_files() -> Result<()> {
+    let most = Some(getrlimit(Resource::Nofile).maximum.map_or(FILES, |m| m.min(FILES)));
+    setrlimit(Resource::Nofile, Rlimit { current: most, maximum: most }).about("an app's limit of open files")
 }
 
 /// Where everything is.

@@ -13,7 +13,7 @@
 // machine (on Android those use the local table first); until then it may move to another network (choice kept by socket cookie).
 // Datagram sockets are bound at once. NAMED DEVIATION: a bound socket cannot be rebound or unbound (the kernel wants CAP_NET_RAW)
 // and reaches only addresses over its network. VpnService.protect fails (EPERM), as for an app that is no VPN on Android: nothing here
-// takes a socket past the desktop's VPN. The other commands (reports, tags) answer 0.
+// takes a socket past the desktop's VPN. The other commands (reports, tags) answer 0; a tag's uid goes to rust/appnet (socket_of).
 #define _GNU_SOURCE
 #include <android/binder_ibinder.h>
 #include <android/log.h>
@@ -86,7 +86,7 @@ static int32_t network_ifindex(uint32_t netid) {
 }
 
 // system/netd/include/FwmarkCommand.h
-enum { FWMARK_ON_CONNECT = 1, FWMARK_SELECT_NETWORK = 2, FWMARK_PROTECT_FROM_VPN = 3 };
+enum { FWMARK_ON_CONNECT = 1, FWMARK_SELECT_NETWORK = 2, FWMARK_PROTECT_FROM_VPN = 3, FWMARK_TAG_SOCKET = 5 };
 union fwmark_address { struct sockaddr s; struct sockaddr_in sin; struct sockaddr_in6 sin6; };   // connect()'s; family 0: none
 struct fwmark_command { int32_t cmd; uint32_t netid; uint32_t uid; uint32_t tag; union fwmark_address addr; };
 
@@ -172,6 +172,24 @@ static int32_t on_connect(int fd, const union fwmark_address* c) {
     return bind_network(fd, netid);
 }
 
+// The app a socket is for (TrafficStats.setThreadStatsUid: DownloadManager's are for the app that asked), where the program that connects the apps' sockets runs (rust/appnet,
+// SOCKET_OF): it lets the socket reach what that app may. Said before the client goes on, so before it connects. Whose word counts is the program's to know: the shared
+// sandbox' of the system's packages, as netd takes another's uid only from who has UPDATE_DEVICE_STATS
+static void socket_of(int fd, uint32_t uid) {
+    const struct sockaddr_un a = {.sun_family = AF_UNIX, .sun_path = "/dev/socket/appnet/sock"};
+    const struct timeval limit = {.tv_sec = 2};
+    uint64_t cookie = 0;
+    socklen_t n = sizeof(cookie);
+    if (uid == UINT32_MAX || getsockopt(fd, SOL_SOCKET, SO_COOKIE, &cookie, &n) != 0) return;
+    const int s = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+    char m[13] = "s", k;
+    memcpy(m + 1, &cookie, sizeof(cookie)); memcpy(m + 9, &uid, sizeof(uid));
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof(limit));
+    if (connect(s, (const struct sockaddr*)&a, sizeof(a)) == 0 ? send(s, m, sizeof(m), MSG_NOSIGNAL) != sizeof(m) || recv(s, &k, 1, 0) != 1 : errno != ENOENT)
+        __android_log_print(ANDROID_LOG_WARN, TAG, "a socket's app: %s", strerror(errno));   // (it then reaches what an app without a choice does)
+    if (s >= 0) close(s);
+}
+
 // one client's command (and its socket), the answer an int32 as FwmarkServer's
 static void* fwmark_client(void* arg) {
     const int c = (int)(intptr_t)arg;
@@ -194,7 +212,10 @@ static void* fwmark_client(void* arg) {
     else if (n > 0) {
         if (cmd.cmd == FWMARK_SELECT_NETWORK) error = fd < 0 ? -EBADF : select_network(fd, cmd.netid);
         else if (cmd.cmd == FWMARK_ON_CONNECT) error = fd < 0 ? 0 : on_connect(fd, &cmd.addr);
-        else error = cmd.cmd == FWMARK_PROTECT_FROM_VPN ? -EPERM : 0;
+        else {
+            if (cmd.cmd == FWMARK_TAG_SOCKET && fd >= 0) socket_of(fd, cmd.uid);
+            error = cmd.cmd == FWMARK_PROTECT_FROM_VPN ? -EPERM : 0;
+        }
     }
     if (fd >= 0) close(fd);
     (void)!send(c, &error, sizeof(error), MSG_NOSIGNAL);   // (the client may be gone)

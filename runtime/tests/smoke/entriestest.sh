@@ -1,5 +1,6 @@
 # Smoke test "install", part two (sourced by pkg.sh, AHL_TEST_CLI: the AppImage): menu entries and icons as the desktop finds them, entries of apps never offered, a start that fails, a data directory that was moved
-unset AHL_HOME; export AHL_SPLASH=1; P=io.github.jimbambuli.ahl.hello K=$XDG_DATA_HOME/ahl D=$XDG_DATA_HOME ID=io.github.Jimbambuli.AHL ok=0; : > $O/summary.txt
+[ -n "$AHL_TEST_CLI" ] || { echo "FAIL AHL_TEST_CLI names no AppImage: a tree alone has no menu entries of AHL and no AHL Settings" | tee $O/summary.txt; exit 2; }
+unset AHL_HOME LANGUAGE LC_ALL LC_MESSAGES; export AHL_SPLASH=1 LANG=C.UTF-8; P=io.github.jimbambuli.ahl.hello K=$XDG_DATA_HOME/ahl D=$XDG_DATA_HOME ID=io.github.Jimbambuli.AHL ok=0; : > $O/summary.txt
 mkdir -p $O/bin; for x in pkexec sudo; do printf '#!/bin/bash\nexit 1\n' > $O/bin/$x; chmod 755 $O/bin/$x; done; export PATH=$O/bin:$PATH
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 until_() { local i; for i in $(seq $(($1 * 5))); do eval "$2" && return 0; sleep 0.2; done; return 1; }
@@ -12,6 +13,14 @@ chk "... and KDE told, from the world and from the command ($(grep -c iconChange
 chk "AHL's icons, coloured and symbolic, are the desktop's" "[ -s $I/scalable/apps/$ID.svg ] && [ -s $I/symbolic/apps/$ID-symbolic.svg ]"
 $CLI stop > /dev/null 2>&1; sed -i "/^$P offered/d" $K/broker/system/app-config; rm -f $E
 $CLI > $O/again.txt 2>&1 < /dev/null; chk "an installed app that was never offered: its entry at the start ($(grep -a 'desktop entr' $K.outside/log/broker.log | cut -c1-120 | tr '\n' ';'))" "until_ 15 '[ -f $E ]'"
+# another AppImage that is asked for its version or its help starts nothing: the entries call the one before
+cp --reflink=auto $CLI $O/other.AppImage; N=$(readlink $K.AppImage) S=$(sha256sum $D/applications/$ID.desktop)
+$O/other.AppImage --version > $O/other.txt 2>&1; $O/other.AppImage --help >> $O/other.txt 2>&1
+chk "another AppImage says its version ($(head -1 $O/other.txt)): AHL's link and menu entry stay ($N)" "grep -q '^ahl [0-9]' $O/other.txt && [ -n '$N' ] && [ \"\$(readlink $K.AppImage)\" = '$N' ] && [ \"\$(sha256sum $D/applications/$ID.desktop)\" = '$S' ]"
+E1=$O/none; (export XDG_DATA_HOME=$E1; mkdir $E1; $CLI --version; $CLI --size 500x500 --help; $CLI --wrong; $CLI check) > $O/asked.txt 2>&1
+chk "version, help, a wrong option and check make nothing ($(find $E1 -mindepth 1 | head -3 | tr '\n' ' '))" "[ -z \"\$(ls -A $E1)\" ] && grep -q '^usage: ahl' $O/asked.txt && grep -q 'unknown option --wrong' $O/asked.txt"
+$O/other.AppImage list > $O/other-list.txt 2>&1; chk "... it is started: they call it" "[ \"\$(readlink $K.AppImage)\" = $O/other.AppImage ]"
+$CLI list > /dev/null 2>&1; rm $O/other.AppImage
 # the user locked by a PIN, as before the desktop's keyring opened it
 $CLI shell cmd lock_settings set-pin 1234 > $O/pin.txt 2>&1; $CLI stop > /dev/null 2>&1; sed -i "/^$P offered/d" $K/broker/system/app-config; rm -f $E
 timeout 100 $CLI > $O/locked.txt 2>&1 < /dev/null & LP=$!
@@ -27,8 +36,8 @@ wait $F; chk "the services do not start: a notification says it and stays" "[ \$
 tail -5 $K.outside/log/broker.log > $O/fail-broker.txt; rm $K/dalvik-cache; mv $K/dc $K/dalvik-cache
 # without the splash screen (switched off): all the same
 echo "io.github.jimbambuli.ahl.settings splash off" >> $K/broker/system/app-config; mv $K/dalvik-cache $K/dc; echo x > $K/dalvik-cache
-(eval "${Q/\%u /}" > $O/fail2.txt 2>&1 < /dev/null) & F=$!
-wait $F; chk "... also with the splash screen switched off" "[ \$(told) = 2 ]"; rm $K/dalvik-cache; mv $K/dc $K/dalvik-cache
+(export LANG=de_DE.UTF-8; eval "${Q/\%u /}" > $O/fail2.txt 2>&1 < /dev/null) & F=$!
+wait $F; chk "... also with the splash screen switched off, in the desktop's language" "[ \$(told) = 1 ] && [ \$(grep -c '^NOTIFY .*|Die Android-Dienste sind nicht gestartet.*urgency=2' $O/notify.log) = 1 ]"; rm $K/dalvik-cache; mv $K/dc $K/dalvik-cache
 # the data directory moved: the links in it named the old place
 sed -i '/splash off/d' $K/broker/system/app-config; ln -sfn /nonexistent/reg $K/broker/app; ln -sfn /nonexistent/storage $K/broker/media
 $CLI list > $O/moved.txt 2>&1; chk "links of a data directory that was moved are set anew" "grep -q $P $O/moved.txt && [ -d $K/broker/app ] && [ -d $K/broker/media ]"

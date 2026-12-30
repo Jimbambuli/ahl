@@ -58,6 +58,8 @@ pub struct Checks<'a> {
     pub programs: &'a Path,
     pub home: &'a Path,
     pub version: &'a str,
+    /// each app has a network namespace of its own (appnet)
+    pub own_network: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -385,6 +387,14 @@ impl Checks<'_> {
 
     fn landlock(&self, known: &mut Known) -> Option<Case> {
         let n: u32 = known.kernel.lines().find_map(|l| l.strip_prefix("landlock ")).and_then(|n| n.parse().ok()).unwrap_or(0);
+        // apps are kept from the computer's services and abstract sockets by appnet; that no app gets round it is Landlock's part: TCP from 4, UDP from 10
+        if self.own_network && n < LANDLOCK {
+            let text = format!(
+                "Apps are kept away from what this computer offers to itself alone. On this kernel an app made to do harm can still reach some of it (Landlock version {n}); web \
+                 pages are protected a little less too. All else works. A newer kernel closes the gap."
+            );
+            return Some(case(Limited, "around", n.to_string(), text));
+        }
         let text = match n {
             ..LANDLOCK_SCOPES => format!(
                 "On this kernel, apps with internet access are separated from the desktop less well (Landlock version {n}); isolated processes, such as web pages, \

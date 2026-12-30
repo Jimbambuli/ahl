@@ -14,5 +14,9 @@ H=io.github.jimbambuli.ahl.hello BL=$AHL_HOME.outside/log/broker.log
 $CLI --install $B/hello.apk >> $O/install.txt 2>&1; $CLI stop > /dev/null 2>&1; $CLI $H > $O/cold.txt 2>&1; swait $BL 0 "desktop tasks: size [0-9]+ " 30
 chk "an app that starts the world: a window of 412x732, not the screen's ($(grep -aoE 'desktop tasks: size [0-9]+ .*' $BL | head -1))" '[ "$(grep -aoE "desktop tasks: size [0-9]+ .*" $BL | head -1 | cut -d" " -f5-)" = "412 732" ]'
 chk "... started once the display is on" 'awk "/system services: the display is on/ {on = 1} /onTaskCreated .*ahl.hello/ {exit !on}" $BL'
+# chosen while the app's window opens: the size the window opens with, told after it, is no later choice
+$CLI shell cmd activity force-stop $H > /dev/null 2>&1; sleep 2; $CLI shell config put $H size > /dev/null 2>&1
+$CLI $H > /dev/null 2>&1 & S=$!; $CLI shell config put $H size 700x500 > /dev/null 2>&1; wait $S; sleep 3
+chk "a size chosen while the window opens stays" '[ "$($CLI shell config get $H 2> /dev/null | sed -n "s/^ *size=//p")" = 700x500 ]'
 cat $O/summary.txt
 [ $ok = 0 ]

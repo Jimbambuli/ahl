@@ -292,14 +292,14 @@ void State::taskLine(const std::string& line) {
             t->resizing = false;
             resize(t);
         }
-        if (t->configureSerial == 0 || t->resizing) return;   // (a newer size is under way: its frame answers the configure)
+        if (t->configures.empty() || t->resizing) return;   // (a newer size is under way: its frame answers the configure)
         if (t->awaitsSize != 0) {
-            configureFirst(t, t->configureSerial);
+            configureFirst(t, t->configures.back().serial);
             commitFirst(t);
             return;
         }
-        xdg_surface_ack_configure(t->xsurface, t->configureSerial);
-        t->configureSerial = 0;
+        xdg_surface_ack_configure(t->xsurface, t->configures.back().serial);
+        t->configures.clear();
         if (t->shown) commit(t);
         return;
     }

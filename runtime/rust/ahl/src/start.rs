@@ -134,6 +134,7 @@ impl<'a> Command<'a> {
 
     /// The world runs and is of this version, or it is being started.
     pub fn start(&mut self) -> Done<()> {
+        crate::commands::entered(self.ahl)?;
         // a socket's path has at most 107 bytes; the longest the broker serves is run/sock/UID.iso/UID
         let length = self.ahl.at.home.as_os_str().len();
         if length > 78 {
@@ -229,7 +230,12 @@ impl<'a> Command<'a> {
         if let Some(closed) = why.filter(|w| w.contains("(none found)")).and_then(|_| crate::parts::closed(self.ahl)) {
             return Err(End::Failed(closed));
         }
-        failed(1, why.map_or_else(|| format!("the Android services did not start, see {}", file.display()), str::to_string))
+        let services = || Lack {
+            key: Some(format!("services {}", file.display())),
+            text: format!("the Android services did not start, see {}", file.display()),
+            status: 1,
+        };
+        Err(End::Failed(why.map_or_else(services, |w| Lack { key: None, text: w.into(), status: 1 })))
     }
 
     /// The end of broker.log, which has what the world writes to its standard error.

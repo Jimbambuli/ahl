@@ -30,6 +30,8 @@ public class Main extends Activity {
         } catch (java.io.IOException e) { log("FAILED " + e); }
         try { log("protection " + Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, "ro.ahl.isolated_protection")); }
         catch (ReflectiveOperationException e) { log("protection ? " + e); }
+        String alone = getIntent().getStringExtra("native");   // only that service of native code (part nativezygote)
+        if (alone != null) { log("asks for " + alone); natives(alone, () -> { }); return; }
         // if asked, open to every process of its kernel uid unless a confinement refuses it
         System.loadLibrary("iso");
         if (getIntent().getBooleanExtra("dumpable", false)) try { android.system.Os.prctl(4 /* PR_SET_DUMPABLE */, 1, 0, 0, 0); } catch (android.system.ErrnoException e) { log("FAILED " + e); }

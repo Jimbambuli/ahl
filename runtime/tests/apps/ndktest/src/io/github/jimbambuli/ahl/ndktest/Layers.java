@@ -22,9 +22,11 @@ final class Layers {
             final int[] drawn = {0};
             f.addView(new View(a) {
                 @Override protected void onDraw(Canvas c) {
-                    c.drawColor("pip".equals(what) ? 0xffd81b60 : 0xff5e35b1);
+                    c.drawColor(what.startsWith("pip") ? 0xffd81b60 : 0xff5e35b1);
                     c.drawRect(0, 0, drawn[0]++ % 64, 8, new android.graphics.Paint());
-                    if (!"pip".equals(what) && !"slow".equals(what) && !"quick".equals(what)) invalidate();
+                    if (drawn[0] == 1 && "pipsoon".equals(what))   // as its window appears
+                        new Thread(() -> { android.os.SystemClock.sleep(a.getIntent().getIntExtra("after", 0)); Main.log("pip " + a.enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder().build())); }).start();
+                    if (!what.startsWith("pip") && !"slow".equals(what) && !"quick".equals(what)) invalidate();
                 }
             });
             a.setContentView(f);
@@ -32,8 +34,9 @@ final class Layers {
                 f.postDelayed(() -> Main.log("pip " + a.enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder().build())), 1500);
                 return;
             }
+            if ("pipsoon".equals(what)) return;
             SurfaceView v = new SurfaceView(a);
-            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(256, 160);
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams("manylater".equals(what) ? 400 : 256, 160);
             p.topMargin = 200;
             v.setZOrderOnTop(true);
             v.getHolder().addCallback(new SurfaceHolder.Callback() {

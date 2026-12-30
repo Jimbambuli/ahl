@@ -32,6 +32,7 @@ done
 chk "no 32-bit ARM: an APK with armeabi-v7a code only is not installed" "grep -q 'INSTALL_FAILED_NO_MATCHING_ABIS' $O/install-arm.txt"
 chk "hello installed with --abi arm64-v8a and started: its arm64 JNI library from its native library directory" \
   "grep -q '^Success' $O/install-arm64-v8a-hello.txt && grep -q '^Status: ok' $O/start-hello.txt && grep -qE 'HELLO native arm64 via snprintf add 42 dir /data/app/.*/lib/arm64' $O/app.log"
+chk "an arm64 library linked to libEGL's eglCreateNativeClientBufferANDROID loads" "grep -q 'HELLO egl client buffer library loaded' $O/app.log"
 chk "Vulkan from arm64 code on a SurfaceView: 30 frames ($(grep -ao 'HELLO vulkan .*' $O/app.log | head -1))" "grep -qE 'HELLO vulkan .* 30 frames' $O/app.log"
 chk "the native bridge starts in the arm64 processes only" "grep -aq 'berberis: Initialized Berberis' $L && grep -a 'System.err: NB abi \|nattest *: NAT start \|berberis: Initialized Berberis' $L | awk '/NB abi x86_64|NAT start x86_64/ {x[\$3] = 1} /Initialized Berberis/ {b[\$3] = 1} END {for (p in x) if (p in b) exit 1}'"
 world_end

@@ -88,12 +88,12 @@ void State::outputDone(Output* o) {
         } else if (t->system()) {
             xdg_toplevel_set_min_size(t->toplevel, logical(t->w), logical(t->h));
             xdg_toplevel_set_max_size(t->toplevel, logical(t->w), logical(t->h));
-        } else if (!t->maximized && !t->fullscreen && !t->tiled) {   // (the desktop's configure sizes those)
+        } else if (t->toplevel != nullptr && !t->maximized && !t->fullscreen && !t->tiled) {   // (the desktop's configure sizes those, Android a layer)
             t->askedW = std::max(1, static_cast<int32_t>(std::lround(t->w / before)));
             t->askedH = std::max(1, static_cast<int32_t>(std::lround(t->h / before)));
             resize(t.get());
         }
-        if (t->shown && t->configureSerial == 0) commit(t.get());   // the window at its new logical size now
+        if (t->shown && t->configures.empty()) commit(t.get());   // the window at its new logical size now
     }
 }
 

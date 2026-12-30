@@ -78,10 +78,12 @@ void surfaceConfigure(void* data, xdg_surface* xs, uint32_t serial) {
     auto* t = static_cast<State::Task*>(data);
     std::scoped_lock l(t->st->mu);
     if (t->configured) {   // a new size: acknowledged with the commit that shows it (commit), else now
+        // (the size it has, while the task is still on its way to another one, is a new size too)
         const bool resize = !t->system() && t->askedW > 0 && t->askedH > 0 &&
-                (t->askedW != t->st->logical(t->w) || t->askedH != t->st->logical(t->h));
+                (t->askedW != t->st->logical(t->w) || t->askedH != t->st->logical(t->h) ||
+                 (t->toldW != 0 && (t->askedW != t->st->logical(t->toldW) || t->askedH != t->st->logical(t->toldH))));
         if (!resize) {
-            t->configureSerial = 0;
+            t->configures.clear();
             xdg_surface_ack_configure(xs, serial);
             // the same size: a change of the decoration, focus or states shows now (the shadow, the window's place in its
             // surface), not with the app's next frame
@@ -91,24 +93,18 @@ void surfaceConfigure(void* data, xdg_surface* xs, uint32_t serial) {
             }
             return;
         }
-        // the window's next frame has the size of the configure before already: it answers that one, not this (KWin takes the size
-        // of a maximized window from its answer)
-        if (t->configureSerial != 0 && (t->w != t->sinceW || t->h != t->sinceH)) {
-            xdg_surface_ack_configure(xs, t->configureSerial);
-            t->configureSerial = 0;
-        }
-        if (t->configureSerial == 0) t->sinceW = t->w, t->sinceH = t->h;
-        t->configureSerial = serial;
+        t->configures.push_back({serial, t->askedW, t->askedH, t->w, t->h});
         return;
     }
     if (t->awaitsFullscreen) {   // no frame before the answer: the window would show at another size first
         t->awaitsFullscreen = false;
         return;
     }
-    // a frame at another size than the one restored would move the window once it follows: KWin centres a size of the client's own
-    if (t->restored && t->resizing) {
+    // a frame at another size than the one restored would move the window once it follows: KWin centres a size of the client's own.
+    // Fullscreen it would take that size for the window's and ask for it from then on
+    if ((t->restored || t->fullscreen) && t->resizing) {
         if (t->awaitsSize == 0) t->awaitsSize = nowNs();
-        t->configureSerial = serial;
+        t->configures = {{serial, t->askedW, t->askedH, t->w, t->h}};
         ALOGI("hwc3-wayland: task %d: waits for its restored size %dx%d", t->id, t->askedW, t->askedH);
         return;
     }
@@ -187,11 +183,7 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
             t->st->keepPlace(t);   // (back before the desktop told that it was away)
             t->st->resize(t);
         }
-        if (t->st->activeTask != wasActive) {   // the overlays go with the active window (placeOverlays), also when no app draws
-            t->st->overlayFocus = 0;   // (told above: Android's focus is the window's)
-            if (t->st->display != nullptr && std::any_of(t->st->tasks.begin(), t->st->tasks.end(), [](const auto& o) { return o.second->overlay; }))
-                t->st->display->refresh();
-        }
+        if (t->st->activeTask != wasActive) t->st->overlaysFollow();   // (told above: Android's focus is the window's)
     }
 }
 // The desktop closes a window: a task's is removed (the broker); a system dialog's gets Back, as its Escape key does
@@ -334,6 +326,12 @@ const zxdg_exported_v2_listener kExported = {exportedHandle};
 
 }  // namespace
 
+// the overlays go with the active window (placeOverlays), also when no app draws (mu held)
+void State::overlaysFollow() {
+    overlayFocus = 0;
+    if (display != nullptr && std::any_of(tasks.begin(), tasks.end(), [](const auto& o) { return o.second->overlay; })) display->refresh();
+}
+
 int32_t State::Task::inset() const { return framed && !maximized && !fullscreen && !tiled ? kMargin : 0; }
 
 // "resize ID W H" (display pixels): the size the desktop asked for last (logical) for the task, unless the window has it or
@@ -353,6 +351,22 @@ void State::resize(Task* t) {
     t->fromW = t->w, t->fromH = t->h;
     t->toldW = w, t->toldH = h;
     tell("resize %d %d %d", t->id, w, h);
+}
+
+// Acknowledges the configure whose size the task has now, and with it those before (mu held, right before the commit). A frame of
+// the size the task had when the configure came is the one before it, unless Android has that size again. A size nobody asked for is
+// Android's own answer to the last one, once no other is under way
+void State::answer(Task* t) {
+    if (t->configures.empty() || t->xsurface == nullptr) return;
+    const bool there = !t->resizing && logical(t->toldW) == logical(t->w) && logical(t->toldH) == logical(t->h);
+    const auto other = [t](const Task::Configure& c) { return t->w != c.sinceW || t->h != c.sinceH; };
+    auto it = std::find_if(t->configures.rbegin(), t->configures.rend(), [&](const Task::Configure& c) {
+        return c.w == logical(t->w) && c.h == logical(t->h) && (there || other(c));
+    });
+    if (it == t->configures.rend() && !t->resizing && other(t->configures.back())) it = t->configures.rbegin();
+    if (it == t->configures.rend()) return;
+    xdg_surface_ack_configure(t->xsurface, it->serial);
+    t->configures.erase(t->configures.begin(), it.base());
 }
 
 // A window keeps what the app asks of its shape where the desktop leaves its size to it (not maximized, tiled or fullscreen:
@@ -592,7 +606,7 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
     setTitle(t->toplevel, title);
     xdg_toplevel_set_app_id(t->toplevel, appId.c_str());
     t->restored = false, t->child = parentOf != nullptr;
-    t->awaitsSize = 0, t->unmaximized = false, t->configureSerial = 0, t->keptW = t->keptH = 0;
+    t->configures.clear(), t->awaitsSize = 0, t->unmaximized = false, t->keptW = t->keptH = 0;
     if (parentOf != nullptr) xdg_toplevel_set_parent(t->toplevel, parentOf);
     // the decoration the broker asked for (the user's window bar; a system dialog's: the compositor's); without the
     // protocol (Mutter) the window decorates itself
@@ -723,7 +737,7 @@ void State::leaveSession(Task* t) {
 
 // a window's first configure is answered: its frames show from now on (mu held)
 void State::configureFirst(Task* t, uint32_t serial) {
-    t->awaitsSize = 0, t->configureSerial = 0;
+    t->awaitsSize = 0, t->configures.clear();
     xdg_surface_ack_configure(t->xsurface, serial);   // before the first buffer
     ALOGI("hwc3-wayland: task %d: toplevel configured", t->id);
     t->configured = true;
@@ -742,7 +756,7 @@ void State::commitFirst(Task* t) {
 // same one: "size ID W H" (pixels). None while the desktop sizes the window or its answer is under way (mu held)
 void State::keepSize(Task* t) {
     if (t->sessionName != "main") return;
-    if (t->maximized || t->fullscreen || t->tiled || t->resizing || t->configureSerial != 0 ||
+    if (t->maximized || t->fullscreen || t->tiled || t->resizing || !t->configures.empty() ||
         (t->w == t->keptW && t->h == t->keptH)) return;
     t->keptW = t->w, t->keptH = t->h;
     tell("size %d %d %d", t->id, t->w, t->h);
@@ -833,6 +847,7 @@ void State::destroyToplevel(Task* t) {
     if (t->decoration) zxdg_toplevel_decoration_v1_destroy(t->decoration);
     wp_viewport_destroy(t->targetViewport);
     wl_subsurface_destroy(t->targetSub);
+    surfaceGone(t->target, &t->targetSync);
     wl_surface_destroy(t->target);
     dropShadow(t);
     dropMeter(t);
@@ -860,6 +875,9 @@ void State::destroyToplevel(Task* t) {
     t->viewport = nullptr, t->target = nullptr, t->targetSub = nullptr, t->targetViewport = nullptr;
     t->configured = false, t->shown = false, t->activated = false, t->subsurfaces = 0, t->margin = 0, t->dirty = true;
     t->suspended = false, t->leaving = false, t->entered = false, t->onOutputs = 0;
+    // what the desktop asked of this window and waits for goes with it: a layer that comes instead has no xdg_surface to answer with
+    t->awaitsSize = 0, t->configures.clear(), t->awaitsFullscreen = t->wantsFullscreen = t->resizing = t->restored = false;
+    t->askedW = t->askedH = t->boxW = t->boxH = t->toldW = t->toldH = 0;
     updateAway(t);   // (of picture-in-picture: what comes instead is shown)
     t->parent = 0, t->over.clear();
     t->overX = t->overY = t->cutX = t->cutY = t->cutW = t->cutH = 0;
