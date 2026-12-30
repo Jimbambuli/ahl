@@ -1278,6 +1278,7 @@ android.app.cts.ActivityManagerGarbageCollectTest#testGarbageCollectWithPid
 android.app.cts.ActivityManagerTest#testKillingPidsOnImperceptible
 android.app.cts.ActivityManagerTest#testObserveForegroundProcess
 android.util.cts.EventLogTest#testReadEvents
+android.server.wm.activity.lifecycle.ActivityLifecycleTests#testRestoreFromKill
 
 [a tombstone names its process by the system's pid, as the exit record it belongs to does; the app, in a pid namespace of its own, knows another number (the exit record is translated for it, the tombstone's content is not)]
 android.app.cts.ActivityManagerAppExitInfoTest#testNativeCrash
@@ -1889,6 +1890,11 @@ android.server.wm.activity.lifecycle.ActivityLifecycleTopResumedStateTests#testT
 android.server.wm.activity.lifecycle.ActivityLifecycleTopResumedStateTests#testTopPositionSwitchOnTapTimeoutDifferentProcess
 android.server.wm.activity.lifecycle.ActivityStarterTests#testActivityWithFlagMultipleTaskAndNewTask
 android.server.wm.activity.lifecycle.ActivityStarterTests#testLaunchSingleInstanceActivity
+android.server.wm.activity.AssistantStackTests#testLaunchIntoSameTask
+android.server.wm.activity.lifecycle.ActivityLifecycleTopResumedStateTests#testTopPositionSwitchBetweenVisibleActivities
+
+[the split screen shows a TestActivity already, so the test tells it to finish before the assistant's new one is there, which stays; and of the windows left the desktop, not Android, picks the next one in front]
+android.server.wm.activity.AssistantStackTests#testAssistantStackLaunchNewTaskWithMultiWindow
 
 [no window of Android's has the focus once an app's last one is closed: the desktop gives it to another program or to none. The test's look at the windows waits 2 s for a focused one each time, so its start comes after the 10 s in which Android allows it, and is refused rightly]
 android.server.wm.BackgroundActivityLaunchTest#testBackgroundActivity_withinBalAfterAsmGracePeriod_isNotBlocked
