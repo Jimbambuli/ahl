@@ -4,8 +4,8 @@
 # a device of its own below /sys/class/drm and the real one's render node under another number. So both ways of a window's buffers are real, the drivers' differences are not tested.
 # With AHL_SETTINGS_APK also the row of AHL Settings' page Performance.
 # usage: gpuchoice.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt); env GPUCHOICE_S: also the frames of a GLES scene in that many seconds with each card
-# (OUTDIR/times.txt); GPUCHOICE_STAND_IN=1: the stand-in also where there are two
-WORLD_OUTPUT=1600x1300; . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
+# (OUTDIR/times.txt); GPUCHOICE_SIZE, _OUTPUT (WxH), _WORK (loops a pixel): that scene's window, the desktop, its load; GPUCHOICE_STAND_IN=1: the stand-in also where there are two
+WORLD_OUTPUT=${GPUCHOICE_OUTPUT:-1600x1300}; . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.settings; A=io.github.jimbambuli.ahl.hello; G=io.github.jimbambuli.ahl.gesturetest; PF=io.github.jimbambuli.ahl.perftest
 . $(dirname $(readlink -f $0))/settingsdrive.sh
 rm -f $O/times.txt $O/config.txt $O/bin/kwin_wayland; mkdir -p $O/bin
@@ -70,10 +70,10 @@ sh activity force-stop $G; sleep 1; start back $G/.Main; sleep 3; S=$(server $G)
 chk "... it is for the next start ($S), and the other card's allocator ended" "[ '$S' = '$S1' ] && [ $(allocators) = 1 ]"
 
 if [ -n "$GPUCHOICE_S" ]; then
-  rate() { local n=$(applog $PF | grep -c 'perftest: drawn '); start $1 $PF/.Main --ez gl true --ei work ${2:-1} --ei swap 0; sleep $GPUCHOICE_S
+  rate() { local n=$(applog $PF | grep -c 'perftest: drawn '); start $1 $PF/.Main --ez gl true --ei work ${GPUCHOICE_WORK:-1} --ei swap 0; sleep $GPUCHOICE_S
     applog $PF | grep -a 'perftest: drawn ' | tail -n +$((n + 3)) | sed -E 's/.*drawn ([0-9]+) in ([0-9]+) us.*/\1 \2/' | awk -v n="$1" '{f += $1; t += $2} END {printf "time   %s: %.0f frames a second drawn\n", n, f * 1e6 / t}' >> $O/times.txt
     sh activity force-stop $PF; sleep 2; }
-  config put $PF size 1200x1000; config put $PF vsync fast
+  config put $PF size ${GPUCHOICE_SIZE:-1200x1000}; config put $PF vsync fast
   for r in 1 2; do config put $PF card; rate $R-desktops-card-$r; config put $PF card $OTHER; rate $R-other-card-$r; done; config put $PF card
 fi
 
