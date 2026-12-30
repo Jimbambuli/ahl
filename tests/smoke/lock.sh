@@ -164,6 +164,8 @@ sh activity force-stop com.android.settings >> $O/drive.txt 2>&1
 mark; run keystate,keymake,keyuse; step e-made 'DEV done keyuse' 30; since > $O/e-keys.txt
 desk saver true
 await 30 eval "kg | grep -q 'showing true'" && echo "e-locked ok" >> $O/steps.txt; kg > $O/e-kg-locked.txt
+# KWin has no lock here that keeps the input: a key at the app's window
+$T/own/bin/fakein key 45 1 sleep 40 key 45 0 sleep 1000 >> $O/drive.txt 2>&1; dumpsys power | grep -a '^ *mWakefulness=' > $O/e-wake-key.txt; grep -a 'PowerGroup: Waking up' $L | tail -1 >> $O/e-wake-key.txt
 kstate e-keys-locked e-keys-locked.txt
 dumpsys activity activities > $O/e-activities-locked.txt 2>&1
 desk saver false
@@ -337,7 +339,10 @@ chk "world 5: the keys of the user's authentication made and usable (setting the
   "grep -q 'key state secure true locked false' $O/e-keys.txt && grep -q 'key make auth = made' $O/e-keys.txt && grep -q 'key make op = made' $O/e-keys.txt && grep -q 'key use auth = ok 32' $O/e-keys.txt"
 chk "world 5: the desktop locked (screen saver): Android's display sleeps, the keyguard locks, the device locked: the key of the unlocked device refused" \
   "stepped e-locked && grep -q 'relocked true' $O/e-kg-locked.txt && grep -q 'key state secure true locked true' $O/e-keys-locked.txt && ! grep -q 'key use udr = ok' $O/e-keys-locked.txt"
+chk "world 5: ... a key that reaches Android all the same does not wake its display ($(sed -n '1s/ *//p' $O/e-wake-key.txt))" "grep -q 'mWakefulness=Asleep' $O/e-wake-key.txt"
 chk "world 5: ... no prompt of Android while the desktop is locked" "! grep -q 'DesktopKeyguardPrompt' $O/e-activities-locked.txt"
+chk "world 5: ... before the display wakes: no app goes on in a locked Android" \
+  "awk '/keyguard: showing \(going to sleep\)/ {s = 1} s && !g && /keyguard: gone/ {g = \$2} s && !w && /screen_toggled: 1/ {w = \$2} END {exit !(g && w && g <= w)}' $O/e-logcat.txt"
 chk "world 5: the desktop unlocked: Android unlocked with the desktop's key, no prompt, the keys usable (gatekeeper's new token)" \
   "stepped e-unlocked && grep -aq 'desktop key: the desktop is unlocked: Android unlocked with the desktop.s key' $E && grep -q 'key state secure true locked false' $O/e-keys-unlocked.txt && grep -q 'key use udr = ok 32' $O/e-keys-unlocked.txt && grep -q 'key use auth = ok 32' $O/e-keys-unlocked.txt && ! grep -q 'DesktopKeyguardPrompt' $O/e-activities-unlocked.txt"
 chk "world 5: BiometricPrompt with the device credential: the desktop's reader confirms the desktop's key, the key of each use works with its token (shot-key-prompt.png)" \

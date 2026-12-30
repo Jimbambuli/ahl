@@ -21,7 +21,7 @@ final class DesktopIdle {
     private final Context ctx;
     private boolean booted, presentAtBoot;
     private boolean idle, locked, saver, sleeping;
-    private boolean asleep;
+    private volatile boolean asleep, onlyIdle;
     /** WindowManager has enabled the display: put to sleep before, its boot waits for a home that is never drawn, 30 s */
     private boolean displayOn;
     private ParcelFileDescriptor sleepDelay;
@@ -55,6 +55,7 @@ final class DesktopIdle {
         }, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF));
         d.logind();
         DesktopAlarm.start(ctx);
+        d.input();
         d.screenSaver();
         d.keepAwake();
         // the display's wake ends JobScheduler's dock state too: told again, behind that broadcast
@@ -296,15 +297,36 @@ final class DesktopIdle {
         if (saverActive instanceof Boolean) saver = (Boolean) saverActive;
         if (machineSleep instanceof Boolean) sleeping = (Boolean) machineSleep;
         boolean away = displayOn && awayDesktop();
+        onlyIdle = away && !locked && !saver && !sleeping;
         String state = "idle=" + idle + " locked=" + locked + " screensaver=" + saver + " sleep=" + sleeping;
         if (away == asleep) { D.log("broker: desktop idle: " + from + ": " + state); DesktopKey.desktop(locked || saver || sleeping, !displayOn && !awayDesktop()); return; }
         asleep = away;
         D.log("broker: desktop idle: " + from + ": " + state + ": display " + (away ? "to sleep" : "awake"));
-        if (away) toSleep();
-        else power.wakeUp(SystemClock.uptimeMillis(), PowerManager.WAKE_REASON_APPLICATION, "ahl: desktop session active");
-        DesktopKey.desktop(locked || saver || sleeping, !away);
-        if (!away) userPresent(from);
-        else presentAtBoot = false;
+        if (away) {
+            toSleep();
+            DesktopKey.desktop(locked || saver || sleeping, false);
+            presentAtBoot = false;
+        } else {
+            DesktopKey.beforeWake();
+            power.wakeUp(SystemClock.uptimeMillis(), PowerManager.WAKE_REASON_APPLICATION, "ahl: desktop session active");
+            userPresent(from);
+        }
+    }
+
+    /** The desktop's lock is Android's: a key, a controller or a touch that comes while the desktop is locked wakes no display, as AOSP's policy would. At a desktop that is
+     *  idle alone it is the user, back before the desktop says so. (Asked on the input reader's thread: no lock taken here) */
+    private void input() {
+        com.android.server.policy.WindowWakeUpPolicyInternal p = com.android.server.LocalServices.getService(com.android.server.policy.WindowWakeUpPolicyInternal.class);
+        if (p == null) { D.warn("broker: desktop idle: no input wake-up delegate: a key wakes Android's display on a locked desktop"); return; }
+        p.setInputWakeUpDelegate(new com.android.server.policy.WindowWakeUpPolicyInternal.InputWakeUpDelegate() {
+            @Override public boolean wakeUpFromKey(int display, long time, int key, boolean down, int flags) { return stays(); }
+            @Override public boolean wakeUpFromMotion(int display, long time, int source, boolean down, boolean goingToSleep) { return stays(); }
+            private boolean stays() {
+                if (!asleep) return false;
+                if (onlyIdle) { onlyIdle = false; inhibits.execute(() -> update(false, null, null, null, "input")); }
+                return true;
+            }
+        });
     }
 
     private boolean awayDesktop() { return idle || locked || saver || sleeping; }
