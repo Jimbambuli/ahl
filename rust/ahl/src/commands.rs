@@ -30,6 +30,11 @@ pub fn run(args: &[OsString]) -> ExitCode {
             return e.status.into();
         }
     };
+    // the version, the help and a wrong option: nothing is made or put in order for them
+    let mut c = Command::new(&ahl, args, false);
+    if let Some(result) = asked(&mut c, args) {
+        return c.end(result).into();
+    }
     match prepare(&ahl) {
         Err(e) => {
             eprintln!("ahl: {}", e.text);
@@ -97,6 +102,24 @@ pub fn prepare(ahl: &Install) -> Result<bool> {
         ahl.data()?.own(d, 0o777)?;
     }
     Ok(first)
+}
+
+/// What is answered without the data directory; None: a command that works with it.
+fn asked(c: &mut Command, args: &[OsString]) -> Option<Done<()>> {
+    if !args.first()?.as_bytes().starts_with(b"-") {
+        return None;
+    }
+    match read_options(c, args) {
+        Ok(None) => Some(println(USAGE.as_bytes())),
+        Ok(Some(o)) if matches!(o.mode, Some(("--version", _))) => Some(println(version(c.ahl).as_bytes())),
+        Ok(Some(_)) => None,
+        Err(e) => Some(Err(e)),
+    }
+}
+
+fn version(ahl: &Install) -> String {
+    let sum: String = sha256::sha256(&ahl.build()).iter().take(6).map(|b| format!("{b:02x}")).collect();
+    format!("ahl {} ({sum})\n", ahl.version)
 }
 
 fn command(c: &mut Command, args: &[OsString]) -> Done<()> {
@@ -387,10 +410,7 @@ fn options(c: &mut Command, args: &[OsString]) -> Done<()> {
     let words = |all: &[&str]| all.iter().map(OsString::from).collect::<Vec<_>>();
     let keep: &[&str] = if o.purge { &[] } else { &["-k"] };
     match *mode {
-        "--version" => {
-            let sum: String = sha256::sha256(&c.ahl.build()).iter().take(6).map(|b| format!("{b:02x}")).collect();
-            println(format!("ahl {} ({sum})\n", c.ahl.version).as_bytes())
-        }
+        "--version" => println(version(c.ahl).as_bytes()),
         "--install" => install(c, "install", &[std::slice::from_ref(arg), &o.rest].concat(), &[], o.allow_old),
         "--list" => {
             c.start()?;

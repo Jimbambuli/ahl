@@ -17,6 +17,8 @@ $CLI > $O/again.txt 2>&1 < /dev/null; chk "an installed app that was never offer
 cp --reflink=auto $CLI $O/other.AppImage; N=$(readlink $K.AppImage) S=$(sha256sum $D/applications/$ID.desktop)
 $O/other.AppImage --version > $O/other.txt 2>&1; $O/other.AppImage --help >> $O/other.txt 2>&1
 chk "another AppImage says its version ($(head -1 $O/other.txt)): AHL's link and menu entry stay ($N)" "grep -q '^ahl [0-9]' $O/other.txt && [ -n '$N' ] && [ \"\$(readlink $K.AppImage)\" = '$N' ] && [ \"\$(sha256sum $D/applications/$ID.desktop)\" = '$S' ]"
+E1=$O/none; (export XDG_DATA_HOME=$E1; mkdir $E1; $CLI --version; $CLI --size 500x500 --help; $CLI --wrong; $CLI check) > $O/asked.txt 2>&1
+chk "version, help, a wrong option and check make nothing ($(find $E1 -mindepth 1 | head -3 | tr '\n' ' '))" "[ -z \"\$(ls -A $E1)\" ] && grep -q '^usage: ahl' $O/asked.txt && grep -q 'unknown option --wrong' $O/asked.txt"
 $O/other.AppImage list > $O/other-list.txt 2>&1; chk "... it is started: they call it" "[ \"\$(readlink $K.AppImage)\" = $O/other.AppImage ]"
 $CLI list > /dev/null 2>&1; rm $O/other.AppImage
 # the user locked by a PIN, as before the desktop's keyring opened it
