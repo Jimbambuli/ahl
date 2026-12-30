@@ -474,7 +474,7 @@ final class AppConfig {
                 case "game":
                     return GameModes.call(SystemServices.ctx, pkg, x);
                 case "perf":
-                    return x != null && x.getBoolean("picture") ? Performance.picture(SystemServices.ctx, pkg) : Performance.of(SystemServices.ctx, pkg);
+                    return Performance.of(SystemServices.ctx, pkg);
                 case "log": {
                     long from = x == null ? -1 : x.getLong("from", -1);
                     java.io.File f = D.logPath(pkg);
