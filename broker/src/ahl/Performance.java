@@ -167,18 +167,6 @@ final class Performance {
         return r;
     }
 
-    /** AppConfig "perf PACKAGE" with "picture": its window now, as Android takes it for the recent apps (a window that forbids pictures is blank in it) */
-    static Bundle picture(android.content.Context ctx, String pkg) {
-        Bundle r = new Bundle();
-        for (int id : tasks(ctx.getSystemService(android.app.ActivityManager.class), pkg)) {
-            android.window.TaskSnapshot s;
-            try { s = android.window.TaskSnapshotManager.getInstance().takeTaskSnapshot(id, false); }
-            catch (android.os.RemoteException | RuntimeException e) { D.warn("performance: no picture of " + pkg + ": " + e); continue; }
-            if (s != null && s.isRealSnapshot()) { r.putParcelable("picture", s.wrapToBitmap()); break; }
-        }
-        return r;
-    }
-
     private static java.util.List<Integer> tasks(android.app.ActivityManager am, String pkg) {
         java.util.List<Integer> ids = new java.util.ArrayList<>();
         for (android.app.ActivityManager.RunningTaskInfo t : am.getRunningTasks(100)) {
