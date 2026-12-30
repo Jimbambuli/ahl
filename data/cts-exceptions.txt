@@ -803,6 +803,9 @@ android.server.wm.activity.ActivityVisibilityTests#testLaunchTaskOnHome
 [an app sees its processes' own pids (a PID namespace per app): the test names a process by that pid in MediaCodec.createByCodecNameForClient (MEDIA_RESOURCE_OVERRIDE_PID, no app has it), which ActivityManager does not know; an app's own codecs have the right pid (ResourceManagerTest)]
 android.media.codec.cts.MediaCodecResourceTest#testHigherPriorityProcessReclaimsResources
 
+[each app plays on an output bus of its own (ahl.AppAudio: an audio policy by uid, as in a car, where the test skips itself); it is there before a policy the app registers for its own playback, and AudioPolicyManager takes the first that matches]
+android.media.audio.cts.AudioPolicyInjectionTest#testPersistentLoopbackMixPlaybackWithRecord
+
 [an app sees its processes' own pids: the test looks for its player among AudioPlaybackConfigurations by getClientPid(), a system API that gives a caller with MODIFY_AUDIO_ROUTING the pid AudioService sees; for an app it is hidden]
 android.media.audio.cts.AudioPlaybackConfigurationTest#testAudioTrackMuteFromAppOpsNotification
 android.media.audio.cts.AudioPlaybackConfigurationTest#testAudioTrackMuteFromClientVolumeNotification
