@@ -9,6 +9,7 @@
 //!   connect SOCKET                beside a helper's sandbox: its connections to a service of the desktop
 //!   helper NAME [ARG...]         a helper of a HAL that has a sandbox of its own: what the desktop has for it
 //!   codec                         the VA-API helper's codec process (rust/vaapi)
+//!   logdw DIR                     logd's socket at DIR/logdw with init.rc's queue length, handed over on the standard input
 //! Environment: AHL_TREE (the tree; default: the one this program is in), AHL_B and AHL_N (its broker and native parts), AHL_RUN or
 //! AHL_HOME (the data directory, base::layout), and what each role names.
 
@@ -21,6 +22,7 @@ pub mod filter;
 pub mod gpu;
 mod hal;
 pub mod helper;
+mod logdw;
 mod reader;
 pub mod render;
 mod shell;
@@ -39,6 +41,9 @@ use std::process::Command;
 pub fn run(args: Vec<OsString>) -> Result<()> {
     let usage = |what: &str| Failed { status: 2, text: format!("usage: ahl sandbox {what}") };
     let Some((role, args)) = args.split_first() else { return Err(usage("ROLE ARG...")) };
+    if role == "logdw-inside" && args.is_empty() {
+        return logdw::inside(); // (in its sandbox, which has none of the world's paths)
+    }
     let w = World::of_environment()?;
     match (role.to_str().unwrap_or(""), args) {
         ("hal", [sock, uid, program @ ..]) if !program.is_empty() => hal::run(&w, Path::new(sock), uid, program),
@@ -51,6 +56,7 @@ pub fn run(args: Vec<OsString>) -> Result<()> {
         ("connect", [socket]) => connect::run(Path::new(socket)),
         ("helper", [name, args @ ..]) => helper::run(&w, name, args),
         ("codec", []) => render::codec(&w),
+        ("logdw", [dir]) => logdw::run(&w, Path::new(dir)),
         (role, _) => Err(usage(&format!("ROLE ARG...: no role {role} with these arguments"))),
     }
 }
