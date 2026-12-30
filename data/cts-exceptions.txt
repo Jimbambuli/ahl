@@ -1426,6 +1426,8 @@ android.os.cts.RemoteCallbackListTest#testQueueCallbacksWhenFrozen
 android.os.cts.RemoteCallbackListTest#testDropCallbacksWhenQueueGrowsTooBig
 android.os.cts.RemoteCallbackListTest#testQueueMostRecentCallbackWhenFrozen
 android.os.cts.RemoteCallbackListTest#testRemoveQueuedCallbacksOnUnregistration
+android.app.cts.ActivityManagerTest#testGetUidFrozenState
+android.binder.cts.NdkBinderTest#NdkBinderTest_AIBinder_Jni_FrozenStateChangeCallback
 
 [the displays have no HDR types, so no codec lists HDR10 profiles (CodecInfoTest#testHDRDisplayCapabilities), but the AV1 case wants every clip supported, an HDR10 one among them; the other cases pass]
 android.mediav2.cts.AdaptivePlaybackTest#testAdaptivePlayback
@@ -1685,3 +1687,11 @@ android.compilation.cts.CompilationTest#testEmbeddedProfileOk
 android.compilation.cts.CompilationTest#testIgnoreDexoptProfile
 android.compilation.cts.CompilationTest#testIgnoreDexoptProfileNoValidation
 android.compilation.cts.CompilationTest#testSdmOk
+
+[no SystemUI: the status bar is the desktop's (ahl.DesktopStatusBar), which has no quick settings tiles (TILE_ADD_REQUEST_ERROR_NO_STATUS_BAR_SERVICE) and no power menu of Android 17 to show]
+android.app.cts.RequestTileServiceAddTest#testTwoSimultaneousRequests
+android.app.cts.sysui.StatusBarManagerTest#testShowPowerMenu_hasPermissionPrivileged_succeeds
+android.app.cts.sysui.StatusBarManagerTest#testShowPowerMenu_hasPermissionRole_succeeds
+
+[named deviation: android.hardware.location.network is declared on every desktop, also without a source of positions, as in the CTS setup (vendor/ahl/hal/README.md)]
+android.app.cts.SystemFeaturesTest#testLocationFeatures
