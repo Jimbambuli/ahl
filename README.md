@@ -23,25 +23,102 @@ AHL runs the framework of the Android Open Source Project (version 17) itself, w
 
 ## Install
 
-You need a 64-bit PC (x86_64) or ARM computer (arm64) with glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40 or later), a
-Wayland desktop (tested with KDE Plasma and GNOME), FUSE 3 and a graphics card with a Vulkan driver.
+**Pick your system.** The packages bring AHL and all its updates with the system's own updates. The AppImage is one file that runs on any
+of these systems and many others.
 
-Take the AppImage for your computer: [`ahl-x86_64.AppImage`](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-x86_64.AppImage) for a PC,
-[`ahl-aarch64.AppImage`](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-aarch64.AppImage) for ARM. Allow it to run in the file manager (Properties) and double-click it, or:
+| Your system | PC (x86_64) | ARM (arm64) |
+|---|---|---|
+| Debian 13, Ubuntu 24.04, Ubuntu 26.04 | package | package |
+| Fedora 45 | package | package |
+| openSUSE Tumbleweed | package | package |
+| Arch Linux | package | package |
+| Alpine 3.24 | package | package |
+| Another one, or just to try it | [AppImage](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-x86_64.AppImage) | [AppImage](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-aarch64.AppImage) |
+
+Open the line of your system for its steps. They are the same on a PC and on ARM.
+
+<details>
+<summary><b>Debian 13, Ubuntu 24.04, Ubuntu 26.04</b></summary>
+
+```
+sudo wget -P /etc/apt/sources.list.d "https://jimbambuli.github.io/ahl/apt/$(. /etc/os-release; echo $ID$VERSION_ID)/ahl.sources"
+sudo apt update
+sudo apt install ahl
+```
+
+</details>
+
+<details>
+<summary><b>Fedora 45</b></summary>
+
+```
+sudo curl -sSfo /etc/pki/rpm-gpg/RPM-GPG-KEY-ahl https://jimbambuli.github.io/ahl/ahl.asc
+sudo dnf config-manager addrepo --from-repofile=https://jimbambuli.github.io/ahl/rpm/fedora/ahl.repo
+sudo dnf install ahl
+```
+
+dnf shows the key once and asks. It is `E3C9 F85D 7904 83B6 5E6A 921F 13D2 CA03 8CF2 670C`.
+
+</details>
+
+<details>
+<summary><b>openSUSE Tumbleweed</b></summary>
+
+```
+sudo curl -sSfo /etc/pki/rpm-gpg/RPM-GPG-KEY-ahl --create-dirs https://jimbambuli.github.io/ahl/ahl.asc
+sudo rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-ahl
+sudo zypper addrepo --refresh https://jimbambuli.github.io/ahl/rpm/tumbleweed/ahl.repo
+sudo zypper install ahl
+```
+
+</details>
+
+<details>
+<summary><b>Arch Linux</b></summary>
+
+```
+curl -sSf https://jimbambuli.github.io/ahl/ahl.asc | sudo pacman-key --add -
+sudo pacman-key --lsign-key e3c9f85d790483b65e6a921f13d2ca038cf2670c
+curl -sSf https://jimbambuli.github.io/ahl/arch/ahl.conf | sudo tee -a /etc/pacman.conf
+sudo pacman -Syu ahl
+```
+
+Add a Vulkan driver for your graphics card and PipeWire yourself, if they are not there yet.
+
+</details>
+
+<details>
+<summary><b>Alpine 3.24</b></summary>
+
+```
+doas wget -P /etc/apk/keys https://jimbambuli.github.io/ahl/apk/ahl.rsa.pub
+echo "v3 https://jimbambuli.github.io/ahl/apk/alpine$(. /etc/os-release; echo ${VERSION_ID%.*})" | doas tee -a /etc/apk/repositories
+doas apk add -U ahl
+```
+
+Add a Vulkan driver for your graphics card and PipeWire yourself, if they are not there yet.
+
+</details>
+
+<details>
+<summary><b>Any other system: the AppImage</b></summary>
+
+Download [`ahl-x86_64.AppImage`](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-x86_64.AppImage) for a PC or
+[`ahl-aarch64.AppImage`](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-aarch64.AppImage) for ARM. Allow it to run in the
+file manager (Properties) and double-click it, or for a PC:
 
 ```
 chmod +x ahl-x86_64.AppImage
 ./ahl-x86_64.AppImage
 ```
 
-On Ubuntu, AHL asks once for your password: Ubuntu lets only programs with a profile make sandboxes.
+It needs glibc 2.39 or newer and FUSE 3. On Ubuntu, AHL asks once for your password: Ubuntu lets only programs with a profile make
+sandboxes. Updates come through AHL Settings, **Updates**: only what changed is downloaded.
 
-Updates come through AHL Settings, **Updates**: only what changed is downloaded.
+</details>
 
-### As a package
-
-For a PC there are packages for Debian 13, Ubuntu 24.04 and 26.04, Fedora 45, openSUSE Tumbleweed, Arch Linux and Alpine 3.24, with a package
-source each: AHL then comes with the system's own updates. [How to add the source](runtime/docs/packaging.md#the-package-sources).
+Every way needs a Wayland desktop (tested with KDE Plasma and GNOME) and a graphics card with a Vulkan driver. From the AppImage to a
+package: end AHL, install the package and delete the AppImage. Your apps and their data stay.
 
 ## First steps
 

@@ -151,7 +151,7 @@ variable means: [signing.md](signing.md).
 7. start `out/ahl-x86_64.AppImage` (and `ahl-aarch64.AppImage` on an ARM machine)
 8. a release on GitHub with the state's tag, as a draft until all its files are there, then published as the latest one (never as a pre-release: from then on pacman has it). From `out/`: for each
    architecture the AppImage with its `.asc`, `ahl-android-VERSION-ARCH.tar.zst` with its `.sha256` and `.asc`, everything in `repositories/upload/vVERSION` (the packages, pacman's directory and
-   signatures), everything in `sources/`, `ahl-VERSION-pages.tar` and `ahl-VERSION-pages.tar.sha256`
+   signatures), `sources/` as one file `ahl-VERSION-sources.tar` (its many archives would bury the downloads), `ahl-VERSION-pages.tar` and `ahl-VERSION-pages.tar.sha256`
 9. start the workflow "Publish updates" with the tag: from then on `AppImageUpdate` and the package managers get the release. It ends if something published now is missing in the new site,
    or if a package its directories name is not at its address or is another file. Only now, so that nobody gets an update whose files or sources are not there yet
 
