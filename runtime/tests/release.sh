@@ -18,7 +18,7 @@ zs() { printf 'zsync: 0.6.2\nFilename: ahl-%s.AppImage\nURL: %s\n\nbinary' $1 "h
 page_files() { python3 -I - $O/pages <<'PY'
 import os, re, sys
 d = sys.argv[1]; s = open(d + '/index.html').read()
-used = re.findall(r'(?:src|srcset|poster)="([^"]+)"|url\("([^"]+)"\)|<link rel="icon" href="([^"]+)"', s); used = {x for t in used for x in t if x}
+used = re.findall(r'(?:src|srcset|poster)="([^"]+)"|url\("([^"]+)"\)|<link rel="icon" href="([^"]+)"', s); used = {x for t in used for x in t if x and not re.fullmatch(r'video/[\w.-]+\.mp4', x)}   # (the workflow adds the videos)
 bad = [x for x in used if ':' in x or not os.path.isfile(d + '/' + x)]
 bad += [f for f in os.listdir(d + '/img') if 'img/' + f not in used and f != 'social.jpg'] + [x for x in ('img/social.jpg', 'fonts/OFL-NationalPark.txt', 'fonts/OFL-RedHat.txt') if not os.path.isfile(d + '/' + x)]
 size = sum(os.path.getsize(d + '/img/' + f) for f in os.listdir(d + '/img'))
