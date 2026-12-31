@@ -42,7 +42,7 @@ taprow back; waitview shown_performance 5; sleep 1; keep history
 # Android's game mode: half the display's frames, then half the resolution from the next start
 hz=$(dumpsys display | grep -m1 -oE 'renderFrameRate [0-9.]+' | cut -d' ' -f2); note "display $hz"
 pick() { taprow $1 && waitany select_dialog_listview 10; sleep 0.5; views . | awk -v n=$2 '$2 ~ /CheckedTextView/ {if (++i == n) print $4 + $6 / 2, $5 + $7 / 2}' > $O/pick.txt; sh input tap $(cat $O/pick.txt) >> $O/drive.txt 2>&1; sleep 2; }   # ROW N: the N-th choice
-until_txt perf_now "^[1-9]"; note "uncapped $(txt perf_now)"
+until_txt perf_now "^[1-9]"; sleep 3; note "uncapped $(txt perf_now)"   # (the first number is of a second that had begun)
 pick perf_rate 2; sleep 10; keep capped; note "capped $(txt perf_now)"
 pick perf_rate 1; sleep 3; texts; note "row $(awk '$1 == "perf_rate" {t = $0} END {print t}' $O/texts.txt | cut -d' ' -f3-)"
 taprow MaterialButton#2; sleep 8; note "economical $(txt perf_now)"; pick perf_rate 2; sleep 2   # (the buttons before it: Record, then the modes)
