@@ -19,6 +19,10 @@ virtual machine, no kernel module.
 |---|---|---|
 | ![Duolingo with a Spanish lesson](docs/img/duolingo.webp) | ![Shazam, ready to listen](docs/img/shazam.webp) | ![Snapseed adjusting a picture of mountains at sunset](docs/img/snapseed.webp) |
 
+[![A race in Asphalt Legends, fullscreen in AHL](docs/img/video-asphalt.webp)](https://jimbambuli.github.io/ahl/#videos)
+
+[Watch AHL in motion](https://jimbambuli.github.io/ahl/#videos): a race, two apps side by side, picture-in-picture.
+
 <!-- more apps -->
 <details>
 <summary><b>More apps</b></summary>
@@ -274,6 +278,6 @@ AHL grew out of [APK Starter](https://github.com/Jimbambuli/apk-starter). It is 
 tested by its maintainer.
 
 Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds 2, Asphalt Legends, Candy Crush Saga, Concepts,
-Cut the Rope, Duolingo, Geometry Dash Lite, Google Earth, Hill Climb Racing 2, Lichess, Philips Hue, Railbound, Shazam, SimCity BuildIt,
+Cut the Rope, Duolingo, Geometry Dash Lite, Google Earth, Hill Climb Racing 2, KAMI 2, Lichess, Philips Hue, Railbound, Shazam, SimCity BuildIt,
 Snapseed, Subway Surfers, WhatsApp and all other names are trademarks of their owners; their apps are shown as examples. AHL is not
 affiliated with Google or with the makers of the apps shown.
