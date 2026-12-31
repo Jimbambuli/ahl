@@ -584,6 +584,8 @@
     <string name="life_alarm">Budzik lub minutnik: %1$s (%2$s)</string>
     <string name="life_always">Ustawiono: działa zawsze</string>
     <string name="life_none">Otwarta jest tylko aplikacja AHL Settings</string>
+    <string name="pause_hidden">Wstrzymywanie ukrytych aplikacji</string>
+    <string name="pause_hidden_hint">Oszczędza baterię. Muzyka, połączenia i nawigacja działają dalej.</string>
     <string name="reserve">Szybsze uruchamianie aplikacji</string>
     <string name="reserve_hint">Utrzymuje w gotowości pustą piaskownicę dla następnej aplikacji. Zajmuje około 50 MB pamięci, gdy AHL działa. Gdy pamięci brakuje, AHL ją zwalnia.</string>
     <string name="tray">Ikona w zasobniku systemowym</string>

@@ -582,6 +582,8 @@
     <string name="life_alarm">Sveglia o timer: %1$s (%2$s)</string>
     <string name="life_always">Impostato per restare sempre in esecuzione</string>
     <string name="life_none">È aperto solo AHL Settings</string>
+    <string name="pause_hidden">Sospendi le app nascoste</string>
+    <string name="pause_hidden_hint">Risparmia batteria. Musica, chiamate e navigazione continuano.</string>
     <string name="reserve">Avvia le app più velocemente</string>
     <string name="reserve_hint">Tiene pronta una sandbox vuota per la prossima app. Occupa circa 50 MB di memoria finché AHL è in esecuzione. Se la memoria scarseggia, AHL la libera.</string>
     <string name="tray">Icona nel vassoio di sistema</string>

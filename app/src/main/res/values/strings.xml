@@ -590,6 +590,8 @@
     <string name="life_alarm">Alarm or timer: %1$s (%2$s)</string>
     <string name="life_always">Set to always keep running</string>
     <string name="life_none">Only AHL Settings is open</string>
+    <string name="pause_hidden">Pause hidden apps</string>
+    <string name="pause_hidden_hint">Saves battery. Music, calls and navigation go on.</string>
     <string name="reserve">Start apps faster</string>
     <string name="reserve_hint">Keeps an empty sandbox ready for the next app. Takes about 50 MB of memory while AHL is running. When memory is short, AHL gives it back.</string>
     <string name="tray">Icon in the system tray</string>

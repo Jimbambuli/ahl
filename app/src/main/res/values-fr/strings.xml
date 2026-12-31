@@ -582,6 +582,8 @@
     <string name="life_alarm">Réveil ou minuteur : %1$s (%2$s)</string>
     <string name="life_always">Réglé pour rester toujours actif</string>
     <string name="life_none">Seul AHL Settings est ouvert</string>
+    <string name="pause_hidden">Mettre en pause les applis masquées</string>
+    <string name="pause_hidden_hint">Économise la batterie. La musique, les appels et la navigation continuent.</string>
     <string name="reserve">Démarrer les applis plus vite</string>
     <string name="reserve_hint">Garde un bac à sable vide prêt pour la prochaine appli. Occupe environ 50 Mo de mémoire tant qu’AHL est actif. Si la mémoire vient à manquer, AHL la libère.</string>
     <string name="tray">Icône dans la zone de notification</string>

@@ -580,6 +580,8 @@
     <string name="life_alarm">Wecker oder Timer: %1$s (%2$s)</string>
     <string name="life_always">Eingestellt: läuft immer weiter</string>
     <string name="life_none">Nur AHL Settings ist offen</string>
+    <string name="pause_hidden">Verborgene Apps pausieren</string>
+    <string name="pause_hidden_hint">Spart Akku. Musik, Anrufe und Navigation laufen weiter.</string>
     <string name="reserve">Apps schneller starten</string>
     <string name="reserve_hint">Hält eine leere Sandbox für die nächste App bereit. Belegt rund 50 MB Arbeitsspeicher, solange AHL läuft. Wird der Speicher knapp, gibt AHL ihn wieder frei.</string>
     <string name="tray">Symbol im Systemabschnitt</string>

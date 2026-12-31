@@ -117,6 +117,7 @@ final class DesktopPage extends Page {
             String background = a.settings.background(a.getPackageName());
             Boolean trayOn = a.settings.tray(a.getPackageName());
             Boolean reserveOn = a.settings.reserve(a.getPackageName());
+            Boolean pauseOn = a.settings.pauseHidden(a.getPackageName());
             Boolean wakeOn = a.settings.wake(a.getPackageName());
             Bundle life = a.settings.life(a.getPackageName());
             Boolean splashOn = a.settings.splash(a.getPackageName());
@@ -167,6 +168,11 @@ final class DesktopPage extends Page {
                     boot = Ui.toggle(start, a.getString(R.string.start_boot), a.getString(R.string.start_boot_hint), onBoot,
                             on -> MainActivity.config.execute(() -> a.settings.boot(a.getPackageName(), on)));
                     ((View) boot.getParent()).setId(R.id.start_boot);
+                }
+                if (pauseOn != null) {
+                    ((View) Ui.toggle(start, a.getString(R.string.pause_hidden), a.getString(R.string.pause_hidden_hint), pauseOn,
+                            on -> MainActivity.config.execute(() -> a.settings.pauseHidden(a.getPackageName(), on)))
+                            .getParent()).setId(R.id.pause_hidden);
                 }
                 if (wakeOn != null) {
                     ((View) Ui.toggle(start, a.getString(R.string.wake), a.getString(R.string.wake_hint), wakeOn,
