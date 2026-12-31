@@ -61,7 +61,7 @@ AHL runs the framework of the Android Open Source Project (version 17) itself, w
 | Fedora 45 | package | package |
 | openSUSE Tumbleweed | package | package |
 | Arch Linux | package | package |
-| Alpine 3.24 | package | package |
+| Alpine 3.24, postmarketOS edge | package | package |
 | Another recent one with glibc 2.39 or newer, or just to try it | [AppImage](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-x86_64.AppImage) | [AppImage](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-aarch64.AppImage) |
 
 Open the line of your system for its steps. They are the same on a PC and on ARM, except for Arch Linux.
@@ -123,15 +123,17 @@ Add a Vulkan driver for your graphics card and PipeWire yourself, if they are no
 </details>
 
 <details>
-<summary><b>Alpine 3.24</b></summary>
+<summary><b>Alpine 3.24, postmarketOS edge</b></summary>
 
 ```
 doas wget -P /etc/apk/keys https://jimbambuli.github.io/ahl/apk/ahl.rsa.pub
-echo "v3 https://jimbambuli.github.io/ahl/apk/alpine$(. /etc/os-release; echo ${VERSION_ID%.*})" | doas tee -a /etc/apk/repositories
+echo "v3 https://jimbambuli.github.io/ahl/apk/alpine3.24" | doas tee -a /etc/apk/repositories
 doas apk add -U ahl
 ```
 
 Add a Vulkan driver for your graphics card and PipeWire yourself, if they are not there yet.
+
+The same steps work on postmarketOS edge. Where `doas` is missing, use `sudo`.
 
 </details>
 

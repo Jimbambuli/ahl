@@ -412,11 +412,11 @@ sudo pacman -Syu ahl</code></pre></div>
           </div>
           <p>Add a Vulkan driver for your graphics card and PipeWire yourself, if they are not there yet.</p>
         </details>
-        <details class="way" data-system="alpine" data-label="Alpine"><summary><h3>Alpine 3.24 <small>PC and ARM, a package that is updated with the system</small></h3></summary>
+        <details class="way" data-system="alpine" data-label="Alpine"><summary><h3>Alpine 3.24, postmarketOS edge <small>PC and ARM, a package that is updated with the system</small></h3></summary>
           <div class="cmd"><pre tabindex="0"><code>doas wget -P /etc/apk/keys https://jimbambuli.github.io/ahl/apk/ahl.rsa.pub
-echo "v3 https://jimbambuli.github.io/ahl/apk/alpine$(. /etc/os-release; echo ${VERSION_ID%.*})" | doas tee -a /etc/apk/repositories
+echo "v3 https://jimbambuli.github.io/ahl/apk/alpine3.24" | doas tee -a /etc/apk/repositories
 doas apk add -U ahl</code></pre></div>
-          <p>Add a Vulkan driver for your graphics card and PipeWire yourself, if they are not there yet.</p>
+          <p>Add a Vulkan driver for your graphics card and PipeWire yourself, if they are not there yet. The same steps work on postmarketOS edge; where doas is missing, use sudo.</p>
         </details>
         <details class="way" data-system="other" data-label="Another system"><summary><h3>Another system: the AppImage <small>one file for recent systems with glibc 2.39 or newer, or just to try AHL</small></h3></summary>
           <p>Download it, allow it to run, start it.</p>

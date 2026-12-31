@@ -109,7 +109,7 @@ Alpine 3.24:
 
 ```
 doas wget -P /etc/apk/keys https://jimbambuli.github.io/ahl/apk/ahl.rsa.pub
-echo "v3 https://jimbambuli.github.io/ahl/apk/alpine$(. /etc/os-release; echo ${VERSION_ID%.*})" | doas tee -a /etc/apk/repositories
+echo "v3 https://jimbambuli.github.io/ahl/apk/alpine3.24" | doas tee -a /etc/apk/repositories
 doas apk add -U ahl
 ```
 
