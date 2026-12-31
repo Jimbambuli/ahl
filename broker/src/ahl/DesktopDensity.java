@@ -18,7 +18,6 @@ final class DesktopDensity {
     private static final float BODY = 16, LEAST = 0.8f, MOST = 1.25f;
     private static final long PORTAL_MS = 300;   // (the last text size then; a later answer is taken as a change)
     private static volatile int scale120 = 120;   // the desktop's scale in 1/120
-    private static volatile float ratio = 1;   // the density of 160 dpi per logical pixel to the display's own one; read under WindowManager's lock
     private static boolean touch, display;    // display: WindowManager has the display (the composer told its scale)
 
     /** text: the desktop's text size in logical pixels, 0: not known */
@@ -85,14 +84,17 @@ final class DesktopDensity {
         DesktopTasks.minSizes();
     }
 
-    /** The density at which a dp is the desktop's logical pixel in a task of density dpi: the desktop's title bars do not follow its text size */
-    static int logical(int dpi) { return Math.round(dpi * ratio); }
-
-    private static int own() {
-        int own = dpi(scale120, textSize(), touch);
-        ratio = DisplayMetrics.DENSITY_DEFAULT * scale120 / 120f / own;
-        return own;
+    /**
+     * The density at which a dp is the desktop's logical pixel in a task of density dpi: the desktop's title bars follow neither its text size nor
+     * the display size chosen in Android. Beside the density the display has now, which DisplayManager knows before the tasks do (also under WindowManager's lock).
+     */
+    static int logical(int dpi) {
+        android.view.DisplayInfo d = com.android.server.LocalServices.getService(android.hardware.display.DisplayManagerInternal.class)
+                .getDisplayInfo(android.view.Display.DEFAULT_DISPLAY);
+        return Math.round(dpi * (DisplayMetrics.DENSITY_DEFAULT * scale()) / d.logicalDensityDpi);
     }
+
+    private static int own() { return dpi(scale120, textSize(), touch); }
 
     private static int number(String s) {
         try { return s == null ? 0 : Integer.parseInt(s.trim()); } catch (NumberFormatException e) { return 0; }
