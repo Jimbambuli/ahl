@@ -121,7 +121,7 @@ section { padding-block: clamp(3rem, 7vw, 6rem) }
 .real { padding-top: clamp(1.5rem, 3vw, 2.5rem) }
 .lead { max-width: 40rem; padding-top: 1rem; color: var(--soft); font-size: 1.15rem }
 .real figure { padding-top: 2.4rem }
-.real figure img { width: 100%; border-radius: 10px }
+.real figure img, .real figure video { width: 100%; height: auto; border-radius: 10px }
 figcaption { color: var(--soft); font-size: .95rem; padding-top: .7rem }
 
 .traits { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1.1rem; padding-block: 0 }
@@ -292,6 +292,17 @@ footer :focus-visible { outline-color: var(--on-green) }
     </figure>
   </section>
 
+  <section class="real wrap" id="videos">
+    <h2>See it move</h2>
+    <p class="lead">Recorded in AHL at its real speed.</p>
+    <figure>
+      <video controls muted playsinline preload="none" width="1920" height="1080" poster="img/video-3dmark.webp" aria-label="3DMark Solar Bay runs in a window, beside it the performance page of AHL Settings">
+        <source src="video/3dmark.mp4" type="video/mp4">
+      </video>
+      <figcaption>The benchmark <a href="https://www.3dmark.com/">3DMark</a> Solar Bay, with ray tracing, on a Radeon RX 7900 XT: about 350 frames a second. The desktop shows 60 of them.</figcaption>
+    </figure>
+  </section>
+
   <section class="wrap traits" aria-label="What AHL does">
     <article class="trait t-win">
       <div><h3>Your desktop's title bar</h3><p>Move and resize an app like any other window. Fullscreen and picture-in-picture work too.</p></div>
@@ -452,7 +463,7 @@ doas apk add -U ahl</code></pre></div>
       <div><h2>How it is made</h2><p>AHL grew out of <a href="https://github.com/Jimbambuli/apk-starter">APK Starter</a>. It is developed largely with AI assistance, directed and tested by its maintainer.</p></div>
     </div>
     <div class="legal">
-      <p>Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds 2, Asphalt Legends, Candy Crush Saga, Concepts, Duolingo, Hill Climb Racing 2, KAMI 2, Lichess, Philips Hue, Railbound, Real Drum, Shazam, SimCity BuildIt, Snapseed, Subway Surfers, WhatsApp
+      <p>Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. 3DMark is a trademark of UL Solutions. Angry Birds 2, Asphalt Legends, Candy Crush Saga, Concepts, Duolingo, Hill Climb Racing 2, KAMI 2, Lichess, Philips Hue, Railbound, Real Drum, Shazam, SimCity BuildIt, Snapseed, Subway Surfers, WhatsApp
         and all other names are trademarks of their owners.</p>
       <p>The apps are shown as examples. AHL is not affiliated with Google or with the makers of the apps shown.</p>
     </div>

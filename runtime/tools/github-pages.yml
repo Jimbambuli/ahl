@@ -33,6 +33,13 @@ jobs:
           tar -C site -xf ahl-*-pages.tar
           rm ahl-*-pages.tar
           test -s site/index.html
+      - name: The videos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |   # (they hang at a release of their own, videos: too large for the repository)
+          for f in $(grep -oE 'src="video/[A-Za-z0-9._-]+"' site/index.html | cut -d/ -f2 | tr -d '"'); do
+            gh release download videos --repo "$GITHUB_REPOSITORY" --pattern "$f" --dir site/video
+          done
       - name: Nobody loses the updates
         env:
           GH_TOKEN: ${{ github.token }}

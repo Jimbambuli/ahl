@@ -164,6 +164,7 @@ variable means: [signing.md](signing.md).
 Files that several versions of AHL are built from have releases of their own, each with the tag that its address names. Make them on GitHub as a pre-release, always: the latest release has to be one of AHL.
 
 - `webview-NAME`: the finished WebView ([webview.md](webview.md))
+- `videos`: the videos of the project's page; the workflow "Publish updates" puts those the page names into the site
 - `virglrenderer-1.3.0`: `virglrenderer-1.3.0.tar.gz`, whose address and checksum are in `appimage/sources.sh`
 
 ## Licences
