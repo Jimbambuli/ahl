@@ -197,7 +197,7 @@ From the AppImage to a package: end AHL, install the package and delete the AppI
 
 - **Play Integrity** and **Widevine** are not there. Apps that insist on them do not work, or not fully.
 - **A game closes right after it has loaded, with microG:** decline its sign-in to Google Play Games. microG does not offer everything
-  some games ask of it.
+  some games ask of it. Signed in already: microG's settings, Google accounts, the menu, managed game accounts, change the account for games, sign out.
 - **Some apps start only with the Play Store itself,** because Google Play delivers their code encrypted, for example Ticket to Ride.
 - **32-bit apps** do not run: AHL is 64-bit only.
 - **No phone calls and no mobile data** through AHL. SIM, network state and SMS come from the desktop's modem.
