@@ -63,7 +63,7 @@ runtime/make-ahl packages ahl-android-VERSION-ARCH.tar.zst        # out/packages
 
 ## The package sources
 
-With them the system's package manager installs AHL and updates it with everything else. For x86_64. On Arch and Alpine add a Vulkan driver and PipeWire yourself (above).
+With them the system's package manager installs AHL and updates it with everything else. For x86_64 and arm64 (aarch64). On Arch and Alpine add a Vulkan driver and PipeWire yourself (above).
 
 Debian 13, Ubuntu 24.04 and Ubuntu 26.04:
 
@@ -99,6 +99,12 @@ curl -sSf https://jimbambuli.github.io/ahl/arch/ahl.conf | sudo tee -a /etc/pacm
 sudo pacman -Syu ahl
 ```
 
+Arch Linux ARM: the same, but with `ahl-aarch64.conf` in the third line:
+
+```
+curl -sSf https://jimbambuli.github.io/ahl/arch/ahl-aarch64.conf | sudo tee -a /etc/pacman.conf
+```
+
 Alpine 3.24:
 
 ```
@@ -108,7 +114,7 @@ doas apk add -U ahl
 ```
 
 - The key is the one of the updates, `updates` in `data/release-keys.txt`: E3C9 F85D 7904 83B6 5E6A 921F 13D2 CA03 8CF2 670C. For apt it is in `ahl.sources` and counts for this source alone.
-- To get rid of a source again: remove `/etc/apt/sources.list.d/ahl.sources`, `/etc/yum.repos.d/ahl.repo` (openSUSE: `/etc/zypp/repos.d/ahl.repo`), the lines `[ahl]` in `/etc/pacman.conf` or AHL's line in `/etc/apk/repositories`.
+- To get rid of a source again: remove `/etc/apt/sources.list.d/ahl.sources`, `/etc/yum.repos.d/ahl.repo` (openSUSE: `/etc/zypp/repos.d/ahl.repo`), the lines `[ahl]` (`[ahl-aarch64]`) in `/etc/pacman.conf` or AHL's line in `/etc/apk/repositories`.
 - After an upgrade of Debian or Ubuntu to its next release, remove `ahl.sources` and add it again; on Alpine change the number in AHL's line: `ahl` is another package there.
 
 How they are made: `runtime/make-ahl repositories`, on one machine, from the packages of all distributions in `out/packages` (`repositories check` names the tools it needs; Fedora has them all). The directories

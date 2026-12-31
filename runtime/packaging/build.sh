@@ -80,7 +80,7 @@ package_arch() {
   FILL[RUN]+=" $(WHAT='^pc:' names 2 ' ' both linux codecs | sed 's/ [^ ]*-\(protocols\|headers\|icd-loader\)//g')"
   FILL[VERSION]=$(package_version $version dev+) FILL[WANTS]=$(sed "s/[^ ]*/'&'/g" <<< "${FILL[WANTS]}")
   mkdir $work/arch; cp $R/packaging/PKGBUILD $work/arch/; fill $work/arch/PKGBUILD
-  (cd $work/arch && SRCDEST=$from PKGDEST=$to makepkg -f)
+  (cd $work/arch && SRCDEST=$from PKGDEST=$to PKGEXT=.pkg.tar.zst makepkg -f)   # (Arch Linux ARM's default is xz)
 }
 package_alpine() {
   FILL[VERSION]=$(package_version $version _pre~)

@@ -34,7 +34,7 @@ zs aarch64 v$V; echo $V-dev+1 > $T/data/version; refuses "pages of a development
 passes "pages of both" $P
 passes "... the site has both architectures and both AppImages" eval '[ $(site | grep -cE "^\./ahl-(x86_64|aarch64)\.AppImage\.zsync$") = 2 ]'
 passes "... and names both to a reader" eval 'grep -q ahl-aarch64.AppImage $O/pages/index.html && ! grep -qE "@[A-Z]+@|pending" $O/pages/index.html'
-passes "... with the version and the release's files" eval 'grep -q ">Version $V, " $O/pages/index.html && for a in x86_64 aarch64; do grep -q "href=\"https://github.com/Jimbambuli/ahl/releases/download/v$V/ahl-$a.AppImage\"" $O/pages/index.html || exit 1; done'
+passes "... with the version and the files of the latest release" eval 'grep -q ">Version $V, " $O/pages/index.html && for a in x86_64 aarch64; do grep -q "href=\"https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-$a.AppImage\"" $O/pages/index.html || exit 1; done'
 passes "... every file the page names is there, and it loads nothing from elsewhere" page_files
 version() { ( . $R/components/version.sh; R=$W/v; mkdir -p $R; echo $1 > $R/VERSION; AHL_RELEASE=1 ahl_version ); }
 passes "a version by date" version 2028.02.29-0010
