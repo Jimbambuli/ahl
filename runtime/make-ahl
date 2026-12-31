@@ -14,16 +14,20 @@
 #   make-ahl sources                the source archives beside a release: out/sources (docs/packaging.md); after build, without uncommitted changes
 #
 # For the packages of distributions (docs/packaging.md), AHL in two halves:
-#   make-ahl android                out/ahl-android-VERSION-ARCH.tar.zst: the half that no distribution's library touches (components/android.sh)
+#   make-ahl android [PART...]      out/ahl-PART-VERSION-ARCH.tar.zst of core, system, webview and fonts (data/parts.txt), or of these PARTs alone: the half that no distribution's
+#                                   library touches (components/android.sh); and out/parts-ARCH.txt, what is in them
 #   make-ahl linux [-jN]            the other half against this system's libraries (components/linux.sh), without AOSP, in a minute;
 #                                   CC, CFLAGS, LDFLAGS as usual. AHL_LINUX_SOURCES=DIR: its sources are there (appimage/sources.sh), no network
 #   make-ahl linux check            what this distribution lacks for it, and the command that installs it (data/packages.txt)
-#   make-ahl install ARCHIVE [android | linux]
-#                                   both halves, or one, below DESTDIR/PREFIX (default /usr/local); APPARMOR=1: with a profile, for Ubuntu
-#   make-ahl packages ARCHIVE       the packages ahl and ahl-android of this distribution in out/packages (packaging/)
+#   make-ahl install ARCHIVE        of core: all of AHL below DESTDIR/PREFIX (default /usr/local), the other parts' archives lie beside it; APPARMOR=1: with a profile, for Ubuntu.
+#                                   Of another part: that one alone
+#   make-ahl install linux          the Linux half alone
+#   make-ahl packages ARCHIVE...    this distribution's packages of these parts in out/packages, with core's also ahl-linux and ahl (packaging/)
 #   make-ahl packages check         what this distribution lacks for them
-#   make-ahl repositories           of a release: the package sources of apt, dnf, zypper, pacman and apk for the packages of every distribution in out/packages,
-#                                   signed with AHL_UPDATE_KEY (packaging/repositories.sh); pages takes them with it. check: what this machine lacks for it
+#   make-ahl repositories           of a release: the package sources of apt, dnf, zypper, pacman and apk for the packages of every distribution in out/packages and the released ones of
+#                                   the parts that have not changed, signed with AHL_UPDATE_KEY (packaging/repositories.sh); pages takes them with it. check: what this machine lacks for it
+#
+#   make-ahl quirks                 the workarounds for faults of others (quirks/README.md): what each affects, and what has the fix
 #
 #   make-ahl clean                  removes AHL's results (store, trees, build directories, logs, out/); paths and sizes are named first
 #   make-ahl clean --all            also AOSP's outputs and the compiler caches: the next build is a first build, nothing is downloaded
@@ -42,6 +46,8 @@
 #   AHL_RELEASE=1: a release, of the version in VERSION as it is (else VERSION-dev+COMMIT); it needs (docs/signing.md)
 #     AHL_SIGN_KEYS=DIR (the world's keys), AHL_UPDATE_KEY=FILE (the private OpenPGP key of the AppImage), AHL_UPDATE_URL (the update site), and
 #     the newest security fixes and WebView (tools/security.py current); AHL_RELEASE_PINNED=1: an old release once more, not asked
+#   AHL_RELEASED_PACKAGES=FILE (repositories: the last release's packages.sha256; default: the one at AHL_UPDATE_URL)
+#   AHL_RELEASED_PARTS=FILE (android: the last release's parts-ARCH.txt; default: in a release the one at AHL_UPDATE_URL, else none)
 #   AHL_TAG (the release's tag on GitHub, default vVERSION); build's own (AHL_STORE, AHL_SLOTS, ...) as in build
 set -eo pipefail
 ARCH=$(uname -m) WORDS=()
@@ -322,7 +328,9 @@ release_ready() {
   [ -n "${AHL_UPDATE_KEY:-}" ] || die "a release is signed: AHL_UPDATE_KEY=FILE (docs/signing.md)"
   [ -n "${AHL_UPDATE_URL:-}" ] || die "a release finds its updates: AHL_UPDATE_URL (docs/signing.md)"
   release_state; release_newest; release_webview; release_signatures
+  say "the quirks in this release; is one fixed wherever AHL runs? (docs/packaging.md)"; quirks
 }
+quirks() { (. $R/components/quirks.sh; quirk_check && quirk_list) || exit 1; }
 # what package and android start with: a finished build, a release's checks, the key of the signatures
 deliverable() {
   [ -f $O/ahl-settings.apk ] && [ -d $T/broker ] || die "make-ahl build first"
@@ -401,13 +409,14 @@ pages_index() {
 
 # --- sources: the archives beside a release, of every delivered part whose licence asks for its source (tools/sources.py)
 sources() {
-  local d series=()
+  local d series=() quirks
   [ -f $T/device/licenses/sources.tsv ] || die "make-ahl build first"
   for d in $R $SET; do no_changes $d || die "$d is no git clone, or has uncommitted changes"; done
   for d in $R/aosp/security/*/series $R/aosp/patches/series; do [ ! -f $d ] || series+=(--series ${d%/series}); done
   eval "$(venus_source)"
+  quirks=$(. $R/components/quirks.sh; quirk_patches | sed "s/^/--quirk /"; quirk_patches virglrenderer | sed "s/^/--quirk virglrenderer /")
   mkdir -p $C/src/chromium
-  python3 -I $R/tools/sources.py --aosp $X --world $T/device/licenses/sources.tsv "${series[@]}" \
+  python3 -I $R/tools/sources.py --aosp $X --world $T/device/licenses/sources.tsv "${series[@]}" $quirks \
     --virgl $VR --virgl-commit $VR_COMMIT --virgl-patches $R/components/venus --repo runtime=$R --repo settings=$SET \
     --webview $R/data/webview-sources.txt --webview-apk $T/device/system/product/app/AhlWebView/AhlWebView.apk --cache $C/src/chromium \
     --version "$(cat $T/data/version)" --out $O/sources
@@ -431,20 +440,43 @@ sources_linux() {
 }
 
 # --- the two halves
-# the Android half as one file, laid out below a PREFIX
-android() {
-  local dir=$C/android-$ARCH version f
-  version=$(cat $T/data/version); f=ahl-android-$version-$ARCH.tar.zst
-  . $R/components/android.sh
+# part_name PART: of core, system, webview, fonts: its package's and its archive's
+part_name() { awk -v p=$1 '$1 == "name" && $2 == p {print $3}' $R/data/parts.txt; }
+# the Android half in its parts, a file each, laid out below a PREFIX
+android() {   # [PART...]
+  local dir=$C/android-$ARCH lists=$C/parts-$ARCH version name v f RELEASED= only=()
+  version=$(cat $T/data/version)
+  for f; do name=$(part_name $f); [ -n "$name" ] || die "android: no part $f in data/parts.txt"; only+=($name); done
+  . $R/components/android.sh; . $R/components/webview.sh
   fresh $dir; mkdir $dir/ahl; android_part $T $dir/ahl $O/ahl-settings.apk
   python3 -I $R/tools/licenses.py app $dir --map $R/data/licenses.txt --license $R/aosp/vendor/ahl/LICENSE --readme $R/appimage/licenses-README
-  { echo "android $version $ARCH"; cat $T/components.txt; } > $dir/ahl/components.txt
-  rm -f $O/ahl-android-*-$ARCH.tar.zst*
-  # (a package's files are root's: what AOSP's build leaves readable to its owner only, AHL could not read)
-  tar -C $dir --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX --mtime=@0 --transform='flags=r;s,^ahl,lib/ahl,' -c ahl share | zstd -q -T0 -${AHL_LEVEL:-19} -o $O/$f
-  (cd $O && sha256sum $f > $f.sha256)
-  signature $O/$f || die "$f is not signed"
+  mkdir $dir/lib; mv $dir/ahl $dir/lib/
+  fresh $lists; released_parts $lists/released
+  python3 -I $R/tools/parts.py divide $dir --map $R/data/parts.txt --arch $ARCH --set core=$version --set webview=$WV_PART --out $lists ${RELEASED:+--released $RELEASED} \
+    || die "android: the parts (data/parts.txt)"
+  while read -r _ name v _; do
+    [ $# = 0 ] || [[ " ${only[*]} " = *" $name "* ]] || continue
+    f=$name-$v-$ARCH.tar.zst; rm -f $O/$name-[0-9]*-$ARCH.tar.zst*
+    # (a package's files are root's: what AOSP's build leaves readable to its owner only, AHL could not read)
+    tar -C $dir --no-recursion --null -T $lists/$name.list --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX --mtime=@0 -c | zstd -q -T0 -${AHL_LEVEL:-19} -o $O/$f
+    (cd $O && sha256sum $f > $f.sha256)
+    signature $O/$f || die "$f is not signed"
+    BUILT+=" $O/$f"
+  done < <(grep '^part ' $lists/parts.txt)
+  cp $lists/parts.txt $O/parts-$ARCH.txt
   rm -rf --one-file-system $dir
+}
+# RELEASED: what the parts of the last release have in them, if there was one
+released_parts() {   # FILE to fetch it to
+  local url=${AHL_UPDATE_URL%/}/parts-$ARCH.txt code
+  if [ -n "${AHL_RELEASED_PARTS+set}" ]; then RELEASED=$AHL_RELEASED_PARTS; return; fi
+  [ "${AHL_RELEASE:-}" = 1 ] || return 0
+  code=$(curl -sSL --retry 3 -o $1 -w '%{http_code}' "$url") || die "android: $url is not to be had"
+  case $code in
+    200) RELEASED=$1;;
+    404) say "android: no $url, every part is new";;
+    *) die "android: $url: HTTP $code";;
+  esac
 }
 # the Linux half, with this system's compiler and libraries: LX/out; its sources are in LS
 LX=$C/linux-$ARCH LS=${AHL_LINUX_SOURCES:-$TL/linux}
@@ -469,6 +501,7 @@ linux_check() {
 linux() {
   local status
   [ $ARCH = $(uname -m) ] || die "linux: for this machine's architecture only"
+  (. $R/components/quirks.sh; quirk_check) || exit 1
   all_there both linux || exit 1
   lacking codecs; [ -z "$LACKS" ] || say "without$LACKS: no video decoding by the graphics card (${GET:-})"
   linux_sources
@@ -484,35 +517,46 @@ linux() {
   echo "linux $(ahl_version) $(cd $LX/out && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-16)" > $LX/out/components.txt
   BUILT=": $LX/out"
 }
-# install_ahl ARCHIVE [android | linux]: both halves below DESTDIR/PREFIX, or for a package one of them. Where AHL is and who updates it is said in one place, PREFIX/bin/ahl
+# install_ahl ARCHIVE|linux: below DESTDIR/PREFIX. Where AHL is and who updates it is said in one place, PREFIX/bin/ahl
 install_ahl() {
-  local archive=$1 half=$2 prefix=${PREFIX:-/usr/local} to t
+  local archive=$1 prefix=${PREFIX:-/usr/local} to t core=$(part_name core)
   to=$DESTDIR$prefix t=$DESTDIR$prefix/lib/ahl
-  case $half in ""|android|linux) ;; *) die "install: ARCHIVE [android | linux]";; esac
-  [ -f "$archive" ] || die "install: the Android half: make-ahl install ahl-android-VERSION-$ARCH.tar.zst"
-  [ "$half" = android ] || [ -f $LX/out/components.txt ] || die "install: make-ahl linux first"
   [[ $prefix = /* ]] && [[ $to != *[[:space:]]* ]] || die "install: PREFIX is a path from / on, without spaces: $prefix"
-  [ ! -e $t/$([ "$half" != linux ] || echo own) ] || die "install: $t is there, remove it first"
-  install_android
-  [ "$half" != android ] || { rm $t/components.txt; return 0; }   # (it names both halves: the Linux half's)
+  case ${archive##*/} in
+    linux) ;;
+    $core-*-$ARCH.tar.zst) ;;
+    ahl-*-$ARCH.tar.zst) install_part "$archive"; return;;
+    *) die "install: the archive $core-VERSION-$ARCH.tar.zst, or: linux";;
+  esac
+  [ -f $LX/out/components.txt ] || die "install: make-ahl linux first"
+  [ ! -e $t/$([ "$archive" != linux ] || echo own) ] || die "install: $t is there, remove it first"
+  [ "$archive" = linux ] || install_android
   install_linux
   install_desktop
   [ "${APPARMOR:-}" != 1 ] || install_apparmor
 }
-# (these four: with install_ahl's variables) of the archive, for the Linux half alone, only what says its version
+install_part() {   # ARCHIVE
+  [ -f "$1" ] || die "install: there is no $1"
+  (cd "$(dirname "$1")" && sha256sum -c > /dev/null 2>&1 "$(basename "$1").sha256") || die "install: $1 is not what $1.sha256 says"
+  mkdir -p $to; zstd -dc < "$1" | tar -x -C $to --no-same-owner || die "install: $1 is not readable"
+}
+# (these: with install_ahl's variables) core's archive and the parts it needs, from beside it
 install_android() {
-  local only=(); [ "$half" != linux ] || only=(lib/ahl/components.txt)
-  (cd "$(dirname "$archive")" && sha256sum -c > /dev/null 2>&1 "$(basename "$archive").sha256") || die "install: $archive is not what $archive.sha256 says"
-  mkdir -p $to; zstd -dc < "$archive" | tar -x -C $to --no-same-owner "${only[@]}" || die "install: $archive is not readable"
+  local name relation v files linux dir=$(dirname "$archive")
+  read -r _ linux _ < $LX/out/components.txt
+  [ "${archive##*/}" = $core-$linux-$ARCH.tar.zst ] || die "install: ${archive##*/} and the Linux half, $linux, have to be of the same version"
+  install_part "$archive"
+  while read -r name relation v _; do
+    files=("$dir"/$name-$v-$ARCH.tar.zst)
+    [ "$relation" = = ] || [ -f "$files" ] || files=("$dir"/$name-[0-9]*-$ARCH.tar.zst)
+    if [ ! -f "${files[-1]}" ]; then
+      chmod -R u+w $t; rm -rf --one-file-system $t; die "install: $name-$v-$ARCH.tar.zst has to lie beside ${archive##*/}; it is at the release it is of"
+    fi
+    install_part "${files[-1]}"
+  done < $t/parts/needed
 }
 install_linux() {
-  local version arch linux
-  read -r _ version arch < $t/components.txt; read -r _ linux _ < $LX/out/components.txt
-  if [ "$version $arch" != "$linux $ARCH" ]; then
-    chmod -R u+w $t; rm -rf --one-file-system $t; die "install: the Android half is $version for $arch, the Linux half $linux for $ARCH: both have to be the same"
-  fi
-  cat $LX/out/components.txt $t/components.txt > $t/components.new; mv $t/components.new $t/components.txt
-  cp -r $LX/out/{own,bin,venus} $t/
+  mkdir -p $t; cp $LX/out/components.txt $t/; cp -r $LX/out/{own,bin,venus} $t/
   # own/command: that the system updates it, and what menu entries call (rust/host/src/lib.rs)
   mkdir -p $to/bin; ln -s ../lib/ahl/own/bin/ahl $to/bin/ahl; echo $prefix/bin/ahl > $t/own/command
 }
@@ -583,11 +627,11 @@ clean() {
 BUILT=
 timed() { local n=$1 t=$(date +%s); shift; "$@"; say "$n done in $(( $(date +%s) - t )) s$BUILT"; }
 package_command() { deliverable; appimage; BUILT=": $O/ahl-$ARCH.AppImage"; }
-android_command() { deliverable; android; BUILT=": $(ls $O/ahl-android-*-$ARCH.tar.zst)"; }
+android_command() { deliverable; BUILT=:; android "$@"; }
 packages_command() {
   all_there both linux codecs || exit 1
-  [ "$1" != check ] || { say "packages: the libraries to build them are here"; exit; }
-  . $R/packaging/build.sh; packages "$1"; BUILT=": $O/packages"
+  [ "${1:-}" != check ] || { say "packages: the libraries to build them are here"; exit; }
+  . $R/packaging/build.sh; packages "$@"; BUILT=": $O/packages"
 }
 repositories_command() {
   all_there repositories || exit 1
@@ -604,11 +648,12 @@ case $1 in
   package) timed package package_command;;
   pages) timed pages pages;;
   sources) timed sources sources;;
-  android) timed android android_command;;
+  android) shift; timed android android_command "$@";;
   linux) timed linux linux_command "${2:-}";;
-  install) install_ahl "${2:-}" "${3:-}"; say "installed: ${DESTDIR:-}${PREFIX:-/usr/local}/lib/ahl";;
-  packages) timed packages packages_command "${2:-}"; ls -l $O/packages;;
+  install) install_ahl "${2:-}"; say "installed: ${DESTDIR:-}${PREFIX:-/usr/local}/lib/ahl";;
+  packages) shift; timed packages packages_command "$@"; ls -l $O/packages;;
   repositories) timed repositories repositories_command "${2:-}"; (cd $O/repositories/upload; ls -l *);;
+  quirks) quirks;;
   clean) clean "$2";;
   *) usage;;
 esac

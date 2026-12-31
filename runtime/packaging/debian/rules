@@ -1,5 +1,5 @@
 #!/usr/bin/make -f
-# The Android half as it is: signed APKs and bionic's libraries, nothing in it to strip, normalise or link with
+# The Linux half (ahl-linux), and ahl, which brings all parts
 include /usr/share/dpkg/default.mk
 export @STATE@
 export PREFIX = /usr
@@ -8,7 +8,6 @@ export AHL_LINUX_SOURCES = $(CURDIR)/../sources
 RELEASE := $(shell . /etc/os-release; echo $$ID$$VERSION_ID)
 export APPARMOR = $(if $(filter ubuntu%,$(RELEASE)),1)
 AHL = bash $(CURDIR)/make-ahl
-ANDROID = $(AHL_LINUX_SOURCES)/ahl-android-@AHL_VERSION@-$(DEB_HOST_GNU_CPU).tar.zst
 
 %:
 	dh $@
@@ -16,19 +15,15 @@ override_dh_auto_configure override_dh_auto_test:
 override_dh_auto_build:
 	$(AHL) linux $(patsubst parallel=%,-j%,$(filter parallel=%,$(DEB_BUILD_OPTIONS)))
 override_dh_auto_install:
-	DESTDIR=$(CURDIR)/debian/ahl $(AHL) install $(ANDROID) linux
-	DESTDIR=$(CURDIR)/debian/ahl-android $(AHL) install $(ANDROID) android
-	[ -z "$(APPARMOR)" ] || dh_apparmor -pahl --profile-name=ahl-package
+	DESTDIR=$(CURDIR)/debian/ahl-linux $(AHL) install linux
+	[ -z "$(APPARMOR)" ] || dh_apparmor -pahl-linux --profile-name=ahl-package
 override_dh_strip:
-	dh_strip -Nahl-android --no-automatic-dbgsym
+	dh_strip --no-automatic-dbgsym
 override_dh_dwz override_dh_makeshlibs:
-override_dh_strip_nondeterminism:
-	dh_strip_nondeterminism -Nahl-android
 override_dh_shlibdeps:
-	dh_shlibdeps -Nahl-android -l$(CURDIR)/debian/ahl/usr/lib/ahl/venus/lib
-# the Linux half is another one in each release of the distribution
+	dh_shlibdeps -l$(CURDIR)/debian/ahl-linux/usr/lib/ahl/venus/lib
+# another one in each release of the distribution
 override_dh_gencontrol:
-	dh_gencontrol -pahl -- -v$(DEB_VERSION).$(RELEASE)
-	dh_gencontrol -pahl-android
+	dh_gencontrol -- -v$(DEB_VERSION).$(RELEASE)
 override_dh_builddeb:
 	dh_builddeb -- -Zzstd -z$(or $(AHL_LEVEL),19)

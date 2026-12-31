@@ -13,6 +13,7 @@ import java.util.Map;
 final class DesktopPrint {
     static final String PRINT = "org.freedesktop.portal.Print";
     private static final int DONE = 0, CANCELLED = 1, FAILED = 2;
+    private static final java.util.function.LongUnaryOperator RESULT = Quirks.of("KdePrintResult", java.util.function.LongUnaryOperator.class, code -> code);
 
     private static final class Open {
         final String job; final Messenger to;
@@ -72,10 +73,10 @@ final class DesktopPrint {
                 Map<String, Object> options = new HashMap<>();
                 options.put("token", new Dbus.Var("u", x.getLong("token")));
                 D.log("broker: print " + o.job + ": " + n + " bytes to the desktop");
-                // KDE's backend answers 2 for every document it gave to lpr (6.8: it takes the exit status 0 for a failure), GNOME's always 0: what becomes of it the desktop shows
                 send(o, "Print", "ssha{sv}", new Object[] {"", x.getString("title", ""), f.getFd()}, options, (code, r) -> {
+                    long is = RESULT.applyAsLong(code);
                     D.log("broker: print " + o.job + ": the desktop answers " + code);
-                    answer(o, code == 1 ? CANCELLED : DONE, new Bundle());
+                    answer(o, is == 0 ? DONE : is == 1 ? CANCELLED : FAILED, new Bundle());
                 });
             }
         }

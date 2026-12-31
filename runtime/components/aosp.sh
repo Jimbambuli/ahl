@@ -1,8 +1,9 @@
 # AOSP outputs for our own Java: the classes it is compiled against (framework and services with hidden API, public android.jar) and r8.
-# Tree: $X (repo checkout, android-17.0.0_r2) with the security fixes of aosp/security, then the patches of aosp/patches/series, and our modules in
+# Tree: $X (repo checkout, android-17.0.0_r2) with the security fixes of aosp/security, then the patches of aosp/patches/series and of quirks/, and our modules in
 # vendor/ahl; components/device.sh builds the device world in the same tree.
 # Product: ahl_x86_64 or ahl_arm64 (components/arch.sh; aosp/vendor/ahl/product), aosp_x86_64 and aosp_arm64 without the device's 32-bit architecture.
 DEPS=""
+. $R/components/quirks.sh
 LUNCH=$A_PRODUCT-cp4a-${AHL_BUILD_VARIANT:-user}   # the one place of the build type (user, as devices ship; a developer: AHL_BUILD_VARIANT=userdebug); device.sh and build take it from here
 PRODUCT_OUT=$A_OUT/target/product/$A_PRODUCT
 # javac's class jars of framework-minus-apex and services, by their paths in the intermediates
@@ -36,6 +37,8 @@ aosp_env() {
   # collector (build/soong gogc-reaches-the-analysis)
   export SOONG_NINJA=ninja SOONG_SISO_RACING=false SOONG_INCREMENTAL_ANALYSIS=false GOGC=${AHL_SOONG_GOGC:-30}
   export BUILD_USERNAME=ahl BUILD_HOSTNAME=ahl   # ro.build.user, ro.build.host and the build number (eng.USER): not this machine's
+  # ro.build.date and those of every partition: the month of the patch level, not the time of this build, so that what has not changed is the same file in the next one
+  export BUILD_DATETIME; BUILD_DATETIME=$(date -u -d "$(sed -n 's/^month //p' $R/aosp/security/STATE)-01" +%s) || return 1
   export CC_WRAPPER=$(command -v ccache || true) CCACHE_DIR=${AHL_AOSP_CCACHE:-$C/ccache-aosp} CCACHE_MAXSIZE=${AHL_AOSP_CCACHE_SIZE:-80G}
   # compiler check by content (clang is 3.6 MB, the rest in libclang-cpp): the cache serves other trees of the same sources too
   export CCACHE_COMPILERCHECK=content CCACHE_SLOPPINESS=time_macros,include_file_mtime,file_macro CCACHE_BASEDIR=/
@@ -45,7 +48,7 @@ keytext() {
   # pinned revision of every project; those of aosp/local_manifests are left out so the key is the same before and after sync_manifest
   (cd $X && HOME=$C/home $C/bin/repo manifest --no-local-manifests -r -o -) | grep -v -F -f <(local_projects | sed 's/ .*//; s/.*/ path="&"/')
   (cd $R && find aosp -type l -printf "%p %l\n" | LC_ALL=C sort)
-  hashfiles aosp
+  hashfiles aosp; hashfiles quirks -maxdepth 1 "(" -name "*.diff" -o -name "*.cpp" -o -name Android.bp ")"
 }
 # The projects of aosp/local_manifests: "PATH REVISION" each
 local_projects() {
@@ -78,10 +81,11 @@ sync_manifest() {
     [ "$(git -C $X/$p rev-parse HEAD)" = "$rev" ] || { echo "manifest: $p is not at $rev"; return 1; }
   done < <(local_projects)
 }
-# The patches in the order they are applied, "PROJECT FILE" each: the security fixes month by month (aosp/security/YYYY-MM/series), then ours
+# The patches in the order they are applied, "PROJECT FILE" each: the security fixes month by month (aosp/security/YYYY-MM/series), ours, the quirks
 all_series() {
   local s
   for s in $R/aosp/security/*/series $R/aosp/patches/series; do [ ! -f $s ] || awk -v d=${s%/series} 'NF {print $1, d "/" $2}' $s; done
+  quirk_patches
 }
 # Bring the tree to "HEAD + our series" per project, rewriting only differing files (keeps mtimes). Projects another branch's series patched
 # ($X-patched-projects) go back to HEAD.
@@ -139,17 +143,18 @@ apply_series() {
 check_no_aosp_sed() {
   local bad p out re='(^|[^[:alnum:]_.-])(sed|awk|perl)([^[:alnum:]_-]|$)'
   bad=$(grep -rnE "$re" --include=Android.bp $R/aosp/vendor/ahl || true)$'\n'
-  for p in $(awk '{print $1}' $R/aosp/patches/series | sort -u); do   # ours alone
+  for p in $({ cat $R/aosp/patches/series; quirk_patches; } | awk '{print $1}' | sort -u); do   # ours alone
     out=$(git -C $X/$p diff -U0 HEAD -- '*.bp' | grep -E "^\+[^+].*$re" | sed "s|^|$p: |" || true)
     bad+="$out"$'\n'
   done
   [ -z "${bad//$'\n'/}" ] \
     || { echo "check_no_aosp_sed: a genrule edits AOSP sources at build time; make it a patch or a hook in aosp/vendor/ahl:"; echo "$bad" | head -20; return 1; }
 }
-# $X/vendor/ahl is exactly our aosp/vendor/ahl: a module directory removed here leaves the tree too
+# $X/vendor/ahl is exactly our aosp/vendor/ahl, and in it the quirks' sources: a module directory removed here leaves the tree too
 sync_vendor() {
   mkdir -p $X/vendor/ahl
-  rsync -rlc --delete --exclude=/webview/webview-*.apk $R/aosp/vendor/ahl/ $X/vendor/ahl/
+  rsync -rlc --delete --exclude=/webview/webview-*.apk --exclude=/quirks $R/aosp/vendor/ahl/ $X/vendor/ahl/
+  rsync -rc --delete --delete-excluded --include='*.cpp' --include=Android.bp --exclude='*' $R/quirks/ $X/vendor/ahl/quirks/
   ( source $R/components/webview.sh; webview_apk $A_ISA )
 }
 build() {

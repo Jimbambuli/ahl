@@ -123,4 +123,9 @@ AHL_HOME=$W AHL_TREE=$T AHL_COMMAND=$D/newahl $PROGRAM >> $D/log 2>&1 & LOOP=$!;
 is "a package: the system updates it" eval '[ "$(state state)" = system ] && [ ! -e $UPDATE_FIFO ]'
 echo "linux 2" > $T/c; mv $T/c $T/components.txt; for i in $(seq 60); do [ ! -e $D/called ] || break; sleep 0.5; done
 is "... its files replaced: the new command is called" eval '[ "$(cat $D/called)" = boot ]'
+kill $LOOP; wait $LOOP 2> /dev/null; rm -f $UPDATES $D/called; mkdir -p $T/parts; echo "ahl-webview 160 a" > $T/parts/ahl-webview
+AHL_HOME=$W AHL_TREE=$T AHL_COMMAND=$D/newahl $PROGRAM >> $D/log 2>&1 & LOOP=$!; sleep 1
+echo "ahl-webview 160 a" > $T/c; mv $T/c $T/parts/ahl-webview; sleep 22; is "the same part installed again: nothing is called" eval '[ ! -e $D/called ]'
+echo "ahl-webview 161 b" > $T/c; mv $T/c $T/parts/ahl-webview; for i in $(seq 60); do [ ! -e $D/called ] || break; sleep 0.5; done
+is "a new WebView alone: the new command is called" eval '[ "$(cat $D/called)" = boot ]'
 exit $FAILED

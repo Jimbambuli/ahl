@@ -188,6 +188,8 @@ void State::layout(Display* display, int64_t now) {
             t->st = this;
             t->id = id;
             t->seenAt = now;
+            t->framesWatched = watched.count(id) != 0;
+            t->framesToldAt = now;
         }
         // SurfaceFlinger turns the display a few frames before WindowManager sizes the tasks: cut to the turned display the old
         // bounds would answer the desktop's configure with a size nobody asked for

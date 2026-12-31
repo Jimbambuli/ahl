@@ -328,6 +328,13 @@
     <string name="about_what">Застосунки Android на робочому столі Linux</string>
     <string name="about_versions_title">Версії</string>
     <string name="about_runtime">Середовище виконання</string>
+    <string name="contributors">Учасники</string>
+    <string name="contribute">Долучитися</string>
+    <string name="contributors_development">Розробка</string>
+    <string name="contributors_testing">Тестування</string>
+    <string name="contributors_bug_reports">Повідомлення про помилки</string>
+    <string name="contributors_translations">Переклади</string>
+    <string name="contributors_documentation">Документація та дизайн</string>
     <string name="about_licence">Ліцензія</string>
     <string name="about_licence_text">AHL – вільне програмне забезпечення за ліцензією GNU General Public License версії 3 або новішої (GPL-3.0-or-later). Жодних гарантій не надається.</string>
     <string name="about_licences">Ліцензії сторонніх розробників</string>
@@ -346,7 +353,13 @@
     <string name="page_performance">Продуктивність</string>
     <string name="page_troubleshooting">Усунення несправностей</string>
     <string name="perf_app">Застосунок</string>
-    <string name="perf_running">працює</string>
+    <string name="perf_running">Працюють</string>
+    <string name="perf_others">Інші застосунки</string>
+    <string name="perf_start">Запуск</string>
+    <string name="perf_start_text">до повної готовності</string>
+    <string name="perf_with_apps">із застосунками: %1$s</string>
+    <string name="perf_system_text">AHL і Android без застосунків</string>
+    <string name="perf_seconds">с</string>
     <string name="perf_no_app">Застосунок не вибрано</string>
     <string name="perf_none_running">Зараз жоден застосунок не працює. Запустіть застосунок або виберіть його вище.</string>
     <string name="perf_not_running">Не працює</string>
@@ -654,7 +667,7 @@
     <string name="check_memory">Пам\'ять</string>
     <string name="check_disk">Вільне місце</string>
     <string name="check_vulkan_cpu">Малює лише процесор (%1$s), ігри повільні. Установіть драйвер Vulkan для вашої відеокарти.</string>
-    <string name="check_wayland_less">Робочому столу бракує %1$s: методи введення, захоплення миші, перетягування або фокус працюють лише частково. Може допомогти новіший робочий стіл.</string>
+    <string name="check_wayland_less">Робочому столу бракує %1$s: методи введення, захоплення миші, перетягування, фокус або призупинення прихованих застосунків працюють лише частково. Може допомогти новіший робочий стіл.</string>
     <string name="check_gc_none">Ядро не пропонує userfaultfd: Android запускається повільно й потребує більше пам\'яті. Використайте ядро, яке його має.</string>
     <string name="check_landlock_less">Ізольовані процеси, як-от вебсторінки, захищені трохи менше (Landlock версії %1$s); усе інше працює. Новіше ядро додасть решту.</string>
     <string name="check_landlock_open">На цьому ядрі застосунки з доступом до інтернету гірше відокремлені від робочого столу (Landlock версії %1$s); ізольовані процеси, як-от вебсторінки, теж захищені слабше. Усе інше працює. Ядро Linux від 6.12 з Landlock закриває цю прогалину.</string>

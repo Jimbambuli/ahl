@@ -64,7 +64,7 @@ already there and current is kept (a build after a change rebuilds only what the
 
 AOSP's security fixes since the pinned state are patches too, by month (`aosp/security`, its README.md says where they come from
 and what the security patch level states). Our changes to AOSP are the patches of `aosp/patches/series`, applied after them
-(by `make-ahl setup` and again by every build, so that the tree always is "pinned commit + both series"), and our modules in `aosp/vendor/ahl`. The arm64 translation is built from
+(by `make-ahl setup` and again by every build, so that the tree always is "pinned commit + both series + quirks"), and our modules in `aosp/vendor/ahl`. The arm64 translation is built from
 its pinned source with the rest of the Android world (no prebuilt part).
 
 What is ours and works inside an AOSP library stays outside of its patch where it can: `frameworks/native rpc-hooks` has the calls,
@@ -76,6 +76,9 @@ marked as a fault of AOSP's own do not depend on AHL. The third column of `serie
 in one project or in more, are there for together (no kernel binder, a pid namespace for each app, the desktop's windows, ...). Comments name a patch by its project and its name without the number
 (`frameworks/native rpc-hooks`), since the numbers change with the series. `tests/aosp-same.sh` shows
 whether two series give the same tree.
+
+AHL changes nothing for the faults of others, a driver's or a desktop's. Where it would otherwise not work for many, the workaround is a file of its own in
+[`quirks/`](../quirks/README.md), a patch or a source file, and goes by deleting it. `make-ahl quirks` lists them.
 
 ## One part alone
 

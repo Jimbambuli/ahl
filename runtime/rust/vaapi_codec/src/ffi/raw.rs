@@ -202,6 +202,9 @@ extern "C" {
         count: u32,
     ) -> i32;
     pub fn vaDestroySurfaces(d: VADisplay, surfaces: *mut u32, n: i32) -> i32;
+    pub fn vaCreateContext(d: VADisplay, config: u32, w: i32, h: i32, flag: i32, targets: *mut u32, n: i32, context: *mut u32) -> i32;
+    pub fn vaDestroyContext(d: VADisplay, context: u32) -> i32;
+    pub fn vaEndPicture(d: VADisplay, context: u32) -> i32;
     pub fn vaCreateBuffer(d: VADisplay, context: u32, kind: i32, size: u32, n: u32, data: *mut c_void, buffer: *mut u32) -> i32;
     pub fn vaDestroyBuffer(d: VADisplay, buffer: u32) -> i32;
     pub fn vaBeginPicture(d: VADisplay, context: u32, surface: u32) -> i32;

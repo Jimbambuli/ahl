@@ -324,6 +324,13 @@
     <string name="about_what">Android-Apps auf dem Linux-Desktop</string>
     <string name="about_versions_title">Versionen</string>
     <string name="about_runtime">Laufzeit</string>
+    <string name="contributors">Mitwirkende</string>
+    <string name="contribute">Mithelfen</string>
+    <string name="contributors_development">Entwicklung</string>
+    <string name="contributors_testing">Tests</string>
+    <string name="contributors_bug_reports">Gemeldete Fehler</string>
+    <string name="contributors_translations">Übersetzungen</string>
+    <string name="contributors_documentation">Dokumentation und Gestaltung</string>
     <string name="about_licence">Lizenz</string>
     <string name="about_licence_text">AHL ist freie Software unter der GNU General Public License, Version 3 oder neuer (GPL-3.0-or-later). Es gibt keinerlei Garantie.</string>
     <string name="about_licences">Lizenzen Dritter</string>
@@ -342,7 +349,13 @@
     <string name="page_performance">Leistung</string>
     <string name="page_troubleshooting">Fehlersuche</string>
     <string name="perf_app">App</string>
-    <string name="perf_running">läuft</string>
+    <string name="perf_running">Läuft</string>
+    <string name="perf_others">Übrige Apps</string>
+    <string name="perf_start">Start</string>
+    <string name="perf_start_text">bis alles bereit ist</string>
+    <string name="perf_with_apps">mit Apps: %1$s</string>
+    <string name="perf_system_text">AHL und Android ohne die Apps</string>
+    <string name="perf_seconds">s</string>
     <string name="perf_no_app">Keine App gewählt</string>
     <string name="perf_none_running">Zurzeit läuft keine App. Bitte eine App starten oder oben eine auswählen.</string>
     <string name="perf_not_running">Läuft nicht</string>
@@ -650,7 +663,7 @@
     <string name="check_memory">Arbeitsspeicher</string>
     <string name="check_disk">Freier Platz</string>
     <string name="check_vulkan_cpu">Nur der Prozessor zeichnet (%1$s), Spiele sind langsam. Bitte den Vulkan-Treiber der Grafikkarte installieren.</string>
-    <string name="check_wayland_less">Dem Desktop fehlt %1$s: Eingabemethoden, Mausfang, Ziehen und Ablegen oder der Fokus gehen nur teilweise. Ein neuerer Desktop kann helfen.</string>
+    <string name="check_wayland_less">Dem Desktop fehlt %1$s: Eingabemethoden, Mausfang, Ziehen und Ablegen, der Fokus oder das Pausieren verborgener Apps gehen nur teilweise. Ein neuerer Desktop kann helfen.</string>
     <string name="check_gc_none">Der Kernel bietet kein userfaultfd: Android startet langsam und braucht mehr Speicher. Abhilfe: ein Kernel, der es hat.</string>
     <string name="check_landlock_less">Isolierte Prozesse, etwa Webseiten, sind etwas weniger geschützt (Landlock Version %1$s); alles andere geht. Ein neuerer Kernel bringt den Rest.</string>
     <string name="check_landlock_open">Auf diesem Kernel sind Apps mit Internetzugriff weniger gut vom Desktop getrennt (Landlock Version %1$s); auch isolierte Prozesse, etwa Webseiten, sind weniger geschützt. Alles andere geht. Ein Kernel ab Linux 6.12 mit Landlock schließt die Lücke.</string>

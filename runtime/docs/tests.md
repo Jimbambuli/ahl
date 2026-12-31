@@ -58,6 +58,7 @@ The programs of the Linux side have their own tests: `cargo test` in `rust/` (ne
 | `tests/alarm.sh` | the timer that wakes the computer for an alarm, with a real systemd: in a virtual machine only, which it puts to sleep |
 | `tests/redaction.sh` | what the error report leaves out |
 | `tests/aosp-series.sh` | how patches are put on the AOSP tree and taken off again |
+| `tests/quirks.sh` | the headers of the workarounds for faults of others (`quirks/`) |
 | `tests/aosp-same.sh` | whether two patch series give the same AOSP tree: for work on the patches that must change nothing |
 | `tests/forks.sh` | that the end of a process is told that ended before its start was known |
 | `tests/pid.sh` | that a process that has the number of an ended one is not ended in its place |

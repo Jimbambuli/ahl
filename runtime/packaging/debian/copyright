@@ -2,8 +2,8 @@ Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: AHL
 Source: https://github.com/Jimbambuli/ahl
 Comment: The licences of all parts, AOSP's and the WebView's among them, are in
- /usr/share/licenses/io.github.Jimbambuli.AHL (package ahl-android), those of
- bubblewrap and virglrenderer in /usr/lib/ahl (package ahl).
+ /usr/share/licenses/io.github.Jimbambuli.AHL (packages @LICENSED@),
+ those of bubblewrap and virglrenderer in /usr/lib/ahl (package ahl-linux).
 
 Files: *
 Copyright: 2026 Jimbambuli

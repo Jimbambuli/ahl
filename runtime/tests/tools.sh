@@ -68,7 +68,10 @@ lack() { ( eval "$(sed -n '/^distribution() {/,/^}/p; /^lacking() {/,/^}/p' $R/m
 chk "make-ahl linux check: the missing programs and the distribution's command" '[ "$(DISTRO=debian lack)" = " ahl-none|sudo apt install a-dev" ] && [ "$(DISTRO=fedora lack)" = " ahl-none|sudo dnf install b-devel b2" ] && [ "$(DISTRO=opensuse-tumbleweed lack)" = " ahl-none|" ] && [ "$(DISTRO=other lack)" = " ahl-none| a-dev" ]'
 chk "every line of data/packages.txt has a name for each of the five" '! grep -v "^#" $R/data/packages.txt | awk "NF != 7 {print; bad = 1} END {exit !bad}"'
 half() { mkdir -p $W/half/data; ln -sfn $R/broker $W/half/broker; echo "linux $1 x" > $W/half/components.txt; echo $2 > $W/half/data/version; ahl AHL_TREE=$W/half AHL_COMMAND=/usr/bin/ahl $P --version; }
-chk "an AHL of two versions does not start, and says which" '! half 1.0 1.1 2> $W/e && grep -q "Linux part 1.0, the Android part 1.1" $W/e && half 1.1 1.1'
+chk "an AHL of two versions does not start, and says which" '! half 1.0 1.1 2> $W/e && grep -q "Linux half 1.0, the Android half 1.1" $W/e && half 1.1 1.1'
+mkdir -p $W/half/parts; echo "ahl-webview >= 160.2 aa" > $W/half/parts/needed
+chk "... nor one with too old a part, and names it" 'echo "ahl-webview 160.1 bb" > $W/half/parts/ahl-webview; ! half 1.1 1.1 2> $W/e && grep -q "the package ahl-webview is version 160.1, needed is 160.2 or newer" $W/e'
+chk "... a newer one is fine, and AHL then another build" 'half 1.1 1.1 > /dev/null 2>&1; echo "ahl-webview 160.2 aa" > $W/half/parts/ahl-webview; half 1.1 1.1; a=$(cat $W/out); echo "ahl-webview 161 cc" > $W/half/parts/ahl-webview; half 1.1 1.1 && [ "$a" != "$(cat $W/out)" ]'; rm -r $W/half/parts
 # wd.sh: a run that ends is seen at once, with its status; a run without progress is still a hang
 wd() { WD_RUNS=$W/wd bash $R/tools/wd.sh "$@" > /dev/null; }
 ms() { local s=$(date +%s%N); "$@"; r=$?; echo $(( ($(date +%s%N) - s) / 1000000 )) > $W/ms; return $r; }

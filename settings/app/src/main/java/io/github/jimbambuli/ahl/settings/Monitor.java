@@ -30,7 +30,7 @@ final class Monitor {
         long at;
         float fps = Float.NaN, drawn = Float.NaN, gpu = Float.NaN, gpuNow = Float.NaN, cpu = Float.NaN, appGpu = Float.NaN, appCpu = Float.NaN, power = Float.NaN, powerMax = Float.NaN,
                 temp = Float.NaN, tempMax = Float.NaN, cpuTemp = Float.NaN;
-        long vram = -1, vramTotal = -1, vramApp = -1, lentApp = -1, pss = -1, gpuHz = -1, startedMs = -1;
+        long vram = -1, vramTotal = -1, vramApp = -1, lentApp = -1, pss = -1, pssWithApps = -1, gpuHz = -1, startedMs = -1, startMs = -1;
         int fan = -1, cpus = 1;
         boolean asleep, gpuOfApps, window;
         String card;   // the name of the graphics card the values are of; null: not known (yet)
@@ -324,12 +324,14 @@ final class Monitor {
         long[] pss = p.getLongArray("pss"), ticks = p.getLongArray("cpu_ticks");
         s.cpus = Math.max(1, p.getInt("cpus", 1));
         s.startedMs = p.getLong("started_ms", -1);
+        s.startMs = p.getLong("start_ms", -1);   // (AHL itself: how long its start took)
         if (pss == null || pss.length == 0) {
             lastCpuTicks = -1;
             return;
         }
         s.pss = 0;
         for (long v : pss) s.pss += v * 1024;
+        s.pssWithApps = p.getLong("pss_with_apps") * 1024;
         long sum = 0;
         for (long v : ticks) sum += Math.max(0, v);
         if (lastCpuTicks >= 0 && sum >= lastCpuTicks) s.appCpu = (sum - lastCpuTicks) * 1e8f / p.getLong("ticks_per_s", 100) / passed / s.cpus;

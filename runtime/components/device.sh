@@ -62,8 +62,11 @@ more_modules() {
 }
 
 make_modules() {
-  # Make does not make this one again when the build's user is another one than in the tree's last build
-  ( source $R/components/aosp.sh; aosp_env; f=$X/$PRODUCT_OUT/vendor/build.prop; [ ! -f $f ] || grep -q "/eng\.$BUILD_USERNAME:" $f || rm $f ) || return 1
+  # neither Soong nor Make makes these again when their date (aosp_env) is another one than in the tree's last build
+  ( source $R/components/aosp.sh; aosp_env
+    for f in $X/$A_OUT/soong/.intermediates/build/soong/*-build.prop/android_common/build.prop $X/$PRODUCT_OUT/vendor/build.prop; do
+      [ ! -f $f ] || grep -q "build\.date\.utc=$BUILD_DATETIME$" $f || rm $f
+    done ) || return 1
   ( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
     && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 $HB/linkerconfig deapexer signapk zip2zip avbtool debugfs_static fsck.erofs \
       conv_linker_config ahl_rpcbinder ahl_camerabuf abb uinput telecom $HB/adb compliance-metadata.db $HB/brotli \

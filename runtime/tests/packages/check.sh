@@ -1,8 +1,9 @@
 #!/bin/bash
 # check.sh V1 V2: (in the VM, its state clean) as a user: the packages of V1 from ~/in/out installed by the package manager alone, AHL started at a headless Weston, updated to V2 (once ended, once while
 # it runs), an AppImage beside it, removed
-V1=$1 V2=$2; cd ~; . in/distribution.sh; O=$HOME/log; mkdir -p $O; cd in/out
+V1=$1 V2=$2; cd ~; . in/distribution.sh; IN0=$HOME/in O=$HOME/log; mkdir -p $O; cd in/out
 pkgs() { (cd $1; for f in *; do echo $1/$f; done); }
+ours() { case $KIND in apk) apk info;; *) installed | cut -d' ' -f1;; esac | grep '^ahl'; }
 sizes() { ls -l $1 | awk 'NF > 8 {print "  " $5, $9}'; }
 echo "$(. /etc/os-release; echo $PRETTY_NAME), kernel $(uname -r)"; sizes $1
 $SU sh -c 'find / -xdev ! -path "/home/*" ! -path "/proc/*" ! -path "/sys/*" ! -path "/tmp/*" ! -path "/var/*" | sort' > $O/before
@@ -12,6 +13,7 @@ L=/usr/lib/ahl; v=$(ahl --version); chk "$v" '[[ $v = "ahl $V1 "* ]]'
 n=$(find $L/own/bin $L/bin/bwrap $L/venus -type f -perm /1 | while read -r f; do LD_LIBRARY_PATH=$L/venus/lib ldd $f 2>&1 | grep -E 'not found|Error' | sed "s|^|${f##*/}: |"; done); chk "every library its programs link is there" '[ -z "$n" ]'; echo -n "$n"
 n=; for p in xdg-dbus-proxy; do command -v $p > /dev/null || n+=" $p"; done; chk "every program it calls is there" '[ -z "$n" ]'; echo -n "$n"
 chk "root's files, no setuid, none others may write" '! find $L /usr/bin/ahl ! -user root -o -perm /6000 -o ! -type l -perm /0002 | grep -q .'
+same() { python3 -I $IN0/same.py $IN0/parts-$1.txt /usr > $O/same 2>&1; }; chk "Android's files are those of the archives, byte for byte" "same $V1"; head -5 $O/same
 ls $L/own/bin | tr '\n' ' '; echo; ls -l /etc/apparmor.d/ahl-package 2> /dev/null
 ls /usr/share/vulkan/icd.d 2> /dev/null | tr '\n' ' '; echo
 gear || exit 1
@@ -21,7 +23,7 @@ unset DBUS_SESSION_BUS_ADDRESS DISPLAY
 timeout 900 dbus-run-session -- bash $IN/session.sh 2> $O/session || bad=1
 grep -hE '^(bwrap|error|device-world|render server|ahl:)|denied' $XDG_DATA_HOME/ahl.outside/log/broker.log 2> /dev/null | head -6 | cut -c1-250
 $SU ausearch -m avc -ts boot 2> /dev/null | grep -i ahl | head -3 | cut -c1-250; $SU dmesg 2> /dev/null | grep -i 'apparmor="DENIED"' | grep -i -E 'ahl|bwrap' | head -3 | cut -c1-250
-drop ahl ahl-android > $O/remove 2>&1; r=$?; chk "removed" "[ $r = 0 ]"; [ $r = 0 ] || tail $O/remove
+drop $(ours) > $O/remove 2>&1; r=$?; chk "removed" "[ $r = 0 ]"; [ $r = 0 ] || tail $O/remove
 installed > $O/p2; echo "  left of ours: $(grep '^ahl' $O/p2 | tr '\n' ' ')"
 n=$($SU find / -xdev ! -path "/home/*" ! -path "/proc/*" ! -path "/sys/*" ! -path "/tmp/*" '(' -name 'ahl*' -o -name '*ahl.rules' -o -iname '*jimbambuli*' ')' ! -path '*/dpkg/info/*' | grep -vxFf $O/before); chk "no file of it is left" '[ -z "$n" ]'; echo "$n" | head
 chk "the user's data are left" '[ -d $XDG_DATA_HOME/ahl/apps ]'

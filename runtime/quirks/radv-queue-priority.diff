@@ -1,12 +1,17 @@
-venus: a device whose queue priority the kernel refuses
-
-RADV of Mesa 25.2 lists every global queue priority, also those that need
-a right the user does not have. ANGLE then asks for the realtime one and gets
-no device at all (VK_ERROR_NOT_PERMITTED). Create it with the default priority.
+Description: a device whose queue priority the kernel refuses
+ RADV lists every global queue priority, also those that need a right the user
+ does not have. ANGLE then asks for the realtime one and gets no device at all
+ (VK_ERROR_NOT_PERMITTED). Create it with the default priority.
+Author: Jimbambuli <30672094+Jimbambuli@users.noreply.github.com>
+Bug: none known
+Applied-Upstream: Mesa 25.3.0
+Affects: Mesa before 25.3, RADV (AMD)
+Test: none of its own; every part draws, on a machine with such a driver
+Applies-To: virglrenderer
 
 --- a/src/venus/vkr_device.c
 +++ b/src/venus/vkr_device.c
-@@ -165,6 +165,19 @@
+@@ -168,6 +168,19 @@
     vn_replace_vkCreateDevice_args_handle(args);
     args->ret = vk->CreateDevice(args->physicalDevice, args->pCreateInfo, NULL,
                                  &dev->base.handle.device);

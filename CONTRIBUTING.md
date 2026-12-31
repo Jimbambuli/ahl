@@ -78,6 +78,14 @@ And:
 - A commit does one thing. Its first line says what and where, for example `composer: the pointer's shape follows the theme`.
 - No personal data in logs, tests or screenshots: no names, paths, addresses.
 
+## Faults of others
+
+AHL changes nothing for a fault that is not its own, be it a driver's, a desktop's or a library's: report it to that project, it is to be fixed there. The only exception is a fault without whose workaround AHL does not work for many. Such a workaround is a file of its own in `runtime/quirks`, with a header that names the fault, the versions it affects and the one with the fix, and it goes when every supported distribution has that version.
+
+## Translations
+
+The texts of a language are in `settings/app/src/main/res/values-LANGUAGE/strings.xml` and, for the messages of the Linux side, in `runtime/rust/host/src/texts.rs`. The release build of AHL Settings (`:app:assembleRelease`) and `cargo test` in `runtime/rust/` check them.
+
 ## Licence
 
 AHL is under the [GNU General Public License, version 3 or later](LICENSE), and your contribution comes under the same. Patches of other projects stay under the licence of the file they change.

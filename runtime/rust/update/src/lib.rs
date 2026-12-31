@@ -230,27 +230,26 @@ fn due(told: &Told, days: Option<u64>) -> bool {
     days.is_some_and(|d| last > now() || now() - last >= d * DAY)
 }
 
-/// A package's files were replaced (another file has components.txt's name): the new version's command ends this world if no app is open, else tells the user.
+/// The files of AHL's packages were replaced, of all or of one part alone: the new version's command ends this world if no app is open, else tells the user.
 fn package(u: &Updates, command: &Path, stop: &UnixStream, above: &OwnedFd) -> Result<()> {
     Told::read(&u.at.outside).write(State::System);
-    let path = u.tree.join("components.txt");
-    let id = |m: std::io::Result<std::fs::Metadata>| m.ok().map(|m| (m.dev(), m.ino()));
-    let version = || std::fs::read(&path).unwrap_or_default();
-    let is = version();
-    // (held: its number is no other file's meanwhile)
-    let mut held = File::open(&path).about(path.display())?;
+    let is = base::parts::build(u.tree);
+    let mut seen = base::parts::replaced(u.tree);
     loop {
         let ready = wait::any(&[stop.as_fd(), above.as_fd()], Some(Instant::now() + Duration::from_secs(10))).about("waiting")?;
         if ready.iter().any(|r| r.input) {
             return Ok(());
         }
-        if id(path.metadata()) == id(held.metadata()) {
+        if base::parts::replaced(u.tree) == seen {
             continue;
         }
         base::settled::settled(u.tree, Some(stop));
-        let Ok(new) = File::open(&path) else { continue };
-        held = new;
-        if version() != is {
+        let now = base::parts::replaced(u.tree);
+        if now.is_empty() {
+            continue;
+        }
+        seen = now;
+        if base::parts::build(u.tree) != is {
             println!("AHL's package was updated");
             let _ = Command::new(command).arg("boot").stdin(Stdio::null()).status();
         }

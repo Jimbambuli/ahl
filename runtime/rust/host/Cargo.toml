@@ -12,4 +12,4 @@ workspace = true
 base.workspace = true
 sandbox.workspace = true
 world.workspace = true   # its filters of system calls
-rustix = { workspace = true, features = ["system"] }
+rustix = { workspace = true, features = ["param", "system", "time"] }

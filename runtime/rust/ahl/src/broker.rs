@@ -53,7 +53,7 @@ pub fn run(next: bool) -> Result<()> {
     }
     drop(ahl.asked("restart"));
 
-    let outside = Outside::new(&ahl, lock, term);
+    let outside = Outside::new(&ahl, lock, term, next);
     let beside = [("update", "update.log"), ("check", "")].map(|(part, log)| beside(&ahl, part, log));
     let last = worlds(&outside);
     for mut child in beside.into_iter().flatten() {

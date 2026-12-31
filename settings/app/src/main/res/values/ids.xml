@@ -34,6 +34,10 @@
     <item name="shown_updates" type="id" />
     <item name="shown_about" type="id" />
     <item name="shown_first_steps" type="id" />
+    <!-- About AHL -->
+    <item name="contributor_group" type="id" />
+    <item name="contributor" type="id" />
+    <item name="contribute" type="id" />
     <!-- First steps -->
     <item name="about_logo" type="id" />
     <item name="about_first_steps" type="id" />
@@ -136,6 +140,7 @@
     <item name="perf_all" type="id" />
     <item name="perf_details" type="id" />
     <item name="ring_gpu" type="id" />
+    <item name="ring_start" type="id" />
     <item name="ring_cpu" type="id" />
     <item name="ring_vram" type="id" />
     <item name="ring_ram" type="id" />

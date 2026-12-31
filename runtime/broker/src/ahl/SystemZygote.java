@@ -641,6 +641,19 @@ final class SystemZygote {
             return -1;
         }
 
+        /** The first process of each sandbox of apps that the user installed, with all below it the app's (its render server too) */
+        static List<Long> ofUsersApps() {
+            java.util.Map<Integer, Long> all = new java.util.HashMap<>();
+            synchronized (AppZygote.class) { for (AppZygote z : BY_UID.values()) if (z.uids == null) all.put(z.sandbox, z.pid); }
+            android.content.pm.PackageManager pm = SystemServices.ctx.getPackageManager();
+            all.keySet().removeIf(uid -> {
+                String[] of = pm.getPackagesForUid(uid);
+                android.content.pm.ApplicationInfo a = of == null ? null : AppConfig.info(pm, of[0]);
+                return a != null && (a.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
+            });
+            return new ArrayList<>(all.values());
+        }
+
         private void end(String why) {
             synchronized (AppZygote.class) {
                 if (ended) return;

@@ -328,6 +328,13 @@
     <string name="about_what">Aplikace pro Android na linuxové pracovní ploše</string>
     <string name="about_versions_title">Verze</string>
     <string name="about_runtime">Běhové prostředí</string>
+    <string name="contributors">Přispěvatelé</string>
+    <string name="contribute">Přispět</string>
+    <string name="contributors_development">Vývoj</string>
+    <string name="contributors_testing">Testování</string>
+    <string name="contributors_bug_reports">Hlášení chyb</string>
+    <string name="contributors_translations">Překlady</string>
+    <string name="contributors_documentation">Dokumentace a design</string>
     <string name="about_licence">Licence</string>
     <string name="about_licence_text">AHL je svobodný software pod licencí GNU General Public License, verze 3 nebo novější (GPL-3.0-or-later). Je poskytován zcela bez záruky.</string>
     <string name="about_licences">Licence třetích stran</string>
@@ -346,7 +353,13 @@
     <string name="page_performance">Výkon</string>
     <string name="page_troubleshooting">Řešení potíží</string>
     <string name="perf_app">Aplikace</string>
-    <string name="perf_running">běží</string>
+    <string name="perf_running">Běžící</string>
+    <string name="perf_others">Ostatní aplikace</string>
+    <string name="perf_start">Spuštění</string>
+    <string name="perf_start_text">než je vše připraveno</string>
+    <string name="perf_with_apps">s aplikacemi: %1$s</string>
+    <string name="perf_system_text">AHL a Android bez aplikací</string>
+    <string name="perf_seconds">s</string>
     <string name="perf_no_app">Není vybrána žádná aplikace</string>
     <string name="perf_none_running">Teď neběží žádná aplikace. Spusťte aplikaci nebo ji vyberte výše.</string>
     <string name="perf_not_running">Neběží</string>
@@ -654,7 +667,7 @@
     <string name="check_memory">Paměť</string>
     <string name="check_disk">Volné místo</string>
     <string name="check_vulkan_cpu">Kreslí jen procesor (%1$s), hry jsou pomalé. Nainstalujte ovladač Vulkan své grafické karty.</string>
-    <string name="check_wayland_less">Ploše chybí %1$s: vstupní metody, zachycení myši, přetahování nebo fokus fungují jen zčásti. Novější plocha může pomoci.</string>
+    <string name="check_wayland_less">Ploše chybí %1$s: vstupní metody, zachycení myši, přetahování, fokus nebo pozastavování skrytých aplikací fungují jen zčásti. Novější plocha může pomoci.</string>
     <string name="check_gc_none">Jádro nenabízí userfaultfd: Android se spouští pomalu a potřebuje více paměti. Použijte jádro, které ho má.</string>
     <string name="check_landlock_less">Izolované procesy, například webové stránky, jsou chráněny o něco méně (Landlock verze %1$s); vše ostatní funguje. Novější jádro přinese zbytek.</string>
     <string name="check_landlock_open">S tímto jádrem jsou aplikace s přístupem k internetu hůře odděleny od plochy (Landlock verze %1$s); méně chráněné jsou i izolované procesy, například webové stránky. Vše ostatní funguje. Jádro od verze Linux 6.12 s Landlock tuto mezeru uzavírá.</string>

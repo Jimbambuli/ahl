@@ -1,29 +1,20 @@
 package io.github.jimbambuli.ahl.settings;
 
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
-import android.widget.ImageView;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 
-import androidx.annotation.NonNull;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
-
-import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 
 final class AppsPage extends Page {
     private static final int SORT_NAME = 0, SORT_STARTED = 1, SORT_INSTALLED = 2, SORT_SIZE = 3;
-    private final Adapter adapter = new Adapter();
+    private final AppList list;
     private TextView empty;
     private View getApps;
     private boolean aurora;  // Aurora Store installed: no button to get it
@@ -34,6 +25,7 @@ final class AppsPage extends Page {
 
     AppsPage(MainActivity activity) {
         super(activity);
+        list = new AppList(a, true, null, app -> a.push(new AppDetailPage(a, app)));
         sort = Math.max(0, Math.min(SORT_SIZE, a.remembered().getInt("sort", SORT_NAME)));
     }
 
@@ -51,26 +43,13 @@ final class AppsPage extends Page {
     View create(ViewGroup parent) {
         alive = true;
         View v = LayoutInflater.from(a).inflate(R.layout.page_apps, parent, false);
-        RecyclerView list = v.findViewById(R.id.list);
-        list.setLayoutManager(new LinearLayoutManager(a));
-        list.setAdapter(adapter);
+        list.in(v.findViewById(R.id.list));
         empty = v.findViewById(R.id.empty);
         EditText search = v.findViewById(R.id.search);
         search.setText(query);
-        search.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int x, int y, int z) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int x, int y, int z) {
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-                query = s.toString().trim().toLowerCase(Locale.ROOT);
-                show();
-            }
+        AppList.watch(search, text -> {
+            query = text;
+            show();
         });
         v.findViewById(R.id.fab).setOnClickListener(x -> a.pickApks());
         v.findViewById(R.id.sort_button).setOnClickListener(this::sortMenu);
@@ -126,18 +105,18 @@ final class AppsPage extends Page {
         if (empty == null) return;
         getApps.setVisibility(aurora ? View.GONE : View.VISIBLE);
         List<Apps.App> shown = new ArrayList<>();
+        String text = AppList.plain(query);
         for (Apps.App x : all) {
-            if (query.isEmpty() || x.label().toLowerCase(Locale.ROOT).contains(query) || x.pkg().contains(query)) shown.add(x);
+            if (AppList.matches(x, text)) shown.add(x);
         }
-        Collator byName = Collator.getInstance();
-        Comparator<Apps.App> name = (x, y) -> byName.compare(x.label(), y.label());
+        Comparator<Apps.App> name = AppList.byName();
         shown.sort(switch (sort) {
             case SORT_INSTALLED -> Comparator.comparingLong((Apps.App x) -> -x.info().lastUpdateTime).thenComparing(name);
             case SORT_STARTED -> Comparator.comparingLong((Apps.App x) -> -x.lastStarted()).thenComparing(name);
             case SORT_SIZE -> Comparator.comparingLong((Apps.App x) -> -Math.max(0, x.size())).thenComparing(name);
             default -> name;
         });
-        adapter.set(shown);
+        list.set(shown);
         boolean none = all.size() == 1 && all.get(0).pkg().equals(a.getPackageName());  // only AHL Settings itself
         empty.setVisibility(shown.isEmpty() || none ? View.VISIBLE : View.GONE);
         empty.setPadding(empty.getPaddingLeft(), Ui.dp(a, shown.isEmpty() ? 24 : 96), empty.getPaddingRight(), empty.getPaddingBottom());
@@ -161,51 +140,5 @@ final class AppsPage extends Page {
         a.remembered().edit().putInt("sort", sort).apply();
         show();
         return true;
-    }
-
-    private void select(Apps.App app) {
-        a.push(new AppDetailPage(a, app));
-    }
-
-    private final class Adapter extends RecyclerView.Adapter<Adapter.Row> {
-        private List<Apps.App> apps = List.of();
-
-        void set(List<Apps.App> list) {
-            apps = list;
-            notifyDataSetChanged();
-        }
-
-        @NonNull
-        @Override
-        public Row onCreateViewHolder(@NonNull ViewGroup parent, int type) {
-            return new Row(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_app, parent, false));
-        }
-
-        @Override
-        public void onBindViewHolder(@NonNull Row r, int pos) {
-            Apps.App x = apps.get(pos);
-            r.icon.setImageDrawable(x.icon());
-            r.label.setText(x.label());
-            r.sub.setText(x.info().versionName == null ? x.pkg() : x.info().versionName);
-            r.itemView.setOnClickListener(v -> select(x));
-            AppDrag.from(r.itemView, a, x, r.icon);
-        }
-
-        @Override
-        public int getItemCount() {
-            return apps.size();
-        }
-
-        final class Row extends RecyclerView.ViewHolder {
-            final ImageView icon;
-            final TextView label, sub;
-
-            Row(View v) {
-                super(v);
-                icon = v.findViewById(R.id.icon);
-                label = v.findViewById(R.id.label);
-                sub = v.findViewById(R.id.sub);
-            }
-        }
     }
 }

@@ -188,9 +188,14 @@ fn requests_are_answered() {
         assert!(there("check.17"));
         let text = std::fs::read_to_string(at.outside.join("check.17")).unwrap();
         assert!(text.starts_with("AHL 1.0, Linux ") && text.lines().skip(1).all(|l| l.split('\t').count() == 5) && text.lines().count() == 15);
+        // (no world has this pid namespace)
+        std::fs::write(at.outside.join("check.fifo"), "18 x\n19 1 5 6\n").unwrap();
+        assert!(there("check.19"));
+        assert_eq!(std::fs::read_to_string(at.outside.join("check.19")).unwrap(), "");
+        assert!(!at.outside.join("check.18").exists());
         drop(end);
     });
-    assert_eq!(std::fs::read_dir(&at.outside).unwrap().count(), 1);
+    assert_eq!(std::fs::read_dir(&at.outside).unwrap().count(), 2); // (the two answers)
 }
 
 #[test]

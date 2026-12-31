@@ -2,7 +2,7 @@
 //! (ahl.DesktopEntries) has a directory of its own of the menu's form, run/menu, and asks there for an entry by writing it, for its end by removing it. What the
 //! desktop gets is written here: of the entry asked for the app's name, its icon and the types it opens are taken, each checked; the command is AHL's.
 
-use crate::{menu, png, Install, ID};
+use crate::{menu, png, Install, Kind, ID};
 use base::dir::Dir;
 use base::{About, Result};
 use std::collections::{BTreeMap, BTreeSet};
@@ -123,6 +123,25 @@ impl Entries {
     }
 }
 
+/// The entries that are there call this AHL: of an AppImage before a package, or the other way round, they call what may be gone. As AHL's own entry
+/// (menu::own_entry) not for a data directory named by AHL_HOME nor a build's tree.
+pub fn call(ahl: &Install) {
+    let (Some(menu), false) = (&ahl.menu, ahl.named || ahl.kind == Kind::Tree) else { return };
+    let (dir, command) = (menu.join(APPLICATIONS), menu::quoted(&ahl.command.to_string_lossy()));
+    let mut any = false;
+    for name in files(&dir).keys() {
+        let text = std::fs::read_to_string(dir.join(name)).ok();
+        let Some(text) = text.and_then(|t| calling(name.strip_suffix(".desktop")?, &t, &command)) else { continue };
+        match replace(&dir.join(name), text.as_bytes()) {
+            Ok(()) => any = true,
+            Err(e) => eprintln!("ahl: {e}"),
+        }
+    }
+    if any {
+        menu::changed(ahl);
+    }
+}
+
 /// At once: a desktop reads it while it is written.
 fn replace(file: &Path, content: &[u8]) -> Result<()> {
     std::fs::create_dir_all(file.parent().unwrap_or(Path::new("/"))).about(file.display())?;
@@ -168,13 +187,8 @@ fn entry(file: &str, asked: &str, command: &str, icon: bool) -> Option<String> {
     if let Some((language, name)) = local.filter(|(l, v)| (2..=3).contains(&l.len()) && l.bytes().all(|b| b.is_ascii_lowercase()) && shown(v)) {
         lines.push(format!("Name[{language}]={name}"));
     }
-    let types: String = field("MimeType").unwrap_or("").split(';').filter(|t| shortcut.is_none() && is_type(t)).take(1000).map(|t| format!("{t};")).collect();
-    lines.push(match (shortcut, types.is_empty()) {
-        (Some(id), _) => format!("Exec={command} shortcut {package} {id}"),
-        (None, true) => format!("Exec={command} start {package}"),
-        // (the desktop gives a link or a file with %u)
-        (None, false) => format!("Exec={command} --uri %u {package}"),
-    });
+    let types: String = types(field("MimeType")).filter(|_| shortcut.is_none()).map(|t| format!("{t};")).collect();
+    lines.push(exec(command, package, shortcut, !types.is_empty()));
     if !types.is_empty() {
         lines.push(format!("MimeType={types}"));
     }
@@ -184,6 +198,36 @@ fn entry(file: &str, asked: &str, command: &str, icon: bool) -> Option<String> {
     lines.extend(["Terminal=false", "StartupNotify=true", "Categories=Utility;"].map(String::from));
     lines.extend([format!("StartupWMClass={package}"), format!("X-AHL-Package={package}\n")]);
     Some(lines.join("\n"))
+}
+
+fn exec(command: &str, package: &str, shortcut: Option<&str>, opens: bool) -> String {
+    match (shortcut, opens) {
+        (Some(id), _) => format!("Exec={command} shortcut {package} {id}"),
+        (None, false) => format!("Exec={command} start {package}"),
+        // (the desktop gives a link or a file with %u)
+        (None, true) => format!("Exec={command} --uri %u {package}"),
+    }
+}
+
+/// The desktop's entry FILE with COMMAND in its Exec line, all else as the user has it; none: it calls COMMAND, or is no entry of an app's.
+fn calling(file: &str, text: &str, command: &str) -> Option<String> {
+    let key = file.strip_prefix(ID)?.strip_prefix('.')?;
+    let lines: Vec<&str> = text.split('\n').collect();
+    let start = lines.iter().position(|l| l.trim_end() == "[Desktop Entry]")? + 1;
+    let end = lines[start..].iter().position(|l| l.starts_with('[')).map_or(lines.len(), |n| start + n);
+    let field = |name: &str| lines[start..end].iter().find_map(|l| l.strip_prefix(name)?.strip_prefix('='));
+    let (package, shortcut) = if field("X-AHL-Package")? == key { (key, None) } else { app(key)? };
+    if field("X-AHL-Package")? != package || field("Exec")?.strip_prefix(command).is_some_and(|args| args.starts_with(' ')) {
+        return None;
+    }
+    let line = exec(command, package, shortcut, types(field("MimeType")).next().is_some());
+    let at = start + lines[start..end].iter().position(|l| l.starts_with("Exec="))?;
+    Some([&lines[..at], &[&line], &lines[at + 1..]].concat().join("\n"))
+}
+
+/// Those of a MimeType line that an app may open.
+fn types(line: Option<&str>) -> impl Iterator<Item = &str> {
+    line.unwrap_or("").split(';').filter(|t| is_type(t)).take(1000)
 }
 
 /// A file's type, or a link's scheme that a desktop has.
@@ -295,6 +339,75 @@ mod tests {
         std::fs::remove_file(asked("a.b")).unwrap();
         e.follow(&ahl).unwrap();
         assert!(!entry("a.b").exists() && !menu.join(ICONS).join(format!("{ID}.a.b.png")).exists() && entry("old.app").exists());
+        std::fs::remove_dir_all(at).unwrap();
+    }
+
+    #[test]
+    fn of_the_ahl_that_runs() {
+        let at = std::env::temp_dir().join(format!("ahl-entries-of-{}", std::process::id()));
+        let menu = at.join("share");
+        let file = |n: &str| menu.join(APPLICATIONS).join(format!("{ID}.{n}.desktop"));
+        std::fs::create_dir_all(menu.join(APPLICATIONS)).unwrap();
+        std::fs::create_dir_all(at.join("home/run")).unwrap();
+        let (image, package) = (at.join("ahl.AppImage"), PathBuf::from("/usr/bin/ahl"));
+        let mine = |command: &Path, args: &str, more: &str| {
+            format!("[Desktop Entry]\nName=Mine\nExec={} {args}\nIcon=mine\nNoDisplay=true\n{more}", command.display())
+        };
+        let action = "\n[Desktop Action x]\nName=x\nExec=mine\n";
+        // an app, one that opens links, a shortcut, a link to an entry elsewhere
+        let all = [
+            ("a.b", "start a.b", format!("X-AHL-Package=a.b\n{action}")),
+            ("a.c", "--uri %u a.c", "MimeType=x-scheme-handler/one;\nX-AHL-Package=a.c\n".to_string()),
+            ("a.b.shortcut.x41", "shortcut a.b x41", "X-AHL-Package=a.b\n".into()),
+            ("a.l", "start a.l", "X-AHL-Package=a.l\n".into()),
+        ];
+        for (name, args, more) in &all {
+            std::fs::write(file(name), mine(&image, args, more)).unwrap();
+        }
+        std::fs::rename(file("a.l"), at.join("elsewhere")).unwrap();
+        std::os::unix::fs::symlink(at.join("elsewhere"), file("a.l")).unwrap();
+        // not AHL's: without its line, of another package, of another name
+        let others = [("a.d", ""), ("a.e", "X-AHL-Package=a.f\n")].map(|(n, more)| (file(n), mine(&image, "start x", more)));
+        let others = [&others[..], &[(menu.join(APPLICATIONS).join("other.desktop"), mine(&image, "start a.b", "X-AHL-Package=a.b\n"))]].concat();
+        others.iter().for_each(|(f, text)| std::fs::write(f, text).unwrap());
+        let start = |kind: crate::Kind, command: &Path, named: bool| {
+            let ahl = Install {
+                tree: at.clone(),
+                broker: at.clone(),
+                native: at.clone(),
+                version: "1".into(),
+                at: base::layout::Layout::at(at.join("home"), None),
+                named,
+                kind,
+                command: command.into(),
+                menu: Some(menu.clone()),
+            };
+            super::call(&ahl);
+            Entries::new(&ahl).unwrap().unwrap();
+        };
+        let call = |command: &Path| {
+            for (name, args, more) in &all {
+                assert_eq!(std::fs::read_to_string(file(name)).unwrap(), mine(command, args, more), "{name}");
+                let asked = at.join("home/run/menu").join(APPLICATIONS).join(file(name).file_name().unwrap());
+                assert_eq!(std::fs::read_to_string(asked).unwrap(), mine(command, args, more), "{name}, the broker's");
+            }
+            others.iter().for_each(|(f, text)| assert_eq!(&std::fs::read_to_string(f).unwrap(), text));
+        };
+        let of_image = || crate::Kind::AppImage { file: at.join("x.AppImage"), link: image.clone() };
+        // a data directory named by AHL_HOME and a build's tree are none that entries call
+        start(crate::Kind::Package, &package, true);
+        start(crate::Kind::Tree, &package, false);
+        call(&image);
+        start(crate::Kind::Package, &package, false);
+        call(&package);
+        // those that call it are not written again, also with a user's own arguments
+        std::fs::write(file("a.b"), mine(&package, "start a.b --own", "X-AHL-Package=a.b\n")).unwrap();
+        let before = files(&menu.join(APPLICATIONS));
+        start(crate::Kind::Package, &package, false);
+        assert!(files(&menu.join(APPLICATIONS)) == before);
+        std::fs::write(file("a.b"), mine(&package, all[0].1, &all[0].2)).unwrap();
+        start(of_image(), &image, false);
+        call(&image);
         std::fs::remove_dir_all(at).unwrap();
     }
 }

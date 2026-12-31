@@ -1,6 +1,5 @@
 //! libva: what the driver has, surfaces on the HAL's buffers, the video processor.
 
-use super::hooks::{vaCreateContext, vaDestroyContext, vaEndPicture};
 use super::raw::*;
 use rustix::io::Errno;
 use std::ffi::CStr;
@@ -209,7 +208,8 @@ impl<'a> Processor<'a> {
     pub fn new(d: Display<'a>, width: u32, height: u32) -> Result<Processor<'a>, Errno> {
         let config = Config::new(d, VAPROFILENONE, VAENTRYPOINTVIDEOPROC)?;
         let mut context = INVALID;
-        let r = vaCreateContext(d.0, config.1, width as i32, height as i32, VA_PROGRESSIVE as i32, null_mut(), 0, &mut context);
+        // SAFETY: a live display and its configuration; the place for the context.
+        let r = unsafe { vaCreateContext(d.0, config.1, width as i32, height as i32, VA_PROGRESSIVE as i32, null_mut(), 0, &mut context) };
         if r == SUCCESS {
             Ok(Processor { context, config })
         } else {
@@ -249,6 +249,7 @@ impl<'a> Processor<'a> {
 
 impl Drop for Processor<'_> {
     fn drop(&mut self) {
-        vaDestroyContext(self.config.0 .0, self.context);
+        // SAFETY: made by new(), ended once.
+        unsafe { vaDestroyContext(self.config.0 .0, self.context) };
     }
 }

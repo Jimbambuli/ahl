@@ -11,6 +11,8 @@ import android.widget.TextView;
 
 import androidx.core.widget.NestedScrollView;
 
+import com.google.android.material.button.MaterialButton;
+
 final class AboutPage extends Page {
     static final String SOURCE = "https://github.com/Jimbambuli/ahl";
 
@@ -56,6 +58,8 @@ final class AboutPage extends Page {
         Ui.fact(versions, "Digitalis", bt.equals(a.getString(R.string.unknown)) ? digitalis : digitalis + " (binary_translation " + bt + ")");
         Ui.fact(versions, "ART", Build.ID + " (art " + a.prop("art") + ")");
 
+        contributors(column);
+
         Ui.heading(column, R.string.self_test);
         LinearLayout test = Ui.card(column);
         TextView values = Ui.note(test, a.getString(R.string.loading));
@@ -71,8 +75,7 @@ final class AboutPage extends Page {
         Ui.heading(column, R.string.about_licence);
         LinearLayout licence = Ui.card(column);
         Ui.note(licence, a.getString(R.string.about_licence_text));
-        Ui.row(licence, a.getString(R.string.about_source), SOURCE, null, v ->
-                a.openSystemPage(new Intent(Intent.ACTION_VIEW, Uri.parse(SOURCE))));
+        Ui.row(licence, a.getString(R.string.about_source), SOURCE, null, v -> browse(SOURCE));
 
         // Android's page of all licence texts in the world (/system/etc and /product/etc NOTICE.xml.gz)
         Ui.android(a, licence, R.id.aosp_licences, a.getString(R.string.about_licences), null, new Intent("android.settings.LICENSE"));
@@ -80,10 +83,37 @@ final class AboutPage extends Page {
         Ui.heading(column, R.string.about_credits);
         LinearLayout credits = Ui.card(column);
         Ui.fact(credits, a.getString(R.string.about_natural_earth), a.getString(R.string.about_natural_earth_text));
-        Ui.row(credits, a.getString(R.string.about_osm), a.getString(R.string.about_osm_text), null, v ->
-                a.openSystemPage(new Intent(Intent.ACTION_VIEW, Uri.parse(MapTiles.COPYRIGHT))));
+        Ui.row(credits, a.getString(R.string.about_osm), a.getString(R.string.about_osm_text), null, v -> browse(MapTiles.COPYRIGHT));
         Ui.note(credits, a.getString(R.string.about_trademark));
 
         return page;
+    }
+
+    /** The people of CONTRIBUTORS.md by group, and how to help. */
+    private void contributors(LinearLayout column) {
+        Ui.heading(column, R.string.contributors).setAccessibilityHeading(true);
+        for (Contributors.Group g : Contributors.GROUPS) {
+            LinearLayout card = Ui.card(column);
+            TextView title = Ui.note(card, a.getString(g.title()));
+            title.setId(R.id.contributor_group);
+            title.setAccessibilityHeading(true);
+            LinearLayout people = new LinearLayout(a);
+            people.setOrientation(LinearLayout.VERTICAL);
+            card.addView(people);
+            for (Contributors.Person p : g.people()) {
+                Ui.row(people, p.name(), p.what(), null, v -> browse("https://github.com/" + p.name())).setId(R.id.contributor);
+            }
+        }
+        MaterialButton help = new MaterialButton(a, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        help.setId(R.id.contribute);
+        help.setText(R.string.contribute);
+        help.setOnClickListener(v -> browse(SOURCE + "/blob/main/CONTRIBUTING.md"));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.setMarginStart(Ui.dp(a, 16));
+        column.addView(help, lp);
+    }
+
+    private void browse(String address) {
+        a.openSystemPage(new Intent(Intent.ACTION_VIEW, Uri.parse(address)));
     }
 }

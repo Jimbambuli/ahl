@@ -21,7 +21,7 @@ mkpatch one A "sed -i s/a2/a2-A/ a"
 mkpatch one B "printf 'class Extra {}\n' > Extra.java"
 mkpatch two C "sed -i s/b2/b2-C/ b; mkdir -p sub/dir; printf 'class New {}\n' > sub/dir/New.java"
 runtime() {   # DIR SERIES-LINE...: a runtime checkout of DIR with this series
-  mkdir -p $1/components $1/aosp/patches; cp $RT/components/{aosp,arch}.sh $1/components/; cp $T/patches/*.diff $1/aosp/patches/
+  mkdir -p $1/components $1/aosp/patches; cp $RT/components/{aosp,arch,quirks}.sh $1/components/; mkdir -p $1/quirks; cp $T/patches/*.diff $1/aosp/patches/
   local d=$1; shift; printf '%s\n' "$@" > $d/aosp/patches/series; }
 runtime $T/AB "one A.diff" "one B.diff" "two C.diff"
 runtime $T/A "one A.diff" "two C.diff"
@@ -80,6 +80,15 @@ apply $T/s SA && [ "$(cat $T/s/one/a | tr '\n' ' ')" = "a1-S a2-E a3 " ] && [ ! 
   && ok "a security fix before our patch for the same lines, a file deleted" || { bad "security fixes"; sed 's/^/     /' $T/apply.log; }
 apply $T/s A && [ "$(cat $T/s/one/a | tr '\n' ' ')" = "a1 a2-A a3 " ] && [ "$(head -1 $T/s/two/b)" = b1 ] \
   && ok "without the security fixes: the deleted file is back" || { bad "back from the security fixes"; sed 's/^/     /' $T/apply.log; }
+
+# 5. a quirk comes after our patches, for the project its header names; its file gone, only its change is gone
+runtime $T/Q "one A.diff" "two C.diff"
+mkpatch one Q "sed -i s/a2/a2-A/ a; git commit -qam a; sed -i s/a2-A/a2-Q/ a"
+{ printf 'Description: q\n more\nApplies-To: one\n\n'; cat $T/patches/Q.diff; } > $T/Q/quirks/q.diff
+rm -rf $T/q; tree $T/q
+apply $T/q Q && [ "$(sed -n 2p $T/q/one/a)" = a2-Q ] && grep -q b2-C $T/q/two/b && ok "a quirk after our patch for the same line" || { bad "a quirk"; sed 's/^/     /' $T/apply.log; }
+rm $T/Q/quirks/q.diff
+apply $T/q Q && [ "$(sed -n 2p $T/q/one/a)" = a2-A ] && grep -q b2-C $T/q/two/b && ok "without its file: our patches alone" || { bad "without the quirk"; sed 's/^/     /' $T/apply.log; }
 
 echo "$FAILS failed"
 [ $FAILS = 0 ]

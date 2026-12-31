@@ -112,8 +112,36 @@ final class Performance {
         return kb;
     }
 
+    private static volatile long begun = -1, ready;   // ms since boot: the first process of this AHL (rust/host), the broker serves
+    static void ready() {
+        ready = android.os.SystemClock.elapsedRealtime();
+        String b = System.getenv("AHL_BEGUN");
+        if (b != null) begun = Long.parseLong(b);
+    }
+
+    /** AppConfig "perf android": AHL and Android without the apps that the user installed */
+    private static Bundle system() {
+        Bundle r = new Bundle();
+        r.putBundle("machine", Machine.read(-1, false));
+        long[] u = ComputerCheck.usage(SystemZygote.AppZygote.ofUsersApps());
+        r.putLong("now", System.nanoTime() / 1000);
+        if (u != null) {
+            r.putLongArray("pss", new long[] {u[0]});
+            r.putLong("pss_with_apps", u[1]);
+            r.putLongArray("cpu_ticks", new long[] {u[2]});
+        }
+        if (begun >= 0) {
+            r.putLong("start_ms", ready - begun);
+            r.putLong("started_ms", android.os.SystemClock.elapsedRealtime() - begun);
+        }
+        r.putLong("ticks_per_s", android.system.Os.sysconf(android.system.OsConstants._SC_CLK_TCK));
+        r.putInt("cpus", Runtime.getRuntime().availableProcessors());
+        return r;
+    }
+
     /** AppConfig "perf PACKAGE": its tasks' frames (watched for LEASE_MS more from now), its processes, the machine */
     static Bundle of(android.content.Context ctx, String pkg) {
+        if (pkg.equals("android")) return system();
         Bundle r = new Bundle();
         android.app.ActivityManager am = ctx.getSystemService(android.app.ActivityManager.class);
         java.util.List<Integer> ids = tasks(am, pkg);

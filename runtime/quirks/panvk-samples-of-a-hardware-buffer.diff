@@ -1,0 +1,98 @@
+Description: Venus asks for no samples that the renderer lacks
+ An app asks for the image of a hardware buffer as an optimal one, and Venus
+ answers for it alone: one sample. It then makes the image with the buffer's
+ DRM format modifier, but passed on the app's flag for rendering to it with
+ more samples (VK_EXT_multisampled_render_to_single_sampled), without asking
+ the renderer for that combination. ANGLE of Android 17 sets the flag for every
+ hardware buffer it may draw into. PanVK has the extension, one sample for
+ images with a modifier, and crashes on the flag, and the render server with
+ it: AHL does not start. Ask the renderer, and leave the flag out where it has
+ one sample: such rendering is not possible there anyway.
+Author: Jimbambuli <30672094+Jimbambuli@users.noreply.github.com>
+Bug: none reported to Mesa
+Bug-AHL: https://github.com/Jimbambuli/ahl/issues/3
+Applied-Upstream: Mesa 26.3.0, commit:98ed811046b
+Affects: Mesa 26.0 to 26.2, PanVK (Mali)
+Test: none of its own; AHL starts on a Mali GPU with Mesa 26.2
+Applies-To: external/mesa3d
+
+diff --git a/src/virtio/vulkan/vn_android.c b/src/virtio/vulkan/vn_android.c
+--- a/src/virtio/vulkan/vn_android.c
++++ b/src/virtio/vulkan/vn_android.c
+@@ -227,6 +227,54 @@
+    return img->base.vk.anb_memory;
+ }
+ 
++/*
++ * Does the renderer have more samples than one for rendering to this image,
++ * which was asked for as an optimal one and is made with a modifier?
++ */
++static bool
++vn_android_has_ms2ss(struct vn_device *dev,
++                     const VkImageCreateInfo *create_info,
++                     uint64_t modifier)
++{
++   VkImageFormatListCreateInfo formats;
++   const VkImageFormatListCreateInfo *list =
++      vk_find_struct_const(create_info->pNext, IMAGE_FORMAT_LIST_CREATE_INFO);
++   if (list) {
++      formats = *list;
++      formats.pNext = NULL;
++   }
++   const VkPhysicalDeviceImageDrmFormatModifierInfoEXT mod_info = {
++      .sType =
++         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_DRM_FORMAT_MODIFIER_INFO_EXT,
++      .pNext = list ? &formats : NULL,
++      .drmFormatModifier = modifier,
++      .sharingMode = create_info->sharingMode,
++      .queueFamilyIndexCount = create_info->queueFamilyIndexCount,
++      .pQueueFamilyIndices = create_info->pQueueFamilyIndices,
++   };
++   const VkPhysicalDeviceExternalImageFormatInfo external_info = {
++      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO,
++      .pNext = &mod_info,
++      .handleType = dev->physical_device->external_memory.renderer_handle_type,
++   };
++   const VkPhysicalDeviceImageFormatInfo2 info = {
++      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2,
++      .pNext = &external_info,
++      .format = create_info->format,
++      .type = create_info->imageType,
++      .tiling = VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT,
++      .usage = create_info->usage,
++      .flags = create_info->flags,
++   };
++   VkImageFormatProperties2 props = {
++      .sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2,
++   };
++   return vn_GetPhysicalDeviceImageFormatProperties2(
++             vn_physical_device_to_handle(dev->physical_device), &info,
++             &props) == VK_SUCCESS &&
++          props.imageFormatProperties.sampleCounts > VK_SAMPLE_COUNT_1_BIT;
++}
++
+ static VkResult
+ vn_android_ahb_image_init(struct vn_device *dev,
+                           struct AHardwareBuffer *ahb,
+@@ -243,10 +291,19 @@
+    if (result != VK_SUCCESS)
+       return result;
+    const bool shm = vn_physical_device_shares_shm(dev->physical_device);
+-   if (!shm)
++   if (!shm) {
++      /* without such samples the flag is of no use, and PanVK of Mesa 26.2
++       * crashes on it
++       */
++      if ((create_info->flags &
++           VK_IMAGE_CREATE_MULTISAMPLED_RENDER_TO_SINGLE_SAMPLED_BIT_EXT) &&
++          !vn_android_has_ms2ss(dev, create_info, mod_info.drmFormatModifier))
++         create_info->flags &=
++            ~VK_IMAGE_CREATE_MULTISAMPLED_RENDER_TO_SINGLE_SAMPLED_BIT_EXT;
+       __vk_append_struct(create_info, &mod_info);
+-   else if (!vn_android_shm_image(&mod_info, create_info))
++   } else if (!vn_android_shm_image(&mod_info, create_info)) {
+       return VK_ERROR_INVALID_EXTERNAL_HANDLE;
++   }
+    img->base.vk.tiling = create_info->tiling;
+ 
+    VkExternalMemoryImageCreateInfo external_info = {

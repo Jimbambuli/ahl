@@ -3,9 +3,38 @@
 #![allow(unsafe_code)]
 
 mod av;
+#[cfg_attr(not(all(quirk = "radeonsi-vp9-context", quirk = "ffmpeg-encoder-rates")), allow(dead_code))]
 mod hooks;
+#[cfg_attr(not(all(quirk = "radeonsi-vp9-context", quirk = "ffmpeg-encoder-rates")), allow(dead_code))]
 mod raw;
 mod va;
+
+// workarounds for faults of FFmpeg's and Mesa's, each with what is there without its file
+#[cfg(quirk = "radeonsi-vp9-context")]
+#[path = "../../../../quirks/radeonsi-vp9-context.rs"]
+mod context;
+#[cfg(not(quirk = "radeonsi-vp9-context"))]
+mod context {
+    pub struct Kept;
+    impl Kept {
+        pub fn of(_: vaapi::Kind, _: &str) -> Option<Kept> {
+            None
+        }
+        pub fn destroy(self, _: super::raw::VADisplay) {}
+    }
+    pub fn keeping<T>(_: &mut Option<Kept>, f: impl FnOnce() -> T) -> T {
+        f()
+    }
+}
+#[cfg(quirk = "ffmpeg-encoder-rates")]
+#[path = "../../../../quirks/ffmpeg-encoder-rates.rs"]
+mod rates;
+#[cfg(not(quirk = "ffmpeg-encoder-rates"))]
+mod rates {
+    pub fn changing<T>(_: Option<vaapi::Rates>, f: impl FnOnce() -> T) -> T {
+        f()
+    }
+}
 
 pub use av::{has_decoder, has_encoder, Decoder, Device, Encoder, Frame, Packet};
 pub use va::{Display, Processor, Surface};

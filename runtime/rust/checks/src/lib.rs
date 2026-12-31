@@ -3,8 +3,12 @@
 //!
 //! A line per point, tabs between: STATE (good|limited|missing) POINT CASE ARG SENTENCE. AHL Settings has the text of POINT and CASE in the user's language
 //! (check_POINT, check_POINT_CASE with ARG), SENTENCE is the English one.
+//!
+//! What AHL itself takes of the computer is asked here too (usage).
 
 #![forbid(unsafe_code)]
+
+pub mod usage;
 
 use base::child::{output, Ended};
 use base::layout::Layout;
@@ -179,7 +183,8 @@ impl Checks<'_> {
         format!("AHL {}, Linux {number} {}, {system}", self.version, u.machine().to_string_lossy())
     }
 
-    /// Beside the broker, whose sandbox does not see the machine: a request at outside/check.fifo is a number N, the answer the file outside/check.N (ahl.AppConfig). Until STOP has
+    /// Beside the broker, whose sandbox does not see the machine: a request at outside/check.fifo is a number N, or N, the world's pid namespace and the apps' processes
+    /// (usage), the answer the file outside/check.N (ahl.ComputerCheck). Until STOP has
     /// something to read or the process that started this one ends.
     pub fn serve(&self, at: &Layout, stop: BorrowedFd) -> Result<()> {
         let fifo = at.outside.join("check.fifo");
@@ -190,29 +195,33 @@ impl Checks<'_> {
         // (to write too: so it has no end)
         let mut from = File::options().read(true).write(true).custom_flags(rustix::fs::OFlags::NONBLOCK.bits() as i32).open(&fifo).about(fifo.display())?;
         let mut begun = Vec::new();
+        let mut usage = usage::Usage::default();
         loop {
             let ready = wait::any(&[stop, above.as_fd(), from.as_fd()], None).about("waiting for requests")?;
             if ready[0].input || ready[1].input {
                 let _ = std::fs::remove_file(&fifo);
                 return Ok(());
             }
-            let mut buffer = [0; 256];
+            let mut buffer = [0; 4096];
             let n = from.read(&mut buffer).unwrap_or(0);
             for c in &buffer[..n] {
                 match c {
-                    b'\n' => self.answer(&at.outside, &String::from_utf8_lossy(&std::mem::take(&mut begun))),
-                    c if begun.len() < 20 => begun.push(*c),
+                    b'\n' => self.answer(&at.outside, &String::from_utf8_lossy(&std::mem::take(&mut begun)), &mut usage),
+                    c if begun.len() < 4096 => begun.push(*c), // (as much as a pipe takes in one piece)
                     _ => begun = b"too long".to_vec(),
                 }
             }
         }
     }
 
-    fn answer(&self, run: &Path, number: &str) {
-        if number.is_empty() || !number.bytes().all(|c| c.is_ascii_digit()) {
-            return;
-        }
-        let text: String = std::iter::once(self.head() + "\n").chain(self.all().iter().map(Said::line)).collect();
+    fn answer(&self, run: &Path, request: &str, usage: &mut usage::Usage) {
+        let mut words = request.split(' ');
+        let Some(number) = words.next().filter(|n| !n.is_empty() && n.len() < 20 && n.bytes().all(|c| c.is_ascii_digit())) else { return };
+        let text = match words.next().map(str::parse) {
+            None => std::iter::once(self.head() + "\n").chain(self.all().iter().map(Said::line)).collect(),
+            Some(Ok(world)) => usage.answer(world, &words.filter_map(|p| p.parse().ok()).collect()).unwrap_or_default(),
+            Some(Err(_)) => return,
+        };
         old_answers(run, Duration::from_secs(60));
         let new = run.join("check.new");
         let _ = std::fs::write(&new, text).and_then(|()| std::fs::rename(&new, run.join(format!("check.{number}"))));

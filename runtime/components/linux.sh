@@ -77,7 +77,8 @@ linux_bwrap() {   # BUILD DESTDIR ARCHIVE
 # and X11, nor (vrend) that renderer itself with libepoxy
 linux_venus() {   # BUILD DESTDIR ARCHIVE
   local b=$1 o=$2 a=$3; shift 3
-  linux_source $b "$a" $R/components/venus/*.diff
+  . $R/components/quirks.sh
+  linux_source $b "$a" $R/components/venus/*.diff $(quirk_patches virglrenderer)
   linux_build $b/b $b --buildtype=release -Dvenus=true -Dplatforms= -Dvrend=false -Dtests=false "$@"
   DESTDIR=$o meson install -C $b/b --no-rebuild --quiet; rm -rf $o/include $o/lib/pkgconfig; install -Dm644 $b/COPYING $o/licenses/COPYING
   # (Meson goes on without libdrm; the composer's server does not start then)

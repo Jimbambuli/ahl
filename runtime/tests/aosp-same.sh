@@ -1,13 +1,14 @@
 #!/bin/bash
 # aosp-same.sh X OLD NEW [PROJECT...]: do two patch series give the same AOSP tree? OLD and NEW are directories with a series file (aosp/patches of two checkouts), X is the repo checkout; all projects or those named.
 # Each project of either series: a bare clone that shares X's objects, "HEAD + OLD" and "HEAD + NEW" as git trees (X itself is only read). For work on the patches that must not change what is built.
-# Before OLD and NEW come the security fixes beside each (../security/YYYY-MM/series), as in the build.
+# Before OLD and NEW come the security fixes beside each (../security/YYYY-MM/series), after them the quirks (../../quirks), as in the build.
 # NEW's patches must also apply one by one, each changing something. Output: a line per project, "same"/"DIFF"/"FAIL", with the tree's hash and the number of patches; rc 1 if any is not "same".
 set -u
 X=$(cd "$1" && pwd -P) OLD=$(cd "$2" && pwd -P) NEW=$(cd "$3" && pwd -P); shift 3
 T=$(mktemp -d); trap 'rm -rf $T' EXIT
 BAD=0
-patches() { local s; for s in $1/../security/*/series $1/series; do [ ! -f $s ] || awk -v p=$2 -v d=${s%/series} '$1 == p {print d "/" $2}' $s; done; }
+. $(dirname "$0")/../components/quirks.sh
+patches() { local s; for s in $1/../security/*/series $1/series; do [ ! -f $s ] || awk -v p=$2 -v d=${s%/series} '$1 == p {print d "/" $2}' $s; done; (R=$1/../..; quirk_patches | awk -v p=$2 '$1 == p {print $2}'); }
 # the tree of HEAD + the series DIR on stdout
 tree() {   # DIR PROJECT
   local f prev now
@@ -24,7 +25,7 @@ for d in $OLD $NEW $(ls -d $NEW/../security/*/ 2> /dev/null); do   # every file 
   diff <(awk '{print $2}' $d/series | sort) <(cd $d && ls | grep -v -x series | sort) > $T/files \
     || { echo "FAIL $d: series and files differ:"; cat $T/files; BAD=1; }
 done
-for p in ${@:-$(awk '{print $1}' $OLD/series $NEW/series | sort -u)}; do
+for p in ${@:-$(awk '{print $1}' $OLD/series $NEW/series <(R=$NEW/../..; quirk_patches) | sort -u)}; do
   r=$T/$(echo $p | tr / -).git
   git clone -q --shared --bare $X/$p $r || { echo "FAIL $p: no clone"; BAD=1; continue; }
   # the clone's HEAD is X's, on whatever branch or detached

@@ -13,7 +13,7 @@ VENUS_ARGS=${CROSS:+$CROSS -Dc_args=-Wno-incompatible-pointer-types-discards-qua
 VR=${AHL_VIRGL_SRC:-$C/src/virglrenderer}
 VR_URL=https://gitlab.freedesktop.org/virgl/virglrenderer.git VR_TAG=1.3.0 VR_COMMIT=ca50e008863837e094747a69974dde3ae148aeaa
 keytext() {
-  echo "virglrenderer $VR_TAG $VR_COMMIT"; hashfiles components/venus components/linux.sh
+  echo "virglrenderer $VR_TAG $VR_COMMIT"; hashfiles components/venus components/linux.sh components/quirks.sh; hashfiles quirks -name "*.diff"
   [ -z "$CROSS" ] || { hashfiles cross; echo "sysroot $SYSROOT_ID"; echo "args $VENUS_ARGS" | sed "s|$C|C|g"; clang --version | head -1; }
   cc --version | head -1; meson --version; ninja --version; pkg-config --modversion vulkan
 }

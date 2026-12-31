@@ -5,13 +5,38 @@
 //!
 //! The main thread owns the list of the sessions and serves the control socket. A decoder is a thread that owns all of its session: a call to
 //! the GPU waits for it, and one video does not wait for another. An encoder is a process (`ahl_vaapi_codec --encoder KIND PARENT`, the
-//! session's socket its standard input). That is a named deviation: on AMD VCN an encoder created after another one was destroyed in the same
-//! process hangs the ring (Mesa issue #16824, MR !46500: the session buffer is not cleared); it goes away with a fix of Mesa's or the
-//! firmware's.
+//! session's socket its standard input). A driver that fails takes the one
+//! recording with it, and what it holds on the GPU is gone for certain at its end; it costs about 26 ms once. (On AMD VCN it also has to be: an encoder created after another one
+//! was destroyed in the same process hangs the ring, Mesa issue #16824.)
 
 mod ffi;
 mod session;
 mod stream;
+
+// workarounds for faults of FFmpeg's, each with what is there without its file
+#[cfg(quirk = "ffmpeg-av1-new-sequence")]
+#[path = "../../../quirks/ffmpeg-av1-new-sequence.rs"]
+mod sequence;
+#[cfg(not(quirk = "ffmpeg-av1-new-sequence"))]
+mod sequence {
+    #[derive(Default)]
+    pub struct Sequence {}
+    impl Sequence {
+        pub fn changes(&mut self, _: &[u8]) -> bool {
+            false
+        }
+    }
+}
+#[cfg(quirk = "ffmpeg-hevc-transfer")]
+#[path = "../../../quirks/ffmpeg-hevc-transfer.rs"]
+mod transfer;
+#[cfg(not(quirk = "ffmpeg-hevc-transfer"))]
+mod transfer {
+    pub const NO_TRANSFER: [u8; 0] = [];
+    pub fn has_sps(_: &[u8]) -> bool {
+        false
+    }
+}
 
 use base::inbox::{inbox, Inbox, Post};
 use base::message::{receive, send};

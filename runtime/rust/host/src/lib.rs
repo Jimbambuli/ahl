@@ -5,7 +5,7 @@ pub mod alarm;
 pub mod autostart;
 mod buses;
 pub mod data;
-mod entries;
+pub mod entries;
 pub mod gpu;
 pub mod kernel;
 pub mod menu;
@@ -43,7 +43,7 @@ pub struct Install {
     pub native: PathBuf,
     pub version: String,
     pub at: Layout,
-    /// the data directory was named by AHL_HOME: no menu entry of AHL's own would name it
+    /// AHL_HOME names another data directory than the user's: no menu entry of AHL's own would name it, no timer wakes the computer for it
     pub named: bool,
     pub kind: Kind,
     /// what menu entries call
@@ -73,10 +73,8 @@ impl Install {
             (_, Some(named)) => named.into(),
             (own, None) => own?,
         };
-        let home = env("AHL_HOME").map(PathBuf::from);
-        let named = home.is_some();
         let data = user_dir("XDG_DATA_HOME", ".local/share");
-        let home = home.unwrap_or_else(|| data.join("ahl"));
+        let (home, named) = data_directory(&data, env("AHL_HOME").map(PathBuf::from));
         let file = image(&tree);
         if let Some(why) = no_space(&tree, &home, file.as_deref()) {
             return Err(Failed::new(why));
@@ -102,7 +100,7 @@ impl Install {
 
     /// The very build: the tree's components, or in a tree without them its broker's place. A world of another one is of another AHL.
     pub fn build(&self) -> Vec<u8> {
-        std::fs::read(self.tree.join("components.txt")).unwrap_or_else(|_| [self.broker.as_os_str().as_bytes(), b"\n"].concat())
+        base::parts::build(&self.tree).unwrap_or_else(|| [self.broker.as_os_str().as_bytes(), b"\n"].concat())
     }
 
     /// The build of the world that runs or ran last.
@@ -164,6 +162,14 @@ impl Install {
     }
 }
 
+/// NAMED by AHL_HOME, else the user's below DATA; whether it is another one than that: AHL's own processes always find it named.
+fn data_directory(data: &Path, named: Option<PathBuf>) -> (PathBuf, bool) {
+    let own = data.join("ahl");
+    let home = named.unwrap_or_else(|| own.clone());
+    let other = home != own;
+    (home, other)
+}
+
 /// $NAME, else HOME/DEFAULT.
 pub fn user_dir(name: &str, default: &str) -> PathBuf {
     env(name).map_or_else(|| PathBuf::from(env("HOME").unwrap_or_default()).join(default), PathBuf::from)
@@ -212,28 +218,48 @@ fn no_space(tree: &Path, home: &Path, file: Option<&Path>) -> Option<String> {
     spaced(tree).then(|| format!("AHL cannot run from {}: a path with a space. {}", tree.display(), name.unwrap_or_default()))
 }
 
-/// The version of data/, which has to be that of the Linux part where AHL is put together of two packages.
+/// The version of data/, which has to be that of the Linux half where AHL is put together of packages, as the others have to be those it needs.
 fn version(tree: &Path) -> Result<String> {
-    let parts = || {
+    let looked = || {
         let of = |name: &str| std::fs::read_to_string(tree.join(name)).unwrap_or_default();
         let version = of("data/version").trim_end().to_string();
         let linux = of("components.txt").lines().find_map(|l| Some(l.strip_prefix("linux ")?.split(' ').next()?.to_string()));
-        (linux, if version.is_empty() { "unknown".into() } else { version })
+        let wrong = match linux.filter(|l| *l != version) {
+            Some(linux) => Some(format!(
+                "AHL cannot start: its two halves are of different versions, the Linux half {linux}, the Android half {}. Update all of AHL's packages, or install them again, with the system's package manager.",
+                if version.is_empty() { "unknown" } else { &version }
+            )),
+            None => base::parts::misfit(tree),
+        };
+        (if version.is_empty() { "unknown".into() } else { version }, wrong)
     };
-    let (mut linux, mut version) = parts();
-    let differ = |linux: &Option<String>, version: &str| linux.as_ref().is_some_and(|l| l != version);
-    if differ(&linux, &version) {
-        base::settled::settled(tree, None);
-        (linux, version) = parts();
+    let (version, wrong) = looked();
+    if wrong.is_none() {
+        return Ok(version);
     }
-    match linux.filter(|l| *l != version) {
-        Some(linux) => Err(Failed::new(format!(
-            "AHL cannot start: its two parts are of different versions, the Linux part {linux}, the Android part {version}. Install both in the same version."
-        ))),
-        None => Ok(version),
-    }
+    // (maybe the package manager is at work)
+    base::settled::settled(tree, None);
+    let (version, wrong) = looked();
+    wrong.map_or(Ok(version), |w| Err(Failed::new(w)))
 }
 
 fn first_line(all: Vec<u8>) -> OsString {
     OsString::from_vec(all.split(|b| *b == b'\n').next().unwrap_or_default().to_vec())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_data_directory() {
+        let of = |named: Option<&str>| data_directory(Path::new("/h/share"), named.map(PathBuf::from));
+        assert_eq!(of(None), ("/h/share/ahl".into(), false));
+        assert_eq!(of(Some("/x/ahl")), ("/x/ahl".into(), true));
+        // as the broker finds what the command that started it has
+        let (home, _) = of(None);
+        let environment = Layout::at(home, None).environment();
+        let home = environment.iter().find(|(n, _)| *n == "AHL_HOME").unwrap().1.to_str().unwrap();
+        assert!(!of(Some(home)).1);
+    }
 }

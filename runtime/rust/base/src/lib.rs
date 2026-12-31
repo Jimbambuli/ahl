@@ -10,6 +10,7 @@ pub mod helper;
 pub mod inbox;
 pub mod layout;
 pub mod message;
+pub mod parts;
 pub mod settled;
 #[cfg(feature = "signals")]
 pub mod signals;

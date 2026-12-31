@@ -21,6 +21,15 @@ E1=$O/none; (export HOME=$E1 XDG_DATA_HOME=$E1; unset XDG_CACHE_HOME; mkdir $E1;
 chk "version, help, a wrong option and check make nothing ($(find $E1 -mindepth 1 | head -3 | tr '\n' ' '))" "[ -z \"\$(ls -A $E1)\" ] && grep -q '^usage: ahl' $O/asked.txt && grep -q 'unknown option --wrong' $O/asked.txt"
 $O/other.AppImage list > $O/other-list.txt 2>&1; chk "... it is started: they call it" "[ \"\$(readlink $K.AppImage)\" = $O/other.AppImage ]"
 $CLI list > /dev/null 2>&1; rm $O/other.AppImage
+# from the AppImage to a package (the tree as one, by AHL_COMMAND) and back, what was before is gone: AHL started once, the app starts by its entry, which is else as the user made it
+sed -i 's/^Name=.*/Name=Mine/' $E; mkdir $O/pkg; ln -s $T/own/bin/ahl $O/pkg/ahl
+opened() {   # WHO COMMAND
+  local x r; x=$(sed -n 's/^Exec=//p' $E); (eval "${x/\%u /}") > $O/opened-$1.txt 2>&1 < /dev/null; r=$?
+  chk "$1: the app's entry starts it (${x%% *}, $r)" "[ $r = 0 ] && [ '${x%% *}' = $2 ] && grep -q '^Status: ok' $O/opened-$1.txt && grep -qx Name=Mine $E"
+}
+opened AppImage $K.AppImage
+$CLI stop > /dev/null 2>&1; ln -sfn $O/gone.AppImage $K.AppImage; export AHL_COMMAND=$O/pkg/ahl; $AHL_COMMAND list > $O/package.txt 2>&1; opened package $AHL_COMMAND
+$AHL_COMMAND stop > /dev/null 2>&1; unset AHL_COMMAND; rm -r $O/pkg; $CLI list > /dev/null 2>&1; opened AppImage-again $K.AppImage
 # the user locked by a PIN, as before the desktop's keyring opened it
 $CLI shell cmd lock_settings set-pin 1234 > $O/pin.txt 2>&1; $CLI stop > /dev/null 2>&1; sed -i "/^$P offered/d" $K/broker/system/app-config; rm -f $E
 timeout 100 $CLI > $O/locked.txt 2>&1 < /dev/null & LP=$!

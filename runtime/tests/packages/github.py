@@ -1,7 +1,7 @@
 """github.py DIR CERT: (in the VM, as root) the three hosts of GitHub a package source uses, on port 443 of this machine (/etc/hosts names it for them), with GitHub's peculiarities:
 DIR/pages as Pages serves the project (static, below /ahl/), DIR/releases/TAG/FILE as the files of its releases, which are sent on (302) to another host at an address without their name.
 DIR/published has a line "TAG" or "TAG pre-release" for each release, the newest last: the last without the word is releases/latest, which is sent on to that tag.
-Every request is a line of DIR/log: STATUS HOST PATH."""
+Every request is a line of DIR/log: STATUS HOST PATH; every file of a release that is sent a line of DIR/sent: BYTES TAG/FILE."""
 import hashlib, http.server, os, socket, ssl, sys, urllib.parse
 D, CERT = sys.argv[1:]
 RELEASES, LATEST, FILES = '/Jimbambuli/ahl/releases/download/', '/Jimbambuli/ahl/releases/latest/download/', 'release-assets.githubusercontent.com'
@@ -39,6 +39,9 @@ class Host(http.server.SimpleHTTPRequestHandler):
             self.send_error(404)
             return None
         f = open(file, 'rb')
+        if host == FILES:
+            with open(D + '/sent', 'a') as sent:
+                sent.write('%d %s\n' % (os.fstat(f.fileno()).st_size, file[len(D + '/releases/'):]))
         self.send_response(200)
         self.send_header('Content-Type', 'application/octet-stream')
         self.send_header('Content-Length', str(os.fstat(f.fileno()).st_size))

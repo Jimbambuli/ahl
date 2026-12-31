@@ -318,8 +318,7 @@ void State::loop() {
         }
         if (wl_display_dispatch_pending(dpy) < 0) continue;   // (told above)
         tellOutside();
-        // touch events without their frame (Mutter 51 sends none after a point's up): the round's events are one report
-        if (touchReport) touchFrame(this, touch);
+        if (quirkTouchRound != nullptr) quirkTouchRound(this);
         fingersTick(nowNs());
         wheelTick(nowNs());
         if (r > 0 && (p[1].revents & POLLIN)) {

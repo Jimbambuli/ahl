@@ -8,7 +8,7 @@ ok() { echo "ok   $1"; }; bad() { echo "FAIL $1"; FAILED=1; sed 's/^/     /' $W/
 passes() { local n=$1; shift; "$@" > $W/out 2>&1 && ok "$n" || bad "$n"; }
 refuses() { local n=$1 w=$2; shift 2; if "$@" > $W/out 2>&1 || ! grep -q -- "$w" $W/out; then bad "$n"; else ok "$n"; fi; }   # NAME ITS-WORDS CMD...
 
-mkdir -p $W/src $SA/app; (cd $R && tar -c make-ahl VERSION components/arch.sh components/webview.sh data tools appimage/sources.sh) | tar -x -C $W/src --one-top-level=runtime
+mkdir -p $W/src $SA/app; (cd $R && tar -c make-ahl VERSION components/arch.sh components/webview.sh components/version.sh data tools appimage/sources.sh) | tar -x -C $W/src --one-top-level=runtime
 echo x > $SA/app/x; git -C $W/src init -q; git -C $W/src add -A; git -C $W/src commit -qm t; C=$(git -C $W/src rev-parse --short=12 HEAD)
 gpg --batch -q --passphrase '' --quick-generate-key a rsa2048 sign never > /dev/null 2>&1; gpg --armor --export-secret-keys a > $W/a.asc
 FPR=$(gpg --batch --with-colons --list-keys a 2> /dev/null | awk -F: '$1 == "fpr" {print $10; exit}')
@@ -60,10 +60,26 @@ passes "the workflow: the same parts again" look ahl
 passes "the workflow: the first time" look nothing
 mkdir -p $W/www/ahl/apt/debian13; echo apt/debian13/InRelease > $W/www/ahl/directories.txt; refuses "the workflow: a package source gone" "missing in the new site: apt/debian13" look ahl
 mkdir -p $W/wf/site/apt/debian13; echo x > $W/wf/site/apt/debian13/InRelease; passes "the workflow: the package source again" look ahl
-there() { (cd $W/wf && bash -eo pipefail $W/there.sh); }
+# GitHub's API: $W/gh/TAG has a line "STATE sha256:SUM NAME" for each file of the release
+mkdir -p $W/bin $W/gh; cat > $W/bin/gh <<'SH'
+#!/bin/bash
+[ "$1" = api ] || exit 9; shift; [ "$1" != --paginate ] || shift; cd "$GH_FILES"
+case $1 in
+  repos/x/y/releases/tags/*) [ -f "${1##*/}" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }; echo "id-${1##*/}";;
+  repos/x/y/releases/id-*/assets*) t=${1#*/id-}; awk '{printf "%s{\"state\":\"%s\",\"digest\":\"%s\",\"name\":\"%s\"}", (NR > 1 ? "," : "["), $1, $2, $3} END {print "]"}' "${t%%/*}" | jq -r "$3";;
+  *) exit 9;;
+esac
+SH
+chmod 755 $W/bin/gh; there() { (cd $W/wf && rm -f there there.sorted && PATH=$W/bin:$PATH GH_FILES=$W/gh GITHUB_REPOSITORY=x/y bash -eo pipefail $W/there.sh); }
 passes "the workflow: a site without package sources" there
-WEBAT=http://127.0.0.1:$(sed -n 's/.* port \([0-9]*\) .*/\1/p' $W/web); echo p > $W/www/p.deb; echo "$(sha256sum < $W/www/p.deb | cut -d' ' -f1)  $WEBAT/p.deb" > $W/wf/site/packages.sha256; passes "the workflow: the packages are there" there
-echo q > $W/www/p.deb; refuses "the workflow: another package at the address" "another file: .*p.deb" there; rm $W/www/p.deb; refuses "the workflow: a package not uploaded" "missing at its release" there
+sum() { printf '%064d' $1; }; at() { echo "$(sum $1)  https://github.com/x/y/releases/download/$2"; }
+{ at 1 v1/ahl-system.deb; at 2 v2/ahl-core.deb; at 3 v2/ahl.db; } > $W/wf/site/packages.sha256
+echo "uploaded sha256:$(sum 1) ahl-system.deb" > $W/gh/v1; printf '%s\n' "uploaded sha256:$(sum 2) ahl-core.deb" "uploaded sha256:$(sum 3) ahl.db" "uploaded null old" > $W/gh/v2
+passes "the workflow: the packages are there, one still at the release before" there
+sed -i 's/0002 ahl-core/0009 ahl-core/' $W/gh/v2; refuses "the workflow: another package at the address" "v2/ahl-core.deb" there
+sed -i '/ahl-core/d' $W/gh/v2; refuses "the workflow: a package not uploaded" "v2/ahl-core.deb" there
+echo "starter sha256:$(sum 2) ahl-core.deb" >> $W/gh/v2; refuses "the workflow: a package half uploaded" "v2/ahl-core.deb" there
+rm $W/gh/v1; refuses "the workflow: a release that is a draft or gone" "no published release v1" there; rm $W/wf/site/packages.sha256
 rm $W/wf/site/ahl-aarch64.AppImage.zsync; refuses "the workflow: arm64 gone" "missing in the new site: .*aarch64" look ahl
 
 # package: one state, the known keys

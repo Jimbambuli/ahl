@@ -3,7 +3,7 @@ DEPS="aosp"
 AAPT2=$X/prebuilts/sdk/tools/linux/bin/aapt2 APKSIGNER=$X/prebuilts/sdk/tools/linux/lib/apksigner.jar
 # the tree's clang, as Soong takes it
 CLV=$(sed -n 's/^[[:space:]]*ClangDefaultVersion *= *"\(clang-r[0-9a-z]*\)".*/\1/p' $X/build/soong/cc/config/global.go 2> /dev/null || true)
-keytext() { echo "clang $CLV"; hashfiles broker tests tools/ndk-symbols.py tools/service-list.py tools/standin-list.py data/system-services.txt data/dbus-names.txt data/desktop; head -2 $JDK/release; }
+keytext() { echo "clang $CLV"; hashfiles quirks -name "*.java"; hashfiles broker tests tools/ndk-symbols.py tools/service-list.py tools/standin-list.py data/system-services.txt data/dbus-names.txt data/desktop; head -2 $JDK/release; }
 
 build() {
   local S=$D_aosp/sdk W=$OUT/.w; mkdir -p $W $OUT/test
@@ -28,7 +28,7 @@ broker_dex() {
   local stubs monet=com/google/ux/material/libmonet
   # against the class files of the component aosp (framework-wifi with its hidden API: ahl.HostWifi); NotificationPlayer: ahl.DesktopSounds
   classes $W/broker $S/framework-classes.jar:$S/services-classes.jar:$S/framework-connectivity.jar:$S/framework-connectivity-t.jar:$S/framework-wifi.jar:$S/android.jar \
-    $R/broker/stubs $R/broker/src $X/frameworks/base/packages/SystemUI/src/com/android/systemui/media/NotificationPlayer.java
+    $R/broker/stubs $R/broker/src $R/quirks $X/frameworks/base/packages/SystemUI/src/com/android/systemui/media/NotificationPlayer.java
   # the stubs (broker/stubs/README) only shadow framework classes for javac: not in the dex
   stubs=$(cd $R/broker/stubs && find . -name '*.java' | sed 's#^\./##; s#\.java$##' | paste -sd'|')
   # AOSP's color space (ahl.DesktopTheme's gray): the shipped services.jar is shrunk and need not have it

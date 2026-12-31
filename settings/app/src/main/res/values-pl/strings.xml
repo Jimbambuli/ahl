@@ -328,6 +328,13 @@
     <string name="about_what">Aplikacje na Androida na pulpicie Linuksa</string>
     <string name="about_versions_title">Wersje</string>
     <string name="about_runtime">Środowisko uruchomieniowe</string>
+    <string name="contributors">Współtwórcy</string>
+    <string name="contribute">Dołącz do projektu</string>
+    <string name="contributors_development">Programowanie</string>
+    <string name="contributors_testing">Testy</string>
+    <string name="contributors_bug_reports">Zgłoszenia błędów</string>
+    <string name="contributors_translations">Tłumaczenia</string>
+    <string name="contributors_documentation">Dokumentacja i projekt graficzny</string>
     <string name="about_licence">Licencja</string>
     <string name="about_licence_text">AHL jest wolnym oprogramowaniem na licencji GNU General Public License w wersji 3 lub nowszej (GPL-3.0-or-later). Program nie jest objęty żadną gwarancją.</string>
     <string name="about_licences">Licencje innych firm</string>
@@ -346,7 +353,13 @@
     <string name="page_performance">Wydajność</string>
     <string name="page_troubleshooting">Rozwiązywanie problemów</string>
     <string name="perf_app">Aplikacja</string>
-    <string name="perf_running">działa</string>
+    <string name="perf_running">Działające</string>
+    <string name="perf_others">Pozostałe aplikacje</string>
+    <string name="perf_start">Uruchamianie</string>
+    <string name="perf_start_text">do pełnej gotowości</string>
+    <string name="perf_with_apps">z aplikacjami: %1$s</string>
+    <string name="perf_system_text">AHL i Android bez aplikacji</string>
+    <string name="perf_seconds">s</string>
     <string name="perf_no_app">Nie wybrano aplikacji</string>
     <string name="perf_none_running">Żadna aplikacja teraz nie działa. Uruchom aplikację lub wybierz jedną powyżej.</string>
     <string name="perf_not_running">Nie działa</string>
@@ -654,7 +667,7 @@
     <string name="check_memory">Pamięć</string>
     <string name="check_disk">Wolne miejsce</string>
     <string name="check_vulkan_cpu">Rysuje tylko procesor (%1$s), gry działają wolno. Zainstaluj sterownik Vulkan swojej karty graficznej.</string>
-    <string name="check_wayland_less">Pulpitowi brakuje %1$s: metody wprowadzania, przechwytywanie myszy, przeciąganie lub fokus działają tylko częściowo. Nowszy pulpit może pomóc.</string>
+    <string name="check_wayland_less">Pulpitowi brakuje %1$s: metody wprowadzania, przechwytywanie myszy, przeciąganie, fokus lub wstrzymywanie ukrytych aplikacji działają tylko częściowo. Nowszy pulpit może pomóc.</string>
     <string name="check_gc_none">Jądro nie oferuje userfaultfd: Android uruchamia się wolno i zużywa więcej pamięci. Użyj jądra, które to ma.</string>
     <string name="check_landlock_less">Procesy izolowane, na przykład strony internetowe, są nieco słabiej chronione (Landlock w wersji %1$s); cała reszta działa. Nowsze jądro przyniesie resztę.</string>
     <string name="check_landlock_open">Z tym jądrem aplikacje z dostępem do internetu są słabiej oddzielone od pulpitu (Landlock w wersji %1$s); procesy izolowane, na przykład strony internetowe, też są słabiej chronione. Cała reszta działa. Jądro od wersji Linux 6.12 z Landlock usuwa tę lukę.</string>

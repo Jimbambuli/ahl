@@ -328,6 +328,13 @@
     <string name="about_what">Android apps on the Linux desktop</string>
     <string name="about_versions_title">Versions</string>
     <string name="about_runtime">Runtime</string>
+    <string name="contributors">Contributors</string>
+    <string name="contribute">Contribute</string>
+    <string name="contributors_development">Development</string>
+    <string name="contributors_testing">Testing</string>
+    <string name="contributors_bug_reports">Bug reports</string>
+    <string name="contributors_translations">Translations</string>
+    <string name="contributors_documentation">Documentation and design</string>
     <string name="about_licence">License</string>
     <string name="about_licence_text">AHL is free software under the GNU General Public License, version 3 or later (GPL-3.0-or-later). It comes with absolutely no warranty.</string>
     <string name="about_licences">Third-party licenses</string>
@@ -348,7 +355,14 @@
     <string name="page_performance">Performance</string>
     <string name="page_troubleshooting">Troubleshooting</string>
     <string name="perf_app">App</string>
-    <string name="perf_running">running</string>
+    <string name="perf_running">Running</string>
+    <string name="perf_others">Other apps</string>
+    <string name="perf_system" translatable="false">AHL System</string>
+    <string name="perf_start">Start</string>
+    <string name="perf_start_text">until everything is ready</string>
+    <string name="perf_with_apps">with apps: %1$s</string>
+    <string name="perf_system_text">AHL and Android without the apps</string>
+    <string name="perf_seconds">s</string>
     <string name="perf_no_app">No app chosen</string>
     <string name="perf_none_running">No app runs now. Start an app, or choose one above.</string>
     <string name="perf_not_running">Not running</string>
@@ -661,7 +675,7 @@
     <string name="check_memory">Memory</string>
     <string name="check_disk">Free space</string>
     <string name="check_vulkan_cpu">Only the processor draws (%1$s), games are slow. Install the Vulkan driver of your graphics card.</string>
-    <string name="check_wayland_less">The desktop lacks %1$s: input methods, mouse capture, drag and drop or focus work only in part. A newer desktop may help.</string>
+    <string name="check_wayland_less">The desktop lacks %1$s: input methods, mouse capture, drag and drop, focus or pausing hidden apps work only in part. A newer desktop may help.</string>
     <string name="check_gc_none">The kernel does not offer userfaultfd: Android starts slowly and needs more memory. Use a kernel that has it.</string>
     <string name="check_landlock_less">Isolated processes, such as web pages, are protected a little less (version %1$s of Landlock); all else works. A newer kernel brings the rest.</string>
     <string name="check_landlock_open">On this kernel, apps with internet access are separated from the desktop less well (Landlock version %1$s); isolated processes, such as web pages, are protected less too. All else works. A kernel from Linux 6.12 on with Landlock closes the gap.</string>

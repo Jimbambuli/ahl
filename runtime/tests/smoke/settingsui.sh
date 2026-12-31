@@ -1,10 +1,10 @@
 #!/bin/bash
-# Smoke test "settingsui": AHL Settings' pages wide and narrow, Android's pages from them, the keyboard, screenshots; Performance and Troubleshooting with perftest (values, crash stack, error report saved through a fake FileChooser portal without personal data), developer options on/off, world restart and cache clear from the page.
+# Smoke test "settingsui": AHL Settings' pages wide and narrow, Android's pages from them, the keyboard, screenshots; Performance and Troubleshooting with perftest (values, crash stack, error report saved through a fake FileChooser portal without personal data), the people on About AHL, developer options on/off, world restart and cache clear from the page.
 # Needs AHL_SETTINGS_APK. SETTINGSUI_OSM=1: probe of the online map (needs network, not in the smoke part).
 # usage: settingsui.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.settings; S=${AHL_SETTINGS_APK:-}; H0=io.github.jimbambuli.ahl.hello
-rm -f $O/steps.txt $O/links.txt $O/shot-*.png
+rm -f $O/steps.txt $O/links.txt $O/tab.txt $O/shot-*.png
 if [ ! -f "$S" ]; then echo "FAIL AHL Settings' APK (AHL_SETTINGS_APK) missing" >> $O/summary.txt; ok=1; world_end; fi
 # the list's pages in order; each page's root view is id/shown_PAGE
 PAGES="apps location input devices display privacy google desktop performance troubleshooting storage updates about"
@@ -24,7 +24,9 @@ mkdir -p $O/home/Downloads; export XDG_DOWNLOAD_DIR=$O/home/Downloads   # a fold
 SB_ARGS=(--ro-bind $(readlink -f $S) /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0)
 world_pipewire; testbus   # (the desktop's file dialog: saveportal.py on it)
 WH=$(mktemp -d /tmp/ahl-world.XXXXXX)   # one data directory for the restarts
-WORLD_MAX_S=900 world_start "${SB_ARGS[@]}"
+mkdir -p $WH.outside
+AHL_HOME=$WH $T/own/bin/ahl check serve > $O/check.txt 2>&1 & CS=$!   # beside the world, as `ahl broker` has it: what AHL itself takes
+WORLD_MAX_S=900 world_start "${SB_ARGS[@]}" --setenv AHL_BEGUN $(awk '{printf "%d", $1 * 1000}' /proc/uptime)
 install_apks $B/hello.apk $B/perftest.apk
 PF=io.github.jimbambuli.ahl.perftest
 # a file in each app's cache (the pages Storage and the app's details clear them)
@@ -46,6 +48,18 @@ link() {   # VIEW PACKAGE-REGEX: the row's page starts and draws, Back returns
   echo "$1: started $t, back $b" >> $O/links.txt
   [ "$b" = $P ] || { key 4; sleep 1; }
 }
+# About AHL's people: a row opens the GitHub profile, the button the page on helping, both in the desktop's browser (portalfake.py's OpenURI); Tab goes through them in order
+contributors() {
+  local i id PF1; txt contributor_group > $O/contributor-groups.txt
+  python3 -I $B/portalfake.py $O/portal > $O/portal.log 2>&1 & PF1=$!; await 10 gdbus introspect --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop > /dev/null 2>&1
+  for id in contributor contribute; do
+    taprow $id; for i in $(seq 50); do [ $(grep -c '^OpenURI ' $O/portal.log) -ge $([ $id = contributor ] && echo 1 || echo 2) ] && break; sleep 0.2; done
+    for i in $(seq 50); do focused | grep -q "$P/" && break; sleep 0.2; done
+  done
+  kill $PF1 2> /dev/null; wait $PF1 2> /dev/null
+  open_page about; for i in $(seq 40); do key 61; sleep 0.3
+    dumpsys activity top | grep -aE '[{][0-9a-f]+ [^ ]+ .F[^ ]* .*#' | grep -oE 'app:id/[a-z_]+' | tail -1 >> $O/tab.txt; tail -1 $O/tab.txt | grep -q 'id/contribute$' && break; done
+}
 links() { local l lp id pkg; for l in $LINKS; do IFS=: read lp id pkg <<< "$l"; [ $lp = $1 ] && link $id "$pkg"; done; }   # PAGE
 
 # wide: each page, a screenshot, Android's pages from it
@@ -60,6 +74,7 @@ for p in $PAGES; do
       echo "altitude lookup value $(timeout 60 $T/own/bin/ahl sandbox am config location get 2> /dev/null | sed -n 's/^altitude=//p' | cut -d. -f1)" >> $O/steps.txt
     fi
   fi
+  [ $p = about ] && contributors
   [ $p = display ] && waitview language_region 10 && echo "display language row" >> $O/steps.txt
   if [ $p = updates ]; then waitview update_ahl 10 && seen update_runtime && seen update_state && seen update_aurora && echo "updates page" >> $O/steps.txt; fi
   if [ $p = storage ]; then   # the sizes, where the data lies; the cache of all apps goes
@@ -106,6 +121,39 @@ window perf 1200x900
 open_page performance; taprow perf_details; sleep 1; for i in $(seq 30); do n=0; for v in $VALUES; do seen value_$v && n=$((n + 1)); done; [ $n = $(wc -w <<< "$VALUES") ] && break; sleep 0.5; done
 for v in $VALUES; do seen value_$v && echo "value $v" >> $O/values.txt; done
 shot perf-performance
+# the choice of an app: the search has the focus and filters, Enter takes the first found, a search without one says so
+picker() { texts; awk '($1 == "label" || $1 == "list" || $1 == "empty") {sub(/^[^ ]+ [^ ]+ /, ""); printf "%s|", $0}' $O/texts.txt; }
+note() { echo "$*" >> $O/steps.txt; }
+sh activity force-stop $H0 >> $O/drive.txt 2>&1; sleep 1
+pick() { taprow perf_app && waitany app_picker 10; sleep 1; }
+search() { sh input text "$1" >> $O/drive.txt 2>&1; sleep 1; }
+pick; note "picker all $(picker)"; views . | grep -q ' id/chosen ' && note "picker marks one"; shot perf-picker
+search HELL; note "picker hell $(picker)"; key 66; sleep 1.5; note "picker took $(txt perf_app | head -1)"
+pick; search zzz; note "picker none $(picker)"; shot perf-picker-none; key 66; sleep 1; waitany app_picker 1 && note "picker stays"; key 4; sleep 1
+# AHL itself without the apps; the reference: the same processes counted from here
+pick; search "ahl%ssys"; key 66; sleep 3
+for i in $(seq 20); do txt ring_ram | grep -q '^[0-9]' && txt ring_cpu | grep -q '^[0-9]' && break; sleep 0.5; done; sleep 9
+python3 -I - $BW $PF $P $(texts; awk '/^ring_ram /{f = 1} /^ring_cpu /{f = 0} f {sub(/^[^ ]+ [^ ]+ /, ""); print}' $O/texts.txt | sed 's/\\n/ /' | tr '\n' ' ') > $O/system.txt 2>&1 <<'P'
+import os, re, sys
+root, shown = int(sys.argv[1]), " ".join(sys.argv[4:]); above = {}; name = {}; pss = {}
+for p in map(int, filter(str.isdigit, os.listdir("/proc"))):
+    try: s = open(f"/proc/{p}/stat").read(); above[p] = int(s[s.rindex(")") + 2:].split()[1]); name[p] = open(f"/proc/{p}/cmdline").read().split("\0")[0]
+    except OSError: pass
+def line(p): return [p] + line(above[p]) if p in above and p != root else [p]
+world = {p: l for p in above for l in [line(p)] if l[-1] == root}
+app, other = (next(l for p, l in world.items() if name[p] == n) for n in sys.argv[2:4])
+sandbox = [p for p in app if p not in other][-1]   # the app's first process below what both have above them
+for p in world:
+    try: pss[p] = int(re.search(r"^Pss:\s+(\d+)", open(f"/proc/{p}/smaps_rollup").read(), re.M)[1])
+    except (OSError, TypeError): pass
+want = {"with apps: ": sum(pss.values()) / 1024, "": sum(v for p, v in pss.items() if sandbox not in world[p]) / 1024}
+for k, n, u in re.findall(r"(^|with apps: )([0-9.]+) (MB|GB)", shown):
+    v, half = (float(n) * 1024, 51) if u == "GB" else (float(n), 0)   # (what the page rounds)
+    print(k + n, u, "counted", round(want[k]), "MB off", round(max(0, abs(v - want[k]) - half) / want[k] * 100, 1))
+P
+note "system head $(txt perf_app | tr '\n' '|')"; note "system start $(txt ring_start | tr '\n' '|')"; note "system cpu $(txt ring_cpu | tr '\n' '|')"
+for v in perf_now perf_latency perf_record ring_vram ring_gpu; do seen $v && note "system has $v"; done; shot perf-system
+pick; search perf; key 66; sleep 2; note "picker back $(txt perf_app | head -1)"
 # a crash with its stack: perftest crashes, the page lists it, its row shows the stack
 sh activity force-stop $PF >> $O/drive.txt 2>&1; sh activity start-activity -n $PF/.Main --ez crash true >> $O/drive.txt 2>&1; waitfor 'perftest: the crash asked for' 20; sleep 2
 # personal data in the app's log, for the report: the user's name, a home path, an e-mail address
@@ -160,6 +208,7 @@ window restart 1200x900; open_page troubleshooting   # (perftest's window lay ov
 taprow world_restart && waitany button1 10 && tap id/button1
 for i in $(seq 600); do [ -e $H/run/restart ] && break; sleep 0.1; done; cat $H/run/restart > $O/restart1.txt 2> /dev/null; rm -f $H/run/restart   # (as ahl takes it)
 cp $O/broker.log $O/broker-world1.log; cp $L $O/logcat-world1.txt 2> /dev/null
+kill $CS 2> /dev/null
 WKEEP=1 world_stop
 world_pipewire; testbus; world_start "${SB_ARGS[@]}"
 start again $P/.MainActivity && echo "restarted" >> $O/steps.txt
@@ -211,9 +260,20 @@ chk "page storage: the sizes, where the data lies, Android's backup, the world's
 chk "page storage: «Clear the cache of all apps» empties the apps' caches (installd's clearAppData), the file of the last app goes" "grep -qE '^storage clear all [01] 0\$' $O/steps.txt"
 chk "an app's details: its storage, «Clear the cache» empties its cache (one of the two files goes)" "grep -qE '^app clear cache 2 1\$' $O/steps.txt"
 chk "page updates: AHL's version, the runtime, the command, the apps' row" "grep -qx 'updates page' $O/steps.txt"
+chk "page about: the groups that have people, Development first" "[ \"\$(head -1 $O/contributor-groups.txt)\" = Development ] && ! grep -qvxE 'Development|Testing|Bug reports|Translations|Documentation and design' $O/contributor-groups.txt"
+chk "page about: a person's row opens the GitHub profile, the button CONTRIBUTING.md, in the desktop's browser" "grep -qE '^OpenURI https://github.com/[A-Za-z0-9-]+ ' $O/portal.log && grep -q '^OpenURI https://github.com/Jimbambuli/ahl/blob/main/CONTRIBUTING.md ' $O/portal.log"
+chk "page about: Tab goes from the people to the button" "uniq $O/tab.txt | grep -A1 'id/contributor\$' | grep -q 'id/contribute\$'"
 chk "the keyboard alone opens a page (arrows, Enter)" "grep -qx 'keyboard ok' $O/steps.txt"
 chk "a screenshot of each page, wide and narrow" "[ \$(ls $O/shot-wide-*.png $O/shot-narrow-*.png 2>/dev/null | wc -l) -ge 28 ]"
 for v in $VALUES; do chk "Performance: the value $v of perftest appears" "grep -qx 'value $v' $O/values.txt"; done
+chk "the choice of an app: AHL System, then the running apps and the others, each by name ($(sed -n 's/^picker all //p' $O/steps.txt)), the app shown marked" \
+  "grep -qE '^picker all AHL System\|Running\|AHL Settings\|[^|]*\|Other apps\|.*[Hh]ello' $O/steps.txt && grep -qx 'picker marks one' $O/steps.txt"
+chk "... the search filters without case, Enter takes the first ($(sed -n 's/^picker took //p' $O/steps.txt))" "grep -qiE '^picker hell Other apps\|[^|]*hello[^|]*\|\$' $O/steps.txt && grep -qiE '^picker took .*hello' $O/steps.txt"
+chk "... without a match it says so, Enter does nothing" "grep -qx 'picker none No app matches.|' $O/steps.txt && grep -qx 'picker stays' $O/steps.txt"
+chk "AHL System: its memory without and with the apps is what its processes have, counted from outside, 5 % off at most ($(tr '\n' ' ' < $O/system.txt))" \
+  "awk '\$NF <= 5 && /MB off/ {n++} END {exit !(n == 2 && NR == 2)}' $O/system.txt"
+chk "... its start, its processor time ($(sed -n 's/^system \(start\|cpu\) //p' $O/steps.txt | tr '\n' ' '))" "grep -qE '^system start [0-9.]+' $O/steps.txt && grep -qE '^system cpu [0-9.]+' $O/steps.txt"
+chk "... nothing that only an app has; then an app again" "! grep -q '^system has' $O/steps.txt && grep -q '^system head AHL System|running for ' $O/steps.txt && grep -qi '^picker back .*perf' $O/steps.txt"
 chk "Troubleshooting: perftest's crash is listed, its row shows the stack" "grep -qx 'crash listed' $O/steps.txt && grep -qx 'crash stack' $O/steps.txt"
 chk "Troubleshooting: the app's log is shown" "grep -qx 'log shown' $O/steps.txt"
 chk "the error report is saved through the desktop's file dialog, a zip of the recordings' format" "[ -n '$Z' ] && grep -q '\"target\": \"ahl\"' $O/report/*/manifest.json"

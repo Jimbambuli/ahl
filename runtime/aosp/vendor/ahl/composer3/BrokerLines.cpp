@@ -70,6 +70,7 @@ void State::taskLine(const std::string& line) {
         sessionOf.erase(id);
         ownSizes.erase(id);
         fast.erase(id);
+        watched.erase(id);
         auto it = tasks.find(id);
         if (!removed.insert(id).second && it == tasks.end()) return;   // told twice (the desktop's close, onTaskRemoved)
         if (it == tasks.end()) {
@@ -261,10 +262,12 @@ void State::taskLine(const std::string& line) {
     }
     if (sscanf(line.c_str(), "frames %d %15s", &id, how) == 2) {   // a window's frames told ("on") or not ("off")
         std::scoped_lock l(mu);
+        const bool on = strcmp(how, "on") == 0;
+        if (on) watched.insert(id); else watched.erase(id);   // (told with "app", before its first layers)
         auto it = tasks.find(id);
         if (it == tasks.end()) return;
         Task* t = it->second.get();
-        t->framesWatched = strcmp(how, "on") == 0;
+        t->framesWatched = on;
         t->framesShown.clear(), t->framesLatency.clear();
         t->framesCount = 0, t->framesDiscarded = 0, t->framesToldAt = nowNs(), t->inputWaiting = 0;
         return;

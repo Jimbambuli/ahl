@@ -1,6 +1,7 @@
 //! FFmpeg: its decoders and encoders on VA-API, hardware only.
 
-use super::hooks::{changing, keeping, Kept};
+use super::context::{keeping, Kept};
+use super::rates::changing;
 use super::raw::*;
 use super::va::Display;
 use rustix::io::Errno;
@@ -336,12 +337,12 @@ impl<'a> Decoder<'a> {
         c.set(AVCodecContext::HW_DEVICE_CTX, device.0.another()?);
         c.set(AVCodecContext::GET_FORMAT, hardware as GetFormat);
         c.set(AVCodecContext::EXTRA_HW_FRAMES, 8); // pictures the HAL has not taken yet
-        c.set(AVCodecContext::THREAD_COUNT, 1); // (hooks.rs: FFmpeg calls libva in the thread that calls it)
+        c.set(AVCodecContext::THREAD_COUNT, 1); // (quirks/: FFmpeg calls libva in the thread that calls it)
                                                 // else the bitstream alone says how much of the GPU's memory it takes
         c.set(AVCodecContext::MAX_PIXELS, i64::from(MAX_SIZE) * i64::from(MAX_SIZE));
         c.open()?;
         let display = device.display();
-        let kept = (kind == Kind::Vp9 && display.vendor().contains("Mesa")).then(Kept::default);
+        let kept = Kept::of(kind, &display.vendor());
         Ok(Decoder { context: c, kept, display })
     }
 

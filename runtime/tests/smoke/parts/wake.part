@@ -1,9 +1,14 @@
-# smoke part wake: the computer wakes for the next alarm clock only, and not in a bag (wake.sh). build sources it in its group in the order of `order`
+# smoke part wake: the computer wakes for the next alarm clock only, and not in a bag (wake.sh), by a timer of the user's systemd (waketimer.sh). build sources it in its group in the order of `order`
 group=2
 order=299
 limit=460
-files="wake.sh deskfake.py world.sh serving.sh pwprivate.sh"
+files="wake.sh waketimer.sh systemdfake.py deskfake.py notifyd.py pkg.sh world.sh serving.sh pwprivate.sh"
 part() {
-  T0=$(date +%s); O=$LOGD/smoke-wake
-  if guard $O env bash $TREE/broker/wake.sh $TREE $O > $O.txt 2>&1; then echo "wake     ok $(( $(date +%s)-T0 )) s ($O)"; else echo "wake     FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed wake; fi
+  T0=$(date +%s); O=$LOGD/smoke-wake; local d r=0
+  guard $O env bash $TREE/broker/wake.sh $TREE $O > $O.txt 2>&1 || r=1
+  # (in /tmp: the data directory is below the test's home, a path of at most 78 bytes)
+  d=$(mktemp -d /tmp/ahl-wk.XXXXXX); mkdir -p $O-timer
+  guard $O-timer env AHL_STARTER_APK=$TREE/broker/ststarter.apk bash $TREE/broker/pkg.sh $TREE $d $TREE/broker/waketimer.sh > $O-timer.txt 2>&1 || r=1
+  cp $d/*.txt $O-timer/ 2> /dev/null; grep -q " $d" /proc/mounts || rmtree $d > /dev/null
+  if [ $r = 0 ]; then echo "wake     ok $(( $(date +%s)-T0 )) s ($O)"; else echo "wake     FAILED ($O*/summary.txt)"; cat $O/summary.txt $O-timer/summary.txt | grep FAIL; failed wake; fi
 }

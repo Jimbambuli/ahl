@@ -1,0 +1,22 @@
+# Maintainer: Jimbambuli <30672094+Jimbambuli@users.noreply.github.com>
+pkgname=@NAME@
+pkgver=@VERSION@
+pkgrel=0
+pkgdesc="@SUMMARY@"
+url="https://github.com/Jimbambuli/ahl"
+arch="x86_64 aarch64"
+license="@LICENSE@"
+depends="@DEPENDS@"
+replaces="ahl-android<@WHOLE@"
+source="@SOURCES@"
+builddir="$srcdir"
+options="!check !strip !dbg !tracedeps"
+
+unpack() {
+	mkdir -p "$srcdir"
+}
+
+package() {
+	mkdir -p "$pkgdir"/usr
+	zstd -dc < "$srcdir"/@ARCHIVE@ | tar -x -C "$pkgdir"/usr
+}

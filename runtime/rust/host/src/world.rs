@@ -29,6 +29,8 @@ pub struct Outside<'a> {
     /// becomes readable with SIGTERM, which systemd sends to all at the end of a session's or an app's scope: the broker writes first, this one ends with it
     pub term: UnixStream,
     scope: Option<scope::Scope>,
+    /// when this process began, until its first world is under way
+    first: std::cell::Cell<Option<Duration>>,
 }
 
 /// The desktop's folders: the key of xdg-user-dirs, AHL Settings' name.
@@ -74,8 +76,9 @@ impl Variables {
 }
 
 impl<'a> Outside<'a> {
-    pub fn new(ahl: &'a Install, lock: Lock, term: UnixStream) -> Outside<'a> {
-        Outside { ahl, lock, term, scope: scope::enter(ahl) }
+    /// waited: this process began long before its first world, not for it.
+    pub fn new(ahl: &'a Install, lock: Lock, term: UnixStream, waited: bool) -> Outside<'a> {
+        Outside { ahl, lock, term, scope: scope::enter(ahl), first: std::cell::Cell::new(process_start().filter(|_| !waited)) }
     }
 
     /// Was there a SIGTERM?
@@ -86,6 +89,7 @@ impl<'a> Outside<'a> {
     /// One world from its start to its end.
     pub fn run(&self) -> Result<()> {
         let ahl = self.ahl;
+        let begun = self.first.take().unwrap_or_else(since_boot);
         // what is asked beside the start. The document portal gets 1 s at most: no files through it then, until the next start
         let sound = sound::ask(ahl);
         let mut documents = ahl.ask(1, &["documents"]).spawn().about("ahl_desktop")?;
@@ -101,6 +105,7 @@ impl<'a> Outside<'a> {
         vars.set("AHL_CLI", &ahl.command); // (the tree's path: its store dir changes with each build)
         vars.set("AHL_ICONS", ahl.tree.join("broker/icons")); // the tray's icon, where the desktop finds it (ahl.DesktopTray)
         vars.set("AHL_INSTANCE", &instance);
+        vars.set("AHL_BEGUN", begun.as_millis().to_string()); // (AHL Settings says how long the start took)
         vars.set("AHL_GPU_DEVICES", &devices); // (whatever the environment says)
         vars.set("HOSTNAME", rustix::system::uname().nodename().to_string_lossy().as_ref()); // a recording leaves it out (ahl.Recording)
 
@@ -250,6 +255,18 @@ impl<'a> Outside<'a> {
     }
 }
 
+fn since_boot() -> Duration {
+    let t = rustix::time::clock_gettime(rustix::time::ClockId::Boottime);
+    Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
+}
+
+/// This process' start since boot, as the kernel has it.
+fn process_start() -> Option<Duration> {
+    let stat = std::fs::read_to_string("/proc/self/stat").ok()?;
+    let ticks: u64 = stat.rsplit(')').next()?.split_whitespace().nth(19)?.parse().ok()?;
+    Some(Duration::from_millis(ticks * 1000 / rustix::param::clock_ticks_per_second()))
+}
+
 fn address(socket: &Path) -> OsString {
     let mut a = OsString::from("unix:path=");
     a.push(socket);
@@ -327,6 +344,12 @@ mod tests {
         for no in ["GITHUB_TOKEN", "SSH_AUTH_SOCK", "XDG_ACTIVATION_TOKEN", "PULSE_COOKIE", "DISPLAY", "LD_PRELOAD", "PWD"] {
             assert!(!session_variable(no), "{no}");
         }
+    }
+
+    #[test]
+    fn this_process_began() {
+        let (start, now) = (process_start().unwrap(), since_boot());
+        assert!(start <= now && now - start < Duration::from_secs(600), "{start:?} {now:?}");
     }
 
     #[test]

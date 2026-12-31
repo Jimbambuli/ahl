@@ -1,0 +1,51 @@
+# The parts the Android half is divided into for the packages of distributions (docs/packaging.md), and which file is in which: PART PATTERN, below the prefix;
+# * stands for / too. The last line that fits a file counts, so each is in one part; a file no line fits ends the build, and so does a line that fits none
+# (tools/parts.py). "x86_64" or "aarch64" before PART: there alone.
+# core is of one version with the Linux half and needs the very system it was built with; of webview and fonts that version or a newer one: those two are updated by
+# themselves too. So what changes often, or is made for one system, belongs into core.
+
+# "name PART PACKAGE": what its package and its archive are called, here and nowhere else
+name core    ahl-core
+name system  ahl-system
+name webview ahl-webview
+name fonts   ahl-fonts
+
+# Their versions: core has AHL's; system ANDROID.SECURITY-PATCH-LEVEL, which its files say (17.2026.12.05); webview Chromium's (components/webview.sh); fonts ANDROID.NUMBER.
+# Another content needs another version, else the build ends (tools/parts.py):
+# "version PART VERSION"
+version fonts 17.1
+# "rebuild system VERSION NUMBER": system once more on the same patch level, from 2 on: 17.2026.12.05.2. (webview: WV_BUILD, in the same way)
+
+system  lib/ahl/device/*
+
+# AHL's own: the broker, AHL Settings, the vendor partition
+core    lib/ahl/broker/*
+core    lib/ahl/data/*
+core    lib/ahl/starter/*
+core    lib/ahl/device/vendor/*
+core    share/licenses/io.github.Jimbambuli.AHL/*
+system  share/licenses/io.github.Jimbambuli.AHL/android/*
+
+# what is made of all of it: the linker's configuration, the lists of files, the licence page of AHL's side
+core    lib/ahl/device/linkerconfig/*
+core    lib/ahl/device/files.txt
+core    lib/ahl/device/system/product/etc/NOTICE.xml.gz
+core    share/licenses/io.github.Jimbambuli.AHL/android/files.tsv
+
+# AHL's own apps, programs and libraries on the system's partitions
+core    lib/ahl/device/system/*/Ahl*
+core    lib/ahl/device/system/bin/ahl_*
+core    lib/ahl/device/system/lib64/libahl_*
+core    lib/ahl/device/system/etc/*-ahl-*.xml
+core    lib/ahl/device/system/system_ext/bin/ahl_*
+core    lib/ahl/device/system/system_ext/etc/init/ahl_*
+core    lib/ahl/device/system/system_ext/framework/*ahl-overlayarea.*
+# the translator for arm64 apps
+x86_64 core lib/ahl/device/system/lib64/libberberis_*
+x86_64 core lib/ahl/device/system/bin/berberis_*
+
+# (its compiled files stay in core, by the line of Ahl* above: they fit one boot image of system as well as one APK)
+webview lib/ahl/device/system/product/app/AhlWebView/AhlWebView.apk
+webview share/licenses/io.github.Jimbambuli.AHL/android/webview-credits.html.gz
+
+fonts   lib/ahl/device/system/fonts/*

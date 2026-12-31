@@ -322,6 +322,13 @@
     <string name="about_what">Linux 桌面上的 Android 应用</string>
     <string name="about_versions_title">版本</string>
     <string name="about_runtime">运行时</string>
+    <string name="contributors">贡献者</string>
+    <string name="contribute">参与贡献</string>
+    <string name="contributors_development">开发</string>
+    <string name="contributors_testing">测试</string>
+    <string name="contributors_bug_reports">问题反馈</string>
+    <string name="contributors_translations">翻译</string>
+    <string name="contributors_documentation">文档和设计</string>
     <string name="about_licence">许可</string>
     <string name="about_licence_text">AHL 是自由软件，采用 GNU 通用公共许可证第 3 版或更高版本 (GPL-3.0-or-later)。不提供任何担保。</string>
     <string name="about_licences">第三方许可</string>
@@ -341,6 +348,12 @@
     <string name="page_troubleshooting">故障排除</string>
     <string name="perf_app">应用</string>
     <string name="perf_running">运行中</string>
+    <string name="perf_others">其他应用</string>
+    <string name="perf_start">启动</string>
+    <string name="perf_start_text">直到一切就绪</string>
+    <string name="perf_with_apps">含应用：%1$s</string>
+    <string name="perf_system_text">AHL 和 Android（不含应用）</string>
+    <string name="perf_seconds">秒</string>
     <string name="perf_no_app">未选择应用</string>
     <string name="perf_none_running">当前没有应用在运行。请启动一个应用，或在上方选择一个。</string>
     <string name="perf_not_running">未运行</string>
@@ -648,7 +661,7 @@
     <string name="check_memory">内存</string>
     <string name="check_disk">可用空间</string>
     <string name="check_vulkan_cpu">只由处理器绘制 (%1$s),游戏会很慢。请安装显卡的 Vulkan 驱动。</string>
-    <string name="check_wayland_less">桌面缺少 %1$s:输入法、鼠标捕获、拖放或焦点只能部分工作。较新的桌面可能有帮助。</string>
+    <string name="check_wayland_less">桌面缺少 %1$s:输入法、鼠标捕获、拖放、焦点或暂停隐藏的应用只能部分工作。较新的桌面可能有帮助。</string>
     <string name="check_gc_none">内核不提供 userfaultfd:Android 启动慢,并占用更多内存。请使用支持它的内核。</string>
     <string name="check_landlock_less">网页等隔离进程的保护略弱 (Landlock 版本 %1$s),其他一切正常。较新的内核会补上其余部分。</string>
     <string name="check_landlock_open">在此内核上,可访问互联网的应用与桌面的隔离较弱 (Landlock 版本 %1$s);网页等隔离进程的保护也较弱。其他一切正常。带有 Landlock 的 Linux 6.12 或更高版本内核可弥补这一不足。</string>

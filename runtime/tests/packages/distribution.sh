@@ -11,7 +11,7 @@ case " $(. /etc/os-release; echo $ID $ID_LIKE) " in
   *" suse "*) KIND=zyp
     add() { $SU zypper -n -q install -y --allow-unsigned-rpm "$@"; }; add_files() { add --oldpackage "${@/#/./}"; }; drop() { $SU zypper -n -q remove -u "$@"; }
     installed() { rpm -qa --qf '%{NAME} %{VERSION}-%{RELEASE}\n' | sort; }; TOOLS="rpm-build";;
-  *" arch "*) KIND=pkg
+  *" arch "*) KIND=pkg; $SU pacman -Sy > /dev/null
     add() { $SU pacman -Sy --noconfirm --needed "$@"; }; add_files() { $SU pacman -U --noconfirm "$@"; }; drop() { $SU pacman -Rns --noconfirm "$@"; }
     installed() { pacman -Q; }; TOOLS="base-devel";;
   *" alpine "*) KIND=apk

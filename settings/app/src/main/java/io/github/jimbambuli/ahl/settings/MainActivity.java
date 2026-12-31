@@ -437,12 +437,15 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    View picker;   // the open AppPicker's
+
     /** `dumpsys activity top` (tests): window texts the view dump leaves out, one per line: id, class, [x]/[o] switch state, text. */
     @Override
     public void dump(@NonNull String prefix, java.io.FileDescriptor fd, @NonNull java.io.PrintWriter writer, String[] args) {
         super.dump(prefix, fd, writer, args);
         writer.println(prefix + "AHL Settings texts:");
         texts(prefix + "  ", getWindow().getDecorView(), "-", writer);
+        if (picker != null) texts(prefix + "  ", picker, "-", writer);
     }
 
     private void texts(String prefix, View v, String near, java.io.PrintWriter w) {

@@ -22,6 +22,10 @@ final class DesktopInput {
             DATE = 10, TIME = 11, DATETIME = 12;
 
     private static volatile IBinder ime;
+    private static volatile boolean editor;
+
+    /** A text field of an app has the input: the desktop may show its on-screen keyboard for it */
+    static boolean editor() { return editor; }
 
     static void start() {
         Broker.own(NAME, new Service());
@@ -47,10 +51,12 @@ final class DesktopInput {
         if (l == null) return;
         String[] w = l.split(" ");
         if (w[0].equals("on") && w.length > 2) {
+            editor = true;
             int[] c = content(Integer.parseInt(w[1]), Integer.parseInt(w[2]));
             D.log("desktop input: an editor: hint 0x" + Integer.toHexString(c[0]) + " purpose " + c[1]);
             DesktopTasks.imeLine("ime on " + c[0] + " " + c[1]);
         } else if (w[0].equals("off")) {
+            editor = false;
             D.log("desktop input: no editor");
             DesktopTasks.imeLine("ime off");
         } else if ((w[0].equals("text") && w.length == 4) || (w[0].equals("cursor") && w.length == 5)) {

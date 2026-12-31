@@ -65,6 +65,7 @@ PACKAGE_USAGE_STATS.
 | `location-provider-stubs/` | classes for the compiler alone (see "Location") |
 | `splitdemo/` | a test app made as an App Bundle, to try installing split APKs; not delivered |
 | `tools/` | checks and helpers ([tools/README.md](tools/README.md)) |
+| `CONTRIBUTORS.md` | the people on the page About AHL, a line each; its head says how to add one (`buildSrc/` reads it, `tools/contributors-test.sh`) |
 | `licences/` | licence texts: AHL's and that of the libraries |
 
 ## Building

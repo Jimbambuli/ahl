@@ -208,6 +208,7 @@ final class DesktopTasks {
                     pinned.remove(id);
                     windowed.remove(id);
                     asked.remove(id);
+                    lowered.remove(id);
                     untold.remove(id);
                     bars.remove(id);
                     minSizes.remove(id);
@@ -1416,6 +1417,29 @@ final class DesktopTasks {
         return back ? before : me.taskId;
     }
 
+    // a window the desktop made lower while its user typed: the task's height without that (px). Wayland does not tell an on-screen keyboard's height
+    private static final java.util.Map<Integer, Integer> lowered = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * An on-screen keyboard of the desktop makes a maximized window lower. A device's keyboard changes no configuration, so no activity is made again and what was typed stays: the task
+     * keeps the screen size of its configuration, as WMShell's split screen keeps it when the keyboard moves a task (SplitLayout.applyLayoutOffsetTarget). The app is laid out in the
+     * bounds either way; the next size that is no keyboard's gives the task its own configuration again.
+     */
+    private static void keyboard(android.window.WindowContainerTransaction wct, ActivityManager.RunningTaskInfo me, Rect b, Rect to, boolean byDesktop) {
+        Integer before = lowered.get(me.taskId);
+        int whole = before != null ? before : b.height();
+        boolean lower = byDesktop && to.width() == b.width() && to.height() < whole
+                && (DesktopInput.editor() || before != null && to.height() > b.height());   // (the text field may go before the keyboard has gone)
+        if (lower) {
+            lowered.put(me.taskId, whole);
+            wct.setScreenSizeDp(me.token, me.configuration.screenWidthDp, me.configuration.screenHeightDp);
+        } else if (before != null) {
+            lowered.remove(me.taskId);
+            wct.setScreenSizeDp(me.token, android.content.res.Configuration.SCREEN_WIDTH_DP_UNDEFINED, android.content.res.Configuration.SCREEN_HEIGHT_DP_UNDEFINED);
+        }
+        if (lower != (before != null)) D.log("desktop tasks: task " + me.taskId + (lower ? " lower while its user types: keeps its configuration" : " has the configuration of its size"));
+    }
+
     /** the desktop's size of the window (W x H) is the task's, within the display; answer: the bridge waits for one (another "kept" would answer the desktop's configure before the app drew its size); user: not of the display's turn */
     private static void resize(com.android.server.wm.ActivityTaskManagerService atm, int id, int width, int height, boolean answer, boolean user) {
         ActivityManager.RunningTaskInfo me = info(atm, id);
@@ -1429,7 +1453,8 @@ final class DesktopTasks {
         D.log("desktop tasks: task " + id + " " + b.toShortString() + " resized: " + to.toShortString());
         windowed.put(id, new Rect(to));
         String st = states.getOrDefault(id, "");
-        if (!st.contains("maximized") && !st.contains("fullscreen") && !st.contains("tiled")) {
+        boolean byDesktop = st.contains("maximized") || st.contains("fullscreen") || st.contains("tiled");
+        if (!byDesktop) {
             int[] f = free.get(id), size = logical(width, height);
             // the window's own size anew (after maximized, on another scale or a turned display) is no choice of the user's
             boolean same = f != null && near(size, f[0], f[1]), held = f != null && near(size, f[2], f[3]);
@@ -1442,6 +1467,7 @@ final class DesktopTasks {
         // the bounds as WMShell's caption drag sets them: resizeTask's change transition screenshot lay over the window for a frame, showing its content twice
         android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
         wct.setBounds(me.token, to);
+        keyboard(wct, me, b, to, byDesktop);
         synchronized (WindowBar.FIT) {
             if (own.containsKey(id)) WindowBar.fit(wct, id, me.token, to);
             try { atm.getWindowOrganizerController().applyTransaction(wct); }

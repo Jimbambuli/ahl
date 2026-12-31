@@ -1,7 +1,9 @@
 //! A session: one decoder or one encoder and its socket, of which it owns everything until the HAL closes its end.
 
 use crate::ffi::{within, Decoder, Device, Display, Encoder, Frame, Packet, Processor, Surface, LIMIT};
-use crate::stream::{fields, has_sps, Sequence, NO_TRANSFER};
+use crate::sequence::Sequence;
+use crate::stream::fields;
+use crate::transfer::{has_sps, NO_TRANSFER};
 use base::message;
 use rustix::fs::{memfd_create, MemfdFlags};
 use rustix::io::Errno;

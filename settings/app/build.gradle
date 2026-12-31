@@ -109,6 +109,18 @@ abstract class LicenceAssets extends DefaultTask {
     }
 }
 
+// the people of the page About AHL: the class Contributors from CONTRIBUTORS.md (buildSrc)
+abstract class ContributorsSource extends DefaultTask {
+    @InputFile abstract RegularFileProperty getList()
+    @OutputDirectory abstract DirectoryProperty getOutputDir()
+
+    @TaskAction void write() {
+        File out = new File(outputDir.get().asFile, "io/github/jimbambuli/ahl/settings/Contributors.java")
+        out.parentFile.mkdirs()
+        out.setText(ahl.ContributorsFile.toJava(list.get().asFile.readLines("UTF-8")), "UTF-8")
+    }
+}
+
 androidComponents.onVariants(androidComponents.selector().all()) { v ->
     def t = tasks.register("licences" + v.name.capitalize(), LicenceAssets) {
         libraries.set(v.runtimeConfiguration.incoming.resolutionResult.rootComponent.map { root ->
@@ -126,4 +138,6 @@ androidComponents.onVariants(androidComponents.selector().all()) { v ->
         texts.set(rootProject.layout.projectDirectory.dir("licences"))
     }
     v.sources.assets.addGeneratedSourceDirectory(t, { it.outputDir })
+    def c = tasks.register("contributors" + v.name.capitalize(), ContributorsSource) { list.set(rootProject.layout.projectDirectory.file("CONTRIBUTORS.md")) }
+    v.sources.java.addGeneratedSourceDirectory(c, { it.outputDir })
 }

@@ -194,9 +194,21 @@ VAStatus vaEndPicture(VADisplay, VAContextID);
 VAStatus vaSyncSurface(VADisplay, VASurfaceID);
 ";
 
+/// cfg(quirk = "NAME") for each file of quirks/ (its README.md): without the file the program is built without it.
+fn quirks() {
+    println!("cargo:rustc-check-cfg=cfg(quirk, values(any()))");
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../quirks");
+    for name in std::fs::read_dir(dir).into_iter().flatten().filter_map(|f| f.ok()?.file_name().into_string().ok()) {
+        if let Some(name) = name.strip_suffix(".rs") {
+            println!("cargo:rustc-cfg=quirk=\"{name}\"");
+        }
+    }
+}
+
 fn main() {
     // (another version of a library is not seen by the times of its files: asked anew each time)
     println!("cargo:rerun-if-changed=always");
+    quirks();
     link();
     let mut out = String::new();
     let numbers = ask();

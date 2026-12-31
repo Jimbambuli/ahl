@@ -61,7 +61,7 @@ impl Props {
                 p.set(&format!("ro.product.{k}"), v);
             }
         }
-        p.fingerprints(content)?;
+        p.fingerprints(content, &base::parts::lines(tree))?;
         if let Some(l) = p.locale(sys) {
             p.set("persist.sys.locale", l);
         }
@@ -105,12 +105,13 @@ impl Props {
     /// The world's build number (ro.build.version.incremental and every partition's) from what the world is made of: another content has
     /// other fingerprints, as a device after a system update, which makes the PackageManager take its upgrade path. Each of init's
     /// fingerprints gets it in place of the build's (Build.isBuildConsistent compares the system's with the vendor's).
-    fn fingerprints(&mut self, content: Option<&Path>) -> Result<()> {
+    fn fingerprints(&mut self, content: Option<&Path>, parts: &[u8]) -> Result<()> {
         let number = match self.get("ro.ahl.build.tree") {
             None => None,
             Some(tree) => {
                 let mut h = DefaultHasher::new();
                 h.write(tree.as_bytes());
+                h.write(parts); // (packages: a part may be newer than the tree says)
                 if let Some(f) = content {
                     h.write(&std::fs::read(f).about(f.display())?);
                 }

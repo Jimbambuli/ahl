@@ -324,6 +324,13 @@
     <string name="about_what">Android-apps op het Linux-bureaublad</string>
     <string name="about_versions_title">Versies</string>
     <string name="about_runtime">Runtime</string>
+    <string name="contributors">Bijdragers</string>
+    <string name="contribute">Bijdragen</string>
+    <string name="contributors_development">Ontwikkeling</string>
+    <string name="contributors_testing">Testen</string>
+    <string name="contributors_bug_reports">Bugmeldingen</string>
+    <string name="contributors_translations">Vertalingen</string>
+    <string name="contributors_documentation">Documentatie en ontwerp</string>
     <string name="about_licence">Licentie</string>
     <string name="about_licence_text">AHL is vrije software onder de GNU General Public License, versie 3 of later (GPL-3.0-or-later). Er wordt absoluut geen garantie gegeven.</string>
     <string name="about_licences">Licenties van derden</string>
@@ -342,7 +349,13 @@
     <string name="page_performance">Prestaties</string>
     <string name="page_troubleshooting">Probleemoplossing</string>
     <string name="perf_app">App</string>
-    <string name="perf_running">actief</string>
+    <string name="perf_running">Actief</string>
+    <string name="perf_others">Andere apps</string>
+    <string name="perf_start">Opstarten</string>
+    <string name="perf_start_text">tot alles klaar is</string>
+    <string name="perf_with_apps">met apps: %1$s</string>
+    <string name="perf_system_text">AHL en Android zonder de apps</string>
+    <string name="perf_seconds">s</string>
     <string name="perf_no_app">Geen app gekozen</string>
     <string name="perf_none_running">Er draait nu geen app. Start een app of kies er hierboven een.</string>
     <string name="perf_not_running">Draait niet</string>
@@ -650,7 +663,7 @@
     <string name="check_memory">Geheugen</string>
     <string name="check_disk">Vrije ruimte</string>
     <string name="check_vulkan_cpu">Alleen de processor tekent (%1$s), spellen zijn traag. Installeer het Vulkan-stuurprogramma van je grafische kaart.</string>
-    <string name="check_wayland_less">De desktop mist %1$s: invoermethoden, muis vastleggen, slepen en neerzetten of focus werken maar deels. Een nieuwere desktop kan helpen.</string>
+    <string name="check_wayland_less">De desktop mist %1$s: invoermethoden, muis vastleggen, slepen en neerzetten, focus of het pauzeren van verborgen apps werken maar deels. Een nieuwere desktop kan helpen.</string>
     <string name="check_gc_none">De kernel biedt geen userfaultfd: Android start langzaam en gebruikt meer geheugen. Gebruik een kernel die het heeft.</string>
     <string name="check_landlock_less">Geïsoleerde processen, zoals webpagina\'s, zijn iets minder beschermd (Landlock versie %1$s); al het andere werkt. Een nieuwere kernel brengt de rest.</string>
     <string name="check_landlock_open">Met deze kernel zijn apps met internettoegang minder goed van het bureaublad gescheiden (Landlock versie %1$s); ook geïsoleerde processen, zoals webpagina\'s, zijn minder beschermd. Al het andere werkt. Een kernel vanaf Linux 6.12 met Landlock sluit dit gat.</string>

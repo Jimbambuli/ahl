@@ -58,6 +58,7 @@ pub fn entered(ahl: &Install) -> Result<()> {
         }
     }
     menu::own_entry(ahl);
+    host::entries::call(ahl);
     Ok(())
 }
 

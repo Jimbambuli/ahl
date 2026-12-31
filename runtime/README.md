@@ -47,6 +47,7 @@ ahl screenshot picture.png
 | --- | --- |
 | `make-ahl`, `build`, `components/` | the command for people, the build system below it, and a recipe for each component |
 | `aosp/` | the pinned AOSP (`manifest.xml`, `local_manifests/`), the security fixes (`security/`), our patches (`patches/`), our modules (`vendor/ahl/`) |
+| `quirks/` | workarounds for faults of others, a file each ([quirks/README.md](quirks/README.md)) |
 | `broker/` | the broker, in Java (`src/ahl/`), the small C libraries loaded into Android's processes (`jni/`), classes for the compiler alone (`stubs/`) |
 | `rust/` | AHL's programs on the Linux side, all in Rust: the command `ahl` with the start and the sandboxes, the helpers of the HALs, the shared storage, the start window ([rust/README.md](rust/README.md)) |
 | `data/` | lists and settings: which Android services and modules are in the world and why, D-Bus names, licences, packages, CTS lists, desktop files |

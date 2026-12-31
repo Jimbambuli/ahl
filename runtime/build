@@ -53,6 +53,7 @@ main() {
   [ -z "$ONLY" ] || only_components
   . $R/tools/buildqueue.sh
   if [ -n "$MAKE" ]; then make_aosp; exit; fi
+  (. $R/components/quirks.sh; quirk_check) || exit 1
   [ $KEYS = 1 ] || [[ $COMPONENTS != *device* ]] || which_webview || exit 1
   local c; for c in $COMPONENTS; do component $c; done
   [ $KEYS = 0 ] && [ -z "$ONLY" ] || exit 0

@@ -66,11 +66,16 @@ final class Ui {
     }
 
     static TextView heading(LinearLayout column, int title) {
-        Context c = column.getContext();
-        TextView t = text(c, c.getString(title), com.google.android.material.R.attr.textAppearanceTitleSmall);
+        TextView t = heading(column.getContext());
+        t.setText(title);
+        column.addView(t);
+        return t;
+    }
+
+    static TextView heading(Context c) {
+        TextView t = text(c, "", com.google.android.material.R.attr.textAppearanceTitleSmall);
         t.setTextColor(color(c, androidx.appcompat.R.attr.colorPrimary));
         t.setPadding(dp(c, 16), size(c, R.dimen.heading_top), dp(c, 16), size(c, R.dimen.heading_bottom));
-        column.addView(t);
         return t;
     }
 

@@ -455,8 +455,9 @@ def compare(a):
 # touched
 
 def aosp_paths(patch):
-    """The files of the AOSP tree that a patch of aosp/patches changes"""
+    """The files of the AOSP tree that a patch of aosp/patches or quirks changes"""
     project = next((l.split()[0] for l in (ROOT / 'aosp/patches/series').read_text().splitlines() if len(l.split()) > 1 and l.split()[1] == patch.name), None)
+    if patch.parent.name == 'quirks' and patch.exists(): project = (re.findall(r'^Applies-To: (.*)', patch.read_text(errors='replace'), re.M) or [None])[0]
     if not project or not patch.exists(): return []
     return [f'{project}/{f}' for f in dict.fromkeys(re.findall(r'^(?:---|\+\+\+) [ab]/(\S+)', patch.read_text(errors='replace'), re.M))]
 
@@ -467,7 +468,7 @@ def touched(a):
     areas = heads(ROOT / 'data/cts-areas.txt'); out = {}
     names = a.places or [*git('diff', '--name-only', '--no-renames', *git('merge-base', a.since, 'HEAD')), *git('ls-files', '--others', '--exclude-standard')]
     for name in names:
-        paths = [name] + (aosp_paths(ROOT / name) if name.startswith('aosp/patches/') else [])
+        paths = [name] + (aosp_paths(ROOT / name) if name.startswith('aosp/patches/') or name.startswith('quirks/') and name.endswith('.diff') else [])
         hits = [h for h, place in areas if any(fnmatch.fnmatchcase(p, place) for p in paths) or '/' not in name and name.lower() in place.lower()]
         if not hits and not name.startswith(('tests/', 'docs/', 'data/cts-')): print(f'cts: no module named for {name}', file=sys.stderr)
         for h in hits:

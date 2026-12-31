@@ -326,6 +326,13 @@
     <string name="about_what">App Android sul desktop Linux</string>
     <string name="about_versions_title">Versioni</string>
     <string name="about_runtime">Runtime</string>
+    <string name="contributors">Collaboratori</string>
+    <string name="contribute">Contribuisci</string>
+    <string name="contributors_development">Sviluppo</string>
+    <string name="contributors_testing">Test</string>
+    <string name="contributors_bug_reports">Segnalazioni di bug</string>
+    <string name="contributors_translations">Traduzioni</string>
+    <string name="contributors_documentation">Documentazione e design</string>
     <string name="about_licence">Licenza</string>
     <string name="about_licence_text">AHL è software libero con licenza GNU General Public License, versione 3 o successiva (GPL-3.0-or-later). Viene fornito senza alcuna garanzia.</string>
     <string name="about_licences">Licenze di terze parti</string>
@@ -344,7 +351,13 @@
     <string name="page_performance">Prestazioni</string>
     <string name="page_troubleshooting">Risoluzione dei problemi</string>
     <string name="perf_app">App</string>
-    <string name="perf_running">in esecuzione</string>
+    <string name="perf_running">In esecuzione</string>
+    <string name="perf_others">Altre app</string>
+    <string name="perf_start">Avvio</string>
+    <string name="perf_start_text">finché tutto è pronto</string>
+    <string name="perf_with_apps">con le app: %1$s</string>
+    <string name="perf_system_text">AHL e Android senza le app</string>
+    <string name="perf_seconds">s</string>
     <string name="perf_no_app">Nessuna app scelta</string>
     <string name="perf_none_running">Al momento nessuna app è in esecuzione. Avvia un\'app o scegline una qui sopra.</string>
     <string name="perf_not_running">Non in esecuzione</string>
@@ -652,7 +665,7 @@
     <string name="check_memory">Memoria</string>
     <string name="check_disk">Spazio libero</string>
     <string name="check_vulkan_cpu">Disegna solo il processore (%1$s), i giochi sono lenti. Installa il driver Vulkan della tua scheda grafica.</string>
-    <string name="check_wayland_less">Al desktop manca %1$s: metodi di immissione, cattura del mouse, trascinamento o focus funzionano solo in parte. Un desktop più recente può aiutare.</string>
+    <string name="check_wayland_less">Al desktop manca %1$s: metodi di immissione, cattura del mouse, trascinamento, focus o sospensione delle app nascoste funzionano solo in parte. Un desktop più recente può aiutare.</string>
     <string name="check_gc_none">Il kernel non offre userfaultfd: Android si avvia lentamente e usa più memoria. Usa un kernel che lo ha.</string>
     <string name="check_landlock_less">I processi isolati, come le pagine web, sono un po\' meno protetti (Landlock versione %1$s); tutto il resto funziona. Un kernel più recente porta il resto.</string>
     <string name="check_landlock_open">Con questo kernel le app con accesso a Internet sono separate meno bene dal desktop (Landlock versione %1$s); anche i processi isolati, come le pagine web, sono meno protetti. Tutto il resto funziona. Un kernel da Linux 6.12 in poi con Landlock colma la lacuna.</string>

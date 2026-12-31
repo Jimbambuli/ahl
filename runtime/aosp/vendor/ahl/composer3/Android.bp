@@ -20,6 +20,7 @@ filegroup {
         "Touch.cpp",
         "WaylandFrameComposer.cpp",
         "Window.cpp",
+        ":ahl_hwc3_quirks",
     ],
 }
 

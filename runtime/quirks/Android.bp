@@ -1,0 +1,5 @@
+// The quirks in the composer (vendor/ahl/composer3), which calls each only if its file is here (README.md).
+filegroup {
+    name: "ahl_hwc3_quirks",
+    srcs: ["*.cpp"],
+}

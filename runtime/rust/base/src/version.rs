@@ -47,6 +47,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn versions_of_the_parts() {
+        for order in [
+            &["17.2026.12.01", "17.2026.12.01.2", "17.2026.12.05", "17.2027.01.05", "18.2027.01.05"][..],
+            &["160.0.8195.60", "160.0.8195.60.2", "160.0.8195.100", "164.0.1.1"],
+            &["17.1", "17.2", "17.10"],
+        ] {
+            for w in order.windows(2) {
+                assert!(older(w[0], w[1]) && !older(w[1], w[0]) && !older(w[0], w[0]), "{w:?}");
+            }
+        }
+    }
+
+    #[test]
     fn versions_in_their_order() {
         let order = [
             "1.0.0-beta.1",

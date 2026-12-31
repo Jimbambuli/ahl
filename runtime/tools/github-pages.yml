@@ -60,11 +60,19 @@ jobs:
             *) echo "$url/directories.txt: HTTP $code"; exit 1;;
           esac
       - name: Every package the directories name is there
-        run: |
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |   # (by the checksums GitHub has of a release's files: nothing is downloaded)
           [ -f site/packages.sha256 ] || exit 0
-          while read -r sum address; do
-            [ "$(curl -sSfL --retry 3 "$address" | sha256sum | cut -d' ' -f1)" = "$sum" ] || { echo "missing at its release, or another file: $address"; exit 1; }
-          done < site/packages.sha256
+          download="https://github.com/$GITHUB_REPOSITORY/releases/download"
+          for tag in $(sed "s|.*  $download/||; s|/.*||" site/packages.sha256 | sort -u); do
+            id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq .id) || { echo "no published release $tag"; exit 1; }
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$id/assets?per_page=100" --jq '.[] | select(.state == "uploaded") | "\(.digest) \(.name)"' |
+              sed "s|^sha256:\([0-9a-f]*\) |\1  $download/$tag/|" >> there
+          done
+          sort there > there.sorted
+          missing=$(sort site/packages.sha256 | comm -23 - there.sorted)
+          [ -z "$missing" ] || { echo "missing at its release, or another file:"; echo "$missing"; exit 1; }
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
         with:
           path: site

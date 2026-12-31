@@ -1,23 +1,22 @@
 # Maintainer: Jimbambuli <30672094+Jimbambuli@users.noreply.github.com>
-pkgname=ahl
+pkgname=ahl-linux
 pkgver=@VERSION@
 pkgrel=0
-pkgdesc="Android apps on the Linux desktop"
+pkgdesc="Android apps on the Linux desktop: the programs for this system"
 url="https://github.com/Jimbambuli/ahl"
 arch="x86_64 aarch64"
 license="GPL-3.0-or-later AND LGPL-2.0-or-later AND MIT"
-depends="ahl-android=$pkgver-r$pkgrel @RUN@"
+depends="@CORE@ @RUN@"
 makedepends="@BUILD@"
+replaces="ahl<@WHOLE@"
 install="$pkgname.post-install"
-subpackages="$pkgname-android:android"
+subpackages="ahl:meta"
 source="@SOURCES@"
 builddir="$srcdir/ahl/runtime"
 options="!check !strip !dbg"
-
-_android="ahl-android-@AHL_VERSION@-$CARCH.tar.zst"
 export @STATE@ PREFIX=/usr AHL_BASE="$srcdir/build" AHL_LINUX_SOURCES="$srcdir"
+somask="libvirglrenderer.so.1"   # our own render library
 
-# (abuild would unpack the Android half too)
 unpack() {
 	tar -xf "$srcdir"/ahl-@AHL_VERSION@-source-ahl.tar.xz -C "$srcdir"
 }
@@ -27,18 +26,16 @@ build() {
 }
 
 package() {
-	# no dependencies from our own render library and from bionic's
-	somask="libvirglrenderer.so.1 $(zstd -dc < "$srcdir/$_android" | tar -t | sed -n 's|.*/\([^/]*\.so\)$|\1|p' | sort -u | tr '\n' ' ')"
-	DESTDIR="$pkgdir" bash ./make-ahl install "$srcdir/$_android" linux
+	DESTDIR="$pkgdir" bash ./make-ahl install linux
 	# (loaded by nothing else there)
 	echo fuse | install -Dm644 /dev/stdin "$pkgdir"/usr/lib/modules-load.d/ahl.conf
 }
 
-android() {
-	pkgdesc="$pkgdesc: the Android half"
-	license="GPL-3.0-or-later AND Apache-2.0 AND BSD-3-Clause AND MIT AND LGPL-2.1-or-later"
-	depends=""
+meta() {
+	pkgdesc="Android apps on the Linux desktop"
+	depends="$pkgname=$pkgver-r$pkgrel @CORE@ @PARTS@"
+	replaces=""
 	install=""
-	options="!strip !tracedeps"
-	DESTDIR="$subpkgdir" bash "$builddir"/make-ahl install "$srcdir/$_android" android
+	options="!tracedeps"
+	mkdir -p "$subpkgdir"
 }

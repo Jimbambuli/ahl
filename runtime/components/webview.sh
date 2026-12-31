@@ -5,6 +5,7 @@
 WV_VERSION=$(awk '$1 == "version" {print $2}' $R/data/webview-sources.txt)
 WV_BUILD=2   # which build of this version: one more when components/webview/patches or args.gn change, 1 with a new version
 WV_NAME=$WV_VERSION; [ $WV_BUILD = 1 ] || WV_NAME=$WV_VERSION-$WV_BUILD   # in the names of the release and its files
+WV_PART=${WV_NAME/-/.}   # the version of its package (data/parts.txt)
 WV_SHA256_x86_64=0dc2e6562d34004a3fdcee676bf43a78e037db7226be61c0a9827e43ddb21068
 WV_SHA256_arm64=b73b5f94a227764989e8614cc8de6d295c0131bbd3ff9d7bf1bccbc941f7ed8e
 # webview_pick ARCH (x86_64, arm64): which APK this build takes: WV_APK, WV_SUM, WV_WHAT, and WV_URL (none for the user's own)

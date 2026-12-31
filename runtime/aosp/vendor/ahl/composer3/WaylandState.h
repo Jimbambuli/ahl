@@ -847,6 +847,7 @@ struct WaylandFrameComposer::State {
     int64_t outputPeriod = 0, newPeriod = 0;   // the output's vsync period the display follows; the one it is to follow (presentDisplay), 0: it stays
     int32_t times = 1;
     std::set<int32_t> fast;  // the tasks ("vsync ID fast")
+    std::set<int32_t> watched;   // the tasks whose frames are told ("frames ID on"), their windows there or not (Task::framesWatched)
     int32_t timesNow(int64_t now);
     void meterLine(int32_t id, int32_t w, int32_t h, int32_t y, const ::android::base::unique_fd& fd);
     void placeMeter(Task* t);
@@ -1126,6 +1127,8 @@ extern const wl_keyboard_listener kKeyboardL;
 // Touch.cpp
 int32_t contact();
 void touchFrame(void* data, wl_touch*);
+// a round of the connection was read; null without its file (quirks/)
+__attribute__((weak)) void quirkTouchRound(State* st);
 void touchCancel(void* data, wl_touch*);
 
 // DataDevice.cpp
