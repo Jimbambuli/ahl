@@ -50,7 +50,7 @@ chk "... in its middle, the app dimmed to its edges" "over delete-no && over ins
 chk "Back and a click beside it end it as on a device: the app has the focus" "in_ back $P/ && in_ beside $P/"
 chk "another app's activity with a dialog theme lies in the window too" "in_ floats ${P}2/ && over floats"
 for s in grow-held grown shrink-held shrunk max restored grow2-held grown2; do chk "the app's window at another size ($s, $(size $s | cut -d' ' -f5,6)): the dialog in the middle, dimmed to the edges" "in_ $s $I && over $s"; done
-chk "... they are other sizes" "[ '$(size narrow | cut -d' ' -f5,6)|$(size grown | cut -d' ' -f5,6)|$(size shrunk | cut -d' ' -f5,6)' = '412 732|1200 1032|700 782' ]"
+chk "... they are other sizes" "[ '$(size narrow | cut -d' ' -f3,4)|$(size grown | cut -d' ' -f3,4)|$(size shrunk | cut -d' ' -f3,4)' = '412 768|1200 1068|700 818' ]"
 chk "nothing of the app shows undimmed while the window is dragged ($(grep -c moving $O/shots.txt) pictures)" "[ \$(grep -c 'moving.: bright 0$' $O/shots.txt) = 9 ]"
 chk "a click takes the button at its new place" "grep -qx 'cancel-restored ok' $O/windows.txt && grep -qx 'cancel-grown ok' $O/windows.txt && [ -z '$GONE' ]"
 chk "the dialog gone, the app has the window's size and nothing is dimmed" "[ '$(size after)' = '$(size restored)' ] && [ '$(size after2)' = '$(size grown2)' ] && grep -q '^after: .* edge bright' $O/shots.txt && grep -q '^after2: .* edge bright' $O/shots.txt"

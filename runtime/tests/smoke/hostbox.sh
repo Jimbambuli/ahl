@@ -98,7 +98,7 @@ if [ "$HOSTBOX_LOOK" != 1 ]; then
   chk "a file picked in the desktop's dialog is a document, not its path ($D)" "[[ '$D' == */doc/* ]] && [ \"\$(cat $R$D)\" = $M ]"
   $CLI list > /dev/null 2>&1; chk "the next command finds the same world" "[ \"\$(pgrep -f 'ahl.D broker $AHL_RUN/sock' | head -1)\" = $BP ]"
   if [ -n "$AHL_TEST_CLI" ]; then   # an AppImage under a new name: the menu entries follow
-    ln "$AHL_TEST_CLI" $O/moved.AppImage && $O/moved.AppImage list > /dev/null 2>&1; kill $(mine "^$P\$"); sleep 2; desktop_exec $P > $O/entry.txt 2>&1
+    { ln "$AHL_TEST_CLI" $O/moved.AppImage 2> /dev/null || cp --reflink=auto "$AHL_TEST_CLI" $O/moved.AppImage; } && $O/moved.AppImage list > /dev/null 2>&1; kill $(mine "^$P\$"); sleep 2; desktop_exec $P > $O/entry.txt 2>&1
     chk "an AppImage under a new name: the entry starts the app with it" "[ \"\$(readlink $AHL_HOME.AppImage)\" = $O/moved.AppImage ] && [ -n \"\$(mine '^$P\$')\" ] && [ \"\$(pgrep -f 'ahl.D broker $AHL_RUN/sock' | head -1)\" = $BP ]"
   fi
   chk "a kernel out of memory takes an app before the broker" "[ $(cat /proc/$(mine "^$P" | head -1)/oom_score_adj) -gt $(cat /proc/$BP/oom_score_adj) ]"

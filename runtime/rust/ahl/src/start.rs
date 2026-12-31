@@ -460,7 +460,20 @@ impl<'a> Command<'a> {
     /// version.
     fn direct(&self, command: &[OsString], input: &Input) -> bool {
         let simple = command.first().is_some_and(|c| c == "start" || c == "shortcut" || c == "screenshot");
-        simple && !matches!(input, Input::File(_)) && (self.starting.is_some() || self.ahl.socket("ahl.sock").is_some())
+        simple && !matches!(input, Input::File(_)) && (self.starting.is_some() || self.takes_commands())
+    }
+
+    /// ahl.sock is there; it comes last in a world of this version that has just begun by itself (broker.rs).
+    fn takes_commands(&self) -> bool {
+        let until = Instant::now() + limit();
+        let same = self.ahl.running_build() == self.ahl.build();
+        loop {
+            match self.ahl.socket("ahl.sock") {
+                Some(_) => return true,
+                None if !same || !self.ahl.running() || Instant::now() >= until => return false,
+                None => std::thread::sleep(LOOK),
+            }
+        }
     }
 
     fn ask(&mut self, command: &[OsString], out: Option<&mut Vec<u8>>, mut errors: File) -> Done<u8> {
