@@ -31,9 +31,13 @@ virtual machine, no kernel module.
 |---|---|
 | ![The demo of Philips Hue with a room in purple light](docs/img/hue.webp) | ![Real Drum with a drum kit from above](docs/img/real-drum.webp) |
 
-| Lichess | KAMI 2 | Unblock Me |  |
+| WhatsApp | Subway Surfers | Lichess | KAMI 2 |
 |---|---|---|---|
-| ![Lichess with a chess puzzle](docs/img/lichess.webp) | ![KAMI 2 with six puzzles of coloured paper](docs/img/kami-2.webp) | ![Unblock Me with its first puzzle](docs/img/unblock-me.webp) |  |
+| ![WhatsApp with a chat of notes to yourself](docs/img/whatsapp.webp) | ![Subway Surfers with a runner between two trains](docs/img/subway-surfers.webp) | ![Lichess with a chess puzzle](docs/img/lichess.webp) | ![KAMI 2 with six puzzles of coloured paper](docs/img/kami-2.webp) |
+
+| Unblock Me |  |  |  |
+|---|---|---|---|
+| ![Unblock Me with its first puzzle](docs/img/unblock-me.webp) |  |  |  |
 
 All of them, and larger: [the gallery of the website](https://jimbambuli.github.io/ahl/#apps)
 
@@ -269,5 +273,5 @@ AHL grew out of [APK Starter](https://github.com/Jimbambuli/apk-starter). It is 
 tested by its maintainer.
 
 Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds 2, Asphalt, Concepts, Duolingo, KAMI 2,
-Lichess, Philips Hue, Railbound, Real Drum, Shazam, Snapseed, Unblock Me and all other names are trademarks of their owners; their apps are
-shown as examples. AHL is not affiliated with Google or with the makers of the apps shown.
+Lichess, Philips Hue, Railbound, Real Drum, Shazam, Snapseed, Subway Surfers, Unblock Me, WhatsApp and all other names are trademarks of
+their owners; their apps are shown as examples. AHL is not affiliated with Google or with the makers of the apps shown.
