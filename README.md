@@ -23,8 +23,8 @@ AHL runs the framework of the Android Open Source Project (version 17) itself, w
 
 ## Install
 
-**Pick your system.** The packages bring AHL and all its updates with the system's own updates. The AppImage is one file that runs on any
-of these systems and many others.
+**Pick your system.** The packages bring AHL and all its updates with the system's own updates. The AppImage is one file for these systems
+(all but Alpine) and for others with glibc 2.39 or newer.
 
 | Your system | PC (x86_64) | ARM (arm64) |
 |---|---|---|
@@ -33,7 +33,7 @@ of these systems and many others.
 | openSUSE Tumbleweed | package | package |
 | Arch Linux | package | package |
 | Alpine 3.24 | package | package |
-| Another one, or just to try it | [AppImage](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-x86_64.AppImage) | [AppImage](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-aarch64.AppImage) |
+| Another recent one with glibc 2.39 or newer, or just to try it | [AppImage](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-x86_64.AppImage) | [AppImage](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-aarch64.AppImage) |
 
 Open the line of your system for its steps. They are the same on a PC and on ARM.
 
@@ -101,7 +101,7 @@ Add a Vulkan driver for your graphics card and PipeWire yourself, if they are no
 </details>
 
 <details>
-<summary><b>Any other system: the AppImage</b></summary>
+<summary><b>Another system: the AppImage</b></summary>
 
 Download [`ahl-x86_64.AppImage`](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-x86_64.AppImage) for a PC or
 [`ahl-aarch64.AppImage`](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-aarch64.AppImage) for ARM. Allow it to run in the
@@ -117,8 +117,34 @@ sandboxes. Updates come through AHL Settings, **Updates**: only what changed is 
 
 </details>
 
-Every way needs a Wayland desktop (tested with KDE Plasma and GNOME) and a graphics card with a Vulkan driver. From the AppImage to a
-package: end AHL, install the package and delete the AppImage. Your apps and their data stay.
+### What your system has to have
+
+A package brings most of this along, or your desktop has it already. With the AppImage, look here if something is missing.
+`ahl-x86_64.AppImage check` (or `ahl check`) goes through the list and says what to do.
+
+**Needed**
+
+| | What for |
+|---|---|
+| A Wayland desktop | the windows; tested with KDE Plasma and GNOME |
+| The Vulkan loader (`libvulkan.so.1`) and the Vulkan driver of your graphics card, for AMD and Intel Mesa's | drawing |
+| D-Bus | menu, notifications and everything else that apps do with the desktop |
+| FUSE 3 (`fusermount3`, `/dev/fuse`) | the AppImage itself, and the apps' shared storage |
+| User namespaces in the kernel | the sandboxes |
+| glibc 2.39 or newer | the AppImage only |
+
+**Recommended**
+
+| | What for |
+|---|---|
+| PipeWire | sound, microphone, cameras, MIDI. With PulseAudio alone there is sound, but no cameras and MIDI; with neither, apps are silent |
+| `libva` and the VA-API driver of your graphics card | video on the graphics card; without them it runs on the processor. Fedora's own drivers leave out H.264 and H.265, RPM Fusion has complete ones |
+| `xdg-desktop-portal` and the portal of your desktop | choosing files, links, screen sharing, printing, location |
+| BlueZ | Bluetooth |
+| fontconfig, `xdg-user-dirs` | the fonts of your desktop, your folders such as Downloads and Pictures |
+| pcsc-lite | NFC readers |
+
+From the AppImage to a package: end AHL, install the package and delete the AppImage. Your apps and their data stay.
 
 ## First steps
 
