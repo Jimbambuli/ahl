@@ -11,13 +11,13 @@ virtual machine, no kernel module.
 **[Website](https://jimbambuli.github.io/ahl/)** · **[Download](https://github.com/Jimbambuli/ahl/releases/latest)** ·
 [What works](#what-works) · [Known limits](#known-limits) · [Questions](#questions)
 
-| Asphalt | Angry Birds 2 |
+| Asphalt Legends | Angry Birds 2 |
 |---|---|
-| ![Asphalt during a race through a city at night](docs/img/asphalt.webp) | ![Angry Birds 2 with its first level](docs/img/angry-birds-2.webp) |
+| ![Asphalt Legends with a green sports car on a road through a city at dusk](docs/img/asphalt.webp) | ![Angry Birds 2 with a bird in flight](docs/img/angry-birds-2.webp) |
 
 | Duolingo | Shazam | Snapseed |
 |---|---|---|
-| ![Duolingo with a Spanish lesson](docs/img/duolingo.webp) | ![Shazam, ready to listen](docs/img/shazam.webp) | ![Snapseed with its welcome screen](docs/img/snapseed.webp) |
+| ![Duolingo with a Spanish lesson](docs/img/duolingo.webp) | ![Shazam, ready to listen](docs/img/shazam.webp) | ![Snapseed adjusting a picture of mountains at sunset](docs/img/snapseed.webp) |
 
 <!-- more apps -->
 <details>
@@ -276,7 +276,7 @@ Settings, under About AHL.
 AHL grew out of [APK Starter](https://github.com/Jimbambuli/apk-starter). It is developed largely with AI assistance, directed and
 tested by its maintainer.
 
-Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds 2, Asphalt, Candy Crush Saga, Concepts,
+Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds 2, Asphalt Legends, Candy Crush Saga, Concepts,
 Duolingo, Hill Climb Racing 2, KAMI 2, Lichess, Philips Hue, Railbound, Real Drum, Shazam, SimCity BuildIt, Snapseed, Subway Surfers,
 WhatsApp and all other names are trademarks of their owners; their apps are shown as examples. AHL is not affiliated with Google or with
 the makers of the apps shown.
