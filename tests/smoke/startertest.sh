@@ -189,15 +189,16 @@ starter --es cmd report --es pkg $P
 chk "... the app's error report holds both" 'swait $SL $SN "ST report lines [0-9]+" 20 && sed -n "/^# .*\/log.1.txt\$/,/^# /p" $R | grep -q "ST unknown false" && sed -n "/^# .*\/log.txt\$/,/^# /p" $R | grep -q "ST unknown true"'
 $CLI shell cmd appops set $P REQUEST_INSTALL_PACKAGES deny >> $O/appops.txt 2>&1; n=$(new $L); $CLI $P -- --es cmd unknown > /dev/null
 chk "... switched off: false" 'swait $L $n "ST unknown false" 10'
-# an installer's session (APK in its own files directory): PackageInstaller's dialog is a desktop window; the answer is a tap on button1 install / button2 cancel, found in WindowManager's view dump
-answer() { local b=button1 i v=; [ $1 = yes ] || b=button2
+# an installer's session (APK in its own files directory): PackageInstaller's dialog lies in its window; the answer is a tap on button1 install / button2 cancel, found in WindowManager's view dump
+# at the same place twice: the dialog has its size
+answer() { local b=button1 i v= w; [ $1 = yes ] || b=button2
   for i in $(seq 60); do $CLI shell cmd window dump-visible-window-views > $O/views.zip 2> /dev/null
-    v=$(python3 -I $B/viewdump.py $O/views.zip com.android.packageinstaller 2> /dev/null | python3 -I $B/viewdump.py --pick id/$b) && break; sleep 0.3; done
-  [ -n "$v" ] && $CLI shell input tap $v > /dev/null 2>&1; }
+    v=$(python3 -I $B/viewdump.py $O/views.zip com.android.packageinstaller 2> /dev/null | python3 -I $B/viewdump.py --pick id/$b) && [ "$v" = "$w" ] && break; w=$v; sleep 0.3; done
+  echo "answer $1 at ${v:-none}" >> $O/answers.txt; [ -n "$v" ] && $CLI shell input tap $v > /dev/null 2>&1; }
 $CLI shell cmd appops set $P REQUEST_INSTALL_PACKAGES allow >> $O/appops.txt 2>&1
 D=$APPS/$P/ce/files; mkdir -p $D && cp $B/mod.apk $D/
 BN=$(new $BL); n=$(new $L); $CLI $P -- --es cmd install > /dev/null
-chk "another app installs: AOSP's PackageInstaller asks, its dialog a window of the desktop" 'swait $L $n "ST session -1 " 20 && swait $BL $BN "desktop tasks: told app [0-9]+ com.android.packageinstaller " 20 && K=$(since $BL $BN | sed -n "s/.*desktop tasks: told app \([0-9]*\) com.android.packageinstaller .*/\1/p" | head -1) && swait $BL $BN "desktop tasks: shown $K\$" 20'
+chk "another app installs: AOSP's PackageInstaller asks, its dialog in that app's window, none of its own" 'swait $L $n "ST session -1 " 20 && swait $BL $BN "dialog starts: com.android.packageinstaller/[^ ]+ into task [0-9]+ of the app that asks" 20 && ! since $BL $BN | grep -q "told app [0-9]* com.android.packageinstaller "'
 chk "... yes: installed" 'answer yes && swait $L $n "ST session 0 io.github.jimbambuli.ahl.mod" 30 && $CLI --list | grep -q "^io.github.jimbambuli.ahl.mod"'
 n=$(new $L); $CLI $P -- --es cmd install > /dev/null
 chk "... no" 'swait $L $n "ST session -1 " 20 && answer no && swait $L $n "ST session 3 " 20'
