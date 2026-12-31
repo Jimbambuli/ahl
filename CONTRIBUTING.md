@@ -54,13 +54,13 @@ Say in the pull request what you ran and on which desktop and GPU, and what you 
 2. Android's own configuration: a property, a resource overlay or a flag (`runtime/aosp/vendor/ahl/product/`, `overlay/`, `release/`)
 3. a patch of AOSP (`runtime/aosp/patches/`), if nothing else is right
 
-A patch has one purpose. Its head says what AOSP does, why that does not fit, and what stays as it was; it gets a line in `series` with its group. A correction of one of our patches goes into that
+A patch has one purpose. Its head says what AOSP does, why that does not fit, and what stays as it was; it gets a line in `series` with its group. A correction of one of AHL's patches goes into that
 patch, not on top of it. If the fault is AOSP's own and has nothing to do with AHL, say so.
 
 And:
 
 - **No special rules for single apps.** If one app does not work, find what AHL does differently from a device, and correct that. Others will need it too.
-- **No rules of our own where Android has some.** Permissions, the life of processes and access to files are decided by AOSP's services.
+- **No rules of its own where Android has some.** Permissions, the life of processes and access to files are decided by AOSP's services.
 - **No new rights without need.** What the world sees of the desktop is in `runtime/rust/host/` and `runtime/data/dbus-names.txt`. A pull request that adds to it has to say why nothing less will do.
 - **No hardware that is not there.** Android learns of the devices the desktop has. The few exceptions are named in the [HAL README](runtime/aosp/vendor/ahl/hal/README.md).
 - **No files of Google's.** Nothing from Google's apps, Play services or devices' images, neither in the repository nor in a build. AOSP's code is fine.

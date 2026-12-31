@@ -6,7 +6,7 @@ Please do not open a public issue for a hole in the security. Report it in confi
 [Report a vulnerability](https://github.com/Jimbambuli/ahl/security/advisories/new) (the tab "Security" of this repository, "Report a vulnerability").
 
 Helpful are the version of AHL (AHL Settings, About AHL), the desktop and the kernel, what an attacker needs, what they gain, and steps or a small app that shows it.
-Please give us time to correct it before you publish it.
+Please give me time to correct it before you publish it.
 
 Please test only on your own machine and with your own data.
 
@@ -31,8 +31,8 @@ What the walls are, and what is none, is described in [How AHL works](docs/archi
 
 ## What belongs elsewhere
 
-- **Holes in Android itself:** AHL takes AOSP's fixes from the monthly bulletins ([how](runtime/aosp/security/README.md)). If one is missing here, tell us; a new one belongs to
+- **Holes in Android itself:** AHL takes AOSP's fixes from the monthly bulletins ([how](runtime/aosp/security/README.md)). If one is missing here, tell me; a new one belongs to
   [Android's security team](https://source.android.com/docs/security/overview/updates-resources).
-- **The WebView** is Chromium's: [report it there](https://www.chromium.org/Home/chromium-security/reporting-security-bugs/). If AHL's version is out of date, tell us.
+- **The WebView** is Chromium's: [report it there](https://www.chromium.org/Home/chromium-security/reporting-security-bugs/). If AHL's version is out of date, tell me.
 - **An app's own faults** belong to its maker.
 - That an app refuses to run because AHL is no certified device is no security problem but a [known limit](README.md#known-limits).

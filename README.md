@@ -68,7 +68,7 @@ source each: AHL then comes with the system's own updates. [How to add the sourc
 - **No phone calls and no mobile data** through AHL. SIM, network state and SMS come from the desktop's modem.
 - **No VPN apps.** AHL uses the desktop's network.
 - **GNOME:** the picture-in-picture window stays on top only if you choose so in its window menu.
-- **NVIDIA** graphics are untested, please tell us how it goes. Tested: AMD, Intel (UHD 630) and, more briefly, Qualcomm Adreno 640.
+- **NVIDIA** graphics are untested, please tell me how it goes. Tested: AMD, Intel (UHD 630) and, more briefly, Qualcomm Adreno 640.
 - **arm64** is newer and much less tested than x86_64.
 
 ## Questions
