@@ -304,7 +304,7 @@ struct WaylandFrameComposer::State {
         // of them is told with the answer (resize), so the task follows a drag with the size of its end, not every step
         bool resizing = false;
         bool waits = false;   // a buffer of its next frame is not taken yet: the event thread commits it then (commitWaiting)
-        bool stale = false;   // the display turned, its bounds are not yet within it: its window keeps its last frame
+        bool stale = false;   // the display turned, its bounds are not yet within it, or it is shown again and its app has not drawn: its window keeps its last frame
         int32_t fromW = 0, fromH = 0;
         // the size told last (pixels): not told again. Android has it (applied, or "kept": the task had it already) even
         // while the window does not show it yet (an app's frame at the old size in the new bounds answers the resize):

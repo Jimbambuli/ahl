@@ -101,6 +101,13 @@ final class DesktopScreenCast {
         catch (Exception e) { D.warn("broker: screen cast: stop: " + e); }
     }
 
+    /** Whether an app records the screen or a window now */
+    static boolean runs() {
+        IMediaProjectionManager s = IMediaProjectionManager.Stub.asInterface(ServiceManager.checkService(android.content.Context.MEDIA_PROJECTION_SERVICE));
+        try { return s != null && s.getActiveProjectionInfo() != null; }
+        catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+    }
+
     /** the desktop locks: the projection of a consent stops, as MediaProjectionManagerService stops it when the keyguard shows (an app that may project without asking goes on there too) */
     static void locked() {
         synchronized (DesktopScreenCast.class) {

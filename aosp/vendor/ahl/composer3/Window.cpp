@@ -422,6 +422,7 @@ void State::tellState(Task* t) {
     if (t->fullscreen) states += " fullscreen";
     if (t->tiled) states += " tiled";
     if (t->away) states += " away";
+    if (t->suspended) states += " suspended";   // (the desktop shows nothing of it)
     if (states == t->toldState) return;
     t->toldState = states;
     tell("state %d%s", t->id, states.c_str());
@@ -878,6 +879,7 @@ void State::destroyToplevel(Task* t) {
     // what the desktop asked of this window and waits for goes with it: a layer that comes instead has no xdg_surface to answer with
     t->awaitsSize = 0, t->configures.clear(), t->awaitsFullscreen = t->wantsFullscreen = t->resizing = t->restored = false;
     t->askedW = t->askedH = t->boxW = t->boxH = t->toldW = t->toldH = 0;
+    if (!t->system()) tellState(t);
     updateAway(t);   // (of picture-in-picture: what comes instead is shown)
     t->parent = 0, t->over.clear();
     t->overX = t->overY = t->cutX = t->cutY = t->cutW = t->cutH = 0;

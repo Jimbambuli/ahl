@@ -45,6 +45,7 @@ final class DesktopTasks {
     private static final java.util.Map<String, String> launcherTokens = new java.util.concurrent.ConcurrentHashMap<>();
     private static volatile int active;
     private static volatile DesktopFocus focus;
+    private static volatile HiddenApps unseen;
     // the task a user-wanted start is bringing up, until the desktop activates or refuses a window
     private static volatile int wanted;
     private static final java.util.Map<Integer, int[]> asked = new java.util.concurrent.ConcurrentHashMap<>();   // the size (W, H) the desktop asked for last
@@ -122,6 +123,8 @@ final class DesktopTasks {
         WindowBar.start(ctx);
         DesktopBack.start(ctx);
         focus = new DesktopFocus(atm, TASKS, shownTasks::contains);
+        unseen = new HiddenApps(atm, TASKS, DesktopTasks::keeps);
+        D.log("desktop tasks: hidden apps are " + (HiddenApps.on() ? "paused" : "not paused"));
         atm.registerTaskStackListener(new android.app.TaskStackListener() {
             @Override public void onTaskCreated(int id, ComponentName c) {
                 final long at = android.os.SystemClock.uptimeMillis();
@@ -140,6 +143,7 @@ final class DesktopTasks {
                 // a new task comes to the front with its activity in it, not started yet: placed now it is made once, at its size
                 placeFirst(atm, i.taskId);
                 if (hidden.contains(i.taskId) || leaving.contains(i.taskId)) raised.add(i.taskId);
+                unseen.moved(i.taskId);
                 TASKS.execute(() -> tellUntold(atm, ctx));
             }
             @Override public void onTaskDescriptionChanged(ActivityManager.RunningTaskInfo i) {
@@ -151,6 +155,7 @@ final class DesktopTasks {
             }
             // hidden by Android means minimized on the desktop; a task another one covers keeps its window
             @Override public void onTaskMovedToBack(ActivityManager.RunningTaskInfo i) {
+                if (unseen.pausing(i.taskId)) return;
                 TASKS.execute(() -> {
                     if (!shownTasks.contains(i.taskId)) homeFirst.add(i.taskId);   // before its first frame: Android starts it all the same
                     if (!told.getOrDefault(i.taskId, "").startsWith("app ")) return;
@@ -184,6 +189,7 @@ final class DesktopTasks {
                     placed.remove(id);
                     shownTasks.remove(id);
                     focus.removed(id);
+                    unseen.removed(id);
                     made.remove(id);
                     waiting.remove(id);
                     behind.remove(id);
@@ -249,6 +255,7 @@ final class DesktopTasks {
                 for (int d : dialogs) WindowBar.removed(d);
                 dialogs.clear();
                 TASKS.execute(() -> send("system " + system(ctx)));
+                TASKS.execute(unseen::forget);
                 TASKS.execute(() -> { bars.clear(); minSizes.clear(); icons.clear(); DesktopBack.settings(); });
                 TASKS.execute(() -> {   // the bridge may have layers of tasks it waits for
                     for (ActivityManager.RunningTaskInfo i : atm.getTasks(Integer.MAX_VALUE)) {
@@ -299,6 +306,8 @@ final class DesktopTasks {
                     } else if (w[0].equals("gone") && id > 0) {   // no "blur" for a window that ends while active
                         if (active == id) active = 0;
                         hidden(id, false);
+                        final int task = id;
+                        TASKS.execute(() -> unseen.shown(task, true));
                     } else if (w[0].equals("gone") && id < 0) {
                         dialogs.remove(id);
                         WindowBar.removed(id);
@@ -309,6 +318,9 @@ final class DesktopTasks {
                         WindowBar.state(id, st.contains("maximized"), st.contains("fullscreen"));
                         String was = states.put(id, line);
                         hidden(id, st.contains("away"));
+                        final int task = id;
+                        final boolean shows = !st.contains("suspended");
+                        TASKS.execute(() -> unseen.shown(task, shows));
                         String pkg = pkgOf.get(id);
                         if (pkg != null && remembers(pkg) && !maximizes) AppConfig.put(pkg, "fullscreen", st.contains("fullscreen") ? "1" : null);
                         if (pkg != null && st.contains("fullscreen") && (was == null || !was.contains("fullscreen"))) forgetShape(id, pkg);
@@ -391,7 +403,8 @@ final class DesktopTasks {
                     } else if (w[0].equals("refused") && w.length > 2 && w[2].matches("[1-9][0-9]*")) {
                         // the desktop did not activate the task Android brought to the front: the active window keeps the focus
                         wanted = 0;
-                        focus.refused(id, Integer.parseInt(w[2]));
+                        int before = Integer.parseInt(w[2]);
+                        if (!unseen.paused(before)) focus.refused(id, before);   // (the active window may be one the desktop does not show)
                     }
                 } catch (RuntimeException e) {
                     D.warn("desktop tasks: " + line + ": " + e);
@@ -881,6 +894,19 @@ final class DesktopTasks {
     private static void hidden(int id, boolean now) {
         if (!(now ? hidden.add(id) : hidden.remove(id))) return;
         com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).setTaskHiddenByHost(id, now);
+    }
+
+    /** AHL Settings' "Pause hidden apps" is another one */
+    static void hiddenApps() { if (unseen != null) TASKS.execute(unseen::settings); }
+
+    /** Why the task's activities go on though the desktop does not show its window; null: nothing needs them */
+    private static String keeps(int id) {
+        if (!shownTasks.contains(id) || wanted == id) return "it is starting";
+        if (pinned.contains(id)) return "picture-in-picture";
+        for (java.util.Map.Entry<Integer, Integer> e : parents.entrySet())
+            if (e.getValue() == id && e.getKey() != id && told.containsKey(e.getKey()) && !states.getOrDefault(e.getKey(), "").contains("suspended")) return "its dialog, task " + e.getKey() + ", is shown";
+        if (DesktopScreenCast.runs()) return "the screen is recorded";
+        return null;
     }
 
     private static int kept;   // the task that got the focus back from the last one started without the user

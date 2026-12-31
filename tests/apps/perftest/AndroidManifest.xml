@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- AHL Settings' pages Performance and Troubleshooting (tests/smoke/settingsui.sh): an app that draws a frame each vsync and
-     plays a tone, so the page has frames, sound, memory and processor time to show; the extra "crash" makes it crash, "gl" draws a heavy scene with GLES instead; a game, for Android's game modes -->
+     plays a tone (with the extra "music" in a foreground service, as a music app), so the page has frames, sound, memory and processor time to show; the extra "crash" makes it crash, "gl" draws a heavy scene with GLES instead; a game, for Android's game modes -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.perftest"
     android:versionCode="1" android:versionName="1.0">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <application android:label="Perftest" android:hasCode="true" android:appCategory="game" android:localeConfig="@xml/locales_config">
         <activity android:name=".Main" android:exported="true">
             <intent-filter>
@@ -11,5 +13,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service android:name=".Music" android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>

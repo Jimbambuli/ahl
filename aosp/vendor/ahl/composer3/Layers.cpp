@@ -199,9 +199,11 @@ void State::layout(Display* display, int64_t now) {
         const auto cutTo = [&](int32_t width, int32_t height) { return w == std::min(aw, width) && h == std::min(ah, height); };
         const bool cut = (w != aw || h != ah) && (askedPixels.first > 0 || cutTo(displayHeight, displayWidth) ||
                 ((t->maximized || t->fullscreen || t->tiled) && cutTo(displayWidth, displayHeight)));
-        t->stale = !fresh && (beyond.count(id) != 0 || cut) && now - turnedAt < kTurnNs;
+        // shown again: Android's caption comes before the app has drawn, the window would show nothing else
+        const bool waits = t->hidden && !t->uids.empty() && uids.count(id) == 0;
+        t->stale = waits || (!fresh && (beyond.count(id) != 0 || cut) && now - turnedAt < kTurnNs);
         if (t->stale) {
-            t->missingSince = 0;
+            if (!waits) t->missingSince = 0;
             continue;
         }
         const int32_t x = b[0], y = b[1];
