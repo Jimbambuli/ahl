@@ -103,6 +103,7 @@
     <item name="start_boot" type="id" />
     <item name="wake" type="id" />
     <item name="certificate_list" type="id" />
+    <item name="pause_hidden" type="id" />
     <item name="reserve" type="id" />
     <item name="tray" type="id" />
     <item name="splash_screen" type="id" />

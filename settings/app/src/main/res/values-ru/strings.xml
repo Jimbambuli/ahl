@@ -584,6 +584,8 @@
     <string name="life_alarm">Будильник или таймер: %1$s (%2$s)</string>
     <string name="life_always">Настроено: работает всегда</string>
     <string name="life_none">Открыто только приложение AHL Settings</string>
+    <string name="pause_hidden">Приостанавливать скрытые приложения</string>
+    <string name="pause_hidden_hint">Экономит заряд батареи. Музыка, звонки и навигация продолжают работать.</string>
     <string name="reserve">Быстрее запускать приложения</string>
     <string name="reserve_hint">Держит наготове пустую песочницу для следующего приложения. Занимает около 50 МБ памяти, пока AHL работает. При нехватке памяти AHL освобождает её.</string>
     <string name="tray">Значок в системном лотке</string>

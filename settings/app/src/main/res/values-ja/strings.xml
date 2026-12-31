@@ -578,6 +578,8 @@
     <string name="life_alarm">アラームまたはタイマー: %1$s（%2$s）</string>
     <string name="life_always">常に動作し続ける設定です</string>
     <string name="life_none">開いているのは AHL Settings だけです</string>
+    <string name="pause_hidden">隠れているアプリを一時停止</string>
+    <string name="pause_hidden_hint">バッテリーを節約します。音楽、通話、ナビは続きます。</string>
     <string name="reserve">アプリをより速く起動</string>
     <string name="reserve_hint">次に起動するアプリのために、空のサンドボックスを 1 つ用意しておきます。AHL の動作中、約 50 MB のメモリを使用します。メモリが不足すると解放されます。</string>
     <string name="tray">システムトレイのアイコン</string>

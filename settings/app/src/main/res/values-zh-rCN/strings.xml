@@ -578,6 +578,8 @@
     <string name="life_alarm">闹钟或计时器：%1$s（%2$s）</string>
     <string name="life_always">已设为始终运行</string>
     <string name="life_none">只有 AHL Settings 处于打开状态</string>
+    <string name="pause_hidden">暂停隐藏的应用</string>
+    <string name="pause_hidden_hint">节省电量。音乐、通话和导航会继续运行。</string>
     <string name="reserve">更快启动应用</string>
     <string name="reserve_hint">为下一个应用预先准备一个空沙盒。AHL 运行时约占用 50 MB 内存。内存不足时，AHL 会将其释放。</string>
     <string name="tray">系统托盘图标</string>

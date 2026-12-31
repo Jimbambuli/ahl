@@ -344,6 +344,16 @@ final class AppSettingsStore {
         put(starter, "wake", on ? "on" : "off");
     }
 
+    /** Apps the desktop does not show are stopped, as on a device; the default is the device's. null: not here. */
+    Boolean pauseHidden(String starter) {
+        Bundle b = call("get", starter, null);
+        return b == null || !b.containsKey("pausehidden") ? null : (Boolean) "on".equals(b.getString("pausehidden"));
+    }
+
+    void pauseHidden(String starter, boolean on) {
+        put(starter, "pausehidden", on ? "on" : "off");
+    }
+
     /** A sandbox kept ready for the next app's start; null: not here. */
     Boolean reserve(String starter) {
         Bundle b = call("get", starter, null);

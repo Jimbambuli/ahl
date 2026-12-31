@@ -580,6 +580,8 @@
     <string name="life_alarm">Wekker of timer: %1$s (%2$s)</string>
     <string name="life_always">Ingesteld om altijd actief te blijven</string>
     <string name="life_none">Alleen AHL Settings is open</string>
+    <string name="pause_hidden">Verborgen apps pauzeren</string>
+    <string name="pause_hidden_hint">Bespaart accu. Muziek, gesprekken en navigatie gaan door.</string>
     <string name="reserve">Apps sneller starten</string>
     <string name="reserve_hint">Houdt een lege sandbox klaar voor de volgende app. Gebruikt ongeveer 50 MB geheugen zolang AHL actief is. Als het geheugen krap wordt, geeft AHL het weer vrij.</string>
     <string name="tray">Pictogram in het systeemvak</string>
