@@ -71,6 +71,16 @@ for i in $(seq 100); do grep -q "Monitoring activity manager" $O/gone.txt && bre
 chk "the broker dies meanwhile: said, with its log" '[ $c = 1 ] && grep -q "the Android services ended unexpectedly, see $BL" $O/gone.txt'
 # the next command at once: it reaches no broker, waits for the end, starts the next broker and runs
 chk "... the next command starts the services anew by itself (no stop needed)" '[ -n "$VM" ] && [ $(rc $CLI --list) = 0 ] && grep -q "^$P" $O/last.txt && ! grep -q "ended unexpectedly" $O/last.txt'
+# a command begins while the broker still lives and its client stands still until the next world serves, as on a busy machine: it runs in that one
+broker_out() { outer_pid $(grep -oE "broker pid [0-9]+" $BL | tail -1 | cut -d" " -f3); }
+VM=$(broker_out); $CLI --list > $O/meanwhile.txt 2>&1 < /dev/null & c=$!; CL=; for i in $(seq 200); do CL=$(mine "^/system/bin/app_process64 .*ahl[.]D shell list" | head -1); [ -n "$CL" ] && break; done
+[ -z "$CL" ] || kill -STOP $CL; [ -z "$VM" ] || kill -KILL $VM
+for i in $(seq 200); do n=$(broker_out); [ -n "$n" ] && [ "$n" != "$VM" ] && [ -S $AHL_HOME/run/sock/ahl.sock ] && break; sleep 0.1; done; [ -z "$CL" ] || kill -CONT $CL
+for i in $(seq 200); do kill -0 $c 2> /dev/null || break; sleep 0.1; done; kill $c 2> /dev/null; wait $c; c=$?
+chk "a command whose client starts while the services crash runs with the next ones ($c)" '[ -n "$CL" ] && [ $c = 0 ] && grep -q "^$P" $O/meanwhile.txt'
+# the menu's start of an app while the services start anew after a crash: the socket of the ones before is not taken for theirs
+$CLI stop > /dev/null 2>&1; $CLI --list > /dev/null 2>&1; VM=$(broker_out); [ -z "$VM" ] || kill -KILL $VM; sleep 0.7
+chk "an app started 0.7 s after a crash starts" '[ -n "$VM" ] && [ $(rc $CLI $P) = 0 ] && ! grep -q "ended unexpectedly" $O/last.txt'
 VM2=$(outer_pid $(grep -oE "broker pid [0-9]+" $BL | tail -1 | cut -d" " -f3)); echo "broker outer pid after the crash ${VM2:-none}" >> $O/summary.txt
 chk "... a new broker serves" '[ -n "$VM2" ] && [ "$VM2" != "$VM" ] && kill -0 $VM2'
 # --- 3: settings of an app

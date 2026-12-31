@@ -62,9 +62,17 @@ fn limits() -> Result<()> {
 }
 
 impl Paths {
-    /// The views are of this start alone. The last one's go, with what an app has of code copies of versions that are removed.
+    /// The views are of this start alone, and the sockets. The last one's views stay aside until the next start: a command begun with them may still be
+    /// starting, finds no broker by its socket and begins again; without the properties it would wait for ever or end with nothing said. With them goes what an
+    /// app has of code copies of versions that are removed.
     fn anew(&self) -> Result<()> {
         let home = &self.w.at.home;
+        // (of one that crashed: a command took them for this one's)
+        for s in [self.w.at.run.join("sock/shell.sock"), self.w.at.run.join("sock/ahl.sock"), self.w.at.shell.join("broker.sock")] {
+            let _ = std::fs::remove_file(s);
+        }
+        let mut gone = vec![(home.join("venus-cache"), "mesa_shader_cache".to_string())];
+        gone.extend(beginning(&self.w.at.dir(home)?, "old-")?.into_iter().map(|n| (home.clone(), n)));
         new_logs(&self.w.at.dir(&self.w.at.log)?)?;
         let old = home.join(format!("old-{}-{}", std::process::id(), std::time::UNIX_EPOCH.elapsed().unwrap_or_default().as_nanos()));
         std::fs::create_dir_all(&old).about(old.display())?;
@@ -78,8 +86,8 @@ impl Paths {
         // (a thread of its own, which nothing waits for: thousands of files)
         let at = self.w.at.clone();
         std::thread::spawn(move || {
-            for (dir, name) in [(at.home.clone(), "old-"), (at.home.join("venus-cache"), "mesa_shader_cache")] {
-                remove_like(&at, &dir, name);
+            for (dir, name) in gone {
+                remove_like(&at, &dir, &name);
             }
         });
         for d in ["socket", "home", "propviews"]
@@ -127,10 +135,14 @@ fn code_copies(w: &World) {
     }
 }
 
+/// The names in D that begin with NAME.
+fn beginning(d: &Dir, name: &str) -> Result<Vec<String>> {
+    Ok(d.names()?.into_iter().filter_map(|(n, _)| n.into_string().ok()).filter(|n| n.starts_with(name)).collect())
+}
+
 /// Removes what is in DIR and begins with NAME.
 fn remove_like(at: &Layout, dir: &Path, name: &str) {
-    let found = |d: &Dir| d.names().map(|all| all.into_iter().map(|n| n.0).filter(|n| n.as_encoded_bytes().starts_with(name.as_bytes())).collect::<Vec<_>>());
-    let removed = at.dir(dir).and_then(|d| found(&d)?.iter().map(|n| d.remove(n)).fold(Ok(()), Result::and));
+    let removed = at.dir(dir).and_then(|d| beginning(&d, name)?.iter().map(|n| d.remove(n)).fold(Ok(()), Result::and));
     if let Err(e) = removed {
         log(&e.text);
     }
