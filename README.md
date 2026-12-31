@@ -117,8 +117,11 @@ sandboxes. Updates come through AHL Settings, **Updates**: only what changed is 
 
 </details>
 
-Every way needs a Wayland desktop (tested with KDE Plasma and GNOME) and a graphics card with a Vulkan driver. From the AppImage to a
-package: end AHL, install the package and delete the AppImage. Your apps and their data stay.
+Every way needs a Wayland desktop (tested with KDE Plasma and GNOME) and a graphics card with a Vulkan driver. For video in
+hardware it also needs the card's VA-API driver; without one, video plays on the processor. Fedora's own drivers leave out H.264 and H.265,
+RPM Fusion has complete ones.
+
+From the AppImage to a package: end AHL, install the package and delete the AppImage. Your apps and their data stay.
 
 ## First steps
 
