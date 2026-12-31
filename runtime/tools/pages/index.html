@@ -364,13 +364,19 @@ sudo zypper install ahl</code></pre></div>
         </details>
         <details class="way" data-system="arch" data-label="Arch"><summary><h3>Arch Linux <small>PC and ARM, a package that is updated with the system</small></h3></summary>
           <div class="for" data-machine="pc">
-            <h4>PC (x86_64)</h4><!-- pending: with the lines for ARM -->
+            <h4>PC (x86_64)</h4>
             <div class="cmd"><pre tabindex="0"><code>curl -sSf https://jimbambuli.github.io/ahl/ahl.asc | sudo pacman-key --add -
 sudo pacman-key --lsign-key e3c9f85d790483b65e6a921f13d2ca038cf2670c
 curl -sSf https://jimbambuli.github.io/ahl/arch/ahl.conf | sudo tee -a /etc/pacman.conf
 sudo pacman -Syu ahl</code></pre></div>
           </div>
-          <div class="for" data-machine="arm"><h4>ARM (arm64)</h4><div class="cmd"><pre tabindex="0"><code>pending: the lines for ARM</code></pre></div></div>
+          <div class="for" data-machine="arm">
+            <h4>ARM (arm64), Arch Linux ARM</h4>
+            <div class="cmd"><pre tabindex="0"><code>curl -sSf https://jimbambuli.github.io/ahl/ahl.asc | sudo pacman-key --add -
+sudo pacman-key --lsign-key e3c9f85d790483b65e6a921f13d2ca038cf2670c
+curl -sSf https://jimbambuli.github.io/ahl/arch/ahl-aarch64.conf | sudo tee -a /etc/pacman.conf
+sudo pacman -Syu ahl</code></pre></div>
+          </div>
           <p>Add a Vulkan driver for your graphics card and PipeWire yourself, if they are not there yet.</p>
         </details>
         <details class="way" data-system="alpine" data-label="Alpine"><summary><h3>Alpine 3.24 <small>PC and ARM, a package that is updated with the system</small></h3></summary>

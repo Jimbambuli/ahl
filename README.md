@@ -56,7 +56,7 @@ AHL runs the framework of the Android Open Source Project (version 17) itself, w
 | Alpine 3.24 | package | package |
 | Another recent one with glibc 2.39 or newer, or just to try it | [AppImage](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-x86_64.AppImage) | [AppImage](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-aarch64.AppImage) |
 
-Open the line of your system for its steps. They are the same on a PC and on ARM.
+Open the line of your system for its steps. They are the same on a PC and on ARM, except for Arch Linux.
 
 <details>
 <summary><b>Debian 13, Ubuntu 24.04, Ubuntu 26.04</b></summary>
@@ -102,6 +102,12 @@ curl -sSf https://jimbambuli.github.io/ahl/ahl.asc | sudo pacman-key --add -
 sudo pacman-key --lsign-key e3c9f85d790483b65e6a921f13d2ca038cf2670c
 curl -sSf https://jimbambuli.github.io/ahl/arch/ahl.conf | sudo tee -a /etc/pacman.conf
 sudo pacman -Syu ahl
+```
+
+On Arch Linux ARM the third line is another one:
+
+```
+curl -sSf https://jimbambuli.github.io/ahl/arch/ahl-aarch64.conf | sudo tee -a /etc/pacman.conf
 ```
 
 Add a Vulkan driver for your graphics card and PipeWire yourself, if they are not there yet.
