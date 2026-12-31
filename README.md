@@ -23,8 +23,8 @@ AHL runs the framework of the Android Open Source Project (version 17) itself, w
 
 ## Install
 
-**Pick your system.** The packages bring AHL and all its updates with the system's own updates. The AppImage is one file that runs on any
-of these systems and many others.
+**Pick your system.** The packages bring AHL and all its updates with the system's own updates. The AppImage is one file for these systems
+(all but Alpine) and for others with glibc 2.39 or newer.
 
 | Your system | PC (x86_64) | ARM (arm64) |
 |---|---|---|
@@ -33,7 +33,7 @@ of these systems and many others.
 | openSUSE Tumbleweed | package | package |
 | Arch Linux | package | package |
 | Alpine 3.24 | package | package |
-| Another one, or just to try it | [AppImage](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-x86_64.AppImage) | [AppImage](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-aarch64.AppImage) |
+| Another recent one with glibc 2.39 or newer, or just to try it | [AppImage](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-x86_64.AppImage) | [AppImage](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-aarch64.AppImage) |
 
 Open the line of your system for its steps. They are the same on a PC and on ARM.
 
@@ -101,7 +101,7 @@ Add a Vulkan driver for your graphics card and PipeWire yourself, if they are no
 </details>
 
 <details>
-<summary><b>Any other system: the AppImage</b></summary>
+<summary><b>Another system: the AppImage</b></summary>
 
 Download [`ahl-x86_64.AppImage`](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-x86_64.AppImage) for a PC or
 [`ahl-aarch64.AppImage`](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-aarch64.AppImage) for ARM. Allow it to run in the
