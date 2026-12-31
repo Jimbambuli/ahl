@@ -129,6 +129,13 @@ fn windows_and_the_kernel() {
     assert_eq!(m.point("wayland"), "missing lacks zwp_linux_dmabuf_v1");
     m.answers("userfaultfd yes", "", "", &format!("{ALL}global zwp_linux_dmabuf_v1\\n"));
     assert!(m.point("wayland").starts_with("limited less xdg_activation_v1 ") && m.point("gc") == "good good ");
+    let used =
+        "global xdg_activation_v1 1\\nglobal zwp_text_input_manager_v3 1\\nglobal zwp_pointer_constraints_v1 1\\nglobal zwp_relative_pointer_manager_v1 1\\nglobal wl_data_device_manager 3\\n";
+    let base = "global wl_compositor 4\\nglobal wl_subcompositor 1\\nglobal wl_shm 1\\nglobal wp_viewporter 1\\nglobal zwp_linux_dmabuf_v1 3\\n";
+    m.answers("", "", "", &format!("{base}global xdg_wm_base 5\\n{used}"));
+    assert_eq!(m.point("wayland"), "limited less xdg_wm_base v6");
+    m.answers("", "", "", &format!("{base}global xdg_wm_base 6\\n{used}"));
+    assert!(m.point("wayland").starts_with("good good "));
     m.answers("", "", "", "exit 0");
     assert!(m.point("wayland").starts_with("missing lacks"));
 }
