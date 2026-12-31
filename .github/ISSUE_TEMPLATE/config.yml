@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/Jimbambuli/ahl/security/advisories/new
     about: Please report it in confidence, not as an issue.
   - name: Known limits
-    url: https://github.com/Jimbambuli/ahl#known-limits
+    url: https://github.com/Jimbambuli/ahl/blob/main/docs/limits.md
     about: What AHL cannot do, and why some apps do not work.

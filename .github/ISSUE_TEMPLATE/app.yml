@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Please look at the [known limits](https://github.com/Jimbambuli/ahl#known-limits) first. Apps that insist on Play Integrity or Widevine, and apps with only 32-bit code, cannot work.
+        Please look at the [known limits](https://github.com/Jimbambuli/ahl/blob/main/docs/limits.md) first. Apps that insist on Play Integrity or Widevine, and apps with only 32-bit code, cannot work.
   - type: input
     id: app
     attributes:

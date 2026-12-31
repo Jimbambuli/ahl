@@ -35,4 +35,4 @@ What the walls are, and what is none, is described in [How AHL works](docs/archi
   [Android's security team](https://source.android.com/docs/security/overview/updates-resources).
 - **The WebView** is Chromium's: [report it there](https://www.chromium.org/Home/chromium-security/reporting-security-bugs/). If AHL's version is out of date, tell me.
 - **An app's own faults** belong to its maker.
-- That an app refuses to run because AHL is no certified device is no security problem but a [known limit](README.md#known-limits).
+- That an app refuses to run because AHL is no certified device is no security problem but a [known limit](docs/limits.md).
