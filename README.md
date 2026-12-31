@@ -11,17 +11,21 @@ virtual machine, no kernel module.
 **[Website](https://jimbambuli.github.io/ahl/)** · **[Download](https://github.com/Jimbambuli/ahl/releases/latest)** ·
 [What works](#what-works) · [Known limits](#known-limits) · [Questions](#questions)
 
-| Asphalt | Angry Birds 2 |
+| Asphalt Legends | Angry Birds 2 |
 |---|---|
-| ![Asphalt during a race through a city at night](docs/img/asphalt.webp) | ![Angry Birds 2 with its first level](docs/img/angry-birds-2.webp) |
+| ![Asphalt Legends with a green sports car on a road through a city at dusk](docs/img/asphalt.webp) | ![Angry Birds 2 with a bird in flight](docs/img/angry-birds-2.webp) |
 
 | Duolingo | Shazam | Snapseed |
 |---|---|---|
-| ![Duolingo with a Spanish lesson](docs/img/duolingo.webp) | ![Shazam, ready to listen](docs/img/shazam.webp) | ![Snapseed with its welcome screen](docs/img/snapseed.webp) |
+| ![Duolingo with a Spanish lesson](docs/img/duolingo.webp) | ![Shazam, ready to listen](docs/img/shazam.webp) | ![Snapseed adjusting a picture of mountains at sunset](docs/img/snapseed.webp) |
 
 <!-- more apps -->
 <details>
 <summary><b>More apps</b></summary>
+
+| Hill Climb Racing 2 | SimCity BuildIt |
+|---|---|
+| ![Hill Climb Racing 2 at the start of a race](docs/img/hill-climb-racing-2.webp) | ![SimCity BuildIt with the land for a new city beside the highway](docs/img/simcity-buildit.webp) |
 
 | Concepts | Railbound |
 |---|---|
@@ -31,13 +35,13 @@ virtual machine, no kernel module.
 |---|---|
 | ![The demo of Philips Hue with a room in purple light](docs/img/hue.webp) | ![Real Drum with a drum kit from above](docs/img/real-drum.webp) |
 
-| WhatsApp | Subway Surfers | Lichess | KAMI 2 |
+| WhatsApp | Subway Surfers | Candy Crush Saga | Lichess |
 |---|---|---|---|
-| ![WhatsApp with a chat of notes to yourself](docs/img/whatsapp.webp) | ![Subway Surfers with a runner between two trains](docs/img/subway-surfers.webp) | ![Lichess with a chess puzzle](docs/img/lichess.webp) | ![KAMI 2 with six puzzles of coloured paper](docs/img/kami-2.webp) |
+| ![WhatsApp with a chat of notes to yourself](docs/img/whatsapp.webp) | ![Subway Surfers with a runner between two trains](docs/img/subway-surfers.webp) | ![Candy Crush Saga with a board full of sweets](docs/img/candy-crush-saga.webp) | ![Lichess with a chess puzzle](docs/img/lichess.webp) |
 
-| Unblock Me |  |  |  |
+| KAMI 2 |  |  |  |
 |---|---|---|---|
-| ![Unblock Me with its first puzzle](docs/img/unblock-me.webp) |  |  |  |
+| ![KAMI 2 with six puzzles of coloured paper](docs/img/kami-2.webp) |  |  |  |
 
 All of them, and larger: [the gallery of the website](https://jimbambuli.github.io/ahl/#apps)
 
@@ -273,6 +277,7 @@ Settings, under About AHL.
 AHL grew out of [APK Starter](https://github.com/Jimbambuli/apk-starter). It is developed largely with AI assistance, directed and
 tested by its maintainer.
 
-Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds 2, Asphalt, Concepts, Duolingo, KAMI 2,
-Lichess, Philips Hue, Railbound, Real Drum, Shazam, Snapseed, Subway Surfers, Unblock Me, WhatsApp and all other names are trademarks of
-their owners; their apps are shown as examples. AHL is not affiliated with Google or with the makers of the apps shown.
+Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds 2, Asphalt Legends, Candy Crush Saga, Concepts,
+Duolingo, Hill Climb Racing 2, KAMI 2, Lichess, Philips Hue, Railbound, Real Drum, Shazam, SimCity BuildIt, Snapseed, Subway Surfers,
+WhatsApp and all other names are trademarks of their owners; their apps are shown as examples. AHL is not affiliated with Google or with
+the makers of the apps shown.
