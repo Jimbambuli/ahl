@@ -122,6 +122,7 @@ section { padding-block: clamp(3rem, 7vw, 6rem) }
 .lead { max-width: 40rem; padding-top: 1rem; color: var(--soft); font-size: 1.15rem }
 .real figure { padding-top: 2.4rem }
 .real figure img, .real figure video { width: 100%; height: auto; border-radius: 10px }
+@media (min-width: 52rem) { #videos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.6rem } #videos > :is(h2, .lead) { grid-column: 1 / -1 } }
 figcaption { color: var(--soft); font-size: .95rem; padding-top: .7rem }
 
 .traits { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1.1rem; padding-block: 0 }

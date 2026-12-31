@@ -21,6 +21,7 @@ d = sys.argv[1]; s = open(d + '/index.html').read()
 used = re.findall(r'(?:src|srcset|poster)="([^"]+)"|url\("([^"]+)"\)|<link rel="icon" href="([^"]+)"', s); used = {x for t in used for x in t if x and not re.fullmatch(r'video/[\w.-]+\.mp4', x)}   # (the workflow adds the videos)
 bad = [x for x in used if ':' in x or not os.path.isfile(d + '/' + x)]
 bad += [f for f in os.listdir(d + '/img') if 'img/' + f not in used and f != 'social.jpg'] + [x for x in ('img/social.jpg', 'fonts/OFL-NationalPark.txt', 'fonts/OFL-RedHat.txt') if not os.path.isfile(d + '/' + x)]
+bad += ['a conflict of a merge'] if re.search(r'^(<<<<<<<|=======$|>>>>>>>)', s, re.M) else []
 size = sum(os.path.getsize(d + '/img/' + f) for f in os.listdir(d + '/img'))
 sys.exit('missing, unused or from elsewhere: %s' % bad if bad else 'pictures: %d bytes, more than 6 MB' % size if size > 6e6 else 0)
 PY
