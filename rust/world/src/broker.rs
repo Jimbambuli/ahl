@@ -132,8 +132,6 @@ fn start(p: &Paths, all: &mut Preparation) -> Result<Child> {
     classes.push(&all.classes.1);
     c.arg(classes).args(["/system/bin", "ahl.D", "broker"]).arg(p.w.at.run.join("sock"));
 
-    // (of one that crashed: whether this one serves is told by it)
-    let _ = std::fs::remove_file(p.w.at.run.join("sock/shell.sock"));
     let create = |f: &Path| File::create(f).about(f.display());
     dup2(create(&p.v.join("marker"))?, &mut all.numbers.marker).about("the marker")?;
     let alive = create(&p.w.at.run.join("alive.lock"))?;
