@@ -249,8 +249,25 @@ AHL has no account, no telemetry and no advertising. Apps talk to their own serv
 
 ## Build it yourself
 
-The branch `main` changes daily. For a released version check out its tag, `v` and the version. You need Rust 1.85 or newer; `runtime/make-ahl check` names
-what is missing.
+AHL has two halves: the programs of the Linux side, small and quickly built, and the Android side, which is AOSP and large. For the first
+one you need nothing of the second but the finished archive of a release.
+
+**The Linux side alone:** about 2 minutes, 3 GB of disk space and no root rights but for the packages it needs. `runtime/make-ahl linux check`
+names them for your distribution.
+
+```
+git clone -b v2026.12.31-0003 https://github.com/Jimbambuli/ahl
+cd ahl
+export AHL_RELEASE=1
+runtime/make-ahl linux
+wget https://github.com/Jimbambuli/ahl/releases/download/v2026.12.31-0003/ahl-android-2026.12.31-0003-x86_64.tar.zst{,.sha256}
+PREFIX=$HOME/.local runtime/make-ahl install ahl-android-2026.12.31-0003-x86_64.tar.zst
+```
+
+How to make a package of it: [runtime/docs/packaging.md](runtime/docs/packaging.md#packages-of-a-distribution).
+
+**Everything, with Android:** about 2 hours the first time on a fast PC, 35 GB of downloads, 210 GB of disk space and at least 32 GB of memory.
+Later builds make only what has changed, often in a few minutes. `runtime/make-ahl check` names what is missing.
 
 ```
 git clone https://github.com/Jimbambuli/ahl
@@ -260,7 +277,8 @@ runtime/make-ahl build
 runtime/make-ahl package
 ```
 
-The first build takes about 2 hours on a fast PC, 35 GB of downloads and 210 GB of disk space. More: [runtime/docs/building.md](runtime/docs/building.md).
+More: [runtime/docs/building.md](runtime/docs/building.md). The branch `main` changes daily; for a released version check out its tag, `v` and
+the version. You need Rust 1.85 or newer.
 
 ## For developers
 
