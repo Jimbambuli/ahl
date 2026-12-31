@@ -46,11 +46,12 @@ The code is in `runtime/broker/src/ahl/`, its native part in `runtime/aosp/vendo
 
 ### A sandbox for each app
 
-Every installed app gets a sandbox of its own (`ahl sandbox`, `runtime/rust/sandbox/`): its own process numbers, its own view of the files and, without the INTERNET permission, no network.
+Every installed app gets a sandbox of its own (`ahl sandbox`, `runtime/rust/sandbox/`): its own process numbers, its own view of the files, and a network
+of its own that is empty. For an app with the INTERNET permission a program outside, `appnet`, makes the connections (see [The apps' network](#the-apps-network)); without it there are none.
 The data of other apps is not forbidden there but absent. In the sandbox runs AOSP's Zygote, the process that starts the app's others when ActivityManager asks for them.
 
-Every app starts the same way. First comes a sandbox that is no app's yet, with a Zygote that has loaded what every app needs. Then it is made the app's: its user id, its folders, its rights, and an app
-without the INTERNET permission loses the network. Only then does the app's code run. One such sandbox can be kept ready for the next app, which starts it faster (AHL Settings, Desktop integration).
+Every app starts the same way. First comes a sandbox that is no app's yet, with a Zygote that has loaded what every app needs. Then it is made the app's: its user id, its folders, its rights, and
+with the INTERNET permission the way to `appnet`. Only then does the app's code run. One such sandbox can be kept ready for the next app, which starts it faster (AHL Settings, Desktop integration).
 A sandbox that was an app's is never given to another.
 
 Packages that share a user id share a sandbox, and so do the packages of the Android system.
@@ -149,13 +150,29 @@ Recording goes the same way back.
   No kernel module and no device of its own is needed for that, so AHL also runs in a virtual machine, or on a server without a desktop (`ahl headless`).
 - **Other shared memory**: where Android expects `ashmem`, AOSP's libraries use a memfd.
 
+## The apps' network
+
+Each app has a network namespace of its own with nothing in it. When an app with the INTERNET permission asks the kernel for a socket of the internet, a system call filter hands the call to `appnet`
+(`runtime/rust/appnet/`), a program outside the app's sandbox. It makes the socket in the computer's network and connects it; what the app then sends and receives goes through the kernel alone.
+
+| An app reaches | |
+| --- | --- |
+| the internet, the local network (also multicast: Chromecast, printers), the desktop's VPN | yes |
+| its own servers and those of other apps at `localhost` | yes, as on a device |
+| a service of this computer on all its addresses | yes, at the computer's address in the network |
+| a service that this computer offers to itself alone (`127.0.0.1`, `::1`) | only if the user allows it: AHL Settings, the app's page |
+| abstract sockets of the desktop's programs, the list of the computer's connections | no |
+
+If an app was kept from a service, AHL Settings says so once and offers to allow it. Downloads through Android's DownloadManager count as the app's that asked for them.
+Landlock keeps an app from getting round `appnet`: for TCP from its version 4, for UDP from version 10. `ahl check` says what the kernel has.
+
 ## What keeps things apart
 
 | Between | What separates them |
 | --- | --- |
 | the world and your desktop | the outer sandbox: only what [runtime/README.md](../runtime/README.md) lists under "What AHL sees of the desktop"; D-Bus through a filter with a list of names |
 | a helper of a HAL and the rest | a sandbox of its own, no network, one service of the desktop |
-| two apps | separate namespaces for processes, files and, without INTERNET, the network; no capabilities, a filter for system calls, no further namespaces |
+| two apps | separate namespaces for processes, files and the network; no capabilities, a filter for system calls, no further namespaces |
 | an app and its isolated processes | seccomp and Landlock |
 | an app and the hardware | render servers, HALs and helpers in processes of their own |
 | what an app may ask of Android | Android's permissions, checked by AOSP's services |
@@ -166,7 +183,7 @@ What is **not** a wall, and must not be taken for one:
 - **SELinux.** The desktop's kernel does not have Android's policy. A few services, such as the service manager and keystore2, look things up in AOSP's policy themselves; the kernel enforces nothing of it.
 - **The sandbox of the Android system's own packages.** They share one, and MediaProvider and AHL Settings are among them.
 
-An app with the INTERNET permission uses the desktop's network directly. AHL is not a certified Android device: there is no Play Integrity and no Widevine.
+AHL is not a certified Android device: there is no Play Integrity and no Widevine.
 Found a hole? [SECURITY.md](../SECURITY.md).
 
 ## What is AOSP's, and why there are patches
