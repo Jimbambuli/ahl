@@ -19,6 +19,31 @@ virtual machine, no kernel module.
 |---|---|---|
 | ![Duolingo with a Spanish lesson](docs/img/duolingo.webp) | ![Shazam, ready to listen](docs/img/shazam.webp) | ![Snapseed with its welcome screen](docs/img/snapseed.webp) |
 
+<!-- more apps -->
+<details>
+<summary><b>More apps</b></summary>
+
+| Concepts | Railbound |
+|---|---|
+| ![Concepts with a drawing of a penguin, the sea and the sun](docs/img/concepts.webp) | ![Railbound with rails laid between a carriage and its train](docs/img/railbound.webp) |
+
+| Philips Hue | Real Drum |
+|---|---|
+| ![The demo of Philips Hue with a room in purple light](docs/img/hue.webp) | ![Real Drum with a drum kit from above](docs/img/real-drum.webp) |
+
+| WhatsApp | Subway Surfers | Lichess | KAMI 2 |
+|---|---|---|---|
+| ![WhatsApp with a chat of notes to yourself](docs/img/whatsapp.webp) | ![Subway Surfers with a runner between two trains](docs/img/subway-surfers.webp) | ![Lichess with a chess puzzle](docs/img/lichess.webp) | ![KAMI 2 with six puzzles of coloured paper](docs/img/kami-2.webp) |
+
+| Unblock Me |  |  |  |
+|---|---|---|---|
+| ![Unblock Me with its first puzzle](docs/img/unblock-me.webp) |  |  |  |
+
+All of them, and larger: [the gallery of the website](https://jimbambuli.github.io/ahl/#apps)
+
+</details>
+<!-- /more apps -->
+
 AHL runs the framework of the Android Open Source Project (version 17) itself, with a list of patches.
 
 ## Install
@@ -35,7 +60,7 @@ AHL runs the framework of the Android Open Source Project (version 17) itself, w
 | Alpine 3.24 | package | package |
 | Another recent one with glibc 2.39 or newer, or just to try it | [AppImage](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-x86_64.AppImage) | [AppImage](https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-aarch64.AppImage) |
 
-Open the line of your system for its steps. They are the same on a PC and on ARM.
+Open the line of your system for its steps. They are the same on a PC and on ARM, except for Arch Linux.
 
 <details>
 <summary><b>Debian 13, Ubuntu 24.04, Ubuntu 26.04</b></summary>
@@ -81,6 +106,12 @@ curl -sSf https://jimbambuli.github.io/ahl/ahl.asc | sudo pacman-key --add -
 sudo pacman-key --lsign-key e3c9f85d790483b65e6a921f13d2ca038cf2670c
 curl -sSf https://jimbambuli.github.io/ahl/arch/ahl.conf | sudo tee -a /etc/pacman.conf
 sudo pacman -Syu ahl
+```
+
+On Arch Linux ARM the third line is another one:
+
+```
+curl -sSf https://jimbambuli.github.io/ahl/arch/ahl-aarch64.conf | sudo tee -a /etc/pacman.conf
 ```
 
 Add a Vulkan driver for your graphics card and PipeWire yourself, if they are not there yet.
@@ -242,6 +273,6 @@ Settings, under About AHL.
 AHL grew out of [APK Starter](https://github.com/Jimbambuli/apk-starter). It is developed largely with AI assistance, directed and
 tested by its maintainer.
 
-Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds, Asphalt, Duolingo, Shazam, Snapseed
-and all other names are trademarks of their owners; their apps are shown as examples. AHL is not affiliated with Google or with the makers
-of the apps shown.
+Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds 2, Asphalt, Concepts, Duolingo, KAMI 2,
+Lichess, Philips Hue, Railbound, Real Drum, Shazam, Snapseed, Subway Surfers, Unblock Me, WhatsApp and all other names are trademarks of
+their owners; their apps are shown as examples. AHL is not affiliated with Google or with the makers of the apps shown.

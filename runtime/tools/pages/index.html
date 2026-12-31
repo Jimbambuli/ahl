@@ -150,7 +150,7 @@ figcaption { color: var(--soft); font-size: .95rem; padding-top: .7rem }
 .kinds { display: flex; flex-wrap: wrap; gap: .5rem; padding-top: 1.8rem }
 .kinds button { font: 700 1rem/1.2 var(--body); color: var(--ink); background: none; border: 2px solid var(--line); border-radius: 99px; padding: .5rem 1rem; cursor: pointer }
 .kinds button:hover { border-color: var(--link) }
-.kinds button[aria-pressed="true"] { background: var(--button); border-color: var(--button); color: var(--on-button) }
+.kinds button[aria-pressed="true"] { background: var(--link); border-color: var(--link); color: var(--paper) }
 /* rows of one height: each picture grows with its own proportion (--a, width by height) */
 .gallery { display: flex; flex-wrap: wrap; gap: 1.6rem 1.4rem; padding-top: 1.8rem }
 .gallery figure { flex: calc(var(--a) * 100) 1 calc(var(--a) * 19rem); min-width: 0; max-width: calc(var(--a) * 25rem) }
@@ -158,10 +158,18 @@ figcaption { color: var(--soft); font-size: .95rem; padding-top: .7rem }
 .gallery .pending > div { aspect-ratio: var(--a); border: 3px dashed #C0392B; border-radius: 5px; display: grid; place-content: center; text-align: center; padding: .5rem; font-weight: 700 }
 
 .install { background: var(--mint) }
-.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem; padding-top: 2.2rem }
-.way { background: var(--paper); border-radius: 28px; padding: 2rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-content: start; min-width: 0 }
+.pick { display: flex; flex-wrap: wrap; gap: .6rem 2.4rem; padding-top: 1.8rem }
+.pick .kinds { padding-top: 0 }
+.ways { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; padding-top: 1.4rem }
+.way { background: var(--paper); border-radius: 28px; padding: 1.6rem 2rem; min-width: 0 }
+.way summary h3 { display: inline-block; vertical-align: top }
+.way > * + *, .for > * + * { margin-top: 1rem }
+.way h4 { margin: 0; font-size: 1.0625rem }
+.way p { max-width: 46rem }
+.picked .way { padding: 2rem }
+.picked summary { list-style: none; pointer-events: none }
+.picked summary::-webkit-details-marker { display: none }
 .way h3 small { display: block; font: 400 1rem/1.5 var(--body); color: var(--soft); letter-spacing: 0 }
-.way .btn { justify-self: start }
 .cmd { display: flex; align-items: stretch; background: var(--night); color: var(--on-night); border-radius: 12px; min-width: 0 }
 .cmd pre { flex: 1; min-width: 0; overflow-x: auto; padding: .85rem 1rem; font: 400 .92rem/1.6 var(--mono) }
 .cmd pre:focus-visible { outline-color: var(--sun) }
@@ -169,8 +177,7 @@ figcaption { color: var(--soft); font-size: .95rem; padding-top: .7rem }
 .cmd button:hover { text-decoration: underline }
 .cmd button:focus-visible { outline-color: var(--sun); outline-offset: -4px }
 summary { cursor: pointer; font-weight: 700 }
-.way details p code, .ask code { overflow-wrap: anywhere }
-.way details > * + * { margin-top: .8rem }
+.way p code, .ask code { overflow-wrap: anywhere }
 .need { padding-top: 1.4rem; max-width: 46rem }
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem 2.4rem; padding-top: 3rem; counter-reset: s }
 .steps li { counter-increment: s; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .9rem }
@@ -197,7 +204,7 @@ footer :focus-visible { outline-color: var(--on-green) }
 @media (min-width: 641px) and (max-width: 1200px) { .intro { max-width: 51% } .intro p { font-size: 1.1rem } }
 @media (max-width: 900px) {
   .t-win, .t-dev, .t-box, .t-desk, .t-arm { grid-column: 1 / -1 }
-  .ways, .steps, .honest, .ask, .end { grid-template-columns: minmax(0, 1fr) }
+  .steps, .honest, .ask, .end { grid-template-columns: minmax(0, 1fr) }
   .eggs { justify-content: flex-start; gap: 1rem }
 }
 @media (max-width: 640px) {
@@ -265,7 +272,7 @@ footer :focus-visible { outline-color: var(--on-green) }
           <path fill="none" stroke="#B86E00" stroke-width="9" stroke-linecap="round" d="M218 328 Q256 348 294 328"/>
         </svg>
       </div>
-      <div class="win w-settings"><img src="img/settings.webp" width="1150" height="760" alt="The window of AHL Settings with a list of installed apps"></div>
+      <div class="win w-settings"><img src="img/settings.webp" width="1600" height="1106" alt="The window of AHL Settings with a list of installed apps"></div>
       <div class="win w-birds"><img src="img/angry-birds-2.webp" width="894" height="534" alt="The window of Angry Birds 2 with its first level"></div>
       <div class="win w-duo"><img src="img/duolingo.webp" width="560" height="900" alt="The window of Duolingo with a Spanish lesson"></div>
       <div class="win w-race"><img src="img/asphalt.webp" width="778" height="438" alt="The window of Asphalt during a race through a city at night"></div>
@@ -278,7 +285,7 @@ footer :focus-visible { outline-color: var(--on-green) }
 <main id="main">
   <section class="real wrap">
     <h2>Next to everything else you run</h2>
-    <p class="lead">AHL runs the framework of the Android Open Source Project (version 16) itself, with a list of patches. Every app you install gets its own entry in the menu and starts like any other program.</p>
+    <p class="lead">AHL runs the framework of the Android Open Source Project (version 17) itself, with a list of patches. Every app you install gets its own entry in the menu and starts like any other program.</p>
     <figure>
       <img src="img/desktop.webp" width="1600" height="1000" loading="lazy" alt="A KDE Plasma desktop with three windows: AHL Settings, SuperTuxKart and Puzzles, each with its own button in the taskbar">
       <figcaption>AHL Settings, SuperTuxKart and Puzzles on KDE Plasma.</figcaption>
@@ -315,41 +322,87 @@ footer :focus-visible { outline-color: var(--on-green) }
     <div class="kinds" id="kinds" role="group" aria-label="Show apps by kind"></div>
     <div class="gallery" id="gallery" role="region" aria-label="Screenshots of apps" tabindex="0">
       <figure class="shot" data-kind="games" style="--a: 1.776"><img src="img/asphalt.webp" width="778" height="438" loading="lazy" decoding="async" alt="Asphalt during a race through a city at night"><figcaption>Asphalt</figcaption></figure>
-      <figure class="shot tall pending" data-kind="games" style="--a: 0.553"><div>Placeholder<br>img/monument-valley-2.webp</div><figcaption>Monument Valley 2</figcaption></figure>
+      <figure class="shot tall" data-kind="everyday" style="--a: 0.530"><img src="img/whatsapp.webp" width="660" height="1246" loading="lazy" decoding="async" alt="WhatsApp with a chat of notes to yourself"><figcaption>WhatsApp</figcaption></figure>
+      <figure class="shot tall" data-kind="games" style="--a: 0.603"><img src="img/subway-surfers.webp" width="840" height="1393" loading="lazy" decoding="async" alt="Subway Surfers with a runner between two trains"><figcaption>Subway Surfers</figcaption></figure>
       <figure class="shot tall" data-kind="everyday" style="--a: 0.622"><img src="img/duolingo.webp" width="560" height="900" loading="lazy" decoding="async" alt="Duolingo with a Spanish lesson"><figcaption>Duolingo</figcaption></figure>
+      <figure class="shot" data-kind="create" style="--a: 1.524"><img src="img/concepts.webp" width="1600" height="1050" loading="lazy" decoding="async" alt="Concepts with a drawing of a penguin, the sea and the sun"><figcaption>Concepts</figcaption></figure>
+      <figure class="shot tall" data-kind="games" style="--a: 0.540"><img src="img/lichess.webp" width="690" height="1278" loading="lazy" decoding="async" alt="Lichess with a chess puzzle"><figcaption>Lichess</figcaption></figure>
+      <figure class="shot" data-kind="games" style="--a: 1.541"><img src="img/railbound.webp" width="1600" height="1038" loading="lazy" decoding="async" alt="Railbound with rails laid between a carriage and its train"><figcaption>Railbound</figcaption></figure>
       <figure class="shot tall" data-kind="create" style="--a: 0.542"><img src="img/snapseed.webp" width="412" height="760" loading="lazy" decoding="async" alt="Snapseed with its welcome screen"><figcaption>Snapseed</figcaption></figure>
-      <figure class="shot pending" data-kind="games" style="--a: 1.6"><div>Placeholder<br>img/ticket-to-ride.webp</div><figcaption>Ticket to Ride</figcaption></figure>
-      <figure class="shot tall pending" data-kind="games" style="--a: 0.553"><div>Placeholder<br>img/cut-the-rope.webp</div><figcaption>Cut the Rope Remastered</figcaption></figure>
-      <figure class="shot tall" data-kind="everyday" style="--a: 0.553"><img src="img/shazam.webp" width="420" height="760" loading="lazy" decoding="async" alt="Shazam, ready to listen"><figcaption>Shazam</figcaption></figure>
+      <figure class="shot" data-kind="everyday" style="--a: 1.400"><img src="img/hue.webp" width="1600" height="1143" loading="lazy" decoding="async" alt="The demo of Philips Hue with a room in purple light"><figcaption>Philips Hue</figcaption></figure>
+      <figure class="shot tall" data-kind="games" style="--a: 0.603"><img src="img/kami-2.webp" width="840" height="1393" loading="lazy" decoding="async" alt="KAMI 2 with six puzzles of coloured paper"><figcaption>KAMI 2</figcaption></figure>
       <figure class="shot" data-kind="games" style="--a: 1.674"><img src="img/angry-birds-2.webp" width="894" height="534" loading="lazy" decoding="async" alt="Angry Birds 2 with its first level"><figcaption>Angry Birds 2</figcaption></figure>
-      <figure class="shot tall pending" data-kind="everyday" style="--a: 0.553"><div>Placeholder<br>img/whatsapp.webp</div><figcaption>WhatsApp</figcaption></figure>
-      <figure class="shot pending" data-kind="create" style="--a: 1.6"><div>Placeholder<br>img/concepts.webp</div><figcaption>Concepts</figcaption></figure>
-      <figure class="shot tall pending" data-kind="games" style="--a: 0.553"><div>Placeholder<br>img/threes.webp</div><figcaption>Threes</figcaption></figure>
-      <figure class="shot tall pending" data-kind="everyday" style="--a: 0.553"><div>Placeholder<br>img/merlin-bird-id.webp</div><figcaption>Merlin Bird ID</figcaption></figure>
-      <figure class="shot pending" data-kind="games" style="--a: 1.6"><div>Placeholder<br>img/railbound.webp</div><figcaption>Railbound</figcaption></figure>
-      <figure class="shot tall pending" data-kind="games" style="--a: 0.553"><div>Placeholder<br>img/monument-valley.webp</div><figcaption>Monument Valley</figcaption></figure>
+      <figure class="shot tall" data-kind="everyday" style="--a: 0.540"><img src="img/shazam.webp" width="690" height="1278" loading="lazy" decoding="async" alt="Shazam, ready to listen"><figcaption>Shazam</figcaption></figure>
+      <figure class="shot" data-kind="create" style="--a: 1.541"><img src="img/real-drum.webp" width="1600" height="1038" loading="lazy" decoding="async" alt="Real Drum with a drum kit from above"><figcaption>Real Drum</figcaption></figure>
+      <figure class="shot tall" data-kind="games" style="--a: 0.603"><img src="img/unblock-me.webp" width="840" height="1393" loading="lazy" decoding="async" alt="Unblock Me with its first puzzle"><figcaption>Unblock Me</figcaption></figure>
     </div>
   </section>
 
   <section class="install" id="install">
     <div class="wrap">
       <h2>Install AHL</h2>
-      <p class="lead">Download the AppImage for your computer, allow it to run, and start it. Nothing else is installed.</p>
-      <div class="ways">
-        <div class="way">
-          <h3>PC <small>x86_64</small></h3>
-          <a class="btn" href="@RELEASE@/ahl-x86_64.AppImage">Download for PC</a>
-          <div class="cmd"><pre tabindex="0"><code>chmod +x ahl-x86_64.AppImage
-./ahl-x86_64.AppImage</code></pre></div>
-        </div>
-        <div class="way">
-          <h3>ARM <small>arm64, newer and much less tested</small></h3>
-          <a class="btn" href="@RELEASE@/ahl-aarch64.AppImage">Download for ARM</a>
-          <div class="cmd"><pre tabindex="0"><code>chmod +x ahl-aarch64.AppImage
-./ahl-aarch64.AppImage</code></pre></div>
-        </div>
+      <p class="lead">Pick your system. The packages bring AHL and all its updates with the system's own updates. The AppImage is one file for these systems (all but Alpine) and for others with glibc 2.39 or newer.</p>
+      <div class="pick" id="pick" hidden>
+        <div class="kinds" id="systems" role="group" aria-label="Your system"></div>
+        <div class="kinds" id="machines" role="group" aria-label="Your computer"></div>
       </div>
-      <p class="need">You need a Wayland desktop (tested with KDE Plasma and GNOME) and a graphics card with a Vulkan driver. It runs on Ubuntu 24.04, Debian 13, Fedora 40 or later and other systems with glibc 2.39 or newer and FUSE 3. On Ubuntu, AHL asks for your password once, to be allowed its sandboxes. All files and their checksums are at the <a href="https://github.com/Jimbambuli/ahl/releases">releases</a>.</p>
+      <div class="ways" id="ways">
+        <details class="way" data-system="debian" data-label="Debian, Ubuntu"><summary><h3>Debian 13, Ubuntu 24.04, Ubuntu 26.04 <small>PC and ARM, a package that is updated with the system</small></h3></summary>
+          <div class="cmd"><pre tabindex="0"><code>sudo wget -P /etc/apt/sources.list.d "https://jimbambuli.github.io/ahl/apt/$(. /etc/os-release; echo $ID$VERSION_ID)/ahl.sources"
+sudo apt update
+sudo apt install ahl</code></pre></div>
+        </details>
+        <details class="way" data-system="fedora" data-label="Fedora"><summary><h3>Fedora 45 <small>PC and ARM, a package that is updated with the system</small></h3></summary>
+          <div class="cmd"><pre tabindex="0"><code>sudo curl -sSfo /etc/pki/rpm-gpg/RPM-GPG-KEY-ahl https://jimbambuli.github.io/ahl/ahl.asc
+sudo dnf config-manager addrepo --from-repofile=https://jimbambuli.github.io/ahl/rpm/fedora/ahl.repo
+sudo dnf install ahl</code></pre></div>
+          <p>dnf shows the key once and asks. It is <code>E3C9 F85D 7904 83B6 5E6A 921F 13D2 CA03 8CF2 670C</code>.</p>
+        </details>
+        <details class="way" data-system="opensuse" data-label="openSUSE"><summary><h3>openSUSE Tumbleweed <small>PC and ARM, a package that is updated with the system</small></h3></summary>
+          <div class="cmd"><pre tabindex="0"><code>sudo curl -sSfo /etc/pki/rpm-gpg/RPM-GPG-KEY-ahl --create-dirs https://jimbambuli.github.io/ahl/ahl.asc
+sudo rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-ahl
+sudo zypper addrepo --refresh https://jimbambuli.github.io/ahl/rpm/tumbleweed/ahl.repo
+sudo zypper install ahl</code></pre></div>
+        </details>
+        <details class="way" data-system="arch" data-label="Arch"><summary><h3>Arch Linux <small>PC and ARM, a package that is updated with the system</small></h3></summary>
+          <div class="for" data-machine="pc">
+            <h4>PC (x86_64)</h4>
+            <div class="cmd"><pre tabindex="0"><code>curl -sSf https://jimbambuli.github.io/ahl/ahl.asc | sudo pacman-key --add -
+sudo pacman-key --lsign-key e3c9f85d790483b65e6a921f13d2ca038cf2670c
+curl -sSf https://jimbambuli.github.io/ahl/arch/ahl.conf | sudo tee -a /etc/pacman.conf
+sudo pacman -Syu ahl</code></pre></div>
+          </div>
+          <div class="for" data-machine="arm">
+            <h4>ARM (arm64), Arch Linux ARM</h4>
+            <div class="cmd"><pre tabindex="0"><code>curl -sSf https://jimbambuli.github.io/ahl/ahl.asc | sudo pacman-key --add -
+sudo pacman-key --lsign-key e3c9f85d790483b65e6a921f13d2ca038cf2670c
+curl -sSf https://jimbambuli.github.io/ahl/arch/ahl-aarch64.conf | sudo tee -a /etc/pacman.conf
+sudo pacman -Syu ahl</code></pre></div>
+          </div>
+          <p>Add a Vulkan driver for your graphics card and PipeWire yourself, if they are not there yet.</p>
+        </details>
+        <details class="way" data-system="alpine" data-label="Alpine"><summary><h3>Alpine 3.24 <small>PC and ARM, a package that is updated with the system</small></h3></summary>
+          <div class="cmd"><pre tabindex="0"><code>doas wget -P /etc/apk/keys https://jimbambuli.github.io/ahl/apk/ahl.rsa.pub
+echo "v3 https://jimbambuli.github.io/ahl/apk/alpine$(. /etc/os-release; echo ${VERSION_ID%.*})" | doas tee -a /etc/apk/repositories
+doas apk add -U ahl</code></pre></div>
+          <p>Add a Vulkan driver for your graphics card and PipeWire yourself, if they are not there yet.</p>
+        </details>
+        <details class="way" data-system="other" data-label="Another system"><summary><h3>Another system: the AppImage <small>one file for recent systems with glibc 2.39 or newer, or just to try AHL</small></h3></summary>
+          <p>Download it and allow it to run in the file manager (Properties), then double-click it. Or in a terminal:</p>
+          <div class="for" data-machine="pc"><h4>PC (x86_64)</h4>
+            <a class="btn" href="@RELEASE@/ahl-x86_64.AppImage">Download for PC</a>
+            <div class="cmd"><pre tabindex="0"><code>chmod +x ahl-x86_64.AppImage
+./ahl-x86_64.AppImage</code></pre></div>
+          </div>
+          <div class="for" data-machine="arm"><h4>ARM (arm64), newer and much less tested</h4>
+            <a class="btn" href="@RELEASE@/ahl-aarch64.AppImage">Download for ARM</a>
+            <div class="cmd"><pre tabindex="0"><code>chmod +x ahl-aarch64.AppImage
+./ahl-aarch64.AppImage</code></pre></div>
+          </div>
+          <p>It needs glibc 2.39 or newer and FUSE 3. On Ubuntu, AHL asks once for your password: Ubuntu lets only programs with a profile make sandboxes. Updates come through AHL Settings, <strong>Updates</strong>: only what changed is downloaded.</p>
+        </details>
+      </div>
+      <p class="need">You need a Wayland desktop (tested with KDE Plasma and GNOME) and a graphics card with a Vulkan driver. The README lists <a href="https://github.com/Jimbambuli/ahl#what-your-system-has-to-have">what your system has to have</a>, and <code>ahl check</code> goes through that list. From the AppImage to a package: end AHL, install the package and delete the AppImage. Your apps and their data stay. All files and their checksums are at the <a href="https://github.com/Jimbambuli/ahl/releases">releases</a>.</p>
       <ol class="steps">
         <li><p>Start <strong>AHL</strong> from the menu. AHL Settings opens.</p></li>
         <li><p>Under <strong>First steps</strong>, set up <strong>Aurora Store</strong>, or open an APK file with AHL.</p></li>
@@ -373,7 +426,7 @@ footer :focus-visible { outline-color: var(--on-green) }
       <li>32-bit apps</li>
       <li>Phone calls, mobile data and VPN apps</li>
       <li>Game Mode on the Steam Deck</li>
-      <li>NVIDIA graphics are untested. If you have a card, please tell us how it goes.</li>
+      <li>NVIDIA graphics are untested. If you have a card, please tell me how it goes.</li>
     </ul></div>
   </section>
 
@@ -397,8 +450,7 @@ footer :focus-visible { outline-color: var(--on-green) }
       <div><h2>How it is made</h2><p>AHL grew out of <a href="https://github.com/Jimbambuli/apk-starter">APK Starter</a>. It is developed largely with AI assistance, directed and tested by its maintainer.</p></div>
     </div>
     <div class="legal">
-      <p>Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds, Asphalt, Duolingo, Shazam, Snapseed,
-        <span class="pending">Concepts, Cut the Rope, Merlin Bird ID, Monument Valley, Railbound, Threes, Ticket to Ride, WhatsApp,</span>
+      <p>Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds 2, Asphalt, Concepts, Duolingo, KAMI 2, Lichess, Philips Hue, Railbound, Real Drum, Shazam, Snapseed, Subway Surfers, Unblock Me, WhatsApp
         and all other names are trademarks of their owners.</p>
       <p>The apps are shown as examples. AHL is not affiliated with Google or with the makers of the apps shown.</p>
     </div>
@@ -418,6 +470,31 @@ document.querySelectorAll('.cmd').forEach(function (box) {
   };
   box.append(b);
 });
+// one system, one set of steps; without this script every system is a line to open
+(function () {
+  var ways = [].slice.call(document.querySelectorAll('.way')), parts = [].slice.call(document.querySelectorAll('.for')), agent = navigator.userAgent, now = {};
+  function buttons(bar, list, pick) {
+    list.forEach(function (x) {
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = x[1]; b.dataset.key = x[0];
+      b.onclick = function () { pick(x[0]) }; bar.append(b);
+    });
+  }
+  function show(system, machine) {
+    now = { system: system, machine: machine };
+    ways.forEach(function (w) { w.hidden = w.dataset.system !== system; w.open = !w.hidden });
+    parts.forEach(function (f) { f.hidden = f.dataset.machine !== machine && !!f.parentNode.querySelector('[data-machine=' + machine + ']') });   // the same steps for both: always there
+    [['systems', system], ['machines', machine]].forEach(function (x) {
+      [].forEach.call(document.getElementById(x[0]).children, function (b) { b.setAttribute('aria-pressed', b.dataset.key === x[1]) });
+    });
+  }
+  buttons(document.getElementById('systems'), ways.map(function (w) { return [w.dataset.system, w.dataset.label] }), function (k) { show(k, now.machine) });
+  buttons(document.getElementById('machines'), [['pc', 'PC'], ['arm', 'ARM']], function (k) { show(now.system, k) });
+  // the heading stays, but there is nothing left to open or close
+  ways.forEach(function (w) { var t = w.querySelector('summary'); t.tabIndex = -1; t.onclick = function (e) { e.preventDefault() } });
+  document.getElementById('ways').classList.add('picked'); document.getElementById('pick').hidden = false;
+  // only what a browser says for sure: Firefox of Ubuntu and Fedora name their system, Linux on ARM its machine
+  show(/Ubuntu|Debian/.test(agent) ? 'debian' : /Fedora/.test(agent) ? 'fedora' : 'other', /Linux (aarch64|arm64)/.test(agent) ? 'arm' : 'pc');
+})();
 // the gallery by kind; only kinds that are there get a button
 (function () {
   var shots = [].slice.call(document.querySelectorAll('.shot')), bar = document.getElementById('kinds'), all = { all: 'All', games: 'Games', create: 'Create', everyday: 'Everyday' };
