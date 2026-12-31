@@ -11,7 +11,7 @@ use base::layout::Layout;
 use base::{env, wait, About, Failed, Result};
 use rustix::fs::{mknodat, FileType, Mode, CWD};
 use rustix::process::{getppid, pidfd_open, PidfdFlags};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::Read;
 use std::os::fd::{AsFd, BorrowedFd};
@@ -345,15 +345,25 @@ impl Checks<'_> {
             let text = "There is no Wayland session here. Log in to a Wayland session of your desktop; AHL has no windows under X11.";
             return Some(case(Missing, "none", "", text));
         };
-        let has: BTreeSet<&str> = has.lines().filter_map(|l| l.strip_prefix("global ")).collect();
-        let without = |all: &[&'static str]| all.iter().filter(|p| !has.contains(**p)).copied().collect::<Vec<_>>().join(" ");
-        let (no, less) = (without(&NEEDED[..if known.processor { 5 } else { 6 }]), without(&USED));
+        let has: BTreeMap<&str, u32> = has
+            .lines()
+            .filter_map(|l| l.strip_prefix("global "))
+            .map(|l| l.split_once(' ').map_or((l, 0), |(name, v)| (name, v.parse().unwrap_or(0))))
+            .collect();
+        let without = |all: &[&'static str]| all.iter().filter(|p| !has.contains_key(**p)).copied().collect::<Vec<_>>();
+        let no = without(&NEEDED[..if known.processor { 5 } else { 6 }]).join(" ");
+        let mut less: Vec<&str> = without(&USED);
+        // xdg_toplevel.state.suspended (Pause hidden apps) was added in xdg_wm_base version 6.
+        if has.get("xdg_wm_base").is_some_and(|&v| (1..6).contains(&v)) {
+            less.push("xdg_wm_base v6");
+        }
+        let less = less.join(" ");
         Some(if !no.is_empty() {
             let text = format!("The desktop's compositor is too old for AHL, it lacks {no}. Update the desktop.");
             case(Missing, "lacks", no, text)
         } else if !less.is_empty() {
             let text = format!(
-                "Windows work, but the compositor lacks {less}: some of keyboard input methods, mouse capture, drag and drop or focus do not work. A newer desktop may help."
+                "Windows work, but the compositor lacks {less}: some of keyboard input methods, mouse capture, drag and drop, focus or pausing hidden apps do not work. A newer desktop may help."
             );
             case(Limited, "less", less, text)
         } else {

@@ -2,7 +2,7 @@
 //!   kernel    "userfaultfd yes|no", as ART's garbage collector uses it (user faults only), and "landlock ABI" (0: none)
 //!   vulkan    "gpu NAME (DRIVER), Vulkan X.Y" or "cpu NAME" for each device the machine's loader finds
 //!   devices   "device PATH" for each file below /dev that the drivers of the graphics cards have open once a card is in use
-//!   wayland   "global NAME" for each global of the compositor; exit status 1 without one
+//!   wayland   "global NAME VERSION" for each global of the compositor; exit status 1 without one
 //! One subject a call: a driver that crashes or hangs takes only its own answer along.
 
 mod kernel;
@@ -39,8 +39,8 @@ struct Globals(String);
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Globals {
     fn event(told: &mut Self, _: &wl_registry::WlRegistry, e: wl_registry::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let wl_registry::Event::Global { interface, .. } = e {
-            let _ = writeln!(told.0, "global {interface}");
+        if let wl_registry::Event::Global { interface, version, .. } = e {
+            let _ = writeln!(told.0, "global {interface} {version}");
         }
     }
 }
