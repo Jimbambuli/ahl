@@ -65,6 +65,7 @@
 #include "UinputNodes.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -101,6 +102,10 @@ constexpr int32_t kSeatTouch = 4, kSeatCaptureEnd = 5;
 // ... the desktop's window a device's pointer is on from here on (type kSeatWindow, code the device, value the task id or minus
 // the layer id of a window of no task): the dispatcher gives its events to that window's only (frameworks/native the-windows-a-host-shows-tasks-in)
 constexpr int32_t kSeatWindow = 6;
+// ... the seat's locked modifiers (type kSeatLocks, value wl_keyboard.modifiers' mods_locked): Num Lock and Caps Lock are the desktop's
+constexpr int32_t kSeatLocks = 7;
+// The scan codes of this source's own presses of Num Lock and Caps Lock: no keymap moves them, no key of a seat has them
+constexpr int32_t kNumLockKey = KEY_MAX - 1, kCapsLockKey = KEY_MAX - 2;
 constexpr int32_t kXkbV1 = 1;   // WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1
 // The name the keyboard's key character map is loaded under (KeyCharacterMap::getLoadFileName, in the InputDevice of every
 // process): this prefix and the desktop's name of the layout. KeyboardLayoutManager takes a keyboard of such a map as set up,
@@ -296,6 +301,11 @@ public:
         const KeyMap* map = keyMap(id);
         if (map == nullptr || !map->haveKeyLayout()) return std::nullopt;
         MappedKey key{.keyCode = 0, .originalKeyCode = KeyCode::UNKNOWN, .metaState = metaState, .flags = {}};
+        if (id == kKeyboard && (scanCode == kNumLockKey || scanCode == kCapsLockKey)) {
+            key.keyCode = scanCode == kNumLockKey ? AKEYCODE_NUM_LOCK : AKEYCODE_CAPS_LOCK;
+            key.originalKeyCode = static_cast<KeyCode>(key.keyCode);
+            return key;
+        }
         const std::shared_ptr<KeyCharacterMap> kcm = getKeyCharacterMap(id);
         if ((kcm == nullptr || kcm->mapKey(scanCode, usageCode, &key.keyCode) != OK) &&
             map->keyLayoutMap->mapKey(scanCode, usageCode, &key.keyCode, &key.flags) != OK) {
@@ -374,6 +384,10 @@ public:
                 }
                 if (w[i].device == kSeat && w[i].type == kSeatKeymap) keymap(events, w[i], std::move(received));
                 if (w[i].device == kSeat && w[i].type == kSeatLayout) layout(events, w[i].value);
+                if (w[i].device == kSeat && w[i].type == kSeatLocks) {
+                    mLocked = static_cast<xkb_mod_mask_t>(w[i].value);
+                    locks(events);
+                }
                 if (w[i].device == kSeat && w[i].type == kSeatTouch) touchScreen(events, w[i].value != 0, w[i].when);
                 if (w[i].device == kSeat && w[i].type == kSeatCaptureEnd) captureEnd();
                 if (w[i].device == kSeat && w[i].type == kSeatWindow) mWindow[w[i].code] = w[i].value;
@@ -489,9 +503,14 @@ public:
         const KeyMap* map = keyMap(id);
         return map != nullptr && map->haveKeyLayout() && !map->keyLayoutMap->findScanCodesForKey(keyCode).empty();
     }
-    bool hasLed(RawDeviceId id, int32_t led) const override { return evdev(id) && mEvdev->hasLed(id - kEvdev, led); }
+    // the keyboard's lights tell this source which locks Android has on (the reader's thread or its lock)
+    bool hasLed(RawDeviceId id, int32_t led) const override {
+        return evdev(id) ? mEvdev->hasLed(id - kEvdev, led) : id == kKeyboard && (led == ALED_NUM_LOCK || led == ALED_CAPS_LOCK);
+    }
     void setLedState(RawDeviceId id, int32_t led, bool on) override {
         if (evdev(id)) mEvdev->setLedState(id - kEvdev, led, on);
+        if (id == kKeyboard && led == ALED_NUM_LOCK) mNumLockOn = on;
+        if (id == kKeyboard && led == ALED_CAPS_LOCK) mCapsLockOn = on;
     }
     void getVirtualKeyDefinitions(RawDeviceId id, std::vector<VirtualKeyDefinition>& outVirtualKeys) const override {
         if (evdev(id)) mEvdev->getVirtualKeyDefinitions(id - kEvdev, outVirtualKeys);
@@ -720,6 +739,28 @@ private:
         if (mKeymap != nullptr && mGroup >= xkb_keymap_num_layouts(mKeymap)) mGroup = 0;
         if (mKeymap != nullptr) keyboardAnew(events, systemTime(SYSTEM_TIME_MONOTONIC));
     }
+    // Android's Num Lock and Caps Lock as the desktop's: a press of the lock's key where they differ, as Android's reader has no
+    // other way to set Num Lock. Not while the user holds that key: Android toggles at its release, and the desktop tells its
+    // modifiers again after it.
+    void locks(std::vector<RawEvent>& events) {
+        if (mKeymap == nullptr) return;
+        const nsecs_t when = systemTime(SYSTEM_TIME_MONOTONIC);
+        const auto follow = [&](const char* mod, int32_t users, int32_t own, bool on) {
+            const bool wanted = (mLocked & modMask(mod)) != 0;
+            {
+                std::scoped_lock l(mLock);
+                if (wanted == on || mDown.count(users)) return;
+            }
+            for (int32_t value : {1, 0}) {
+                events.push_back({.when = when, .readTime = when, .deviceId = kKeyboard, .type = EV_KEY, .code = own, .value = value});
+                events.push_back({.when = when, .readTime = when, .deviceId = kKeyboard, .type = EV_SYN, .code = SYN_REPORT});
+            }
+            LOG(INFO) << "event hub source: " << (own == kNumLockKey ? "Num" : "Caps") << " Lock " << (wanted ? "on" : "off")
+                      << ", as the desktop's";
+        };
+        follow(XKB_MOD_NAME_NUM, KEY_NUMLOCK, kNumLockKey, mNumLockOn);
+        follow(XKB_MOD_NAME_CAPS, KEY_CAPSLOCK, kCapsLockKey, mCapsLockOn);
+    }
     // The keyboard with the character map of the keymap's layout in use: as a device whose character map changed it goes and
     // comes again in one read (the reader tells the devices' change once: a keyboard all along, the configuration stays; the
     // new device's map is what KeyCharacterMap.load and KeyEvent's characters of every process take)
@@ -929,6 +970,8 @@ private:
     xkb_context* mXkb = nullptr;
     xkb_keymap* mKeymap = nullptr;
     uint32_t mGroup = 0;
+    xkb_mod_mask_t mLocked = 0;   // the desktop's locked modifiers
+    std::atomic<bool> mNumLockOn = false, mCapsLockOn = false;   // Android's
     std::shared_ptr<KeyCharacterMap> mDesktopMap;   // (mLock)
     mutable std::mutex mLock;
     std::set<int32_t> mDown;   // scan codes of keys held
