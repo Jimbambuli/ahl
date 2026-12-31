@@ -178,21 +178,16 @@ figcaption { color: var(--soft); font-size: .95rem; padding-top: .7rem }
 .cmd button:hover { text-decoration: underline }
 .cmd button:focus-visible { outline-color: var(--sun); outline-offset: -4px }
 summary { cursor: pointer; font-weight: 700 }
-.way p code, .ask code { overflow-wrap: anywhere }
+.way p code { overflow-wrap: anywhere }
 .need { padding-top: 1.4rem; max-width: 46rem }
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem 2.4rem; padding-top: 3rem; counter-reset: s }
 .steps li { counter-increment: s; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .9rem }
 .steps li::before { content: counter(s); font: 700 2.6rem/1 var(--display); color: var(--link) }
 
-.honest { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3rem 4rem }
-.honest ul { padding-top: 1.4rem }
+.honest { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 2rem 4rem }
 .honest li { padding-block: .85rem; border-top: 1px solid var(--line) }
 .honest h2 { font-size: clamp(1.9rem, 3.2vw, 2.6rem) }
 
-.ask { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 2rem 4rem; padding-top: 0 }
-.ask details { border-top: 1px solid var(--line) }
-.ask summary { font: 700 1.25rem/1.35 var(--display); padding-block: .95rem }
-.ask details p { padding-bottom: 1.2rem; max-width: 42rem; color: var(--soft) }
 
 footer { background: var(--green); color: var(--on-green); padding-block: clamp(3rem, 6vw, 5rem) 2.5rem }
 footer a { color: inherit }
@@ -205,7 +200,7 @@ footer :focus-visible { outline-color: var(--on-green) }
 @media (min-width: 641px) and (max-width: 1200px) { .intro { max-width: 51% } .intro p { font-size: 1.1rem } }
 @media (max-width: 900px) {
   .t-win, .t-dev, .t-box, .t-desk, .t-arm { grid-column: 1 / -1 }
-  .steps, .honest, .ask, .end { grid-template-columns: minmax(0, 1fr) }
+  .steps, .honest, .end { grid-template-columns: minmax(0, 1fr) }
   .eggs { justify-content: flex-start; gap: 1rem }
 }
 @media (max-width: 640px) {
@@ -286,7 +281,7 @@ footer :focus-visible { outline-color: var(--on-green) }
 <main id="main">
   <section class="real wrap">
     <h2>Next to everything else you run</h2>
-    <p class="lead">AHL runs the framework of the Android Open Source Project (version 17) itself, with a list of patches. Every app you install gets its own entry in the menu and starts like any other program.</p>
+    <p class="lead">Every app gets its own entry in the menu and starts like any other program. Inside is Android 17.</p>
     <figure>
       <picture><source media="(prefers-color-scheme: dark)" srcset="img/desktop-dark.webp"><img src="img/desktop.webp" width="2000" height="1250" loading="lazy" alt="A KDE Plasma desktop with three windows: AHL Settings, Asphalt Legends and Candy Crush Saga, each with its own button in the taskbar"></picture>
       <figcaption>AHL Settings, Asphalt Legends and Candy Crush Saga on KDE Plasma.</figcaption>
@@ -295,36 +290,36 @@ footer :focus-visible { outline-color: var(--on-green) }
 
   <section class="real wrap" id="videos">
     <h2>See it move</h2>
-    <p class="lead">Recorded in AHL on KDE Plasma at its real speed, without sound.</p>
+    <p class="lead">Recorded at real speed.</p>
     <figure>
       <video controls muted playsinline preload="none" width="1920" height="1080" poster="img/video-asphalt.webp" aria-label="A race in Asphalt Legends, first in a window, then fullscreen">
         <source src="video/asphalt.mp4" type="video/mp4">
       </video>
-      <figcaption>Asphalt Legends in a window, then fullscreen with F11.</figcaption>
+      <figcaption>Asphalt Legends, in a window and fullscreen</figcaption>
     </figure>
     <figure>
       <video controls muted playsinline preload="none" width="1920" height="1080" poster="img/video-supertuxkart.webp" aria-label="A lap in SuperTuxKart in a window, beside it the performance page of AHL Settings">
         <source src="video/supertuxkart.mp4" type="video/mp4">
       </video>
-      <figcaption>The performance test of <a href="https://supertuxkart.net/">SuperTuxKart</a>, a free game, at its highest graphics level on a Radeon RX 7900 XT: about 340 frames a second. The desktop shows 60 of them.</figcaption>
+      <figcaption><a href="https://supertuxkart.net/">SuperTuxKart</a> on a Radeon RX 7900 XT: about 340 frames a second</figcaption>
     </figure>
     <figure>
       <video controls muted playsinline preload="none" width="1920" height="1080" poster="img/video-two-apps.webp" aria-label="Railbound and KAMI 2 side by side; one window is moved, the other one made larger">
         <source src="video/two-apps.mp4" type="video/mp4">
       </video>
-      <figcaption>Railbound and KAMI 2 side by side: move one window, make the other one larger, play on in both.</figcaption>
+      <figcaption>Two apps side by side</figcaption>
     </figure>
     <figure>
       <video controls muted playsinline preload="none" width="1920" height="1080" poster="img/video-menu-pip.webp" aria-label="Just Player is started from the menu; its film goes on in a small window while text is typed in KWrite">
         <source src="video/menu-pip.mp4" type="video/mp4">
       </video>
-      <figcaption>Just Player from the menu, then picture-in-picture above KWrite. The film is <a href="https://commons.wikimedia.org/wiki/File:Caminandes_3_-_Llamigos_-_Blender_Animated_Short.webm">Caminandes 3: Llamigos</a> by the Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</figcaption>
+      <figcaption>Picture-in-picture. Film: <a href="https://commons.wikimedia.org/wiki/File:Caminandes_3_-_Llamigos_-_Blender_Animated_Short.webm">Caminandes 3</a>, Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></figcaption>
     </figure>
   </section>
 
   <section class="wrap traits" aria-label="What AHL does">
     <article class="trait t-win">
-      <div><h3>Your desktop's title bar</h3><p>Move and resize an app like any other window. Fullscreen and picture-in-picture work too.</p></div>
+      <div><h3>Your desktop's title bar</h3><p>Move, resize, fullscreen, picture-in-picture.</p></div>
       <div class="art"><img src="img/title-bar.webp" width="690" height="585" loading="lazy" alt="The upper part of the Candy Crush Saga window, with the title bar of KDE Plasma"></div>
     </article>
     <article class="trait t-dev">
@@ -333,7 +328,7 @@ footer :focus-visible { outline-color: var(--on-green) }
       <ul><li>Cameras</li><li>Bluetooth</li><li>Game controllers</li><li>Touch screens</li><li>USB devices</li><li>Location</li><li>Fingerprint readers</li><li>Sound</li></ul>
     </article>
     <article class="trait t-box">
-      <h3>A shell for every app</h3><p>Each app runs in a sandbox of its own, and AHL Settings lets you choose what it gets.</p>
+      <h3>A shell for every app</h3><p>A sandbox of its own, and you choose what it gets.</p>
       <div class="art eggs" aria-hidden="true"><span><img src="img/icon-ankidroid.webp" alt=""></span><span><img src="img/icon-antennapod.webp" alt=""></span><span><img src="img/icon-organic-maps.webp" alt=""></span><span><img src="img/icon-markor.webp" alt=""></span></div>
     </article>
     <article class="trait t-desk">
@@ -341,14 +336,14 @@ footer :focus-visible { outline-color: var(--on-green) }
       <div class="art"><img src="img/taskbar.webp" width="220" height="46" loading="lazy" alt="A taskbar with buttons for Asphalt Legends, AHL Settings and Candy Crush Saga"></div>
     </article>
     <article class="trait t-arm">
-      <h3>ARM apps on a PC</h3><p>Apps with only 64-bit ARM code run through Digitalis, a translator based on Berberis of the Android Open Source Project.</p>
+      <h3>ARM apps on a PC</h3><p>64-bit ARM apps run too, translated on the fly.</p>
       <div class="art arch"><span>arm64</span><svg viewBox="0 -4 100 34" preserveAspectRatio="none" role="img" aria-label="translated to"><path d="M2 13 C18 -8 32 34 50 13 S82 -8 98 13" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg><span>x86_64</span></div>
     </article>
   </section>
 
   <section class="wrap" id="apps">
     <h2>Running in AHL</h2>
-    <p class="lead">Get apps with Aurora Store, without a Google account if you like, or open an APK file.</p>
+    <p class="lead">From Aurora Store, without a Google account if you like, or from an APK file.</p>
     <div class="kinds" id="kinds" role="group" aria-label="Show apps by kind"></div>
     <div class="gallery" id="gallery" role="region" aria-label="Screenshots of apps" tabindex="0">
       <figure class="shot" data-kind="games" style="--a: 1.541"><img src="img/asphalt.webp" width="1600" height="1038" loading="lazy" decoding="async" alt="Asphalt Legends with a green sports car on a road through a city at dusk"><figcaption>Asphalt Legends</figcaption></figure>
@@ -377,7 +372,7 @@ footer :focus-visible { outline-color: var(--on-green) }
   <section class="install" id="install">
     <div class="wrap">
       <h2>Install AHL</h2>
-      <p class="lead">Pick your system. The packages bring AHL and all its updates with the system's own updates. The AppImage is one file for these systems (all but Alpine) and for others with glibc 2.39 or newer.</p>
+      <p class="lead">Pick your system. Updates come with it.</p>
       <div class="pick" id="pick" hidden>
         <div class="kinds" id="systems" role="group" aria-label="Your system"></div>
         <div class="kinds" id="machines" role="group" aria-label="Your computer"></div>
@@ -424,7 +419,7 @@ doas apk add -U ahl</code></pre></div>
           <p>Add a Vulkan driver for your graphics card and PipeWire yourself, if they are not there yet.</p>
         </details>
         <details class="way" data-system="other" data-label="Another system"><summary><h3>Another system: the AppImage <small>one file for recent systems with glibc 2.39 or newer, or just to try AHL</small></h3></summary>
-          <p>Download it and allow it to run in the file manager (Properties), then double-click it. Or in a terminal:</p>
+          <p>Download it, allow it to run, start it.</p>
           <div class="for" data-machine="pc"><h4>PC (x86_64)</h4>
             <a class="btn" href="@RELEASE@/ahl-x86_64.AppImage">Download for PC</a>
             <div class="cmd"><pre tabindex="0"><code>chmod +x ahl-x86_64.AppImage
@@ -435,10 +430,10 @@ doas apk add -U ahl</code></pre></div>
             <div class="cmd"><pre tabindex="0"><code>chmod +x ahl-aarch64.AppImage
 ./ahl-aarch64.AppImage</code></pre></div>
           </div>
-          <p>It needs glibc 2.39 or newer and FUSE 3. On Ubuntu, AHL asks once for your password: Ubuntu lets only programs with a profile make sandboxes. Updates come through AHL Settings, <strong>Updates</strong>: only what changed is downloaded.</p>
+          <p>On Ubuntu, AHL asks once for your password, to be allowed its sandboxes.</p>
         </details>
       </div>
-      <p class="need">You need a Wayland desktop (tested with KDE Plasma and GNOME) and a graphics card with a Vulkan driver. The README lists <a href="https://github.com/Jimbambuli/ahl#what-your-system-has-to-have">what your system has to have</a>, and <code>ahl check</code> goes through that list. From the AppImage to a package: end AHL, install the package and delete the AppImage. Your apps and their data stay. All files and their checksums are at the <a href="https://github.com/Jimbambuli/ahl/releases">releases</a>.</p>
+      <p class="need">You need a Wayland desktop and a graphics card with a Vulkan driver. <a href="https://github.com/Jimbambuli/ahl/blob/main/docs/requirements.md">All requirements</a></p>
       <ol class="steps">
         <li><p>Start <strong>AHL</strong> from the menu. AHL Settings opens.</p></li>
         <li><p>Under <strong>First steps</strong>, set up <strong>Aurora Store</strong>, or open an APK file with AHL.</p></li>
@@ -448,42 +443,23 @@ doas apk add -U ahl</code></pre></div>
   </section>
 
   <section class="wrap honest" id="limits">
-    <div><h2>What works</h2><ul>
-      <li>Resizable windows, fullscreen and picture-in-picture</li>
-      <li>Playback, recording and hardware video decoding</li>
-      <li>Cameras, Bluetooth, game controllers and touch screens</li>
-      <li>USB devices, location and fingerprint readers</li>
-      <li>Apps with only 64-bit ARM code on a PC</li>
-      <li>Graphics tested on AMD, Intel (UHD 630) and, more briefly, Qualcomm Adreno 640</li>
-    </ul></div>
-    <div><h2>What does not</h2><ul>
-      <li>Apps that insist on Play Integrity, as many banking and payment apps do</li>
-      <li>Apps that insist on Widevine, as many streaming apps do</li>
+    <h2>What does not work</h2>
+    <div><ul>
+      <li>Apps that insist on Play Integrity or Widevine: many for banking, payment and streaming</li>
       <li>32-bit apps</li>
       <li>Phone calls, mobile data and VPN apps</li>
-      <li>Game Mode on the Steam Deck</li>
-      <li>NVIDIA graphics are untested. If you have a card, please tell me how it goes.</li>
-    </ul></div>
-  </section>
-
-  <section class="wrap ask">
-    <h2>Questions</h2>
-    <div>
-      <details><summary>Can I use apps I paid for?</summary><p>Sign in to Aurora Store with the Google account that bought them to download them. An app that checks its licence asks microG, where answering such requests is a switch. Whether an app accepts the answer is up to the app.</p></details>
-      <details><summary>Do banking apps work?</summary><p>Those that ask for Play Integrity do not, and AHL does not try to get around it. Others may. Try them.</p></details>
-      <details><summary>Does it run on the Steam Deck?</summary><p>It is meant to run in Desktop Mode. This has not been tested on a real Steam Deck yet.</p></details>
-      <details><summary>What does AHL send?</summary><p>AHL has no account, no telemetry and no advertising. Apps talk to their own servers, as on a phone. The <a href="https://github.com/Jimbambuli/ahl#privacy">list of addresses AHL itself connects to</a> is in the README.</p></details>
-      <details><summary>Where is my data?</summary><p>In <code>~/.local/share/ahl</code>.</p></details>
-    </div>
+      <li>NVIDIA graphics are untested. <a href="https://github.com/Jimbambuli/ahl/issues">Tell me how it goes</a></li>
+    </ul>
+    <p style="padding-top: 1.4rem"><a href="https://github.com/Jimbambuli/ahl#known-limits">All limits and questions</a> · <a href="https://github.com/Jimbambuli/ahl/blob/main/docs/architecture.md">How AHL works</a></p></div>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
     <div class="end">
-      <div><h2>Report a bug</h2><p>Save a report under Troubleshooting in AHL Settings and look through it, because an app's log can hold personal data. Then <a href="https://github.com/Jimbambuli/ahl/issues">open an issue</a>.</p></div>
-      <div><h2>Read the source</h2><p>AHL is free software under the GNU General Public License, version 3 or later. <a href="https://github.com/Jimbambuli/ahl">The code is on GitHub</a>. Ideas, bug reports and code are welcome.</p></div>
-      <div><h2>How it is made</h2><p>AHL grew out of <a href="https://github.com/Jimbambuli/apk-starter">APK Starter</a>. It is developed largely with AI assistance, directed and tested by its maintainer.</p></div>
+      <div><h2>Free software</h2><p><a href="https://github.com/Jimbambuli/ahl">The code is on GitHub</a>, under the GPL, version 3 or later. No account, no telemetry, no advertising.</p></div>
+      <div><h2>Something broken?</h2><p>Save a report in AHL Settings and <a href="https://github.com/Jimbambuli/ahl/issues">open an issue</a>.</p></div>
+      <div><h2>How it is made</h2><p>Largely with AI assistance, directed and tested by its maintainer.</p></div>
     </div>
     <div class="legal">
       <p>Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds 2, Asphalt Legends, Candy Crush Saga, Concepts, Cut the Rope, Duolingo, Geometry Dash Lite, Google Earth, Hill Climb Racing 2, KAMI 2, Lichess, Mini Metro, Monument Valley, Philips Hue, Railbound, Shazam, SimCity BuildIt, Snapseed, Subway Surfers, WhatsApp
