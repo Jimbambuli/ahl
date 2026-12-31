@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/hero-dark.webp">
-  <img src="docs/img/hero-light.webp" width="1600" alt="AHL's penguin behind the windows of AHL Settings, Angry Birds 2, Asphalt and Duolingo">
+  <img src="docs/img/hero-light.webp" width="1600" alt="AHL's penguin behind the windows of AHL Settings, Angry Birds 2, Asphalt Legends and Duolingo">
 </picture>
 
 **Android™ apps on the Linux desktop.** Each app is a window of your desktop and runs in a sandbox of its own. No root, no
