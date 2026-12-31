@@ -1,9 +1,9 @@
 package io.github.jimbambuli.ahl.perftest;
 
-/** Draws a moving bar every frame (with Vulkan, as hwui; with the extra "gl" a scene of its own with GLES, "work" loops a pixel, "swap" its swap interval; the frames it drew are in the log each second), with a mark in the lower left corner that a finger or click turns white or dark, and plays a quiet 440 Hz tone (AudioTrack, streaming) while it is shown. With the extra
- *  "crash" it throws on its main thread after a second: a crash with its stack for the page Troubleshooting. */
+/** Draws a moving bar every frame (with Vulkan, as hwui; with the extra "gl" a scene of its own with GLES, "work" loops a pixel, "swap" its swap interval; the frames it drew are in the log each second), with a mark in the lower left corner that a finger or click turns white or dark, and plays a quiet 440 Hz tone (AudioTrack, streaming) while it is shown, with the extra "music" in
+ *  a foreground service instead (Music). With the extra "crash" it throws on its main thread after a second: a crash with its stack for the page Troubleshooting. */
 public final class Main extends android.app.Activity {
-    private volatile boolean playing;
+    private final Tone tone = new Tone();
     static volatile boolean mark;   // white
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
@@ -37,35 +37,31 @@ public final class Main extends android.app.Activity {
             }, 1000);
     }
 
+    private boolean music() { return getIntent().getBooleanExtra("music", false); }
+
+    @Override protected void onStart() {
+        super.onStart();
+        android.util.Log.i("perftest", "start");
+        if (music()) startForegroundService(new android.content.Intent(this, Music.class));
+    }
+
+    @Override protected void onStop() {
+        android.util.Log.i("perftest", "stop");
+        super.onStop();
+    }
+
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        if (e.getAction() == android.view.KeyEvent.ACTION_DOWN) android.util.Log.i("perftest", "key " + android.view.KeyEvent.keyCodeToString(e.getKeyCode()));
+        return super.dispatchKeyEvent(e);
+    }
+
     @Override protected void onResume() {
         super.onResume();
-        playing = true;
-        new Thread(this::play, "tone").start();
+        if (!music()) tone.start();
     }
 
     @Override protected void onPause() {
-        playing = false;
+        tone.stop();
         super.onPause();
-    }
-
-    private void play() {
-        android.media.AudioTrack t = new android.media.AudioTrack.Builder()
-            .setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_GAME).build())
-            .setAudioFormat(new android.media.AudioFormat.Builder().setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
-                .setSampleRate(48000).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_STEREO).build())
-            .setTransferMode(android.media.AudioTrack.MODE_STREAM).build();
-        short[] buf = new short[480 * 2];
-        double phase = 0;
-        t.play();
-        while (playing) {
-            for (int i = 0; i < 480; i++) {
-                short v = (short) (0.05 * 32767 * Math.sin(phase));
-                buf[2 * i] = v; buf[2 * i + 1] = v;
-                phase += 2 * Math.PI * 440 / 48000;
-            }
-            if (t.write(buf, 0, buf.length, android.media.AudioTrack.WRITE_BLOCKING) < 0) break;
-        }
-        t.stop();
-        t.release();
     }
 }

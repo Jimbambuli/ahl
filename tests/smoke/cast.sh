@@ -64,7 +64,11 @@ NC2=$(grep -c '^CreateSession' $I); ask 2; press 2 button2 && waitfor "casttest 
 touch $O/deny; NS3=$(grep -c '^Start' $I); NX3=$(grep -c '^Session.Close ' $I); ND3=$(grep -cE "casttest *: done" $L)
 ask 3; press 3 button1 && waitfor "casttest *: done" 30 $((ND3 + 1)) && iwait '^Session.Close ' 10 $((NX3 + 1)); rm -f $O/deny
 NST=$(grep -cE "casttest *: stopped" $L)
-ask 4 --ez hold true; press 4 button1 && waitfor "casttest *: holding" 60 && { kill -USR1 $(pgrep -P $PIP -f portalimpl.py) 2>/dev/null; waitfor "casttest *: stopped" 20 $((NST + 1)); }
+# "Pause hidden apps": not while an app records the screen
+hidden_apps() { timeout 60 $T/own/bin/ahl sandbox am config put io.github.jimbambuli.ahl.settings pausehidden $1 > /dev/null 2>&1; }
+paused() { grep -c "desktop tasks: task $TK hidden: paused" $O/broker.log; }
+ask 4 --ez hold true; press 4 button1 && waitfor "casttest *: holding" 60 && { hidden_apps on; sh ahl.desktop_tasks request $TK minimize > /dev/null 2>&1; sleep 4; PD=$(paused)
+  kill -USR1 $(pgrep -P $PIP -f portalimpl.py) 2>/dev/null; waitfor "casttest *: stopped" 20 $((NST + 1)); for i in $(seq 100); do [ $(paused) -gt 0 ] && break; sleep 0.1; done; PA=$(paused); hidden_apps off; }
 # 6. the desktop locks (its screen saver: org.freedesktop.ScreenSaver, as KDE has it) during a capture
 saver() { python3 -I -c '
 from gi.repository import Gio, GLib
@@ -96,6 +100,7 @@ chk "... the picture is Android's display (casttest's green ${G:-?} pixels, the 
 chk "... a second display on the token: SecurityException" "grep -qE '${R}again SecurityException' $L"
 chk "... the projection's end (the app's stop) closes the portal's session" "grep -qE '${R}stopped' $L && grep -q '^Session.Close ' $I"
 chk "2. no in Android's dialog: RESULT_CANCELED, the desktop not asked" "grep -qE '${R}result 7 0 false' $L && [ '$NC2' = '$NC2B' ]"
+chk "\"Pause hidden apps\": the minimized app that records the screen is not paused, once the recording ended it is" "[ '$PD' = 0 ] && [ '$PA' = 1 ] && grep -q 'not paused: the screen is recorded' $O/broker.log"
 chk "3. yes in Android's dialog, no in the desktop's: RESULT_CANCELED, the portal's session closed" \
   "[ \$(grep -cE '${R}result 7 0 false' $L) -ge 2 ] && [ \$(grep -c '^Start' $I) -gt '$NS3' ] && [ \$(grep -c '^Session.Close ' $I) -gt '$NX3' ]"
 chk "4. the desktop ends the sharing (its session closed): Android's projection stops" \

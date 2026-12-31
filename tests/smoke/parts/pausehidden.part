@@ -1,0 +1,9 @@
+# smoke part pausehidden: "Pause hidden apps" and its default by the device (ahl.HiddenApps, ahl.Handheld; pausehidden.sh, KWin)
+group=2
+order=450
+limit=600
+files="pausehidden.sh world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-pausehidden
+  if guard $O env bash $TREE/broker/pausehidden.sh $TREE $O > $O.txt 2>&1; then echo "pausehidden ok $(( $(date +%s)-T0 )) s ($O)"; else echo "pausehidden FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed pausehidden; fi
+}

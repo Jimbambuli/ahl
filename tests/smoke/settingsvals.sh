@@ -148,6 +148,8 @@ slide 6; awaitv "cfg $P boot" 0 20; sleep 1; note "boot with a time $(boot)"
 timeout 60 $T/own/bin/ahl sandbox am config put $P background 300 >> $O/drive.txt 2>&1
 was=$(cfg $P reserve); case $was in on) other=off;; *) other=on;; esac; note "reserve at first $was"   # (by the machine's memory)
 taprow reserve; awaitv "cfg $P reserve" $other 20 && note "reserve switched"; taprow reserve; awaitv "cfg $P reserve" $was 20 && note "reserve back"
+was=$(cfg $P pausehidden); case $was in on) other=off;; *) other=on;; esac; note "pause hidden at first $was"   # (by the device)
+taprow pause_hidden; awaitv "cfg $P pausehidden" $other 20 && note "pause hidden switched"; taprow pause_hidden; awaitv "cfg $P pausehidden" $was 20 && note "pause hidden back"
 for w in SHORTCUT APPWIDGET; do note "pin $w $(dumpsys package $P 2> /dev/null | grep -c "^ *android.content.pm.action.CONFIRM_PIN_$w:")"; done
 
 # --- Location: the modes, accuracy, altitude, removing the place, a click on the map, the search
@@ -255,6 +257,8 @@ chk "Desktop: «Start AHL when you log in» is off at first, switched on it sets
   "grep -qE '^boot at first 0 0 .* 0 seconds' $O/steps.txt && grep -qE '^boot on 1 always .* Always' $O/steps.txt && grep -qE '^boot with a time 0 1800 .* 30 minutes' $O/steps.txt"
 chk "a sandbox kept ready for the next app: switched and back, whatever the machine's memory chose" \
   "grep -qE '^reserve at first (on|off)$' $O/steps.txt && grep -q '^reserve switched' $O/steps.txt && grep -q '^reserve back' $O/steps.txt"
+chk "Desktop integration: the switch \"Pause hidden apps\" (at first $(sed -n 's/^pause hidden at first //p' $O/steps.txt), as the device has it) is the broker's setting" \
+  "grep -qE '^pause hidden at first (on|off)$' $O/steps.txt && grep -q '^pause hidden switched' $O/steps.txt && grep -q '^pause hidden back' $O/steps.txt"
 chk "it confirms pinned shortcuts, not widgets" "st 'pin SHORTCUT 1' && st 'pin APPWIDGET 0'"
 chk "Desktop: the menu entries need the desktop's portal (none in the test: the page says so)" "grep -q \"The desktop's application menu is not reachable\" $O/texts-desktop.txt"
 chk "Location: the three modes (the place's mode)" "st 'mode manual' && st 'mode gps' && st 'mode desktop'"
