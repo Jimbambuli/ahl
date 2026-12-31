@@ -35,17 +35,9 @@ virtual machine, no kernel module.
 |---|---|
 | ![Concepts with a drawing of a penguin, the sea and the sun](docs/img/concepts.webp) | ![Railbound with rails laid between a carriage and its train](docs/img/railbound.webp) |
 
-| Philips Hue |  |
-|---|---|
-| ![The demo of Philips Hue with a room in purple light](docs/img/hue.webp) |  |
-
 | WhatsApp | Subway Surfers | Candy Crush Saga | Cut the Rope |
 |---|---|---|---|
 | ![WhatsApp with a chat of notes to yourself](docs/img/whatsapp.webp) | ![Subway Surfers with a runner between two trains](docs/img/subway-surfers.webp) | ![Candy Crush Saga with a board full of sweets](docs/img/candy-crush-saga.webp) | ![Cut the Rope with a sweet on a rope above Om Nom](docs/img/cut-the-rope.webp) |
-
-| Lichess |  |  |  |
-|---|---|---|---|
-| ![Lichess with a chess puzzle](docs/img/lichess.webp) |  |  |  |
 
 All of them, and larger: [the gallery of the website](https://jimbambuli.github.io/ahl/#apps)
 
