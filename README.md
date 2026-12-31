@@ -19,10 +19,6 @@ virtual machine, no kernel module.
 |---|---|---|
 | ![Duolingo with a Spanish lesson](docs/img/duolingo.webp) | ![Shazam, ready to listen](docs/img/shazam.webp) | ![Snapseed adjusting a picture of mountains at sunset](docs/img/snapseed.webp) |
 
-[![3DMark Solar Bay in AHL, beside it the performance page of AHL Settings](docs/img/video-3dmark.webp)](https://jimbambuli.github.io/ahl/#videos)
-
-The benchmark 3DMark Solar Bay on a Radeon RX 7900 XT, about 350 frames a second. [Watch the video](https://jimbambuli.github.io/ahl/#videos)
-
 <!-- more apps -->
 <details>
 <summary><b>More apps</b></summary>
@@ -281,7 +277,7 @@ Settings, under About AHL.
 AHL grew out of [APK Starter](https://github.com/Jimbambuli/apk-starter). It is developed largely with AI assistance, directed and
 tested by its maintainer.
 
-Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. 3DMark is a trademark of UL Solutions. Angry Birds 2, Asphalt Legends, Candy Crush Saga, Concepts,
+Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds 2, Asphalt Legends, Candy Crush Saga, Concepts,
 Duolingo, Hill Climb Racing 2, KAMI 2, Lichess, Philips Hue, Railbound, Real Drum, Shazam, SimCity BuildIt, Snapseed, Subway Surfers,
 WhatsApp and all other names are trademarks of their owners; their apps are shown as examples. AHL is not affiliated with Google or with
 the makers of the apps shown.
