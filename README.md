@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/hero-dark.webp">
-  <img src="docs/img/hero-light.webp" width="1600" alt="AHL's penguin behind the windows of AHL Settings, Angry Birds 2, Asphalt and Duolingo">
+  <img src="docs/img/hero-light.webp" width="1600" alt="AHL's penguin behind the windows of AHL Settings, Angry Birds 2, Asphalt Legends and Duolingo">
 </picture>
 
 **Android™ apps on the Linux desktop.** Each app is a window of your desktop and runs in a sandbox of its own. No root, no
@@ -27,21 +27,17 @@ virtual machine, no kernel module.
 |---|---|
 | ![Hill Climb Racing 2 at the start of a race](docs/img/hill-climb-racing-2.webp) | ![SimCity BuildIt with the land for a new city beside the highway](docs/img/simcity-buildit.webp) |
 
+| Geometry Dash Lite | Google Earth |
+|---|---|
+| ![Geometry Dash Lite with the first jump ahead](docs/img/geometry-dash-lite.webp) | ![Google Earth with the globe among the stars](docs/img/google-earth.webp) |
+
 | Concepts | Railbound |
 |---|---|
 | ![Concepts with a drawing of a penguin, the sea and the sun](docs/img/concepts.webp) | ![Railbound with rails laid between a carriage and its train](docs/img/railbound.webp) |
 
-| Philips Hue | Real Drum |
-|---|---|
-| ![The demo of Philips Hue with a room in purple light](docs/img/hue.webp) | ![Real Drum with a drum kit from above](docs/img/real-drum.webp) |
-
-| WhatsApp | Subway Surfers | Candy Crush Saga | Lichess |
+| WhatsApp | Subway Surfers | Candy Crush Saga | Cut the Rope |
 |---|---|---|---|
-| ![WhatsApp with a chat of notes to yourself](docs/img/whatsapp.webp) | ![Subway Surfers with a runner between two trains](docs/img/subway-surfers.webp) | ![Candy Crush Saga with a board full of sweets](docs/img/candy-crush-saga.webp) | ![Lichess with a chess puzzle](docs/img/lichess.webp) |
-
-| KAMI 2 |  |  |  |
-|---|---|---|---|
-| ![KAMI 2 with six puzzles of coloured paper](docs/img/kami-2.webp) |  |  |  |
+| ![WhatsApp with a chat of notes to yourself](docs/img/whatsapp.webp) | ![Subway Surfers with a runner between two trains](docs/img/subway-surfers.webp) | ![Candy Crush Saga with a board full of sweets](docs/img/candy-crush-saga.webp) | ![Cut the Rope with a sweet on a rope above Om Nom](docs/img/cut-the-rope.webp) |
 
 All of them, and larger: [the gallery of the website](https://jimbambuli.github.io/ahl/#apps)
 
@@ -278,6 +274,6 @@ AHL grew out of [APK Starter](https://github.com/Jimbambuli/apk-starter). It is 
 tested by its maintainer.
 
 Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds 2, Asphalt Legends, Candy Crush Saga, Concepts,
-Duolingo, Hill Climb Racing 2, KAMI 2, Lichess, Philips Hue, Railbound, Real Drum, Shazam, SimCity BuildIt, Snapseed, Subway Surfers,
-WhatsApp and all other names are trademarks of their owners; their apps are shown as examples. AHL is not affiliated with Google or with
-the makers of the apps shown.
+Cut the Rope, Duolingo, Geometry Dash Lite, Google Earth, Hill Climb Racing 2, Lichess, Philips Hue, Railbound, Shazam, SimCity BuildIt,
+Snapseed, Subway Surfers, WhatsApp and all other names are trademarks of their owners; their apps are shown as examples. AHL is not
+affiliated with Google or with the makers of the apps shown.
