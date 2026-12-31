@@ -445,10 +445,11 @@ doas apk add -U ahl</code></pre></div>
   <section class="wrap honest" id="limits">
     <h2>What does not work</h2>
     <div><ul>
-      <li>Apps that insist on Play Integrity or Widevine: many for banking, payment and streaming</li>
+      <li>Mostly not: apps with a strict Play Integrity check, as many for banking and payment. Others that use Google's services often run with microG</li>
+      <li>Apps that insist on Widevine, as many for streaming do</li>
       <li>32-bit apps</li>
       <li>Phone calls, mobile data and VPN apps</li>
-      <li>NVIDIA graphics are untested. <a href="https://github.com/Jimbambuli/ahl/issues">Tell me how it goes</a></li>
+      <li>Not tested yet: NVIDIA graphics. They should work with the system's Vulkan driver. <a href="https://github.com/Jimbambuli/ahl/issues">Tell me how it goes</a></li>
     </ul>
     <p style="padding-top: 1.4rem"><a href="https://github.com/Jimbambuli/ahl#known-limits">All limits and questions</a> · <a href="https://github.com/Jimbambuli/ahl/blob/main/docs/architecture.md">How AHL works</a></p></div>
   </section>

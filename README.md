@@ -174,7 +174,9 @@ From the AppImage to a package: end AHL, install the package and delete the AppI
 
 ## Known limits
 
-- **Play Integrity** and **Widevine** are not there. Apps that insist on them do not work, or not fully.
+- **Play Integrity:** apps with a strict check, as many for banking and payment, mostly do not work. Others that use Google's services often
+  run with microG.
+- **Widevine** is not there. Apps that insist on it, as many for streaming do, do not work, or not fully.
 - **A game closes right after it has loaded, with microG:** decline its sign-in to Google Play Games. microG does not offer everything
   some games ask of it. Signed in already: microG's settings, Google accounts, the menu, managed game accounts, change the account for games, sign out.
 - **Some apps start only with the Play Store itself,** because Google Play delivers their code encrypted, for example Ticket to Ride.
@@ -182,7 +184,7 @@ From the AppImage to a package: end AHL, install the package and delete the AppI
 - **No phone calls and no mobile data** through AHL. SIM, network state and SMS come from the desktop's modem.
 - **No VPN apps.** AHL uses the desktop's network.
 - **GNOME:** the picture-in-picture window stays on top only if you choose so in its window menu.
-- **NVIDIA** graphics are untested, please tell me how it goes. Tested: AMD, Intel (UHD 630) and, more briefly, Qualcomm Adreno 640.
+- **NVIDIA** graphics should work with the system's Vulkan driver, but are not tested yet; please tell me how it goes. Tested: AMD, Intel (UHD 630) and, more briefly, Qualcomm Adreno 640.
 - **arm64** is newer and much less tested than x86_64.
 
 ## Questions
@@ -190,7 +192,8 @@ From the AppImage to a package: end AHL, install the package and delete the AppI
 **Can I use apps I paid for?** Sign in to Aurora Store with the Google account that bought them to download them. An app that checks
 its licence asks microG, where answering such requests is a switch. Whether an app accepts the answer is up to the app.
 
-**Do banking apps work?** Those that ask for Play Integrity do not, and AHL does not try to get around it. Others may; try them.
+**Do banking apps work?** Those with a strict Play Integrity check mostly do not, and AHL does not try to get around it. Others may, some with
+microG; try them.
 
 **Does it run on the Steam Deck?** It is meant to run in Desktop Mode. This has not been tested on a real Steam
 Deck yet. Game Mode is not supported.
