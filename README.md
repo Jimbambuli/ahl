@@ -154,7 +154,12 @@ sandboxes. Updates come through AHL Settings, **Updates**: only what changed is 
 
 AHL needs a Wayland desktop and a graphics card with a Vulkan driver. [All requirements](docs/requirements.md), and `ahl check` goes through them.
 
-From the AppImage to a package: end AHL, install the package and delete the AppImage. Your apps and their data stay.
+From the AppImage to a package: end AHL, install the package and delete the AppImage. Your apps and their data stay. In 2026.12.31-0003 the
+menu entries of your apps still call the AppImage afterwards; this sets them right, the next version does it by itself:
+
+```
+sed -i -E 's|^Exec=("[^"]*\|[^ ]*)/ahl\.AppImage"?|Exec=/usr/bin/ahl|' ~/.local/share/applications/io.github.Jimbambuli.AHL.*.desktop
+```
 
 ## First steps
 
