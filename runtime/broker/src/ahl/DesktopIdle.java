@@ -64,7 +64,10 @@ final class DesktopIdle {
         d.keepAwake();
         // the display's wake ends JobScheduler's dock state too: told again, behind that broadcast
         ctx.registerReceiver(new android.content.BroadcastReceiver() {
-            @Override public void onReceive(Context c, android.content.Intent i) { d.docks.execute(() -> { if (!d.appOpen) d.dock(); }); }
+            @Override public void onReceive(Context c, android.content.Intent i) {
+                showAgain(ctx);
+                d.docks.execute(() -> { if (!d.appOpen) d.dock(); });
+            }
         }, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_ON));
         boolean b;
         synchronized (DesktopIdle.class) { instance = d; b = bootCompleted; }
@@ -74,6 +77,13 @@ final class DesktopIdle {
             catch (ReflectiveOperationException | InterruptedException e) { D.warn("broker: desktop idle: " + e); displayOn(); }
         }, "desktop idle display");
         t.setDaemon(true); t.start();
+    }
+
+    /** DisplayManagerService takes a display that is off from its layers in WindowManager's next pass, and gives them back in the one after its state has changed. On again before it
+     *  has heard of the off (a device needs longer for that, SurfaceFlinger here less than 1 ms) it finds no change: the windows would stay as they are until the next sleep. So
+     *  it is asked for a pass once the display is on, by the setting whose change brings nothing but one. */
+    private static void showAgain(Context ctx) {
+        ctx.getContentResolver().notifyChange(android.provider.Settings.Secure.getUriFor(android.provider.Settings.Secure.MINIMAL_POST_PROCESSING_ALLOWED), null);
     }
 
     /** As on a device, which boots with its display on: only now may it follow a desktop that is idle or locked already. */

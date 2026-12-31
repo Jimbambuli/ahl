@@ -83,6 +83,7 @@ constexpr int32_t kSeatKeymap = 2, kSeatLayout = 3;
 // desktop's end of Pointer Capture (type kSeatCaptureEnd: the user's Escape, or the compositor ended the lock)
 constexpr int32_t kSeatTouch = 4, kSeatCaptureEnd = 5;
 constexpr int32_t kSeatWindow = 6;   // ... the window a device's events are on (State::on)
+constexpr int32_t kSeatLocks = 7;    // ... the seat's locked modifiers (value wl_keyboard.modifiers' mods_locked: Num Lock, Caps Lock)
 constexpr int32_t kNoOpWidth = 720, kNoOpHeight = 1280, kNoOpDpi = 320;   // as findNoOpDisplays (DisplayFinder.cpp)
 constexpr size_t kUntoldMost = 262144;   // bytes of lines the broker has not read (State::sendUntold)
 // a window's input flags (frameworks/native the-windows-a-host-shows-tasks-in, Layer::getWindowInput): WindowManager's NOT_TOUCHABLE and NOT_FOCUSABLE
@@ -303,7 +304,7 @@ struct WaylandFrameComposer::State {
         // of them is told with the answer (resize), so the task follows a drag with the size of its end, not every step
         bool resizing = false;
         bool waits = false;   // a buffer of its next frame is not taken yet: the event thread commits it then (commitWaiting)
-        bool stale = false;   // the display turned, its bounds are not yet within it: its window keeps its last frame
+        bool stale = false;   // the display turned, its bounds are not yet within it, or it is shown again and its app has not drawn: its window keeps its last frame
         int32_t fromW = 0, fromH = 0;
         // the size told last (pixels): not told again. Android has it (applied, or "kept": the task had it already) even
         // while the window does not show it yet (an app's frame at the old size in the new bounds answers the resize):
@@ -819,6 +820,7 @@ struct WaylandFrameComposer::State {
     ::android::base::unique_fd keymapFd;   // the seat keyboard's keymap (wl_keyboard.keymap), kept for a source that connects later
     uint32_t keymapFormat = 0, keymapSize = 0;
     uint32_t layoutGroup = 0;              // its layout in use (wl_keyboard.modifiers' group)
+    uint32_t modifiersLocked = 0;          // its locked modifiers (mods_locked)
     // what the broker was told last: no window of Android's active ("outside"). At the start and at each connection as if told:
     // nothing is taken from Android's focus before one of its windows was active on the desktop
     bool outsideTold = true;
@@ -949,6 +951,11 @@ struct WaylandFrameComposer::State {
     }
     void seatLayoutLocked() {
         const WireEvent w{nowNs(), kSeatDevice, kSeatLayout, 0, static_cast<int32_t>(layoutGroup)};
+        sendInput(&w, sizeof(w));
+        seatLocksLocked();
+    }
+    void seatLocksLocked() {
+        const WireEvent w{nowNs(), kSeatDevice, kSeatLocks, 0, static_cast<int32_t>(modifiersLocked)};
         sendInput(&w, sizeof(w));
     }
     Task* taskOf(wl_surface* s) {

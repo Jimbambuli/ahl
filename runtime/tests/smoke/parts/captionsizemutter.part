@@ -1,0 +1,12 @@
+# smoke part captionsizemutter: captionsize.sh in a test session of GNOME's compositor (mutter --headless); build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=3
+order=143
+limit=300
+files="captionsize.sh mutteroutput.py mutterseat.py portalfake.py world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-captionsizemutter   # the title bar AHL draws as large as libadwaita's
+  if ! command -v mutter > /dev/null; then echo "captionsizemutter FAILED (no mutter on this machine)"; failed captionsizemutter; return; fi
+  if guard $O env AHL_TEST_COMPOSITOR=mutter bash $TREE/broker/captionsize.sh $TREE $O > $O.txt 2>&1; then echo "captionsizemutter ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "captionsizemutter FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed captionsizemutter; fi
+}

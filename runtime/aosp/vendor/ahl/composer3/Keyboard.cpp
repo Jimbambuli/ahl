@@ -98,13 +98,17 @@ void keyboardKey(void* data, wl_keyboard*, uint32_t serial, uint32_t, uint32_t k
     st->sync(kKeyboard);
     ALOGI("hwc3-wayland: key %u %s", key, state == WL_KEYBOARD_KEY_STATE_PRESSED ? "down" : "up");
 }
-// the modifiers are Android's own (its meta state follows the keys); the group is the desktop's layout in use. The bridge
-// keeps the modifiers held for the wheel's shortcuts (touch gestures)
-void keyboardModifiers(void* data, wl_keyboard*, uint32_t, uint32_t depressed, uint32_t, uint32_t, uint32_t group) {
+// the modifiers held are Android's own (its meta state follows the keys), those locked the desktop's; the group is the desktop's
+// layout in use. The bridge keeps the modifiers held for the wheel's shortcuts (touch gestures)
+void keyboardModifiers(void* data, wl_keyboard*, uint32_t, uint32_t depressed, uint32_t, uint32_t locked, uint32_t group) {
     auto* st = static_cast<State*>(data);
     st->modifiers = depressed;   // (for the wheel's shortcuts: the event thread's, as the pointer's events)
     std::scoped_lock l(st->seatMu);
-    if (group == st->layoutGroup) return;
+    st->modifiersLocked = locked;
+    if (group == st->layoutGroup) {
+        st->seatLocksLocked();   // each time: a lock key's release comes before its modifiers
+        return;
+    }
     st->layoutGroup = group;
     ALOGI("hwc3-wayland: the keyboard's layout %u", group);
     st->seatLayoutLocked();
