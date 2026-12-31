@@ -27,13 +27,17 @@ virtual machine, no kernel module.
 |---|---|
 | ![Hill Climb Racing 2 at the start of a race](docs/img/hill-climb-racing-2.webp) | ![SimCity BuildIt with the land for a new city beside the highway](docs/img/simcity-buildit.webp) |
 
-| Concepts | Railbound |
+| Google Earth | Concepts |
 |---|---|
-| ![Concepts with a drawing of a penguin, the sea and the sun](docs/img/concepts.webp) | ![Railbound with rails laid between a carriage and its train](docs/img/railbound.webp) |
+| ![Google Earth with the globe among the stars](docs/img/google-earth.webp) | ![Concepts with a drawing of a penguin, the sea and the sun](docs/img/concepts.webp) |
 
-| Philips Hue | Real Drum |
+| Railbound | Philips Hue |
 |---|---|
-| ![The demo of Philips Hue with a room in purple light](docs/img/hue.webp) | ![Real Drum with a drum kit from above](docs/img/real-drum.webp) |
+| ![Railbound with rails laid between a carriage and its train](docs/img/railbound.webp) | ![The demo of Philips Hue with a room in purple light](docs/img/hue.webp) |
+
+| Real Drum |  |
+|---|---|
+| ![Real Drum with a drum kit from above](docs/img/real-drum.webp) |  |
 
 | WhatsApp | Subway Surfers | Candy Crush Saga | Lichess |
 |---|---|---|---|
@@ -277,6 +281,6 @@ AHL grew out of [APK Starter](https://github.com/Jimbambuli/apk-starter). It is 
 tested by its maintainer.
 
 Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds 2, Asphalt Legends, Candy Crush Saga, Concepts,
-Duolingo, Hill Climb Racing 2, KAMI 2, Lichess, Philips Hue, Railbound, Real Drum, Shazam, SimCity BuildIt, Snapseed, Subway Surfers,
-WhatsApp and all other names are trademarks of their owners; their apps are shown as examples. AHL is not affiliated with Google or with
-the makers of the apps shown.
+Duolingo, Google Earth, Hill Climb Racing 2, KAMI 2, Lichess, Philips Hue, Railbound, Real Drum, Shazam, SimCity BuildIt, Snapseed, Subway
+Surfers, WhatsApp and all other names are trademarks of their owners; their apps are shown as examples. AHL is not affiliated with Google
+or with the makers of the apps shown.

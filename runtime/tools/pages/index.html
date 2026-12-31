@@ -327,6 +327,7 @@ footer :focus-visible { outline-color: var(--on-green) }
       <figure class="shot" data-kind="games" style="--a: 1.541"><img src="img/hill-climb-racing-2.webp" width="1600" height="1038" loading="lazy" decoding="async" alt="Hill Climb Racing 2 at the start of a race"><figcaption>Hill Climb Racing 2</figcaption></figure>
       <figure class="shot tall" data-kind="games" style="--a: 0.540"><img src="img/candy-crush-saga.webp" width="690" height="1278" loading="lazy" decoding="async" alt="Candy Crush Saga with a board full of sweets"><figcaption>Candy Crush Saga</figcaption></figure>
       <figure class="shot" data-kind="games" style="--a: 1.543"><img src="img/simcity-buildit.webp" width="1600" height="1037" loading="lazy" decoding="async" alt="SimCity BuildIt with the land for a new city beside the highway"><figcaption>SimCity BuildIt</figcaption></figure>
+      <figure class="shot" data-kind="everyday" style="--a: 1.385"><img src="img/google-earth.webp" width="1600" height="1155" loading="lazy" decoding="async" alt="Google Earth with the globe among the stars"><figcaption>Google Earth</figcaption></figure>
       <figure class="shot tall" data-kind="everyday" style="--a: 0.622"><img src="img/duolingo.webp" width="560" height="900" loading="lazy" decoding="async" alt="Duolingo with a Spanish lesson"><figcaption>Duolingo</figcaption></figure>
       <figure class="shot" data-kind="create" style="--a: 1.524"><img src="img/concepts.webp" width="1600" height="1050" loading="lazy" decoding="async" alt="Concepts with a drawing of a penguin, the sea and the sun"><figcaption>Concepts</figcaption></figure>
       <figure class="shot tall" data-kind="games" style="--a: 0.540"><img src="img/lichess.webp" width="690" height="1278" loading="lazy" decoding="async" alt="Lichess with a chess puzzle"><figcaption>Lichess</figcaption></figure>
@@ -337,6 +338,7 @@ footer :focus-visible { outline-color: var(--on-green) }
       <figure class="shot" data-kind="games" style="--a: 1.541"><img src="img/angry-birds-2.webp" width="1600" height="1038" loading="lazy" decoding="async" alt="Angry Birds 2 with a bird in flight"><figcaption>Angry Birds 2</figcaption></figure>
       <figure class="shot tall" data-kind="everyday" style="--a: 0.540"><img src="img/shazam.webp" width="690" height="1278" loading="lazy" decoding="async" alt="Shazam, ready to listen"><figcaption>Shazam</figcaption></figure>
       <figure class="shot" data-kind="create" style="--a: 1.541"><img src="img/real-drum.webp" width="1600" height="1038" loading="lazy" decoding="async" alt="Real Drum with a drum kit from above"><figcaption>Real Drum</figcaption></figure>
+      <figure class="shot" data-kind="ahl" style="--a: 1.567"><img src="img/performance.webp" width="1600" height="1021" loading="lazy" decoding="async" alt="The page Performance of AHL Settings while SimCity BuildIt runs at 60 frames a second"><figcaption>AHL Settings, Performance</figcaption></figure>
     </div>
   </section>
 
@@ -452,7 +454,7 @@ doas apk add -U ahl</code></pre></div>
       <div><h2>How it is made</h2><p>AHL grew out of <a href="https://github.com/Jimbambuli/apk-starter">APK Starter</a>. It is developed largely with AI assistance, directed and tested by its maintainer.</p></div>
     </div>
     <div class="legal">
-      <p>Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds 2, Asphalt Legends, Candy Crush Saga, Concepts, Duolingo, Hill Climb Racing 2, KAMI 2, Lichess, Philips Hue, Railbound, Real Drum, Shazam, SimCity BuildIt, Snapseed, Subway Surfers, WhatsApp
+      <p>Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds 2, Asphalt Legends, Candy Crush Saga, Concepts, Duolingo, Google Earth, Hill Climb Racing 2, KAMI 2, Lichess, Philips Hue, Railbound, Real Drum, Shazam, SimCity BuildIt, Snapseed, Subway Surfers, WhatsApp
         and all other names are trademarks of their owners.</p>
       <p>The apps are shown as examples. AHL is not affiliated with Google or with the makers of the apps shown.</p>
     </div>
@@ -499,7 +501,7 @@ document.querySelectorAll('.cmd').forEach(function (box) {
 })();
 // the gallery by kind; only kinds that are there get a button
 (function () {
-  var shots = [].slice.call(document.querySelectorAll('.shot')), bar = document.getElementById('kinds'), all = { all: 'All', games: 'Games', create: 'Create', everyday: 'Everyday' };
+  var shots = [].slice.call(document.querySelectorAll('.shot')), bar = document.getElementById('kinds'), all = { all: 'All', games: 'Games', create: 'Create', everyday: 'Everyday', ahl: 'AHL itself' };
   function is(f, k) { return k === 'all' || f.dataset.kind === k }
   Object.keys(all).forEach(function (k) {
     if (!shots.some(function (f) { return is(f, k) })) return;
