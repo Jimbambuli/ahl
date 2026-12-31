@@ -19,6 +19,27 @@ virtual machine, no kernel module.
 |---|---|---|
 | ![Duolingo with a Spanish lesson](docs/img/duolingo.webp) | ![Shazam, ready to listen](docs/img/shazam.webp) | ![Snapseed with its welcome screen](docs/img/snapseed.webp) |
 
+<!-- more apps -->
+<details>
+<summary><b>More apps</b></summary>
+
+| Concepts | Railbound |
+|---|---|
+| ![Concepts with a drawing of a penguin, the sea and the sun](docs/img/concepts.webp) | ![Railbound with rails laid between a carriage and its train](docs/img/railbound.webp) |
+
+| Philips Hue | Real Drum |
+|---|---|
+| ![The demo of Philips Hue with a room in purple light](docs/img/hue.webp) | ![Real Drum with a drum kit from above](docs/img/real-drum.webp) |
+
+| Lichess | KAMI 2 | Unblock Me |  |
+|---|---|---|---|
+| ![Lichess with a chess puzzle](docs/img/lichess.webp) | ![KAMI 2 with six puzzles of coloured paper](docs/img/kami-2.webp) | ![Unblock Me with its first puzzle](docs/img/unblock-me.webp) |  |
+
+All of them, and larger: [the gallery of the website](https://jimbambuli.github.io/ahl/#apps)
+
+</details>
+<!-- /more apps -->
+
 AHL runs the framework of the Android Open Source Project (version 17) itself, with a list of patches.
 
 ## Install
@@ -241,6 +262,6 @@ Settings, under About AHL.
 AHL grew out of [APK Starter](https://github.com/Jimbambuli/apk-starter). It is developed largely with AI assistance, directed and
 tested by its maintainer.
 
-Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds, Asphalt, Duolingo, Shazam, Snapseed
-and all other names are trademarks of their owners; their apps are shown as examples. AHL is not affiliated with Google or with the makers
-of the apps shown.
+Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds 2, Asphalt, Concepts, Duolingo, KAMI 2,
+Lichess, Philips Hue, Railbound, Real Drum, Shazam, Snapseed, Unblock Me and all other names are trademarks of their owners; their apps are
+shown as examples. AHL is not affiliated with Google or with the makers of the apps shown.
