@@ -23,21 +23,25 @@ virtual machine, no kernel module.
 <details>
 <summary><b>More apps</b></summary>
 
-| Concepts | Railbound |
+| Hill Climb Racing 2 | Concepts |
 |---|---|
-| ![Concepts with a drawing of a penguin, the sea and the sun](docs/img/concepts.webp) | ![Railbound with rails laid between a carriage and its train](docs/img/railbound.webp) |
+| ![Hill Climb Racing 2 at the start of a race](docs/img/hill-climb-racing-2.webp) | ![Concepts with a drawing of a penguin, the sea and the sun](docs/img/concepts.webp) |
 
-| Philips Hue | Real Drum |
+| Railbound | Philips Hue |
 |---|---|
-| ![The demo of Philips Hue with a room in purple light](docs/img/hue.webp) | ![Real Drum with a drum kit from above](docs/img/real-drum.webp) |
+| ![Railbound with rails laid between a carriage and its train](docs/img/railbound.webp) | ![The demo of Philips Hue with a room in purple light](docs/img/hue.webp) |
 
-| WhatsApp | Subway Surfers | Lichess | KAMI 2 |
-|---|---|---|---|
-| ![WhatsApp with a chat of notes to yourself](docs/img/whatsapp.webp) | ![Subway Surfers with a runner between two trains](docs/img/subway-surfers.webp) | ![Lichess with a chess puzzle](docs/img/lichess.webp) | ![KAMI 2 with six puzzles of coloured paper](docs/img/kami-2.webp) |
+| Real Drum |  |
+|---|---|
+| ![Real Drum with a drum kit from above](docs/img/real-drum.webp) |  |
 
-| Unblock Me |  |  |  |
+| WhatsApp | Subway Surfers | Candy Crush Saga | Lichess |
 |---|---|---|---|
-| ![Unblock Me with its first puzzle](docs/img/unblock-me.webp) |  |  |  |
+| ![WhatsApp with a chat of notes to yourself](docs/img/whatsapp.webp) | ![Subway Surfers with a runner between two trains](docs/img/subway-surfers.webp) | ![Candy Crush Saga with a board full of sweets](docs/img/candy-crush-saga.webp) | ![Lichess with a chess puzzle](docs/img/lichess.webp) |
+
+| KAMI 2 |  |  |  |
+|---|---|---|---|
+| ![KAMI 2 with six puzzles of coloured paper](docs/img/kami-2.webp) |  |  |  |
 
 All of them, and larger: [the gallery of the website](https://jimbambuli.github.io/ahl/#apps)
 
@@ -272,6 +276,7 @@ Settings, under About AHL.
 AHL grew out of [APK Starter](https://github.com/Jimbambuli/apk-starter). It is developed largely with AI assistance, directed and
 tested by its maintainer.
 
-Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds 2, Asphalt, Concepts, Duolingo, KAMI 2,
-Lichess, Philips Hue, Railbound, Real Drum, Shazam, Snapseed, Subway Surfers, Unblock Me, WhatsApp and all other names are trademarks of
-their owners; their apps are shown as examples. AHL is not affiliated with Google or with the makers of the apps shown.
+Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds 2, Asphalt, Candy Crush Saga, Concepts,
+Duolingo, Hill Climb Racing 2, KAMI 2, Lichess, Philips Hue, Railbound, Real Drum, Shazam, Snapseed, Subway Surfers, WhatsApp and all other
+names are trademarks of their owners; their apps are shown as examples. AHL is not affiliated with Google or with the makers of the apps
+shown.
