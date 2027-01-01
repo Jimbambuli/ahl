@@ -285,6 +285,7 @@ marks as by exception only, each with the reason why AHL may hand it on. A new o
 
 `ahl check` (`ahl-x86_64.AppImage check`) says it point by point, also before the first start and without a desktop session; what is missing is in AHL Settings, Troubleshooting, too. The text holds no
 personal data. The points and their limits: `rust/checks`.
+A line "Vulkan driver" for each graphics card (in AHL Settings only in the copied report) has the driver's full version and what it lacks of what Android and AHL ask for: `rust/check/src/lacks.rs`.
 
 ### Several graphics cards
 

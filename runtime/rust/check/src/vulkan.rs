@@ -8,10 +8,10 @@ use std::fmt::Write;
 use std::os::unix::ffi::OsStrExt;
 
 /// The loader and what it found; an instance stays to the program's end, as its drivers do.
-struct Cards {
+pub struct Cards {
     _loader: ash::Entry,
-    instance: ash::Instance,
-    all: Vec<vk::PhysicalDevice>,
+    pub instance: ash::Instance,
+    pub all: Vec<vk::PhysicalDevice>,
 }
 
 struct Card {
@@ -26,7 +26,7 @@ struct Card {
 }
 
 impl Cards {
-    fn find() -> Result<Cards> {
+    pub fn find() -> Result<Cards> {
         // SAFETY: the system's Vulkan loader, which has no conditions
         let loader = unsafe { ash::Entry::load() }.about("the Vulkan loader")?;
         let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_2);

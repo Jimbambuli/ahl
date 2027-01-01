@@ -99,6 +99,9 @@ impl Host for Machine<'_> {
     fn gpu_driver(&self) -> Option<String> {
         self.card()?.driver
     }
+    fn gpu_card(&self) -> Option<String> {
+        Some(self.card()?.id)
+    }
     fn gpu_devices(&self) -> Vec<PathBuf> {
         gpu::all()
     }

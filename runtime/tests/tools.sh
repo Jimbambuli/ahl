@@ -58,7 +58,7 @@ chk "a missing program" 'lacks $(ours) $fuse --ro-bind /dev/null /usr/bin/xdg-db
 chk "a bubblewrap that is not AHL's" 'lacks $fuse; [ $? = 1 ] && grep -q "needs its own bubblewrap" $W/out'
 
 # ahl check: a line per point whatever is there, before anything is made
-chk "ahl check: each point once, 1 where something is missing (no Wayland session), nothing made" 'ahl XDG_DATA_HOME=$W/none AHL_TREE=$R $P check > $W/check; [ $? = 1 ] && [ $(grep -cE "^(good|limited|missing) " $W/check) = 14 ] && grep -q "^missing  Windows" $W/check && [ ! -e $W/none ]'
+chk "ahl check: each point once, 1 where something is missing (no Wayland session), nothing made" 'ahl XDG_DATA_HOME=$W/none AHL_TREE=$R $P check > $W/check; [ $? = 1 ] && [ $(grep -E "^(good|limited|missing) " $W/check | grep -vc " Vulkan driver ") = 14 ] && grep -q "^missing  Windows" $W/check && [ ! -e $W/none ]'
 chk "... Landlock is complete from the version the sandboxes use" '[ "$(sed -n "s/^pub const LANDLOCK: u32 = \([0-9]*\);/\1/p" $R/rust/checks/src/lib.rs)" = "$(sed -n "s/^#define SEAL_LANDLOCK_FULL \([0-9]*\).*/\1/p" $R/broker/jni/seal.h)" ]'
 # (what each point says: rust/checks/src/tests.rs; the user's gpu-devices: rust/host/src/gpu.rs; ahl backup: rust/backup/src/tests.rs, tests/backup.sh; the updates: tests/updates.sh)
 chk "--setup-sandbox: nothing closed: no root call, nothing written" 'ahl $P --setup-sandbox < /dev/null && grep -q "already in place" $W/out'

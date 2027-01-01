@@ -6,6 +6,8 @@
 //! or stands in the way (check_short_POINT_MEND with NAME), none if the point is good. NAME: what that is about: the kernel, the desktop, the graphics cards, a
 //! package; of a portal without some interfaces the package of its desktop's part and for each interface of ARG what portal_state says.
 //!
+//! Behind the points a line "good driver" for each graphics card: what its driver has not of what Android and AHL ask for. For who reads a report; no limit of its own.
+//!
 //! What AHL itself takes of the computer is asked here too (usage).
 
 #![forbid(unsafe_code)]
@@ -55,6 +57,8 @@ pub trait Host {
     fn codec_inside(&self) -> Option<Command>;
     /// The kernel's driver of the card that the world draws with.
     fn gpu_driver(&self) -> Option<String>;
+    /// The id of the card that the world draws with, VENDOR:DEVICE@SLOT.
+    fn gpu_card(&self) -> Option<String>;
     /// The devices a graphics driver gets in the sandbox, those the user names too.
     fn gpu_devices(&self) -> Vec<PathBuf>;
     /// May the user name PATH as a graphics driver's device?
@@ -143,6 +147,8 @@ struct Known {
     processor: bool,
     /// the world draws with a graphics card
     card: bool,
+    /// ahl_check vulkan, out of the sandbox
+    drivers: String,
     /// ahl_check kernel
     kernel: String,
 }
@@ -184,7 +190,9 @@ impl Checks<'_> {
     pub fn all(&self) -> Vec<Said> {
         let mut known = Known { kernel: self.ask("kernel").1, ..Known::default() };
         let said = |p: &(&'static str, &str, Point)| (p.2)(self, &mut known).map(|s| Said { point: p.0, ..s });
-        POINTS.iter().filter_map(said).collect()
+        let mut all: Vec<Said> = POINTS.iter().filter_map(said).collect();
+        all.extend(self.cards(&known.drivers));
+        all
     }
 
     /// For the terminal; false: something is missing.
@@ -192,7 +200,7 @@ impl Checks<'_> {
         println!("{}", self.head());
         let all = self.all();
         for s in &all {
-            let name = POINTS.iter().find(|p| p.0 == s.point).map_or("", |p| p.1);
+            let name = POINTS.iter().find(|p| p.0 == s.point).map_or("Vulkan driver", |p| p.1);
             println!("{:<8} {name:<18} {}", s.state.word(), s.text);
         }
         all.iter().all(|s| s.state != Missing)
@@ -255,6 +263,18 @@ impl Checks<'_> {
         (how == Ended::Status(0), String::from_utf8_lossy(&said).into_owned())
     }
 
+    /// What the driver of each card of FOUND lacks (the processor's only without one). All at once, a process each: one that hangs or crashes takes only its own answer.
+    fn cards(&self, found: &str) -> Vec<Said> {
+        let all = found.lines().filter(|l| l.starts_with("gpu ") || l.starts_with("cpu ")).enumerate();
+        let all: Vec<(usize, &str)> = all.filter(|(_, l)| l.starts_with("gpu ") || !has_card(found)).collect();
+        let told: Vec<String> = std::thread::scope(|s| {
+            let asked: Vec<_> = all.iter().map(|(n, _)| self.driver(&["lacks", &n.to_string()])).map(|c| s.spawn(|| Self::said(c).1)).collect();
+            asked.into_iter().map(|a| a.join().unwrap_or_default()).collect()
+        });
+        let world = if all.len() > 1 { self.host.gpu_card() } else { None };
+        all.iter().zip(&told).map(|((_, name), told)| card(&name[4..], told, world.as_deref())).collect()
+    }
+
     fn ask(&self, what: &str) -> (bool, String) {
         let mut c = Command::new(self.programs.join("ahl_check"));
         c.arg(what);
@@ -263,10 +283,14 @@ impl Checks<'_> {
 
     /// ... with the driver the render server would take
     fn ask_driver(&self, what: &str) -> String {
+        Self::said(self.driver(&[what])).1
+    }
+
+    fn driver(&self, what: &[&str]) -> Command {
         let mut c = Command::new(self.programs.join("ahl_check"));
-        c.arg(what);
+        c.args(what);
         self.drivers(&mut c);
-        Self::said(c).1
+        c
     }
 
     fn drivers(&self, c: &mut Command) {
@@ -318,6 +342,7 @@ impl Checks<'_> {
             return Some(none(&m));
         }
         let mut found = self.ask_driver("vulkan");
+        known.drivers.clone_from(&found);
         if let Some(old) = self.old_nvidia(&found) {
             return Some(old);
         }
@@ -611,6 +636,26 @@ fn portal_state(interface: &str, part: &str, file: Option<&str>) -> &'static str
 fn data_file(name: &str) -> Option<String> {
     let dirs = env("XDG_DATA_DIRS").unwrap_or("/usr/local/share:/usr/share".into());
     std::env::split_paths(&dirs).find_map(|d| std::fs::read_to_string(d.join(name)).ok())
+}
+
+/// A card's line from what ahl_check lacks TOLD; NAME, if that is nothing. WORLD: the id of the world's card, where there are several.
+fn card(name: &str, told: &str, world: Option<&str>) -> Said {
+    let of = |what: &str| told.lines().filter_map(|l| l.strip_prefix(what)).collect::<Vec<_>>();
+    let id = of("id ").first().copied().unwrap_or("?");
+    let ours = world.is_some_and(|w| w == id || w.split('@').next() == Some(id)); // (a driver that does not tell the slot)
+    let mut text = format!("{}{}", of("card ").first().unwrap_or(&name), if ours { " (AHL draws with it)" } else { "" });
+    let lacks = of("lacks ");
+    let whole = told.lines().any(|l| l == "end");
+    if !lacks.is_empty() {
+        text += &format!("; lacks: {}", lacks.join("; "));
+    } else if whole {
+        text += "; lacks nothing that Android or AHL asks for";
+    }
+    if !whole {
+        text += "; then no more answer from the driver";
+    }
+    let said = case(Good, "good", "", text + ".").name(name);
+    Said { point: "driver", ..said }
 }
 
 fn has_card(found: &str) -> bool {
