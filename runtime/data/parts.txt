@@ -11,7 +11,7 @@ name webview ahl-webview
 name fonts   ahl-fonts
 
 # Their versions: core has AHL's; system ANDROID.SECURITY-PATCH-LEVEL, which its files say (17.2026.12.05); webview Chromium's (components/webview.sh); fonts ANDROID.NUMBER.
-# Another content needs another version, else the build ends (tools/parts.py):
+# Another content needs another version, else the build of a release ends (tools/parts.py; one in development makes its own):
 # "version PART VERSION"
 version fonts 17.1
 # "rebuild system VERSION NUMBER": system once more on the same patch level, from 2 on: 17.2026.12.05.2. (webview: WV_BUILD, in the same way)

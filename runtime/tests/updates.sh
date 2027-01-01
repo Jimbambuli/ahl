@@ -13,7 +13,7 @@ fpr() { gpg --homedir $D/$1 --batch --with-colons --list-keys 2> /dev/null | awk
 off() { echo $((16#$(readelf -SW $RT | sed -n "s/.*\\$1 *PROGBITS *[0-9a-f]* \\([0-9a-f]*\\) .*/\\1/p"))); }
 head -c 20000000 /dev/urandom > $D/p1; { head -c 9000000 $D/p1; head -c 700000 /dev/urandom; tail -c +9000001 $D/p1; } > $D/p2
 image() { local t=$D/t-$1; mkdir -p $t/ahl/data; echo $2 > $t/ahl/data/version; cp $D/$3 $t/p; mksquashfs $t $D/$1 -comp zstd -Xcompression-level 1 -root-owned -noappend -no-progress -quiet > /dev/null || exit 1; rm -r $t; }
-image i0 1.0.0-beta.1 p2; image i1 2026.12.30-0009 p1; image i2 2026.12.30-0010 p2; image i3 2026.12.30-0009 p2
+image i0 2026.12.31-0003 p2; image i1 2027.01.08-0943-a67ae30 p1; image i2 2027.01.08 p2; image i3 2027.01.08-0943-a67ae30 p2
 HTTP=http://127.0.0.1:8099
 make() {   # FILE CONTENT [KEY]
   cat $RT $2 > $1; printf %s "zsync|$HTTP/ahl.AppImage.zsync" | dd of=$1 bs=1 seek=$(off .upd_info) conv=notrunc status=none
@@ -74,10 +74,10 @@ offer dd; fresh 1c; load; refused "two of another key" 1c
 offer dcx; fresh 1c; load; refused "another key's and ours of another file" 1c
 offer ccx; fresh 1c; load; refused "ours and ours of another file" 1c
 # versions
-for x in "1.0.0-beta.1 1.0.0-beta.2-dev+afab7cdb" "1.0.0-beta.1 2026.12.30-0001" "1.0.0-beta.2-dev+afab7cdb 2026.12.30-0001-dev+0a" "2026.12.30-0001-dev+0a 2026.12.30-0001" "2026.12.30-0001 2026.12.30-0002" "2026.12.30-0002 2026.12.30-0010" \
-  "2026.12.30-0010 2026.12.31-0001" "2026.12.31-0001 2027.01.02-0001"; do
+for x in "1.0.0-beta.1 2026.12.30-0001" "2026.12.30-0002 2026.12.30-0010" "2026.12.31-0003 2027.01.01-0000-ffffff0" "2027.01.01-0943-a67ae30 2027.01.01-0944-0000001" "2027.01.01-0943-a67ae30 2027.01.01" \
+  "2027.01.01 2027.01.01.1" "2027.01.01.1 2027.01.02-0000-0000001"; do
   set -- $x; is "$1 is older than $2" eval "update_older $1 $2 && ! update_older $2 $1 && ! update_older $1 $1"; done
-is "builds of one version are equal" eval '! update_older 2026.12.30-0001-dev+0a 2026.12.30-0001-dev+ff && ! update_older 2026.12.30-0001-dev+ff 2026.12.30-0001-dev+0a'
+is "builds of one minute are equal" eval '! update_older 2027.01.08-0943-000000a 2027.01.08-0943-fffffff-local && ! update_older 2027.01.08-0943-fffffff-local 2027.01.08-0943-000000a'
 offer 0a; fresh; load; is "an older AHL with our signature: refused" eval '[ "$(state state) $(state why)" = "failed older" ]'; is "... AHL's file is as it was, nothing beside it" eval 'same 1a && alone'
 offer 3a; fresh; load; is "another build of the same version: taken" eval '[ "$(state state)" = ready ] && same 3a'
 offer 2a; fresh; mv $T/update/key $T/k; serve; is "an AppImage without update/key has no updates" [ ! -e $UPDATE_FIFO ]; mv $T/k $T/update/key

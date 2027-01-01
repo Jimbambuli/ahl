@@ -3,7 +3,8 @@
 parts.py divide DIR --map data/parts.txt --arch ARCH --out OUT --set PART=VERSION ... [--released FILE]
   DIR has the whole half as below a prefix (lib/ahl, share). The version of system is ANDROID.SECURITY-PATCH-LEVEL of its build.prop, with the number of a line "rebuild" behind it
   if there is one for that; of the others it is given (--set, or a line "version" in the map). Another content than the last release (FILE: that one's parts-ARCH.txt) has under the
-  same version ends the build. Writes
+  same version ends the build of a release. In development (by core's version, components/version.sh) it gets one by itself: before the version it has here if that one is not released yet,
+  else behind it and before the next, by the commit's time: 17.2027.01.05-202701080943, 17.2027.01.05.1-202701080943; and the same content keeps the version it has in FILE. Writes
     DIR/lib/ahl/parts/NAME     "NAME VERSION CONTENT" of each part; NAME: its package's
     DIR/lib/ahl/parts/needed   (in core) what this one needs: "NAME = VERSION CONTENT", or "NAME >= VERSION CONTENT" of those that are updated by themselves
     OUT/NAME.list              what tar packs: the part's files, and the directories they are in
@@ -79,6 +80,21 @@ def system_version(top):
     return '%s.%s' % (p['ro.build.version.release'], p['ro.build.version.security_patch'].replace('-', '.'))
 
 
+def order(version):
+    """sorts versions as the package managers do: what has a - is before what has none, which is before what has one number more"""
+    numbers, _, dev = version.partition('-')
+    return [int(x) for x in numbers.split('.')] + ([-1, dev] if dev else [0])
+
+
+def development(version, when, old):
+    """the version of another content than OLD's in a build in development, of WHEN: VERSION is the next release's, or released"""
+    for v in version, version + '.1':
+        v += '-' + when.replace('.', '').replace('-', '', 1)
+        if not old or order(v) > order(old):
+            return v
+    return old   # (another content of the very same commit)
+
+
 def divide(a):
     if os.path.lexists(os.path.join(a.dir, HERE)):
         sys.exit('parts: %s is divided already' % a.dir)
@@ -103,6 +119,8 @@ def divide(a):
         sys.exit(1)
 
     released, before = read_released(a.released)
+    when = re.fullmatch(r'([\d.]{10}-\d{4})-[0-9a-f]{7}(-local)?', versions[CORE])   # (none: a release)
+    when = when and when[1] + (when[2] or '')
     os.makedirs(a.out, exist_ok=True)
     os.makedirs(os.path.join(a.dir, HERE))
     needed, record = [], []
@@ -113,6 +131,8 @@ def divide(a):
         version, state, old = versions.get(part), 'new', released.get(name)
         if not version:
             sys.exit('parts: no version of ' + name)
+        if part != CORE and when:
+            version = old[0] if old and old[1] == content else development(version, when, old and old[0])
         if old and part != CORE:
             if old[1] == content:
                 state = 'as released'

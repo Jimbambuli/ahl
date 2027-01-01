@@ -50,7 +50,7 @@ DESTDIR=$pkg PREFIX=/usr runtime/make-ahl install ahl-core-VERSION-ARCH.tar.zst 
 - An archive and its `.sha256` lie side by side; a release's `.asc` is its signature (`gpg --verify`, the key in `data/release-keys.txt`). An archive is at the release its version came with.
 - It takes Rust 1.85 or newer (`AHL_CARGO` names another cargo than the system's); Ubuntu 24.04 has it as `cargo-1.89`, which `make-ahl` finds by itself.
 - Without the network: the source archives named in `appimage/sources.sh` (`LINUX_SOURCES`: bubblewrap, virglrenderer and the crates of `rust/Cargo.lock`) in a directory, `AHL_LINUX_SOURCES=DIR`. `AHL_BASE=DIR` is where it builds.
-- `AHL_RELEASE=1` for a released version. From an archive of the sources without git, `AHL_RUNTIME_COMMIT` names the commit of a version in development.
+- `AHL_RELEASE=1` for a released version. From an archive of the sources without git, an archive that git or GitHub makes says itself which commit it is of; other sources get `-local` ("A release" below).
 - It installs `PREFIX/lib/ahl`, `PREFIX/bin/ahl`, the menu entry with its icons and metainfo. `APPARMOR=1` adds AppArmor's profile in `/etc/apparmor.d` (Ubuntu).
   `PREFIX=~/.local` installs it for you alone (without it; `ahl --setup-sandbox` sets up what is missing).
 - For packages of their own: `make-ahl install linux` installs the Linux half alone, `make-ahl install ARCHIVE` of another part than `ahl-core` that part (it is no more than unpacked below PREFIX). Nothing
@@ -167,7 +167,7 @@ are signed and go onto the update site (`make-ahl pages` takes them along); the 
 - pacman knows no address that changes with the version. Its directory lies in each release beside the packages it names, and pacman asks GitHub for the latest one (`releases/latest/download`):
   so the two always fit together, but a directory read before a release finds its packages no more after it until `pacman -Sy`. `ahl.db` is x86_64's, another architecture has a name of its own (`ahl-aarch64.db`).
 - RPMs are signed themselves too: dnf's default is to check each package (`pkg_gpgcheck`). So are Arch's (pacman's default), with a `.sig` beside each. A `.deb` is covered by the directory's checksum.
-- The version `2026.12.30-0002` is `2026.12.30.0002` in every distribution, as a `-` divides a package's version from the package's own number.
+- A release has the same version in every distribution. That of a build in development is written as each package manager orders it before its day's release ("A release" below).
 - Every distribution has a directory of its own all the same (`SYSTEMS_DEB`, `SYSTEMS_RPM`, `SYSTEMS_APK` in `packaging/repositories.sh`), so that one could get other packages without a change for its users. A new release of one: one more there.
 - arm64: the directories take its packages in the same way (`aarch64` beside `x86_64`, apt in the same file), once they are in `out/packages`.
 
@@ -176,8 +176,23 @@ newer WebView alone with an app open), removed, installed anew.
 
 ## A release
 
-The version is the date and the number of the day's build, `YEAR.MONTH.DAY-NUMBER` with four digits (`2026.12.30-0001`; up to 0999, for AHL Settings' version code). A build in development has
-`-dev+COMMIT` behind it and comes before the version itself.
+The version is the date, `YEAR.MONTH.DAY`, as `VERSION` has it; a second one on the same day has `.1` behind it. A build in development is named after its commit alone, `YEAR.MONTH.DAY-HHMM-COMMIT`:
+the commit's time in UTC and its first 7 digits. With changes that are not committed (in AHL Settings' repository too, if it is another one), or from sources without git, `-local` is behind it. So each
+build is newer than all of the day before, and the release newer than what was built on its day. `components/version.sh` makes every form of it:
+
+| | in development | a release |
+|---|---|---|
+| AHL, the AppImage, the tag `v...` | `2027.01.08-0943-a67ae30` | `2027.01.08`, `2027.01.08.1` |
+| deb, rpm | `2027.01.08~0943.a67ae30` | the same |
+| pacman | `2027.01.08dev0943.a67ae30` | the same |
+| apk | `2027.01.08_pre0943~a67ae30` | the same |
+| AHL Settings' version code | 1500 a day from 2027-01-01 on, and the minute | and 1440, 1441 |
+
+The other parts keep their own versions. In development one with another content than the published one gets a later version by itself, by the commit's time: `17.2027.01.05.1-202701080943` is after
+`17.2027.01.05` and before the release's next, `17.2027.01.05.2`; if `17.2027.01.05` is not released yet, it is `17.2027.01.05-202701080943`, before it. With the same content it keeps the version, and nobody loads it again.
+What is published, `parts-ARCH.txt` at the update site says (`AHL_RELEASED_PARTS=FILE`: this list instead).
+
+`VERSION` must not be before the day of the release's commit (UTC): a build in development of that day would be newer.
 
 From a clone of the released state, without uncommitted changes, `VERSION` set, tag `vVERSION` (another one: `AHL_TAG`). The keys and what each
 variable means: [signing.md](signing.md).

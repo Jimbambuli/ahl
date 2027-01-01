@@ -6,25 +6,25 @@
 #   webview   a newer WebView alone, at the release V2
 # and V1 once more with a key nobody trusts; into ~/signed/{V0,V1,V2,webview,other}/{site,upload} (other: the directories)
 cd ~; . in/distribution.sh; mkdir -p log signed; echo "$(. /etc/os-release; echo $PRETTY_NAME)"
-unpack() { mkdir -p src/$1; tar -xf in/runtime.tar -C src/$1; echo $1 > src/$1/VERSION; }
+unpack() { mkdir -p src/$1; tar -xf in/runtime.tar -C src/$1; echo $1 > src/$1/VERSION; : > src/$1/components/commit; }   # (of no commit: the version of another day)
 V0=$1 V1=$2 V2=$3; mkdir -p src/$V0; tar -xf in/old.tar -C src/$V0; echo $V0 > src/$V0/VERSION; unpack $V1; unpack $V2; shift
 bash src/$1/make-ahl repositories check > log/check 2>&1; p=$(sed -n 's/.*\(sudo\|doas\) [a-z]* \(install\|-S --needed\|add\) //p' log/check)
 add $p > log/add 2>&1; r=$?; chk "the tools it names: $p" "[ $r = 0 ]"; [ $r = 0 ] || tail -5 log/add
-# every version before the next, as each package manager has it: AHL's, those of the first Beta's kind and then by date, and those of its parts
-. src/$1/packaging/build.sh
-AHLS="2026.12.30-0001-dev+0a 2026.12.30-0001 2026.12.30-0002-dev+ff 2026.12.30-0002 2026.12.30-0010 2026.12.31-0001 2027.01.02-0001 2027.10.01-0001"
-SYSTEMS="17.2026.12.01 17.2026.12.01.2 17.2026.12.01.10 17.2026.12.05 17.2027.01.05 17.2027.10.01 18.2027.09.05" WEBVIEWS="160.0.8195.60 160.0.8195.60.2 160.0.8195.70 160.0.8195.100 164.0.8300.5" FONTS="17.1 17.2 17.10 18.1"
-rising() {   # NAME CMP FORMAT SUFFIX FIRST: CMP A B, is A older; FORMAT: deb, rpm, arch, apk (package_version); FIRST: how it wrote 1.0.0-beta.1
-  local name=$1 cmp=$2 format=$3 end=$4 first=$5 a b bad= n=0 list
+# every version before the next, as each package manager has it: AHL's (behind the last one of another kind, 2026.12.31-0003), and those of its parts, both also in development
+. src/$1/components/version.sh
+AHLS="2027.01.01-0000-ffffff0 2027.01.01-0943-a67ae30 2027.01.01-0943-a67ae30-local 2027.01.01-2359-0000001 2027.01.01 2027.01.01.1 2027.01.01.2 2027.01.01.10 2027.01.02-0000-0a0b0c0 2027.01.02-0700-1234567 2027.10.01"
+SYSTEMS="17.2026.12.01 17.2026.12.01.2 17.2026.12.01.10 17.2026.12.05 17.2027.01.05-202701080943 17.2027.01.05 17.2027.01.05.1-202701080943 17.2027.01.05.1-202701080943-local 17.2027.01.05.1-202701091000 17.2027.01.05.2 17.2027.10.01 18.2027.09.05" WEBVIEWS="160.0.8195.60 160.0.8195.60.2 160.0.8195.70 160.0.8195.100 164.0.8300.5" FONTS="17.1 17.2 17.10 18.1"
+rising() {   # NAME CMP FORMAT SUFFIX: CMP A B, is A older; FORMAT: deb, rpm, arch, apk (package_version)
+  local name=$1 cmp=$2 format=$3 end=$4 a b bad= n=0 list
   for list in "$AHLS" "$SYSTEMS" "$WEBVIEWS" "$FONTS"; do
-    a=; [ "$list" != "$AHLS" ] || a=$first$end
+    a=; [ "$list" != "$AHLS" ] || a=2026.12.31.0003$end
     for b in $list; do b=$(package_version $format $b)$end; [ -z "$a" ] || { $cmp $a $b && ! $cmp $b $a; } || bad+=" $a,$b"; a=$b n=$((n + 1)); done
   done
   chk "$name: each of $n versions is older than the next one$bad" '[ -z "$bad" ]'
 }
 older_deb() { dpkg --compare-versions $1 lt $2; }; older_rpm() { [ "$(rpm --eval "%{lua: print(rpm.vercmp('$1', '$2'))}")" = -1 ]; }; older_arch() { [ "$(vercmp $1 $2)" = -1 ]; }; older_apk() { [ "$(apk version -t $1 $2)" = "<" ]; }
-rising apt older_deb deb -1 1.0.0~beta.1; rising "dnf, zypper" older_rpm rpm -1 1.0.0~beta.1; rising pacman older_arch arch -1 1.0.0beta.1; rising apk older_apk apk -r0 1.0.0_beta1
-chk "the packages for one release of Debian or Fedora, as they were, are older than the next version's" 'older_deb 2026.12.31.0003-1.ubuntu26.04 2027.01.02.0001-1 && older_rpm 2026.12.31.0003-1.fc45 2027.01.02.0001-1'
+rising apt older_deb deb -1; rising "dnf, zypper" older_rpm rpm -1; rising pacman older_arch arch -1; rising apk older_apk apk -r0
+chk "the packages for one release of Debian or Fedora, as they were, are older than the next version's" 'older_deb 2026.12.31.0003-1.ubuntu26.04 2027.01.01~0000.ffffff0-1 && older_rpm 2026.12.31.0003-1.fc45 2027.01.01~0000.ffffff0-1'
 bash src/$1/make-ahl keys ~/keys > log/keys 2>&1   # (its key of the updates is changed below, the others are not asked for)
 key() { GNUPGHOME=$(mktemp -d); export GNUPGHOME; gpg --batch -q --passphrase '' --quick-generate-key "$1" rsa4096 sign never 2> /dev/null; gpg --armor --export-secret-keys > $1.asc; gpg --with-colons --list-keys | awk -F: '$1 == "fpr" {print tolower($10); exit}'; }
 key ahl-test > log/fpr; key other > log/other; unset GNUPGHOME

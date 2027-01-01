@@ -1,12 +1,27 @@
-//! AHL's versions in their order: YEAR.MONTH.DAY-NUMBER, before it its builds in development (2026.12.30-0001-dev+COMMIT), and before them all those of the first Beta's kind (1.0.0-beta.1)
+//! AHL's versions in their order: a release YEAR.MONTH.DAY, before it that day's builds in development, YEAR.MONTH.DAY-HHMM-COMMIT (components/version.sh), and before them all those of the
+//! first releases' kinds (1.0.0-beta.1, 2026.12.31-0003)
 
 use std::cmp::Ordering;
 
-/// Is version A before B? Builds of one version (what is after the +) are equal.
+/// Is version A before B? Builds of one minute are equal: their commits have no order.
 pub fn older(a: &str, b: &str) -> bool {
-    let of = |v: &str| v.split('+').next().unwrap_or_default().replace('-', "~").into_bytes();
+    let of = |v: &str| {
+        let commit = v.match_indices('-').nth(1).filter(|_| in_development(v));
+        form(commit.map_or(v, |(at, _)| &v[..at])).into_bytes()
+    };
     let (a, b) = (of(a), of(b));
     compare(&a, &b).then_with(|| a.cmp(&b)) == Ordering::Less
+}
+
+/// As the packages' versions have it (components/version.sh): what has a - is before what has none.
+fn form(v: &str) -> String {
+    v.replacen('-', "~", 1).replace('-', ".")
+}
+
+/// YEAR.MONTH.DAY-HHMM-COMMIT, and -local of changes that are in no commit
+fn in_development(v: &str) -> bool {
+    let commit = v.split('-').nth(2).unwrap_or_default();
+    commit.len() == 7 && commit.bytes().all(|c| c.is_ascii_hexdigit())
 }
 
 /// As `sort -V` has it: numbers by their value, ~ before everything, even the end.
@@ -50,6 +65,9 @@ mod tests {
     fn versions_of_the_parts() {
         for order in [
             &["17.2026.12.01", "17.2026.12.01.2", "17.2026.12.05", "17.2027.01.05", "18.2027.01.05"][..],
+            // (a part in development, tools/parts.py)
+            &["17.2027.01.05-202701080943", "17.2027.01.05", "17.2027.01.05.1-202701080943", "17.2027.01.05.1-202701080943-local"],
+            &["17.2027.01.05.1-202701080943-local", "17.2027.01.05.1-202701090001", "17.2027.01.05.2"],
             &["160.0.8195.60", "160.0.8195.60.2", "160.0.8195.100", "164.0.1.1"],
             &["17.1", "17.2", "17.10"],
         ] {
@@ -63,24 +81,26 @@ mod tests {
     fn versions_in_their_order() {
         let order = [
             "1.0.0-beta.1",
-            "1.0.0-beta.2-dev+afab7cdb",
             "1.0.0-beta.2",
-            "2026.12.30-0001-dev+0a",
             "2026.12.30-0001",
-            "2026.12.30-0002-dev+0a",
             "2026.12.30-0002",
             "2026.12.30-0010",
-            "2026.12.31-0001",
-            "2027.01.02-0001",
-            "2027.10.01-0001",
+            "2026.12.31-0003",
+            "2027.01.01-0000-ffffff0",
+            "2027.01.01-0943-a67ae30",
+            "2027.01.01",
+            "2027.01.01.1",
+            "2027.01.01.10",
+            "2027.01.02-0000-0000001",
+            "2027.10.01",
         ];
         for (i, a) in order.iter().enumerate() {
             for (j, b) in order.iter().enumerate() {
                 assert_eq!(older(a, b), i < j, "{a} {b}");
             }
         }
-        let of = |commit| format!("2026.12.30-0001-dev+{commit}");
-        assert!(!older(&of("0a"), &of("ff")) && !older(&of("ff"), &of("0a")));
+        let of = |commit| format!("2027.01.08-0943-{commit}");
+        assert!(!older(&of("000000a"), &of("fffffff-local")) && !older(&of("fffffff-local"), &of("000000a")));
     }
 
     /// Against coreutils' sort where it is there.
@@ -100,7 +120,7 @@ mod tests {
         };
         for _ in 0..300 {
             let (a, b) = (version(), version());
-            let (x, y) = (a.replace('-', "~"), b.replace('-', "~"));
+            let (x, y) = (form(&a), form(&b));
             let script = r#"printf '%s\n' "$1" "$2" | LC_ALL=C sort -V | head -1"#;
             let Ok(o) = std::process::Command::new("sh").args(["-c", script, "sh", &x, &y]).output() else { return };
             if o.stdout.is_empty() {

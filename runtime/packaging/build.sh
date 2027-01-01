@@ -33,7 +33,7 @@ package_linux() {
   local own format half date needs; own=$(ahl_version)
   [ "$version" = "$own" ] || die "packages: ${archive##*/} is not of this version, $own"
   packaged_command
-  date=$(date -u -d $(ahl_date ${version%-dev*}) +%s)
+  date=$(date -u -d $(ahl_date $version) +%s)
   for half in gnu musl; do
     tree=$work/ahl-linux-$half; mkdir -p $work/$half $tree
     cp -a --reflink=auto $programs/$half $work/$half/out; linux_components $work/$half/out
@@ -110,8 +110,6 @@ depends() {
     esac
   done <<< "$2"
 }
-# package_version FORMAT VERSION: as FORMAT writes it. 2026.12.30-0002 is 2026.12.30.0002 in every one; a build in development comes before that
-package_version() { local v=${2/-/.} dev='~dev+'; case $1 in arch) dev=dev+;; apk) dev=_pre~;; esac; echo ${v/-dev+/$dev}; }
 # names FORMAT USE: the packages of data/packages.txt, one a line; a|b: either. One rpm is for Fedora and openSUSE: a library by its own name, what is only recommended by the names of both
 names() {
   local columns what row c

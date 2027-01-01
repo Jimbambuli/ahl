@@ -1,0 +1,2 @@
+# an archive that git makes says which commit it is of (components/version.sh)
+components/commit export-subst

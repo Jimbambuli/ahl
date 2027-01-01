@@ -13,11 +13,9 @@ String buildCommit(File dir) {
     }
 }
 
-// versionCode: YYMMDD and three digits of the day's NUMBER of AHL_VERSION, YYYY.MM.DD-NUMBER; a development build (-dev+COMMIT) has its version's
-String ahlVersion = System.getenv("AHL_VERSION")
-def ahlParts = ahlVersion =~ /^20([0-9]{2})\.(0[1-9]|1[0-2])\.(0[1-9]|[12][0-9]|3[01])-0([0-9]{3})(?:-dev\+.*)?$/
-if (!ahlVersion || !ahlParts.find()) throw new GradleException("AHL_VERSION (the runtime tree's data/version) is missing or not YEAR.MONTH.DAY-NUMBER with a number up to 0999: " + ahlVersion)
-int ahlVersionCode = (1..4).collect { ahlParts.group(it) }.join().toInteger()
+// AHL's version and its versionCode, both from the runtime (components/version.sh: ahl_version, ahl_version_code)
+String ahlVersion = System.getenv("AHL_VERSION"), ahlVersionCode = System.getenv("AHL_VERSION_CODE")
+if (!ahlVersion || !(ahlVersionCode ==~ /[1-9][0-9]{8,9}/)) throw new GradleException("AHL_VERSION (the runtime tree's data/version) or AHL_VERSION_CODE is missing: " + ahlVersion + ", " + ahlVersionCode)
 
 // signing key from AHL_SETTINGS_KEYSTORE/_KEY_ALIAS/_KEY_PASSWORD_FILE, else Gradle's debug key
 String keyStore = System.getenv("AHL_SETTINGS_KEYSTORE")
@@ -29,7 +27,7 @@ android {
         applicationId "io.github.jimbambuli.ahl.settings"
         minSdk 34
         targetSdk 36
-        versionCode ahlVersionCode
+        versionCode ahlVersionCode.toInteger()
         versionName ahlVersion
         resValue "string", "build_commit", buildCommit(rootDir)
     }

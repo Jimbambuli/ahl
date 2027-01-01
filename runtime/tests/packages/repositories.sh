@@ -1,7 +1,7 @@
 #!/bin/bash
 # repositories.sh VMTOOL PACKAGES OUT SIGNER NAME...: the package sources of AHL: made in the VM SIGNER (sign.sh) from PACKAGES/{V1,V2,webview} (make-ahl packages) and those released as V0 (AHL_V0=DIR, with the scripts of the commit V0_AT, default its tag), then in the VM of each distribution, one after
 # the other and from its clean state, set up, installed from, attacked, updated and removed (source.sh). VMTOOL as for run.sh; ONLY=sign or ONLY=check: that part; AHL_ANDROID as for run.sh
-VM=$1 PK=$(readlink -f "$2") OUT=$3 SIGNER=$4; shift 4; H=$(cd "$(dirname "$0")" && pwd) R=$(cd "$(dirname "$0")/../.." && pwd) V0=${V0:-2026.12.31-0003} V1=${V1:-2027.01.10-0001} V2=${V2:-2027.01.10-0002} rc=0
+VM=$1 PK=$(readlink -f "$2") OUT=$3 SIGNER=$4; shift 4; H=$(cd "$(dirname "$0")" && pwd) R=$(cd "$(dirname "$0")/../.." && pwd) V0=${V0:-2026.12.31-0003} V1=${V1:-2027.01.10} V2=${V2:-2027.01.11} rc=0
 git -C $R archive -o $OUT/runtime.tar HEAD
 if [ "$ONLY" != check ]; then
   rm -rf --one-file-system $OUT/packages $OUT/signed; mkdir -p $OUT/packages

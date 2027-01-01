@@ -16,7 +16,7 @@ fn run() -> Result<()> {
         return backup::inside(inside);
     }
     let stop = base::signals::arrive(&[Signal::INT, Signal::TERM])?;
-    let version = env("VERSION").map_or("2026.12.30-0001".into(), |v| v.to_string_lossy().into_owned());
+    let version = env("VERSION").map_or("2027.01.08".into(), |v| v.to_string_lossy().into_owned());
     // (as ahl makes it)
     let at = base::layout::Layout::of_environment();
     std::fs::create_dir_all(&at.said).map_err(|e| Failed::new(e.to_string()))?;

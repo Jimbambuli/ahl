@@ -8,11 +8,11 @@ ok() { echo "ok   $1"; }; bad() { echo "FAIL $1"; FAILED=1; sed 's/^/     /' $W/
 passes() { local n=$1; shift; "$@" > $W/out 2>&1 && ok "$n" || bad "$n"; }
 refuses() { local n=$1 w=$2; shift 2; if "$@" > $W/out 2>&1 || ! grep -q -- "$w" $W/out; then bad "$n"; else ok "$n"; fi; }   # NAME ITS-WORDS CMD...
 
-mkdir -p $W/src $SA/app; (cd $R && tar -c make-ahl VERSION components/arch.sh components/webview.sh components/version.sh data tools build packaging appimage/sources.sh) | tar -x -C $W/src --one-top-level=runtime
+mkdir -p $W/src $SA/app; (cd $R && tar -c make-ahl VERSION components/arch.sh components/webview.sh components/version.sh components/commit data tools build packaging appimage/sources.sh) | tar -x -C $W/src --one-top-level=runtime
 echo x > $SA/app/x; git -C $W/src init -q; git -C $W/src add -A; git -C $W/src commit -qm t; C=$(git -C $W/src rev-parse --short=12 HEAD)
 gpg --batch -q --passphrase '' --quick-generate-key a rsa2048 sign never > /dev/null 2>&1; mkdir -p -m 700 $W/keys $W/keys/flatpak-repo; gpg --armor --export-secret-keys a > $W/keys/flatpak-repo/ahl-repo-private.asc
 FPR=$(gpg --batch --with-colons --list-keys a 2> /dev/null | awk -F: '$1 == "fpr" {print $10; exit}')
-V=$(cat $R/VERSION); export AHL_BASE=$W/base AHL_UPDATE_URL=https://example.net/ahl AHL_SETTINGS=$SA
+V=$(cat $W/src/runtime/VERSION) DEV=2027.01.01-0943-a67ae30; export AHL_BASE=$W/base AHL_UPDATE_URL=https://example.net/ahl AHL_SETTINGS=$SA
 mkdir -p $T/broker $T/data $O; echo $V > $T/data/version; echo "ro.ahl.build.runtime=$C" > $T/data/build.prop
 zs() { printf 'zsync: 0.6.2\nFilename: ahl-%s.AppImage\nURL: %s\n\nbinary' $1 "https://github.com/Jimbambuli/ahl/releases/download/$2/ahl-$1.AppImage" > $O/ahl-$1.AppImage.zsync; }
 page_files() { python3 -I - $O/pages <<'PY'
@@ -31,15 +31,34 @@ P="bash $RT/make-ahl pages"; site() { tar -tf $O/ahl-$V-pages.tar | sort; }
 
 refuses "pages without arm64" "no .*ahl-aarch64.AppImage.zsync" $P
 zs aarch64 v0.1; refuses "pages with the AppImage of another release" "not of the release v$V" $P
-zs aarch64 v$V; echo $V-dev+1 > $T/data/version; refuses "pages of a development build" "no release" env AHL_RELEASE=1 $P; echo $V > $T/data/version
+zs aarch64 v$V; echo $DEV > $T/data/version; refuses "pages of a development build" "no release" env AHL_RELEASE=1 $P; echo $V > $T/data/version
 passes "pages of both" $P
 passes "... the site has both architectures and both AppImages" eval '[ $(site | grep -cE "^\./ahl-(x86_64|aarch64)\.AppImage\.zsync$") = 2 ]'
 passes "... and names both to a reader" eval 'grep -q ahl-aarch64.AppImage $O/pages/index.html && ! grep -qE "@[A-Z]+@|pending" $O/pages/index.html'
 passes "... with the version and the files of the latest release" eval 'grep -q ">Version $V, " $O/pages/index.html && for a in x86_64 aarch64; do grep -q "href=\"https://github.com/Jimbambuli/ahl/releases/latest/download/ahl-$a.AppImage\"" $O/pages/index.html || exit 1; done'
 passes "... every file the page names is there, and it loads nothing from elsewhere" page_files
 version() { ( . $R/components/version.sh; R=$W/v; mkdir -p $R; echo $1 > $R/VERSION; AHL_RELEASE=1 ahl_version ); }
-passes "a version by date" version 2028.02.29-0010
-for x in 2026.13.01-0001 2026.02.30-0001 2026.12.30-001 2026.12.30-0000 2026.12.30 1.0.0-beta.2; do refuses "no version: $x" "is not YEAR.MONTH.DAY-NUMBER" version $x; done
+passes "a version by date, and the day's second" eval 'version 2028.02.29 && version 2028.02.29.1'
+for x in 2026.13.01 2026.02.30 2026.12.30-0001 2026.12.30.0 2026.12.30.60 2026.12.30-0943-a67ae30 1.0.0-beta.2; do refuses "no version: $x" "is not YEAR.MONTH.DAY" version $x; done
+# in development: of the commit alone, whatever VERSION says
+at() { ( . $R/components/version.sh; R=$1; ahl_version ); }; commit() { GIT_COMMITTER_DATE="$1" git -C $W/v commit -q --allow-empty -m "$1"; }
+mkdir -p $W/v/r/components; cp $R/components/commit $W/v/r/components/; cp $R/.gitattributes $W/v/r/; echo 2027.01.08 > $W/v/r/VERSION; : > $W/v/r/build; git -C $W/v init -q; git -C $W/v add -A; commit "2027-01-09 00:30 +0100"
+s=2027.01.08-2330-$(git -C $W/v rev-parse HEAD | cut -c1-7)
+passes "in development: the commit's time in UTC, and the commit" eval '[ "$(at $W/v/r)" = $s ]'
+git -C $W/v archive HEAD r | tar -x -C $W --one-top-level=archive; passes "... from an archive of git's too" eval '[ "$(at $W/archive/r)" = $s ]'
+echo x > $W/v/new; passes "... with a change that is not committed" eval '[ "$(at $W/v/r)" = $s-local ]'; rm $W/v/new
+cp -r $W/v/r $W/copy; passes "... from sources without git" eval '[ "$(at $W/copy)" = 2027.01.08-0000-0000000-local ]'
+commit "2027-01-09 01:30 +0100"; refuses "a release of a day before its commit's" "before the day of its commit, 2027-01-09" env AHL_RELEASE=1 bash -c ". $R/components/version.sh; R=$W/v/r; ahl_version"
+# and every form of it in the same order: the last one of the kind before, then day by day
+rising() {   # WHAT CMP FORM: CMP A B: is A older
+  local a= b bad=; for b in 2026.12.31-0003 2027.01.01-0000-ffffff0 2027.01.01-0943-a67ae30 2027.01.01-2359-0000001 2027.01.01 2027.01.01.1 2027.01.01.2 2027.01.01.10 2027.01.02-0000-0a0b0c0 2027.01.02-0700-1234567 2027.02.01 2028.01.01; do
+    b=$($3 $b); [ -z "$a" ] || { $2 $a $b && ! $2 $b $a; } || bad+=" $a,$b"; a=$b; done; echo "$bad"; [ -z "$bad" ]; }
+. $R/components/version.sh; code() { [ $1 = 2026.12.31-0003 ] && echo 261231003 || ahl_version_code $1; }; fewer() { [ $1 -lt $2 ]; }; before() { [ $1 != $2 ] && [ "$(printf '%s\n' $1 $2 | sort -V | head -1)" = $1 ]; }
+debian() { [ $1 = 2026.12.31-0003 ] && echo 2026.12.31.0003 || package_version deb $1; }
+passes "each versionCode is higher than the one before" rising x fewer code
+passes "each package's version is later, as sort -V has it" rising x before debian
+passes "... a build with changes is later than its commit's" before $(debian $DEV) $(debian $DEV-local)
+passes "the versionCode of a far day is below 2^31" eval '[ $(ahl_version_code 2099.12.31.59) -lt 2147483647 ]'
 
 # the package sources go with the site, of this release only
 mkdir -p $O/repositories/site/apt; echo "0  https://github.com/Jimbambuli/ahl/releases/download/v$V/a.deb" > $O/repositories/site/packages.sha256
@@ -87,7 +106,7 @@ bash $RT/make-ahl keys $W/keys > $W/made 2>&1   # (the rest of them)
 mkdir -p $W/base/tools/android-sdk/build-tools/35.0.0; A=$W/base/tools/android-sdk/build-tools/35.0.0/aapt2
 fake() { printf '#!/bin/bash\ncase "$*" in *badging*) echo "package: name='"'x' versionName='%s'"'";; *resources*) printf "    resource 0x7f130000 string/build_commit\\n      () \\"%s\\"\\n";; esac\n' "$1" "$2" > $A; chmod 755 $A; }
 echo apk > $O/ahl-settings.apk; K="env AHL_RELEASE=1 AHL_RELEASE_PINNED=1 bash $RT/make-ahl package --keys $W/keys"
-fake $V $C; echo $V-dev+1 > $T/data/version; refuses "a release of a development build" "is AHL $V-dev+1" $K; echo $V > $T/data/version
+fake $V $C; echo $DEV > $T/data/version; refuses "a release of a development build" "is AHL $DEV" $K; echo $V > $T/data/version
 echo ro.ahl.build.runtime=000000000000 > $T/data/build.prop; refuses "a release of another commit's tree" "built from 000000000000" $K; echo "ro.ahl.build.runtime=$C" > $T/data/build.prop
 fake 0.1 $C; refuses "a release with AHL Settings of another version" "not of the version $V" $K
 fake $V 000000000000; refuses "a release with AHL Settings of another commit" "built from 000000000000" $K

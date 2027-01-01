@@ -42,6 +42,16 @@ map; tree; sed -i s/01-05/02-05/ $D/device/system/build.prop; passes "the next p
 tree; echo x > $D/device/system/web/W.apk; refuses "another WebView of the same version" "ahl-webview 160-1 is released with another content" divide c --set core=3-1 --set webview=160-1 --released $W/a/parts.txt
 passes "... with a new version of its own" eval 'tree; echo x > $D/device/system/web/W.apk; divide c --set core=2-1 --set webview=161-1 --released $W/a/parts.txt'
 passes "... the rest is the released one" test "$(version c ahl-sys) $(version c ahl-webview) $(version c ahl-fonts)" = "17.2027.01.05 161-1 17.1"
+# in development: by itself
+dev() { divide $1 --set core=2027.01.$2 --set webview=160 ${3:+--released $W/$3/parts.txt}; }; tree; divide r --set core=2027.01.06 --set webview=160 > /dev/null
+passes "in development, no release yet: before it" eval 'tree; dev n 08-0943-a67ae30 && [ "$(version n ahl-sys) $(version n ahl-fonts)" = "17.2027.01.05-202701080943 17.1-202701080943" ]'
+passes "... its release comes, nothing else has changed: that one" eval 'tree; dev m 08-0943-a67ae30 r && [ "$(version m ahl-sys) $(version m ahl-webview)" = "17.2027.01.05 160" ]'
+passes "... another content than released: behind it" eval 'y; dev k 08-0943-a67ae30 r && [ "$(version k ahl-sys) $(version k ahl-webview)" = "17.2027.01.05.1-202701080943 160" ]'
+passes "... what needs it names it" grep -qE '^ahl-sys = 17\.2027\.01\.05\.1-202701080943 ' $D/parts/needed
+passes "... the next day, the same content: the same version" eval 'y; dev l 09-1000-b67ae30 k && [ "$(version l ahl-sys)" = 17.2027.01.05.1-202701080943 ]'
+passes "... and another one: a later version" eval 'y; echo z > $D/device/system/bin/app; dev j 09-1000-b67ae30 k && [ "$(version j ahl-sys)" = 17.2027.01.05.1-202701091000 ]'
+passes "... with changes that are in no commit" eval 'y; echo z > $D/device/system/bin/app; dev i 08-0943-a67ae30-local k && [ "$(version i ahl-sys)" = 17.2027.01.05.1-202701080943-local ]'
+refuses "... one commit with two contents" "is released with another content" eval 'y; echo z > $D/device/system/bin/app; dev h 08-0943-a67ae30 k'
 tree; echo > $W/half/share/other; map; sed -i 's|share/\*|share/licenses/*|' $W/map; refuses "a file of no part" "files of no part: share/other" divide d --set core=2-1 --set webview=160-1
  map 'cores lib/ahl/broker/*'; refuses "a part without a name" "no name of the part cores" divide d --set core=2-1 --set webview=160-1
 tree; map 'core lib/ahl/gone/*'; refuses "a line for nothing" "lines that fit no file: .*gone" divide d --set core=2-1 --set webview=160-1

@@ -11,7 +11,7 @@ SYSTEMS_DEB="debian13 ubuntu24.04 ubuntu26.04" SYSTEMS_RPM="fc45 tumbleweed" SYS
 repositories() {
   local version tag site=$O/repositories/site up=$O/repositories/upload pool=$O/repositories/pool url=${AHL_UPDATE_URL%/} a v
   . $R/components/version.sh; version=$(ahl_version); tag=${AHL_TAG:-v$version} v=$(package_version deb $version)
-  [[ $version != *-dev* ]] || die "repositories: AHL $version is no release (AHL_RELEASE=1)"
+  [[ $version != *-* ]] || die "repositories: AHL $version is no release (AHL_RELEASE=1)"
   [ -n "$url" ] || die "repositories: the address of the update site: AHL_UPDATE_URL"
   [ -n "${AHL_KEYS:-}" ] || die "repositories: the keys they are signed with: --keys DIR or FILE"
   update_key; export GNUPGHOME=$GH

@@ -49,10 +49,10 @@
 #   AHL_SETTINGS (AHL Settings' folder, default: settings beside this one), AHL_SYNC_JOBS (repo sync -j, default 4),
 #   AHL_ACCEPT_ANDROID_SDK_LICENSES=1 (the Android SDK's licenses without a question)
 #   AHL_WEBVIEW_DIR (Chromium's tree, default AHL_BASE/chromium; elsewhere clean does not touch it) and components/webview/build.sh's others
-#   AHL_RELEASE=1: a release, of the version in VERSION as it is (else VERSION-dev+COMMIT); what is signed as one needs AHL_UPDATE_URL (the update site) and
+#   AHL_RELEASE=1: a release, of the version in VERSION (else one in development, of the commit: components/version.sh); what is signed as one needs AHL_UPDATE_URL (the update site) and
 #     the newest security fixes and WebView (tools/security.py current); AHL_RELEASE_PINNED=1: an old release once more, not asked
 #   AHL_RELEASED_PACKAGES=FILE (repositories: the last release's packages.sha256; default: the one at AHL_UPDATE_URL)
-#   AHL_RELEASED_PARTS=FILE (android: the last release's parts-ARCH.txt; default: in a release the one at AHL_UPDATE_URL, else none)
+#   AHL_RELEASED_PARTS=FILE (android: the last release's parts-ARCH.txt; default: the one at AHL_UPDATE_URL, or at the project's page; empty: there is none)
 #   AHL_TAG (the release's tag on GitHub, default vVERSION); build's own (AHL_STORE, AHL_SLOTS, ...) as in build
 set -eo pipefail
 ARCH=$(uname -m) WORDS=()
@@ -328,7 +328,7 @@ settings_app() {
   settings_key_env; rm -f $O/ahl-settings.apk   # none of an earlier build if this one fails
   say "AHL Settings: Gradle"
   v=$(cat $T/data/version)
-  (cd $SET && AHL_VERSION=$v JAVA_HOME=$AHL_JDK ANDROID_HOME=$TL/android-sdk GRADLE_USER_HOME=$AHL_BASE/gradle-home \
+  (cd $SET && AHL_VERSION=$v AHL_VERSION_CODE=$(. $R/components/version.sh; ahl_version_code $v) JAVA_HOME=$AHL_JDK ANDROID_HOME=$TL/android-sdk GRADLE_USER_HOME=$AHL_BASE/gradle-home \
     nice -n 10 $TL/$GRADLE/bin/gradle --no-daemon -q :app:assembleRelease) || die "AHL Settings: Gradle failed"
   badging=$(aapt2 dump badging $apk)   # (no pipe into grep -q: it ends early, and pipefail takes aapt2's SIGPIPE for a failure)
   [[ $badging == *"versionName='$v'"* ]] || die "AHL Settings: its versionName is not AHL's $v"
@@ -434,7 +434,7 @@ appimage() {
 pages() {
   local site=$O/pages version bytes
   version=$(cat $T/data/version); [ -n "${AHL_UPDATE_URL:-}" ] || die "the address of the site: AHL_UPDATE_URL"
-  [ "${AHL_RELEASE:-}" != 1 ] || [[ $version != *-dev* ]] || die "$T is AHL $version, no release (AHL_RELEASE=1 make-ahl build)"
+  [ "${AHL_RELEASE:-}" != 1 ] || [[ $version != *-* ]] || die "$T is AHL $version, no release (AHL_RELEASE=1 make-ahl build)"
   pages_updates
   rm -rf $site; mkdir -p $site; cp $O/ahl-{x86_64,aarch64}.AppImage.zsync $site/; : > $site/.nojekyll
   cp -r $R/tools/pages/. $site/
@@ -529,10 +529,9 @@ android() {   # [PART...]
 }
 # RELEASED: what the parts of the last release have in them, if there was one
 released_parts() {   # FILE to fetch it to
-  local url=${AHL_UPDATE_URL%/}/parts-$ARCH.txt code
+  local url=${AHL_UPDATE_URL:-https://jimbambuli.github.io/ahl}; url=${url%/}/parts-$ARCH.txt; local code
   if [ -n "${AHL_RELEASED_PARTS+set}" ]; then RELEASED=$AHL_RELEASED_PARTS; return; fi
-  [ "${AHL_RELEASE:-}" = 1 ] || return 0
-  code=$(curl -sSL --retry 3 -o $1 -w '%{http_code}' "$url") || die "android: $url is not to be had"
+  code=$(curl -sSL --retry 3 -o $1 -w '%{http_code}' "$url") || die "android: $url is not to be had, by which the parts get their versions; AHL_RELEASED_PARTS=FILE, or empty for none"
   case $code in
     200) RELEASED=$1;;
     404) say "android: no $url, every part is new";;
@@ -628,7 +627,7 @@ install_desktop() {
   install -Dm644 -t $to/share/applications $from/$id.desktop
   install -Dm644 -t $to/share/icons/hicolor/scalable/apps $from/$id.svg
   install -Dm644 -t $to/share/icons/hicolor/symbolic/apps $from/$id-symbolic.svg
-  sed "s|@VERSION@|$version|; s|@DATE@|$(. $R/components/version.sh; ahl_date ${version%-dev*})|" $from/$id.metainfo.xml | install -Dm644 /dev/stdin $to/share/metainfo/$id.metainfo.xml
+  sed "s|@VERSION@|$version|; s|@DATE@|$(. $R/components/version.sh; ahl_date $version)|" $from/$id.metainfo.xml | install -Dm644 /dev/stdin $to/share/metainfo/$id.metainfo.xml
 }
 # (as rust/host/src/root.rs makes it for an AppImage)
 install_apparmor() {
