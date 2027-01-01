@@ -6,16 +6,11 @@ use rustix::fs::inotify;
 use std::fs::File;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::fs::FileExt;
-use std::time::Duration;
 
 #[derive(Debug, PartialEq)]
 pub enum Status {
-    /// `services I N NAME`: the world's step
-    Services(f32),
     /// `app`: the world serves, the app is started now
     App,
-    /// `appstep I N NAME`: the app's step (task, sandbox, process)
-    AppStep(f32),
     /// `done`: the app's first window is there, or none comes while the desktop is idle
     Done,
     /// `error`: a start failed, and the desktop shows no notifications
@@ -25,65 +20,40 @@ pub enum Status {
 }
 
 impl Status {
-    /// None: a line that changes nothing here (`start`, `first`, `app LABEL`, a later AHL's).
+    /// None: a line that changes nothing here (`start`, the steps, which times.rs counts, a later AHL's).
     pub fn read(line: &str) -> Option<Status> {
         let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
         Some(match (word, rest) {
             ("done", "") => Status::Done,
             ("app", "") => Status::App,
             ("error", "") => Status::Error,
-            ("services", _) => Status::Services(step(rest)?),
-            ("appstep", _) => Status::AppStep(step(rest)?),
             ("percent", _) => Status::Percent(rest.parse().ok().filter(|p: &u8| *p <= 100).map(|p| f32::from(p) / 100.0)?),
             _ => return None,
         })
     }
 }
 
-/// How much was done before the step I (from 1) of N.
-fn step(text: &str) -> Option<f32> {
-    let mut numbers = text.split(' ').map(|n| n.parse::<u16>().ok());
-    let (at, of) = (numbers.next()??, numbers.next()??);
-    (1..=of).contains(&at).then(|| f32::from(at - 1) / f32::from(of))
-}
-
 /// What is to be seen.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Shown {
-    /// the logo in motion, and a bar: SHARE is done, and until the next message it may creep towards UNTIL
-    Going { share: f32, until: f32 },
+    /// the logo in motion, and a bar: how much of a backup or restore is done; a start's is in times.rs
+    Going { share: f32 },
     /// a mark that it failed; to be closed
     Failed,
     /// it is done: the window goes
     Gone,
 }
 
-/// The bar's parts, as a start takes its time: until the first service, which tells nothing, to SERVICES; the services to APP; the app's start the rest.
-const SERVICES: f32 = 0.3;
-const APP: f32 = 0.8;
-/// How long it creeps through most of a part that tells nothing.
-const CREEP: Duration = Duration::from_millis(1500);
-
 impl Shown {
-    pub const BEGIN: Shown = Shown::Going { share: 0.0, until: SERVICES };
-
-    /// How full the bar is, SINCE the last message.
-    pub fn level(self, since: Duration) -> f32 {
-        let Shown::Going { share, until } = self else { return 1.0 };
-        share + (until - share) * (1.0 - (-since.as_secs_f32() / CREEP.as_secs_f32()).exp())
-    }
+    pub const BEGIN: Shown = Shown::Going { share: 0.0 };
 
     pub fn after(self, status: Status) -> Shown {
-        let Shown::Going { share: before, .. } = self else { return self };
-        // (steps run beside each other: the bar never goes back)
-        let going = |share: f32, until: f32| Shown::Going { share: share.max(before), until: until.max(before) };
+        let Shown::Going { share: before } = self else { return self };
         match status {
             Status::Done => Shown::Gone,
             Status::Error => Shown::Failed,
-            Status::App => going(APP, 1.0),
-            Status::Services(share) => going(SERVICES + share * (APP - SERVICES), SERVICES + share * (APP - SERVICES)),
-            Status::AppStep(share) => going(APP + share * (1.0 - APP), 1.0),
-            Status::Percent(share) => going(share, share),
+            Status::App => self,
+            Status::Percent(share) => Shown::Going { share: share.max(before) },
         }
     }
 }
@@ -151,8 +121,8 @@ mod tests {
     #[test]
     fn lines_that_are_messages() {
         for (line, want) in [
-            ("services 3 64 power", Some(Status::Services(2.0 / 64.0))),
-            ("appstep 2 3 app sandbox", Some(Status::AppStep(1.0 / 3.0))),
+            ("services 3 64 power", None),
+            ("appstep 2 3 app sandbox", None),
             ("percent 100", Some(Status::Percent(1.0))),
             ("app", Some(Status::App)),
             ("error", Some(Status::Error)),
@@ -164,10 +134,6 @@ mod tests {
             ("done now", None),
             ("percent 101", None),
             ("percent -1", None),
-            ("services 0 4 a", None),
-            ("services 5 4 a", None),
-            ("services 1", None),
-            ("services 99999999999 4 a", None),
             ("else", None),
         ] {
             assert_eq!(Status::read(line), want, "{line}");
@@ -177,16 +143,8 @@ mod tests {
     #[test]
     fn a_start() {
         let after = |lines: &[&str]| lines.iter().filter_map(|l| Status::read(l)).fold(Shown::BEGIN, Shown::after);
-        assert_eq!(Shown::BEGIN, Shown::Going { share: 0.0, until: 0.3 });
-        let share = |lines: &[&str]| (after(lines).level(Duration::ZERO) * 1000.0).round();
-        assert_eq!(share(&["start", "first", "services 3 5 c", "services 2 5 b"]), 500.0);
-        assert_eq!(share(&["services 3 5 c", "app", "app Hello", "appstep 2 4 task", "services 5 5 d"]), 850.0);
-        assert_eq!(share(&["backup", "percent 40"]), 400.0);
-        // it creeps where nothing is told, and not where each step is
-        let (begun, app, step) = (after(&["start"]), after(&["app"]), after(&["services 3 5 c"]));
-        let at = |s: Shown, ms| s.level(Duration::from_millis(ms));
-        assert!(at(begun, 500) > 0.05 && at(begun, 2000) > at(begun, 500) && at(begun, 60_000) <= 0.3);
-        assert!(at(app, 1000) > 0.85 && at(app, 60_000) <= 1.0 && at(step, 5000) == at(step, 0));
+        assert_eq!(after(&["start", "services 3 5 c", "app", "app Hello"]), Shown::BEGIN);
+        assert_eq!(after(&["backup", "percent 40", "percent 30"]), Shown::Going { share: 0.4 });
         assert_eq!((after(&["error", "done"]), after(&["done", "error"])), (Shown::Failed, Shown::Gone));
     }
 

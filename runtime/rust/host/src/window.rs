@@ -18,11 +18,11 @@ pub fn possible() -> bool {
 }
 
 /// The window that shows what STATUS tells, a file open to read; NAME: whose processes these are; TOKEN: the launcher's activation token, which is good for one
-/// window. Its standard output: a token for the app's.
-pub fn open(ahl: &Install, name: &Path, status: File, errors: Stdio, token: Option<&OsStr>) -> std::io::Result<Child> {
+/// window; TIMES: the file of how long the last starts took. Its standard output: a token for the app's.
+pub fn open(ahl: &Install, name: &Path, status: File, errors: Stdio, token: Option<&OsStr>, times: Option<&Path>) -> std::io::Result<Child> {
     let mut c = ahl.program("ahl_splash");
     c.env_remove(TOKEN).envs(token.map(|t| (TOKEN, t)));
-    c.arg(name).arg(ahl.tree.join(TEXT)).stdin(status).stdout(Stdio::piped()).stderr(errors).spawn()
+    c.arg(name).arg(ahl.tree.join(TEXT)).args(times).stdin(status).stdout(Stdio::piped()).stderr(errors).spawn()
 }
 
 /// The mark, until it is closed.
@@ -31,6 +31,6 @@ pub fn failed(ahl: &Install) {
         return;
     }
     let file = ahl.at.outside.join(format!("window-{}", std::process::id()));
-    let _ = std::fs::write(&file, "error\n").and_then(|_| open(ahl, &file, File::open(&file)?, Stdio::null(), None)).and_then(|mut c| c.wait());
+    let _ = std::fs::write(&file, "error\n").and_then(|_| open(ahl, &file, File::open(&file)?, Stdio::null(), None, None)).and_then(|mut c| c.wait());
     let _ = std::fs::remove_file(&file);
 }

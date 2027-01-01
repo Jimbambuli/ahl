@@ -137,6 +137,7 @@ pub fn world(p: &Paths, numbers: broker::Numbers) -> Result<()> {
         std::fs::create_dir(&view).about(view.display())?;
         relink(&view, &p.v.join("propviews").join(d))?;
     }
+    s.tell(&format!("points {}", points(p)?));
     s.begin()?;
 
     // meanwhile what nothing before the broker reads, or no step that has begun: /data and the shared storage, /product, the apps' system calls
@@ -194,6 +195,13 @@ pub fn world(p: &Paths, numbers: broker::Numbers) -> Result<()> {
 /// The domains whose view of the property area an app's sandbox and the broker (system_server) show.
 const DOMAINS: [&str; 4] = ["untrusted_app", "priv_app", "platform_app", "system_server"];
 
+/// How many lines tell of a start's steps: those here, the services (broker/src/ahl/SystemServices.java), the app and its own (ahl.Splash's APP_STEPS).
+fn points(p: &Paths) -> Result<usize> {
+    let list = p.w.broker.join("system-services.txt");
+    let list = std::fs::read_to_string(&list).about(list.display())?;
+    Ok(STEPS.len() + list.lines().filter(|l| l.starts_with("native ") || l.starts_with("step ")).count() + 1 + 3)
+}
+
 impl Start<'_> {
     fn is_done(&self, s: Step) -> bool {
         self.done.contains(&s)
@@ -214,6 +222,15 @@ impl Start<'_> {
     fn finish(&mut self, s: Step) {
         self.open.retain(|o| *o != s);
         self.done.push(s);
+        self.tell(&format!("step {s:?}"));
+    }
+
+    /// A line for the splash screen, where there is one.
+    fn tell(&self, line: &str) {
+        use std::io::Write;
+        if let Ok(mut f) = File::options().append(true).open(self.p.w.at.run.join("splash")) {
+            let _ = f.write_all(format!("{line}\n").as_bytes());
+        }
     }
 
     /// A program of the device build as init starts its own, with what it says in device.log.
@@ -491,11 +508,7 @@ impl Start<'_> {
         let mut r = odrefresh(&["--check"])?;
         if r == COMPILATION_REQUIRED {
             log("boot image: compiled for a kernel without userfaultfd, once");
-            let splash = self.p.w.at.run.join("splash");
-            if splash.exists() {
-                use std::io::Write;
-                File::options().append(true).open(&splash).and_then(|mut f| f.write_all(b"first\n")).about(splash.display())?;
-            }
+            self.tell("first");
             // as for CompOS, whose files have no SELinux labels either: into a directory beside it, in its place once whole
             art.remove("compos-pending")?;
             r = odrefresh(&["--compilation-os-mode", "--dalvik-cache=compos-pending", "--force-compile"])?;

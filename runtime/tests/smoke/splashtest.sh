@@ -72,26 +72,26 @@ spectacle -b -n -f -o $O/shot-failed.png > /dev/null 2>&1; kill -0 $CP 2> /dev/n
 $T/own/bin/fakein sleep 300 key 1 1 sleep 50 key 1 0 > $O/fakein.txt 2>&1; for i in $(seq 30); do kill -0 $CP 2> /dev/null || { echo closed >> $O/failed-wait.txt; break; }; sleep 0.1; done
 kill $(mine "ahl_splash $AHL_HOME.outside/window-") 2> /dev/null; wait $CP; rmdir $AHL_HOME.outside/version; cp $AHL_HOME.outside/log/broker.log $O/broker-failed.log 2> /dev/null
 chk "... without a notification service a mark is there until Escape closes it" "[ -s $O/mark.txt ] && [ \"\$(tr '\\n' ' ' < $O/failed-wait.txt)\" = 'waits closed ' ] && [ \$(differs $O/shot-empty.png $O/shot-failed.png) -gt 5000 ]"
-# 5. the logo moves (waves, sway, blink) and stands still: with animations switched off in the desktop, and as a mark; a bar where it takes long; dark by the portal
+# 5. the logo moves (waves, sway, blink) and stands still: with animations switched off in the desktop, and as a mark; a bar that grows, as the last start did where its times are known; dark by the portal
 SP=$T/own/bin/ahl_splash; SS=$O/logo.status
-logo_shots() {   # NAME LINES: a splash screen seen twice 0.7 s apart; the pixels that differ
+logo_shots() {   # NAME LINES [TIMES]: a splash screen seen twice 0.7 s apart; the pixels that differ
   printf "$2" > $SS
-  $SP $SS $T/data/logo-text.pgm < $SS > /dev/null 2>&1 & local P=$!   # the status is its input, as ahl starts it
+  $SP $SS $T/data/logo-text.pgm $3 < $SS > /dev/null 2>&1 & local P=$!   # the status is its input, as ahl starts it
   sleep 1.5; spectacle -b -n -f -o $O/shot-$1-a.png > /dev/null 2>&1; sleep 0.7; spectacle -b -n -f -o $O/shot-$1-b.png > /dev/null 2>&1
-  [ "$1" != bar ] || { sleep 5; spectacle -b -n -f -o $O/shot-late.png > /dev/null 2>&1; echo 'services 4 4 d' >> $SS; sleep 0.5; spectacle -b -n -f -o $O/shot-later.png > /dev/null 2>&1; }
+  [ "$1" != bar ] || { echo 'services 4 4 d' >> $SS; sleep 0.5; spectacle -b -n -f -o $O/shot-later.png > /dev/null 2>&1; }
   kill $P 2> /dev/null; wait $P 2> /dev/null; differs $O/shot-$1-a.png $O/shot-$1-b.png > $O/diff-$1.txt
 }
 green() { python3 -I -c "import sys; from PIL import Image
 i = Image.open(sys.argv[1]).convert('RGB'); w, h = i.size; print(sum(1 for x in range(w) if i.getpixel((x, h // 2 + 107)) == (48, 182, 121)))" $1 2> /dev/null || echo -1; }
 portal() { printf "$1" > $O/look; AHL_FAKE_LOOK=$O/look python3 -I $T/broker/portalfake.py > $O/portal.log 2>&1 & PP=$!; sleep 1; }
-logo_shots bar 'start\nservices 2 4 b\n'; logo_shots mark 'error\n'; logo_shots first 'start\nfirst\nservices 3 4 a\n'
+logo_shots bar 'start\npoints 4\nstep a\nservices 1 4 b\n' $O/new.times; logo_shots mark 'error\n'; printf '1000 services a\n9000 services b\n10000 done\n' > $O/known.times; logo_shots known 'start\nservices 1 4 a\n' $O/known.times
 portal 'org.gnome.desktop.interface enable-animations b false\n'; logo_shots still 'start\n'; kill $PP; wait $PP 2> /dev/null
 portal 'org.freedesktop.appearance color-scheme u 1\n'; logo_shots dark 'start\n'; kill $PP; wait $PP 2> /dev/null
 chk "the logo moves: two views 0.7 s apart differ (waves at the balls, sway)" "[ \$(cat $O/diff-bar.txt) -gt 100 ]"
 chk "... animations off in the desktop: it stands still" "[ \$(cat $O/diff-still.txt) = 0 ]"
 chk "... the mark that a start failed: it stands still" "[ \$(cat $O/diff-mark.txt) = 0 ] && [ \$(differs $O/shot-still-a.png $O/shot-mark-a.png) -gt 500 ]"
 chk "... dark as the desktop" "[ \$(differs $O/shot-bar-a.png $O/shot-dark-a.png) -gt 30000 ]"
-b=($(green $O/shot-bar-b.png) $(green $O/shot-late.png) $(green $O/shot-later.png) $(green $O/shot-first-a.png))
-chk "a bar only where it takes long: after 6 s, on a first start at once; it grows (${b[*]} pixels)" "[ ${b[0]} = 0 ] && [ ${b[1]} -gt 20 ] && [ ${b[2]} -gt ${b[1]} ] && [ ${b[3]} -gt 60 ]"
+b=($(green $O/shot-bar-b.png) $(green $O/shot-later.png) $(green $O/shot-known-a.png) $(green $O/shot-known-b.png))
+chk "a bar from the beginning; it grows with the steps, and with the time where the last start's is known (${b[*]} pixels)" "[ ${b[0]} -gt 20 ] && [ ${b[1]} -gt ${b[0]} ] && [ ${b[2]} -gt 10 ] && [ ${b[3]} -gt ${b[2]} ]"
 cat $O/times.txt >> $O/summary.txt
 cat $O/summary.txt; [ $ok = 0 ]

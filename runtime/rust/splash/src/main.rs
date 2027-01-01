@@ -1,6 +1,6 @@
-//! ahl_splash STATUS TEXT: AHL's window of the desktop while the world starts, until the app's first window, and while a backup is written or read: the logo in motion,
+//! ahl_splash STATUS TEXT [TIMES]: AHL's window of the desktop while the world starts, until the app's first window, and while a backup is written or read: the logo in motion,
 //! below it AHL's name and version, which are the picture TEXT (tools/logo-text.py); no other text, what is to be told is a notification (host::message). The file STATUS, open as its standard input, tells how far it is
-//! (status.rs): a bar shows it.
+//! (status.rs): a bar shows it, as the last starts took their time (TIMES: times.rs).
 //! The launcher's activation token (XDG_ACTIVATION_TOKEN) is this window's, the first of the start; for the app's it writes one of its own to its standard output, a line, once the
 //! status says `app`.
 //! Exit status: 0 it is done, or the window was closed; 1 there is no window (no compositor). It ends with its parent.
@@ -11,6 +11,7 @@ mod canvas;
 mod logo;
 mod scene;
 mod status;
+mod times;
 mod window;
 
 use base::helper::with_parent;
@@ -22,6 +23,7 @@ use std::io::{Read, Write};
 use std::os::fd::{AsFd, BorrowedFd};
 use std::process::{Child, Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
+use times::Times;
 use window::Window;
 
 /// AHL's desktop entry and icon.
@@ -44,12 +46,13 @@ fn main() -> ExitCode {
 
 fn run() -> Result<()> {
     // (STATUS is for who looks at the processes)
-    let text = std::env::args_os().nth(2).ok_or_else(|| Failed { status: 2, text: "usage: ahl_splash STATUS TEXT".into() })?;
+    let text = std::env::args_os().nth(2).ok_or_else(|| Failed { status: 2, text: "usage: ahl_splash STATUS TEXT [TIMES]".into() })?;
     with_parent()?;
     let begun = Instant::now();
     let mut desktop = Desktop::ask();
     let mut file = StatusFile::of_input()?;
-    let (mut shown, mut asked) = told(Shown::BEGIN, &mut file)?;
+    let mut times = std::env::args_os().nth(3).map(|t| Times::read(t.into(), begun));
+    let (mut shown, mut asked) = told(Shown::BEGIN, &mut file, &mut times)?;
     if shown == Shown::Gone {
         return Ok(()); // (done before it was shown)
     }
@@ -57,7 +60,7 @@ fn run() -> Result<()> {
     let (mut window, mut queue) = Window::open(&connection, SIZE, "AHL", ID, base::env("XDG_ACTIVATION_TOKEN").and_then(|t| t.into_string().ok()))?;
     let mut scene = Scene::new(std::fs::read(text).ok().and_then(|t| Grey::read(&t)).unwrap_or_default());
     let mut heard = begun;
-    let (mut told_at, mut level) = (begun, 0.0f32);
+    let mut level = 0.0f32;
     let mut reads = true;
     // the first picture, the last one, the begin of the end
     let (mut first, mut last, mut fading) = (None::<Instant>, None::<Instant>, None::<Instant>);
@@ -87,7 +90,11 @@ fn run() -> Result<()> {
         if let (Some(size), true, true) = (window.size, window.ready && known, now >= due) {
             let since = *first.get_or_insert(now);
             // (soon where it should be, not at once)
-            let to = if moves { shown.level(now - told_at) } else { shown.level(Duration::ZERO) };
+            let to = match (&times, shown) {
+                (Some(t), Shown::Going { .. }) => t.level(moves.then_some(now)),
+                (None, Shown::Going { share }) => share,
+                _ => 1.0,
+            };
             level += (to - level).max(0.0) * if moves { 1.0 - (-last.map_or(FRAME, |l| now - l).as_secs_f32() / SOON).exp() } else { 1.0 };
             let picture = Picture {
                 size,
@@ -137,11 +144,7 @@ fn run() -> Result<()> {
             heard = Instant::now();
             // (a file that cannot be read any more: nothing new comes)
             let app;
-            let before = shown;
-            (shown, app) = told(shown, &mut file).unwrap_or((Shown::Gone, false));
-            if shown != before {
-                told_at = heard;
-            }
+            (shown, app) = told(shown, &mut file, &mut times).unwrap_or((Shown::Gone, false));
             asked |= app;
             reads = !matches!(shown, Shown::Failed | Shown::Gone);
         } else if desktop.answer.is_some() && ready[ready.len() - 1].input {
@@ -154,8 +157,13 @@ fn run() -> Result<()> {
 }
 
 /// What is to be seen after all the file tells now, and whether the app is next.
-fn told(shown: Shown, file: &mut StatusFile) -> Result<(Shown, bool)> {
-    let all = file.lines()?.iter().filter_map(|l| Status::read(l)).collect::<Vec<_>>();
+fn told(shown: Shown, file: &mut StatusFile, times: &mut Option<Times>) -> Result<(Shown, bool)> {
+    let lines = file.lines()?;
+    if let Some(t) = times {
+        let now = Instant::now();
+        lines.iter().for_each(|l| t.came(l, now));
+    }
+    let all = lines.iter().filter_map(|l| Status::read(l)).collect::<Vec<_>>();
     let app = all.contains(&Status::App);
     Ok((all.into_iter().fold(shown, Shown::after), app))
 }

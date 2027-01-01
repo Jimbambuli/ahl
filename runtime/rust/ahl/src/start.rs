@@ -365,7 +365,8 @@ impl<'a> Command<'a> {
         file.write_all(b"start\n").about("run/splash")?;
         let read = File::open(held(&file)).about("run/splash")?;
         let log = File::create(self.ahl.at.said.join("splash.log")).about("splash.log")?;
-        if let Ok(child) = window::open(self.ahl, &self.ahl.at.run.join("splash"), read, log.into(), self.with.activation.as_deref()) {
+        let times = self.ahl.at.said.join("splash.times");
+        if let Ok(child) = window::open(self.ahl, &self.ahl.at.run.join("splash"), read, log.into(), self.with.activation.as_deref(), Some(&times)) {
             let process = pidfd_open(Pid::from_child(&child), PidfdFlags::empty()).about("the splash screen")?;
             self.splash = Some(Splash { child, process, file });
         }
