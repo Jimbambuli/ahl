@@ -24,6 +24,11 @@ hint false
 
 I have not tried these lines with hyprlock myself yet. KDE Plasma, GNOME and Phosh need nothing of this.
 
+### Phosh: the keyboard stays closed
+
+After you close the on-screen keyboard by hand, Phosh's keyboard (stevia) does not come back at a tap into the same field, in no program. A long press on
+the bar at the bottom opens it.
+
 ### GNOME: picture-in-picture
 
 The picture-in-picture window stays on top only if you choose so in its window menu.
