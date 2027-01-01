@@ -1,0 +1,11 @@
+# smoke part startup: the launcher's activation token at a start from nothing: startuptest.sh in pkg.sh's session, KWin, then Mutter
+group=1
+order=424
+limit=420
+files="notifyd.py mutterseat.py pkg.sh startuptest.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-startup
+  if ! command -v mutter > /dev/null; then echo "startup  FAILED (no mutter on this machine)"; failed startup; return; fi
+  if guard $O env bash -c 'bash $1/broker/pkg.sh $1 $2/kwin $1/broker/startuptest.sh; a=$?; AHL_TEST_COMPOSITOR=mutter bash $1/broker/pkg.sh $1 $2/mutter $1/broker/startuptest.sh && [ $a = 0 ]' x $TREE $O > $O.txt 2>&1
+  then echo "startup  ok $(( $(date +%s)-T0 )) s ($O)"; else echo "startup  FAILED ($O.txt)"; cat $O.txt; failed startup; fi
+}

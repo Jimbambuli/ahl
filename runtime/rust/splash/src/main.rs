@@ -1,6 +1,8 @@
 //! ahl_splash STATUS TEXT: AHL's window of the desktop while the world starts, until the app's first window, and while a backup is written or read: the logo in motion,
 //! below it AHL's name and version, which are the picture TEXT (tools/logo-text.py); no other text, what is to be told is a notification (host::message). The file STATUS, open as its standard input, tells how far it is
 //! (status.rs): a bar shows it where it takes longer than usual.
+//! The launcher's activation token (XDG_ACTIVATION_TOKEN) is this window's, the first of the start; for the app's it writes one of its own to its standard output, a line, once the
+//! status says `app`.
 //! Exit status: 0 it is done, or the window was closed; 1 there is no window (no compositor). It ends with its parent.
 
 #![forbid(unsafe_code)]
@@ -16,7 +18,7 @@ use base::{ended, wait, About, Failed, Result};
 use canvas::Grey;
 use scene::{Look, Picture, Scene, SIZE};
 use status::{Shown, Status, StatusFile};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::fd::{AsFd, BorrowedFd};
 use std::process::{Child, Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
@@ -47,12 +49,12 @@ fn run() -> Result<()> {
     let begun = Instant::now();
     let mut desktop = Desktop::ask();
     let mut file = StatusFile::of_input()?;
-    let mut shown = told(Shown::BEGIN, &mut file)?;
+    let (mut shown, mut asked) = told(Shown::BEGIN, &mut file)?;
     if shown == Shown::Gone {
         return Ok(()); // (done before it was shown)
     }
     let connection = base::wayland::connect()?;
-    let (mut window, mut queue) = Window::open(&connection, SIZE, "AHL", ID)?;
+    let (mut window, mut queue) = Window::open(&connection, SIZE, "AHL", ID, base::env("XDG_ACTIVATION_TOKEN").and_then(|t| t.into_string().ok()))?;
     let mut scene = Scene::new(std::fs::read(text).ok().and_then(|t| Grey::read(&t)).unwrap_or_default());
     let mut heard = begun;
     let mut reads = true;
@@ -63,6 +65,12 @@ fn run() -> Result<()> {
         let now = Instant::now();
         if window.closed || shown == Shown::Failed && window.touched || now >= heard + if shown == Shown::Failed { SHORT } else { LONG } {
             return Ok(());
+        }
+        if std::mem::take(&mut asked) {
+            window.hand_on();
+        }
+        if let Some(token) = window.handed.take() {
+            let _ = writeln!(std::io::stdout(), "{token}"); // (who asked may have ended)
         }
         window.touched = false; // (what was before the mark was not meant for it)
         if now >= begun + SLOW {
@@ -129,7 +137,9 @@ fn run() -> Result<()> {
         if reads && ready[1].input {
             heard = Instant::now();
             // (a file that cannot be read any more: nothing new comes)
-            shown = told(shown, &mut file).unwrap_or(Shown::Gone);
+            let app;
+            (shown, app) = told(shown, &mut file).unwrap_or((Shown::Gone, false));
+            asked |= app;
             reads = !matches!(shown, Shown::Failed | Shown::Gone);
         } else if desktop.answer.is_some() && ready[ready.len() - 1].input {
             desktop.read();
@@ -140,9 +150,11 @@ fn run() -> Result<()> {
     }
 }
 
-/// What is to be seen after all the file tells now.
-fn told(shown: Shown, file: &mut StatusFile) -> Result<Shown> {
-    Ok(file.lines()?.iter().filter_map(|l| Status::read(l)).fold(shown, Shown::after))
+/// What is to be seen after all the file tells now, and whether the app is next.
+fn told(shown: Shown, file: &mut StatusFile) -> Result<(Shown, bool)> {
+    let all = file.lines()?.iter().filter_map(|l| Status::read(l)).collect::<Vec<_>>();
+    let app = all.contains(&Status::App);
+    Ok((all.into_iter().fold(shown, Shown::after), app))
 }
 
 /// What the desktop's user has set, asked beside the window: ahl_desktop is the one that speaks with the bus.

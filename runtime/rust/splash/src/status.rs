@@ -11,6 +11,8 @@ use std::os::unix::fs::FileExt;
 pub enum Status {
     /// `services I N NAME`: the world's step
     Services(f32),
+    /// `app`: the world serves, the app is started now
+    App,
     /// `appstep I N NAME`: the app's step (task, sandbox, process)
     AppStep(f32),
     /// `first`: this start does what later ones need not
@@ -29,6 +31,7 @@ impl Status {
         let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
         Some(match (word, rest) {
             ("done", "") => Status::Done,
+            ("app", "") => Status::App,
             ("first", "") => Status::First,
             ("error", "") => Status::Error,
             ("services", _) => Status::Services(step(rest)?),
@@ -69,6 +72,7 @@ impl Shown {
         match status {
             Status::Done => Shown::Gone,
             Status::Error => Shown::Failed,
+            Status::App => self,
             Status::First => going(before, true),
             Status::Services(share) => going(share * WORLD, bar),
             Status::AppStep(share) => going(WORLD + share * (1.0 - WORLD), bar),
@@ -151,6 +155,7 @@ mod tests {
             ("services 3 64 power", Some(Status::Services(2.0 / 64.0))),
             ("appstep 2 3 app sandbox", Some(Status::AppStep(1.0 / 3.0))),
             ("percent 100", Some(Status::Percent(1.0))),
+            ("app", Some(Status::App)),
             ("first", Some(Status::First)),
             ("error", Some(Status::Error)),
             ("done", Some(Status::Done)),

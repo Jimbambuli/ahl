@@ -13,6 +13,7 @@ use wayland_client::{delegate_noop, Connection, Dispatch, EventQueue, QueueHandl
 use wayland_protocols::wp::cursor_shape::v1::client::{wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1};
 use wayland_protocols::wp::fractional_scale::v1::client::{wp_fractional_scale_manager_v1, wp_fractional_scale_v1};
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
+use wayland_protocols::xdg::activation::v1::client::{xdg_activation_token_v1, xdg_activation_v1};
 use wayland_protocols::xdg::decoration::zv1::client::{zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
@@ -32,6 +33,7 @@ struct Globals {
     viewports: Option<wp_viewporter::WpViewporter>,
     decorations: Option<zxdg_decoration_manager_v1::ZxdgDecorationManagerV1>,
     cursors: Option<wp_cursor_shape_manager_v1::WpCursorShapeManagerV1>,
+    activation: Option<xdg_activation_v1::XdgActivationV1>,
 }
 
 /// The first screen.
@@ -74,11 +76,18 @@ pub struct Window {
     pictures_size: (usize, usize),
     /// the rows that changed since the last picture was handed over
     changed: Vec<Range<usize>>,
+    /// the launcher's activation token, until the first picture
+    token: Option<String>,
+    seat: Option<wl_seat::WlSeat>,
+    /// the keyboard is on the window, since this serial
+    focus: Option<u32>,
+    /// the answer to hand_on
+    pub handed: Option<String>,
 }
 
 impl Window {
-    /// NAME: the title; ID: the desktop entry.
-    pub fn open(connection: &Connection, own: (i32, i32), name: &str, id: &str) -> Result<(Window, EventQueue<Window>)> {
+    /// NAME: the title; ID: the desktop entry; TOKEN: the launcher's (xdg-activation-v1).
+    pub fn open(connection: &Connection, own: (i32, i32), name: &str, id: &str, token: Option<String>) -> Result<(Window, EventQueue<Window>)> {
         let mut queue = connection.new_event_queue();
         let all = queue.handle();
         connection.display().get_registry(&all, ());
@@ -98,6 +107,10 @@ impl Window {
             pictures: vec![],
             pictures_size: (0, 0),
             changed: vec![],
+            token,
+            seat: None,
+            focus: None,
+            handed: None,
         };
         queue.roundtrip(&mut w).about("the compositor")?;
         queue.roundtrip(&mut w).about("the compositor")?; // (what the screen is)
@@ -125,6 +138,22 @@ impl Window {
         surface.commit();
         w.surface = Some(surface);
         Ok((w, queue))
+    }
+
+    /// For the app's window, which takes this one's place: a token as the launcher's, which is good for one window. Empty: the user is at another window.
+    pub fn hand_on(&mut self) {
+        if let Some(unused) = self.token.take() {
+            self.handed = Some(unused);
+            return;
+        }
+        let (Some(activation), Some(seat), Some(surface), Some(serial)) = (&self.globals.activation, &self.seat, &self.surface, self.focus) else {
+            self.handed = Some(String::new());
+            return;
+        };
+        let token = activation.get_activation_token(&self.all, ());
+        token.set_serial(serial, seat);
+        token.set_surface(surface);
+        token.commit();
     }
 
     /// Pixels per logical one; before the compositor says it, the screen's.
@@ -166,6 +195,10 @@ impl Window {
             picture.memory.write_all_at(&pixels(r.clone()), (r.start * stride) as u64).about("memory")?;
         }
         picture.free = false;
+        // before the first picture: the compositor decides with it when it shows the window
+        if let (Some(token), Some(activation)) = (self.token.take(), &self.globals.activation) {
+            activation.activate(token, surface);
+        }
         surface.attach(Some(&picture.buffer), 0, 0);
         for r in self.changed.drain(..) {
             surface.damage_buffer(0, r.start as i32, width as i32, (r.end - r.start) as i32);
@@ -193,8 +226,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Window {
             "wp_viewporter" => g.viewports = Some(r.bind(name, 1, all, ())),
             "zxdg_decoration_manager_v1" => g.decorations = Some(r.bind(name, 1, all, ())),
             "wp_cursor_shape_manager_v1" => g.cursors = Some(r.bind(name, 1, all, ())),
+            "xdg_activation_v1" => g.activation = Some(r.bind(name, 1, all, ())),
             "wl_output" if w.screen.output.is_none() => w.screen.output = Some(r.bind(name, version.min(2), all, ())),
-            "wl_seat" => drop(r.bind::<wl_seat::WlSeat, _, _>(name, 1, all, ())),
+            "wl_seat" => w.seat = Some(r.bind(name, 1, all, ())),
             _ => {}
         }
     }
@@ -292,8 +326,11 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Window {
 
 impl Dispatch<wl_keyboard::WlKeyboard, ()> for Window {
     fn event(w: &mut Self, _: &wl_keyboard::WlKeyboard, e: wl_keyboard::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let wl_keyboard::Event::Key { key, state: WEnum::Value(wl_keyboard::KeyState::Pressed), .. } = e {
-            w.touched |= CLOSING_KEYS.contains(&key);
+        match e {
+            wl_keyboard::Event::Enter { serial, .. } => w.focus = Some(serial),
+            wl_keyboard::Event::Leave { .. } => w.focus = None,
+            wl_keyboard::Event::Key { key, state: WEnum::Value(wl_keyboard::KeyState::Pressed), .. } => w.touched |= CLOSING_KEYS.contains(&key),
+            _ => {}
         }
     }
 }
@@ -301,6 +338,22 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Window {
 impl Dispatch<wl_touch::WlTouch, ()> for Window {
     fn event(w: &mut Self, _: &wl_touch::WlTouch, e: wl_touch::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         w.touched |= matches!(e, wl_touch::Event::Down { .. });
+    }
+}
+
+impl Dispatch<xdg_activation_token_v1::XdgActivationTokenV1, ()> for Window {
+    fn event(
+        w: &mut Self,
+        t: &xdg_activation_token_v1::XdgActivationTokenV1,
+        e: xdg_activation_token_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let xdg_activation_token_v1::Event::Done { token } = e {
+            w.handed = Some(token);
+            t.destroy();
+        }
     }
 }
 
@@ -315,3 +368,4 @@ delegate_noop!(Window: ignore zxdg_decoration_manager_v1::ZxdgDecorationManagerV
 delegate_noop!(Window: ignore zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1);
 delegate_noop!(Window: ignore wp_cursor_shape_manager_v1::WpCursorShapeManagerV1);
 delegate_noop!(Window: ignore wp_cursor_shape_device_v1::WpCursorShapeDeviceV1);
+delegate_noop!(Window: ignore xdg_activation_v1::XdgActivationV1);

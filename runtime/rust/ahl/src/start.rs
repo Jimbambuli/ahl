@@ -12,6 +12,7 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::io::{IsTerminal, Read, Seek, Write};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
@@ -27,6 +28,8 @@ fn limit() -> Duration {
 }
 /// Between two looks at what the kernel tells nobody: whether another's lock is free.
 const LOOK: Duration = Duration::from_millis(10);
+/// How long the app's start waits for the splash screen's answer: one question to the compositor.
+const HANDS_ON: Duration = Duration::from_millis(500);
 
 /// Why a command ends.
 pub enum End {
@@ -204,6 +207,7 @@ impl<'a> Command<'a> {
             if serves() {
                 self.starting = None;
                 self.tell("app");
+                self.take_token();
                 return Ok(());
             }
             let fds: Vec<BorrowedFd> = [s.watch.as_fd(), s.process.as_fd()].into_iter().chain(child).collect();
@@ -361,7 +365,7 @@ impl<'a> Command<'a> {
         file.write_all(b"start\n").about("run/splash")?;
         let read = File::open(held(&file)).about("run/splash")?;
         let log = File::create(self.ahl.at.said.join("splash.log")).about("splash.log")?;
-        if let Ok(child) = window::open(self.ahl, &self.ahl.at.run.join("splash"), read, log.into()) {
+        if let Ok(child) = window::open(self.ahl, &self.ahl.at.run.join("splash"), read, log.into(), self.with.activation.as_deref()) {
             let process = pidfd_open(Pid::from_child(&child), PidfdFlags::empty()).about("the splash screen")?;
             self.splash = Some(Splash { child, process, file });
         }
@@ -372,6 +376,25 @@ impl<'a> Command<'a> {
         if let Some(s) = &self.splash {
             let _ = writeln!(&s.file, "{line}");
         }
+    }
+
+    /// The splash screen has used the launcher's activation token; the app's window gets the one it hands on, none if the user is at another window by now.
+    fn take_token(&mut self) {
+        let Some(out) = self.splash.as_mut().and_then(|s| s.child.stdout.as_mut()) else { return };
+        let (end, mut line) = (Instant::now() + HANDS_ON, vec![]);
+        while !line.ends_with(b"\n") {
+            let mut some = [0u8; 256];
+            match wait::any(&[out.as_fd()], Some(end)) {
+                Ok(ready) if ready[0].input => {}
+                _ => return, // (it hangs)
+            }
+            match out.read(&mut some) {
+                Ok(n) if n > 0 => line.extend(&some[..n]),
+                _ => return, // (no window)
+            }
+        }
+        line.pop();
+        self.with.activation = Some(OsString::from_vec(line)).filter(|t| !t.is_empty());
     }
 
     /// The command ends after its splash screen: at the app's first window; after LIMIT anyway.
