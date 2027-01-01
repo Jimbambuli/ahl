@@ -58,6 +58,8 @@ pub struct Picture {
     pub free: bool,
     /// pixels per logical one
     pub scale: f32,
+    /// how full the bar is
+    pub level: f32,
     pub look: Look,
     pub pose: Pose,
     pub shown: Shown,
@@ -105,7 +107,7 @@ impl Scene {
         let rows = |from: f32, to: f32| ((y + from) * new.scale) as usize..(((y + to) * new.scale).ceil() as usize).min(height);
         let [waves, eyes] = self.logo.moves().map(|r| rows(LOGO_Y + r.start * LOGO, LOGO_Y + r.end * LOGO));
         let moved = Pose { eyes: last.pose.eyes, ..new.pose } != last.pose;
-        [(moved, waves), (new.pose.eyes != last.pose.eyes, eyes), (new.shown != last.shown, rows(BAR_Y, BAR_Y + BAR.1))]
+        [(moved, waves), (new.pose.eyes != last.pose.eyes, eyes), ((new.shown, new.level) != (last.shown, last.level), rows(BAR_Y, BAR_Y + BAR.1))]
             .into_iter()
             .filter_map(|(is, rows)| is.then_some(rows))
             .collect()
@@ -131,10 +133,10 @@ impl Scene {
         c.stamp(&self.text, lines..self.text.height, at, scale, p.look.version());
         let (left, top) = (x + (SIZE.0 as f32 - BAR.0) / 2.0, y + BAR_Y);
         match p.shown {
-            Shown::Going { share, bar: true } => {
+            Shown::Going { .. } => {
                 let bar = |width: f32| Shape::plate(Point(left, top), width, BAR.1, BAR.1 / 2.0);
                 c.fill(&window, &bar(BAR.0), p.look.track(), 1.0);
-                c.fill(&window, &bar((BAR.0 * share).max(BAR.1)), DONE, 1.0);
+                c.fill(&window, &bar((BAR.0 * p.level).max(BAR.1)), DONE, 1.0);
             }
             Shown::Failed => {
                 let middle = Point(x + 198.0, y + 144.0);
@@ -169,11 +171,12 @@ mod tests {
     fn what_changes_is_drawn() {
         for (scale, size, free) in [(1.0, SIZE, true), (1.5, SIZE, true), (2.0, (360, 700), false)] {
             let mut scene = Scene::new(text());
-            let mut p = Picture { size, free, scale, look: Look { dark: false }, pose: scene.logo().pose(Some(Duration::ZERO)), shown: Shown::BEGIN };
+            let mut p =
+                Picture { size, free, scale, look: Look { dark: false }, pose: scene.logo().pose(Some(Duration::ZERO)), shown: Shown::BEGIN, level: 0.0 };
             assert_eq!(scene.draw(p)[0].end, (size.1 as f32 * scale) as usize);
             for (n, ms) in (0..3000).step_by(210).enumerate() {
                 p.pose = scene.logo().pose(Some(Duration::from_millis(ms)));
-                p.shown = Shown::Going { share: ms as f32 / 3000.0, bar: n > 4 };
+                p.level = ms as f32 / 3000.0;
                 p.look.dark = n > 9;
                 scene.draw(p);
                 let mut other = Scene::new(text());

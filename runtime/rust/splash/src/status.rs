@@ -6,6 +6,7 @@ use rustix::fs::inotify;
 use std::fs::File;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::fs::FileExt;
+use std::time::Duration;
 
 #[derive(Debug, PartialEq)]
 pub enum Status {
@@ -15,8 +16,6 @@ pub enum Status {
     App,
     /// `appstep I N NAME`: the app's step (task, sandbox, process)
     AppStep(f32),
-    /// `first`: this start does what later ones need not
-    First,
     /// `done`: the app's first window is there, or none comes while the desktop is idle
     Done,
     /// `error`: a start failed, and the desktop shows no notifications
@@ -26,13 +25,12 @@ pub enum Status {
 }
 
 impl Status {
-    /// None: a line that changes nothing here (`start`, `app LABEL`, a later AHL's).
+    /// None: a line that changes nothing here (`start`, `first`, `app LABEL`, a later AHL's).
     pub fn read(line: &str) -> Option<Status> {
         let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
         Some(match (word, rest) {
             ("done", "") => Status::Done,
             ("app", "") => Status::App,
-            ("first", "") => Status::First,
             ("error", "") => Status::Error,
             ("services", _) => Status::Services(step(rest)?),
             ("appstep", _) => Status::AppStep(step(rest)?),
@@ -52,39 +50,40 @@ fn step(text: &str) -> Option<f32> {
 /// What is to be seen.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Shown {
-    /// the logo in motion; with a bar, if it takes longer than usual
-    Going { share: f32, bar: bool },
+    /// the logo in motion, and a bar: SHARE is done, and until the next message it may creep towards UNTIL
+    Going { share: f32, until: f32 },
     /// a mark that it failed; to be closed
     Failed,
     /// it is done: the window goes
     Gone,
 }
 
-/// The world's services have this part of the bar, the app the rest.
-const WORLD: f32 = 0.9;
+/// The bar's parts, as a start takes its time: until the first service, which tells nothing, to SERVICES; the services to APP; the app's start the rest.
+const SERVICES: f32 = 0.3;
+const APP: f32 = 0.8;
+/// How long it creeps through most of a part that tells nothing.
+const CREEP: Duration = Duration::from_millis(1500);
 
 impl Shown {
-    pub const BEGIN: Shown = Shown::Going { share: 0.0, bar: false };
+    pub const BEGIN: Shown = Shown::Going { share: 0.0, until: SERVICES };
+
+    /// How full the bar is, SINCE the last message.
+    pub fn level(self, since: Duration) -> f32 {
+        let Shown::Going { share, until } = self else { return 1.0 };
+        share + (until - share) * (1.0 - (-since.as_secs_f32() / CREEP.as_secs_f32()).exp())
+    }
 
     pub fn after(self, status: Status) -> Shown {
-        let Shown::Going { share: before, bar } = self else { return self };
-        let going = |share: f32, bar| Shown::Going { share: share.max(before), bar }; // (steps run beside each other: the bar never goes back)
+        let Shown::Going { share: before, .. } = self else { return self };
+        // (steps run beside each other: the bar never goes back)
+        let going = |share: f32, until: f32| Shown::Going { share: share.max(before), until: until.max(before) };
         match status {
             Status::Done => Shown::Gone,
             Status::Error => Shown::Failed,
-            Status::App => self,
-            Status::First => going(before, true),
-            Status::Services(share) => going(share * WORLD, bar),
-            Status::AppStep(share) => going(WORLD + share * (1.0 - WORLD), bar),
-            Status::Percent(share) => going(share, true),
-        }
-    }
-
-    /// It takes long.
-    pub fn slow(self) -> Shown {
-        match self {
-            Shown::Going { share, .. } => Shown::Going { share, bar: true },
-            other => other,
+            Status::App => going(APP, 1.0),
+            Status::Services(share) => going(SERVICES + share * (APP - SERVICES), SERVICES + share * (APP - SERVICES)),
+            Status::AppStep(share) => going(APP + share * (1.0 - APP), 1.0),
+            Status::Percent(share) => going(share, share),
         }
     }
 }
@@ -156,10 +155,10 @@ mod tests {
             ("appstep 2 3 app sandbox", Some(Status::AppStep(1.0 / 3.0))),
             ("percent 100", Some(Status::Percent(1.0))),
             ("app", Some(Status::App)),
-            ("first", Some(Status::First)),
             ("error", Some(Status::Error)),
             ("done", Some(Status::Done)),
             ("start", None),
+            ("first", None),
             ("app Hello", None),
             ("", None),
             ("done now", None),
@@ -178,12 +177,17 @@ mod tests {
     #[test]
     fn a_start() {
         let after = |lines: &[&str]| lines.iter().filter_map(|l| Status::read(l)).fold(Shown::BEGIN, Shown::after);
-        assert_eq!(after(&["start", "services 3 4 c", "services 2 4 b"]), Shown::Going { share: 0.45, bar: false });
-        assert_eq!(after(&["services 3 4 c", "app Hello", "appstep 1 3 task", "services 4 4 d"]), Shown::Going { share: 0.9, bar: false });
-        assert_eq!(after(&["first", "services 3 4 c"]), Shown::Going { share: 0.45, bar: true });
-        assert_eq!(after(&["services 3 4 c"]).slow(), Shown::Going { share: 0.45, bar: true });
-        assert_eq!(after(&["backup", "percent 40"]), Shown::Going { share: 0.4, bar: true });
-        assert_eq!((after(&["error", "done"]), after(&["done", "error"]).slow()), (Shown::Failed, Shown::Gone));
+        assert_eq!(Shown::BEGIN, Shown::Going { share: 0.0, until: 0.3 });
+        let share = |lines: &[&str]| (after(lines).level(Duration::ZERO) * 1000.0).round();
+        assert_eq!(share(&["start", "first", "services 3 5 c", "services 2 5 b"]), 500.0);
+        assert_eq!(share(&["services 3 5 c", "app", "app Hello", "appstep 2 4 task", "services 5 5 d"]), 850.0);
+        assert_eq!(share(&["backup", "percent 40"]), 400.0);
+        // it creeps where nothing is told, and not where each step is
+        let (begun, app, step) = (after(&["start"]), after(&["app"]), after(&["services 3 5 c"]));
+        let at = |s: Shown, ms| s.level(Duration::from_millis(ms));
+        assert!(at(begun, 500) > 0.05 && at(begun, 2000) > at(begun, 500) && at(begun, 60_000) <= 0.3);
+        assert!(at(app, 1000) > 0.85 && at(app, 60_000) <= 1.0 && at(step, 5000) == at(step, 0));
+        assert_eq!((after(&["error", "done"]), after(&["done", "error"])), (Shown::Failed, Shown::Gone));
     }
 
     #[test]

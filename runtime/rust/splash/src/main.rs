@@ -1,6 +1,6 @@
 //! ahl_splash STATUS TEXT: AHL's window of the desktop while the world starts, until the app's first window, and while a backup is written or read: the logo in motion,
 //! below it AHL's name and version, which are the picture TEXT (tools/logo-text.py); no other text, what is to be told is a notification (host::message). The file STATUS, open as its standard input, tells how far it is
-//! (status.rs): a bar shows it where it takes longer than usual.
+//! (status.rs): a bar shows it.
 //! The launcher's activation token (XDG_ACTIVATION_TOKEN) is this window's, the first of the start; for the app's it writes one of its own to its standard output, a line, once the
 //! status says `app`.
 //! Exit status: 0 it is done, or the window was closed; 1 there is no window (no compositor). It ends with its parent.
@@ -30,8 +30,8 @@ const ID: &str = "io.github.Jimbambuli.AHL";
 const LOOK: Duration = Duration::from_millis(100);
 /// Between two pictures of the motion, at least.
 const FRAME: Duration = Duration::from_millis(33);
-/// A start that takes longer than this has a bar.
-const SLOW: Duration = Duration::from_secs(6);
+/// Seconds in which the bar is most of the way to where it should be.
+const SOON: f32 = 0.12;
 /// How long the window takes to vanish.
 const FADE: Duration = Duration::from_millis(160);
 /// A window that nothing happens in is not left on the screen; nor one that says that it failed.
@@ -57,6 +57,7 @@ fn run() -> Result<()> {
     let (mut window, mut queue) = Window::open(&connection, SIZE, "AHL", ID, base::env("XDG_ACTIVATION_TOKEN").and_then(|t| t.into_string().ok()))?;
     let mut scene = Scene::new(std::fs::read(text).ok().and_then(|t| Grey::read(&t)).unwrap_or_default());
     let mut heard = begun;
+    let (mut told_at, mut level) = (begun, 0.0f32);
     let mut reads = true;
     // the first picture, the last one, the begin of the end
     let (mut first, mut last, mut fading) = (None::<Instant>, None::<Instant>, None::<Instant>);
@@ -73,9 +74,6 @@ fn run() -> Result<()> {
             let _ = writeln!(std::io::stdout(), "{token}"); // (who asked may have ended)
         }
         window.touched = false; // (what was before the mark was not meant for it)
-        if now >= begun + SLOW {
-            shown = shown.slow();
-        }
         if shown == Shown::Gone {
             let since = *fading.get_or_insert(now);
             if first.is_none() || !desktop.moves || now >= since + FADE {
@@ -88,6 +86,9 @@ fn run() -> Result<()> {
         let due = last.map_or(now, |l| l + FRAME);
         if let (Some(size), true, true) = (window.size, window.ready && known, now >= due) {
             let since = *first.get_or_insert(now);
+            // (soon where it should be, not at once)
+            let to = if moves { shown.level(now - told_at) } else { shown.level(Duration::ZERO) };
+            level += (to - level).max(0.0) * if moves { 1.0 - (-last.map_or(FRAME, |l| now - l).as_secs_f32() / SOON).exp() } else { 1.0 };
             let picture = Picture {
                 size,
                 free: size == SIZE,
@@ -95,6 +96,7 @@ fn run() -> Result<()> {
                 look: Look { dark: desktop.dark },
                 pose: scene.logo().pose(moves.then(|| now - since)),
                 shown,
+                level,
             };
             let mut rows = scene.draw(picture);
             let (width, height) = (scene.canvas.width, scene.canvas.height);
@@ -117,9 +119,6 @@ fn run() -> Result<()> {
         queue.flush().about("the compositor")?;
         let Some(reading) = queue.prepare_read() else { continue }; // (events are there already)
         let mut end = heard + if shown == Shown::Failed { SHORT } else { LONG };
-        if begun + SLOW > now {
-            end = end.min(begun + SLOW);
-        }
         if let Some(f) = fading {
             end = end.min(f + FADE);
         }
@@ -138,7 +137,11 @@ fn run() -> Result<()> {
             heard = Instant::now();
             // (a file that cannot be read any more: nothing new comes)
             let app;
+            let before = shown;
             (shown, app) = told(shown, &mut file).unwrap_or((Shown::Gone, false));
+            if shown != before {
+                told_at = heard;
+            }
             asked |= app;
             reads = !matches!(shown, Shown::Failed | Shown::Gone);
         } else if desktop.answer.is_some() && ready[ready.len() - 1].input {
