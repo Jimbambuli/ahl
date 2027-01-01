@@ -1,9 +1,17 @@
 //! The devices the user names for a graphics driver AHL does not know, in $XDG_CONFIG_HOME/ahl/gpu-devices: a path or a pattern below /dev a
 //! line, # begins a comment. Read here alone: the world gets what came of it (AHL_GPU_DEVICES).
 
-use sandbox::gpu::{devices_and, paths_like};
+use crate::Install;
+use base::child::{output, Ended};
+use sandbox::gpu::{devices_and, paths_like, without_files};
+use std::os::fd::BorrowedFd;
 use std::os::unix::fs::FileTypeExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Duration;
+
+/// How long a card's driver may take to make its files.
+const DRIVER: Duration = Duration::from_secs(10);
 
 #[derive(Default, Debug, PartialEq, Eq)]
 pub struct Named {
@@ -25,6 +33,28 @@ pub fn list() -> String {
 /// All a render server gets.
 pub fn all() -> Vec<PathBuf> {
     devices_and(&list())
+}
+
+/// Before the world's view is made, which has the files that are there: a card of NVIDIA's that nobody used since the computer started has none. Its driver makes them
+/// once it is asked outside a sandbox. STOP: no world is wanted any more.
+pub fn make_files(ahl: &Install, stop: BorrowedFd) {
+    if without_files() {
+        let mut ask = ahl.program("ahl_check");
+        ask.arg("devices").env("MESA_SHADER_CACHE_DISABLE", "true");
+        if let Some(why) = made(&mut ask, DRIVER, stop, without_files) {
+            eprintln!("ahl: NVIDIA's driver made no device files, its card is not used: {why}");
+        }
+    }
+}
+
+/// Why they are still WITHOUT.
+fn made(ask: &mut Command, limit: Duration, stop: BorrowedFd, without: impl Fn() -> bool) -> Option<String> {
+    let how = output(ask, limit, Some(stop));
+    (!matches!(how, Ok((Ended::Stopped, _))) && without()).then(|| match how {
+        Ok((Ended::Status(n), _)) => format!("exit status {n}"),
+        Ok(_) => format!("no answer in {} s", limit.as_secs_f32()),
+        Err(e) => e.text,
+    })
 }
 
 fn read(all: &str) -> Named {
@@ -85,6 +115,27 @@ mod tests {
         let n = read("# mine\n/dev/nul[l] # one\n/dev/zero\n/dev/null\r\n/dev/none0\n/home/u/x\n/dev/$(x)\n/dev/../dev/null\n/dev/fd\n");
         assert_eq!(n.devices, ["/dev/../dev/null", "/dev/null", "/dev/zero"]);
         assert_eq!(n.ignored, ["5 (/dev/none0)", "6", "7", "9 (/dev/fd)"]);
+    }
+
+    #[test]
+    fn a_driver_makes_its_files() {
+        use std::os::{fd::AsFd, unix::net::UnixStream};
+        let file = std::env::temp_dir().join(format!("ahl-gpu-made-{}", std::process::id()));
+        let (stop, other) = UnixStream::pair().unwrap();
+        let ask = |script: &str| {
+            let _ = std::fs::remove_file(&file);
+            let mut c = Command::new("sh");
+            made(c.args(["-c", script, "sh"]).arg(&file), Duration::from_millis(500), stop.as_fd(), || !file.exists())
+        };
+        assert_eq!(ask(": > \"$1\""), None);
+        assert_eq!(ask("exit 3").as_deref(), Some("exit status 3"));
+        let begun = std::time::Instant::now();
+        assert_eq!(ask("exec sleep 20").as_deref(), Some("no answer in 0.5 s"));
+        assert_eq!(ask(": > \"$1\"; exec sleep 20"), None, "made, then it hangs");
+        drop(other);
+        assert_eq!(ask("exec sleep 20"), None, "the start was given up");
+        assert!(begun.elapsed() < Duration::from_secs(5));
+        let _ = std::fs::remove_file(&file);
     }
 
     #[test]

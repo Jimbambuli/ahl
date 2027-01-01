@@ -7,7 +7,7 @@ use crate::autostart::Autostart;
 use crate::buses::Filter;
 use crate::data::Lock;
 use crate::entries::Entries;
-use crate::{data, kernel, need, scope, sound, view, Install, ID};
+use crate::{data, gpu, kernel, need, scope, sound, view, Install, ID};
 use base::{env, wait, About, Result};
 use rustix::fs::inotify;
 use rustix::io::{fcntl_setfd, FdFlags};
@@ -99,6 +99,7 @@ impl<'a> Outside<'a> {
         let buses = Filter::start(ahl, &instance)?;
         let autostart = Autostart::new(ahl)?;
         let entries = Entries::new(ahl)?;
+        gpu::make_files(ahl, self.term.as_fd());
         let (mut a, devices) = view::world(ahl)?;
         let mut vars = Variables::of_session();
         ahl.at.environment().iter().for_each(|(n, v)| vars.set(n, v));

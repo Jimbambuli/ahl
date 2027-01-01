@@ -133,6 +133,16 @@ pub fn nvidia(id: Option<&str>) -> bool {
     id.and_then(|id| find(&all, id)).map_or_else(|| all.iter().any(own), own)
 }
 
+/// Is there a card of NVIDIA's own driver without its files? Its kernel modules make none: the driver's first user does, with a setuid program, which no sandbox runs.
+pub fn without_files() -> bool {
+    without_files_in(&cards(), Path::new("/dev"))
+}
+
+fn without_files_in(all: &[Card], dev: &Path) -> bool {
+    let own = all.iter().filter(|c| c.driver.as_deref() == Some(NVIDIA)).count();
+    own > 0 && (!dev.join("nvidiactl").exists() || paths_like(&dev.join("nvidia[0-9]*").to_string_lossy()).len() < own)
+}
+
 /// DEVICES without the other cards'. What belongs to none (a display controller that a chip's render node needs) stays.
 fn only(card: &Card, all: &[Card], devices: Vec<PathBuf>) -> Vec<PathBuf> {
     let of = |node: &Path| Path::new("/sys/class/drm").join(node.file_name()?).join("device").canonicalize().ok();
@@ -365,6 +375,31 @@ mod tests {
         );
         std::fs::remove_dir_all(dir).unwrap();
         assert_eq!((find(&twins, "1002:744c@0000:02:00.0"), find(&twins, "1002:744c@0000:09:00.0")), (Some(&twins[1]), None));
+    }
+
+    #[test]
+    fn cards_without_files() {
+        let amd = ("renderD128", "0000:03:00.0", "0x1002", "0x744c", "amdgpu", "1");
+        let nvidia = ("renderD129", "0000:01:00.0", "0x10de", "0x27b8", "nvidia", "0");
+        let second = ("renderD130", "0000:02:00.0", "0x10de", "0x27b8", "nvidia", "0");
+        let (dir, mesa) = sys("files-mesa", &[amd, ("renderD131", "0000:04:00.0", "0x10de", "0x2684", "nouveau", "0")]);
+        assert!(!without_files_in(&mesa, &dir) && !without_files_in(&[], &dir));
+        std::fs::remove_dir_all(dir).unwrap();
+        let (dir, one) = sys("files-one", &[amd, nvidia]);
+        let (other, two) = sys("files-two", &[nvidia, second]);
+        let make = |name: &str| std::fs::write(dir.join(name), "").unwrap();
+        assert!(without_files_in(&one, &dir));
+        make("nvidiactl");
+        make("nvidia-uvm");
+        assert!(without_files_in(&one, &dir), "nvidiactl alone");
+        make("nvidia0");
+        assert!(!without_files_in(&one, &dir) && without_files_in(&two, &dir));
+        make("nvidia1");
+        assert!(!without_files_in(&two, &dir));
+        std::fs::remove_file(dir.join("nvidiactl")).unwrap();
+        assert!(without_files_in(&one, &dir));
+        std::fs::remove_dir_all(dir).unwrap();
+        std::fs::remove_dir_all(other).unwrap();
     }
 
     #[test]
