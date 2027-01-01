@@ -19,6 +19,8 @@ struct Card {
     name: String,
     driver: String,
     version: (u32, u32),
+    /// of NVIDIA's own driver, its version
+    nvidia: Option<(u32, u32)>,
     /// a driver that draws with the processor
     cpu: bool,
 }
@@ -48,6 +50,7 @@ impl Cards {
                 name: text(p.device_name_as_c_str()),
                 driver: text(driver.driver_name_as_c_str()),
                 version: (vk::api_version_major(p.api_version), vk::api_version_minor(p.api_version)),
+                nvidia: (driver.driver_id == vk::DriverId::NVIDIA_PROPRIETARY).then(|| nvidia(p.driver_version)),
                 cpu: p.device_type == vk::PhysicalDeviceType::CPU,
             }
         })
@@ -61,8 +64,16 @@ pub fn told() -> Result<String> {
             true => writeln!(told, "cpu {}", c.name),
             false => writeln!(told, "gpu {} ({}), Vulkan {}.{}", c.name, c.driver, c.version.0, c.version.1),
         };
+        if let Some((major, minor)) = c.nvidia {
+            let _ = writeln!(told, "nvidia {major}.{minor:02}");
+        }
     }
     Ok(told)
+}
+
+/// NVIDIA has a driverVersion of its own kind: 10 bits, 8, 8 and 6.
+fn nvidia(version: u32) -> (u32, u32) {
+    (version >> 22, version >> 14 & 0xff)
 }
 
 /// What this process has open below /dev, but its standard streams, with every card in use.
@@ -84,4 +95,19 @@ pub fn devices() -> Result<String> {
     }
     drop(used);
     Ok(told)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn versions_of_nvidia() {
+        for (version, want) in [
+            (570 << 22 | 86 << 14 | 16 << 6, (570, 86)),
+            (580 << 22 | 196 << 14 | 11 << 6, (580, 196)),
+            (550 << 22 | 54 << 14, (550, 54)),
+            (565 << 22 | 77 << 14 | 1, (565, 77)),
+        ] {
+            assert_eq!(super::nvidia(version), want);
+        }
+    }
 }

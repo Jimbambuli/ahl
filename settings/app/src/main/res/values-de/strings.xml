@@ -693,6 +693,15 @@
     <string name="check_short_fuse">FUSE fehlt oder ist gesperrt</string>
     <string name="check_short_vulkan">Vulkan-Treiber fehlt</string>
     <string name="check_short_vulkan_closed">Eintrag in gpu-devices fehlt</string>
+    <string name="check_video">Video auf der Grafikkarte</string>
+    <string name="check_short_video_card">Von der Grafikkarte nicht unterstützt</string>
+    <string name="check_short_video_driver">Vom Treiber nicht unterstützt</string>
+    <string name="check_video_less">Videos in %1$s laufen über den Prozessor und brauchen mehr Strom.</string>
+    <string name="check_video_absent">Videos in %1$s laufen über den Prozessor und brauchen mehr Strom. Das Paket wirkt ab dem nächsten Start von AHL.</string>
+    <string name="check_short_vulkan_hidden">Karte in AHLs Sandbox nicht gefunden</string>
+    <string name="check_vulkan_hidden">Die Karte wird in AHLs Sandbox nicht gefunden. Treiber: %1$s.</string>
+    <string name="check_short_vulkan_old">NVIDIA-Treiber ist zu alt, nötig ab 570.86</string>
+    <string name="check_vulkan_old">Installiert ist %1$s. AHL zeichnet mit Vulkan-Funktionen, die NVIDIAs Treiber ab 570.86 hat.</string>
     <string name="check_short_devices">Falscher Eintrag in gpu-devices</string>
     <string name="check_short_gc">userfaultfd fehlt im Kernel</string>
     <string name="check_short_pressure">Kernel-Einstellung psi=1 fehlt</string>

@@ -131,7 +131,8 @@ final class CheckPage extends Page {
     private Limit limit(String[] f) {
         String cause = text("check_short_" + f[1] + "_" + f[5], text("check_short_" + f[1], f[6], f[6]), f[6]);
         String details = text("check_" + f[1] + "_" + f[5], text("check_" + f[1] + "_" + f[2], f[4], f[3]), f[3]);
-        return new Limit(text("check_" + f[1], f[1]), cause, details, !(f[1].equals("wayland") && f[2].equals("lacks")));
+        boolean none = f[1].equals("wayland") && f[2].equals("lacks") || f[1].equals("video") && (f[5].equals("card") || f[5].equals("driver"));
+        return new Limit(text("check_" + f[1], f[1]), cause, details, !none);
     }
 
     /** NAME of the desktop's portal: PACKAGE and for each interface of ARG whether that can be had: absent (install it), idle (it is installed), no. */

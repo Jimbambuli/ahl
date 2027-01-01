@@ -157,6 +157,8 @@ extern "C" {
     pub fn dlsym(handle: *mut c_void, name: *const c_char) -> *mut c_void;
 
     pub fn av_hwdevice_ctx_create(device: *mut *mut AVBufferRef, kind: i32, name: *const c_char, options: *mut c_void, flags: i32) -> i32;
+    pub fn av_dict_set(all: *mut *mut c_void, key: *const c_char, value: *const c_char, flags: i32) -> i32;
+    pub fn av_dict_free(all: *mut *mut c_void);
     pub fn av_hwframe_ctx_alloc(device: *mut AVBufferRef) -> *mut AVBufferRef;
     pub fn av_hwframe_ctx_init(frames: *mut AVBufferRef) -> i32;
     pub fn av_hwframe_get_buffer(frames: *mut AVBufferRef, frame: *mut AVFrame, flags: i32) -> i32;

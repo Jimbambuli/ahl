@@ -61,9 +61,24 @@ fn main() -> ExitCode {
         match args[..] {
             [] => helper::socket().and_then(|control| Codecs::new(control)?.serve()),
             ["--encoder", kind, parent] => encoder(kind, parent),
+            ["--ask"] => ask(),
             _ => Err(Failed { status: 2, text: "usage: ahl_vaapi_codec".into() }),
         },
     )
+}
+
+/// For `ahl check`, a fact a line: "ffmpeg KIND..." (what FFmpeg decodes), then of the VA-API driver, if one loads, "driver NAME" and "decodes KIND..." (8 bit).
+fn ask() -> Result<()> {
+    let kinds = |has: &dyn Fn(Kind) -> bool| {
+        let all = [(Kind::Avc, " h264"), (Kind::Hevc, " hevc"), (Kind::Vp9, " vp9"), (Kind::Av1, " av1")];
+        all.iter().filter(|k| has(k.0)).map(|k| k.1).collect::<String>()
+    };
+    println!("ffmpeg{}", kinds(&has_decoder));
+    if let Some(device) = Device::open() {
+        let d = device.display();
+        println!("driver {}\ndecodes{}", d.vendor(), kinds(&|k| d.decodes(k, false)));
+    }
+    Ok(())
 }
 
 /// One encoder; ends with its socket or the codec process.

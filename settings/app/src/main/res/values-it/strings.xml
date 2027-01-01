@@ -696,6 +696,15 @@
     <string name="check_short_fuse">FUSE manca o è bloccato</string>
     <string name="check_short_vulkan">Manca il driver Vulkan</string>
     <string name="check_short_vulkan_closed">Manca una voce in gpu-devices</string>
+    <string name="check_video">Video sulla scheda grafica</string>
+    <string name="check_short_video_card">Non supportato dalla scheda grafica</string>
+    <string name="check_short_video_driver">Non supportato dal driver</string>
+    <string name="check_video_less">I video in %1$s passano dal processore e consumano più energia.</string>
+    <string name="check_video_absent">I video in %1$s passano dal processore e consumano più energia. Il pacchetto ha effetto dal prossimo avvio di AHL.</string>
+    <string name="check_short_vulkan_hidden">Scheda non trovata nella sandbox di AHL</string>
+    <string name="check_vulkan_hidden">La scheda grafica non viene trovata nella sandbox di AHL. Driver: %1$s.</string>
+    <string name="check_short_vulkan_old">Il driver NVIDIA è troppo vecchio, serve 570.86 o successivo</string>
+    <string name="check_vulkan_old">Versione installata: %1$s. AHL disegna con funzioni Vulkan che il driver NVIDIA ha dalla 570.86.</string>
     <string name="check_short_devices">Voce errata in gpu-devices</string>
     <string name="check_short_gc">Manca userfaultfd nel kernel</string>
     <string name="check_short_pressure">Manca l\'impostazione del kernel psi=1</string>

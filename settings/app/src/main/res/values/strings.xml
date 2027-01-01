@@ -709,6 +709,17 @@
     <string name="check_short_fuse">FUSE is missing or blocked</string>
     <string name="check_short_vulkan">Vulkan driver is missing</string>
     <string name="check_short_vulkan_closed">Entry in gpu-devices is missing</string>
+    <string name="check_video">Video on the graphics card</string>
+    <string name="check_short_video_card">Not supported by the graphics card</string>
+    <string name="check_short_video_driver">Not supported by the driver</string>
+    <string name="check_video_less">Videos in %1$s run on the processor and take more power.</string>
+    <string name="check_video_absent">Videos in %1$s run on the processor and take more power. The package counts from AHL\'s next start.</string>
+    <string name="check_short_vulkan_hidden">Card not found in AHL\'s sandbox</string>
+    <string name="check_vulkan_hidden">The graphics card is not found in AHL\'s sandbox. Driver: %1$s.</string>
+    <string name="check_short_vulkan_old">NVIDIA driver is too old, 570.86 or newer is needed</string>
+    <string name="check_vulkan_old">Version %1$s is installed. AHL draws with Vulkan functions that NVIDIA\'s driver has from 570.86 on.</string>
+    <string name="check_short_video_absent" translatable="false">@string/check_absent</string>
+    <string name="check_short_video_idle" translatable="false">@string/check_idle</string>
     <string name="check_short_devices">Wrong entry in gpu-devices</string>
     <string name="check_short_gc">userfaultfd is missing in the kernel</string>
     <string name="check_short_pressure">Kernel setting psi=1 is missing</string>

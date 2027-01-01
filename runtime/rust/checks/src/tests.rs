@@ -7,6 +7,9 @@ struct Made {
     missing: Option<&'static str>,
     inside: &'static str,
     ignored: &'static str,
+    /// the kernel's driver of the card, and what decodes
+    driver: &'static str,
+    codec: &'static str,
     knows: bool,
     own_network: bool,
 }
@@ -38,6 +41,14 @@ impl Host for Made {
         c.arg(self.inside);
         Some(c)
     }
+    fn codec_inside(&self) -> Option<Command> {
+        let mut c = Command::new("printf");
+        c.arg(self.codec);
+        Some(c)
+    }
+    fn gpu_driver(&self) -> Option<String> {
+        Some(self.driver.into())
+    }
     fn gpu_devices(&self) -> Vec<PathBuf> {
         vec!["/dev/dri".into()]
     }
@@ -56,7 +67,7 @@ impl Made {
     fn new(name: &str) -> Made {
         let at = std::env::temp_dir().join(format!("ahl-checks-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&at).unwrap();
-        let m = Made { at, missing: None, inside: "", ignored: "", knows: true, own_network: false };
+        let m = Made { at, missing: None, inside: "", ignored: "", driver: "amdgpu", codec: "", knows: true, own_network: false };
         m.says("ahl_desktop", "exit 1");
         m.answers("", "", "", "exit 1");
         m
@@ -112,7 +123,7 @@ fn each_point_once() {
     m.check(|c| {
         let all = c.all();
         let points: Vec<_> = all.iter().map(|s| s.point).collect();
-        let want: Vec<_> = POINTS.iter().map(|p| p.0).filter(|p| *p != "devices").collect();
+        let want: Vec<_> = POINTS.iter().map(|p| p.0).filter(|p| !["devices", "video"].contains(p)).collect();
         assert_eq!(points, want);
         assert!(all.iter().all(|s| s.line().matches('\t').count() == 6 && s.text.ends_with('.')));
         assert!(!c.print()); // (no Wayland session)
@@ -165,8 +176,14 @@ fn a_card_only_outside_the_sandbox() {
     assert_eq!(m.point("vulkan"), "good good Card (Vendor), Vulkan 1.4; Two");
     assert_eq!(m.mend("vulkan"), " Card, Two");
     m.inside = "";
+    // no file lacks that the user could name
     m.knows = false;
-    assert_eq!(m.point("vulkan"), "missing closed /dev/…");
+    assert_eq!(m.point("vulkan"), "missing hidden Vendor");
+    m.knows = true;
+    m.answers("", "gpu NVIDIA GeForce (X) (NVIDIA), Vulkan 1.4\\nnvidia 580.196\\n", "device /dev/dri/renderD128\\n", "exit 1");
+    assert_eq!(m.point("vulkan"), "missing hidden NVIDIA");
+    m.check(|c| assert_eq!(c.closed().unwrap().text, "Your graphics card is not found in AHL's sandbox (driver: NVIDIA)."));
+    m.answers("", "gpu Card (Vendor), Vulkan 1.4\\ngpu Two\\n", devices, "exit 1");
     m.missing = Some("no sandbox runs");
     assert_eq!(m.point("vulkan"), "good good Card (Vendor), Vulkan 1.4; Two");
     m.answers("", "", "", "exit 1");
@@ -174,6 +191,43 @@ fn a_card_only_outside_the_sandbox() {
     assert_eq!(m.point("devices"), "nothing");
     m.ignored = "3 (/dev/video0)";
     assert_eq!(m.point("devices"), "limited ignored 3 (/dev/video0)");
+}
+
+#[test]
+fn a_driver_of_nvidia_that_is_too_old() {
+    let mut m = Made::new("nvidia");
+    m.inside = "gpu GeForce (NVIDIA), Vulkan 1.4\\n";
+    m.driver = "nvidia";
+    for (version, want) in [("550.120", "missing old 550.120"), ("570.85", "missing old 570.85"), ("570.86", "good"), ("570.124", "good"), ("580.196", "good")]
+    {
+        m.answers("", &format!("{}nvidia {version}\\n", m.inside), "", "");
+        assert!(m.point("vulkan").starts_with(want), "{version}: {}", m.point("vulkan"));
+        m.check(|c| assert_eq!(c.closed().is_some_and(|s| s.case == "old"), want != "good"));
+    }
+    // the other card of a laptop
+    m.driver = "i915";
+    m.answers("", "gpu UHD (Intel), Vulkan 1.4\\ngpu GeForce (NVIDIA), Vulkan 1.4\\nnvidia 550.120\\n", "", "");
+    assert!(m.point("vulkan").starts_with("good"));
+}
+
+#[test]
+fn videos() {
+    let mut m = Made::new("video");
+    m.inside = "gpu Card (Vendor), Vulkan 1.4\\n";
+    m.answers("", m.inside, "", "");
+    m.codec = "ffmpeg h264 hevc\\ndriver X\\ndecodes h264 hevc\\n";
+    assert_eq!(m.point("video"), "nothing");
+    m.codec = "ffmpeg h264 hevc\\ndriver X\\ndecodes h264\\n";
+    assert_eq!((m.point("video"), m.mend("video")), ("limited less HEVC".into(), "card ".into()));
+    m.driver = "nouveau";
+    m.codec = "ffmpeg h264 hevc\\n";
+    assert_eq!((m.point("video"), m.mend("video")), ("limited less H.264, HEVC".into(), "driver ".into()));
+    m.driver = "msm_dpu";
+    assert_eq!(m.point("video"), "nothing");
+    // (who draws with the processor has another point for it)
+    m.driver = "nouveau";
+    m.answers("", "cpu llvmpipe\\n", "", "");
+    assert_eq!(m.point("video"), "nothing");
 }
 
 /// What stands in the way, and whose name it has.

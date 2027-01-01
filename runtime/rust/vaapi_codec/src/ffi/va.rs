@@ -50,6 +50,11 @@ impl Display<'_> {
         }
     }
 
+    /// Has it a video processor?
+    pub fn processes(self) -> bool {
+        self.entrypoints(VAPROFILENONE).contains(&VAENTRYPOINTVIDEOPROC)
+    }
+
     pub fn decodes(self, kind: Kind, ten_bit: bool) -> bool {
         let profile = match (kind, ten_bit) {
             (Kind::Avc, false) => VAPROFILEH264HIGH,

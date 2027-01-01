@@ -195,13 +195,16 @@ pub fn chosen(chosen: &str) {
 }
 
 /// The VA-API helper's codec process (rust/vaapi_codec), which reads the videos of apps and web pages: the GPU, the system's libraries and
-/// the socket that is its standard input, no file of the user's or the world's, no network, and of the system calls what an app has.
-pub fn codec(w: &World) -> Result<()> {
+/// the socket that is its standard input, no file of the user's or the world's, no network, and of the system calls what an app has. ASK: it says what it decodes and ends;
+/// that is asked without a world too, which makes the filter.
+pub fn codec(w: &World, ask: bool) -> Result<()> {
     let native = real(&w.native)?;
     let mut a = Args::new();
     a.options("--die-with-parent --unshare-all --cap-drop ALL");
-    let filter = a.inherit(app_filter(w)?)?;
-    a.add(&[&"--seccomp", &filter]);
+    if !ask {
+        let filter = a.inherit(app_filter(w)?)?;
+        a.add(&[&"--seccomp", &filter]);
+    }
     a.ro("/usr", "/usr");
     a.try_ro("/etc", "/etc");
     a.system_dirs();
@@ -215,7 +218,14 @@ pub fn codec(w: &World) -> Result<()> {
     let mut vars: Vec<(OsString, OsString)> = std::env::vars_os().filter(|(n, _)| n.to_str().is_some_and(driver_variable)).collect();
     vars.sort();
     vars.iter().for_each(|(n, v)| a.set(n, v));
-    a.add(&[&codec_program(&native.join("bin"), Path::new("/"))?]);
+    let program = codec_program(&native.join("bin"), Path::new("/"));
+    if ask && program.is_err() {
+        println!("no ffmpeg");
+    }
+    a.add(&[&program?]);
+    if ask {
+        a.options("--ask");
+    }
     exec(None, a, false)
 }
 

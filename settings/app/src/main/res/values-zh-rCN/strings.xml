@@ -690,6 +690,15 @@
     <string name="check_short_fuse">FUSE 缺失或被阻止</string>
     <string name="check_short_vulkan">缺少 Vulkan 驱动</string>
     <string name="check_short_vulkan_closed">gpu-devices 中缺少条目</string>
+    <string name="check_video">显卡视频解码</string>
+    <string name="check_short_video_card">显卡不支持</string>
+    <string name="check_short_video_driver">驱动不支持</string>
+    <string name="check_video_less">%1$s 视频由处理器解码,耗电更多。</string>
+    <string name="check_video_absent">%1$s 视频由处理器解码,耗电更多。软件包在 AHL 下次启动后生效。</string>
+    <string name="check_short_vulkan_hidden">在 AHL 的沙盒中找不到显卡</string>
+    <string name="check_vulkan_hidden">在 AHL 的沙盒中找不到显卡。驱动:%1$s。</string>
+    <string name="check_short_vulkan_old">NVIDIA 驱动过旧,需要 570.86 或更高版本</string>
+    <string name="check_vulkan_old">已安装 %1$s。AHL 绘图所用的 Vulkan 功能从 NVIDIA 驱动 570.86 起提供。</string>
     <string name="check_short_devices">gpu-devices 中有错误条目</string>
     <string name="check_short_gc">内核缺少 userfaultfd</string>
     <string name="check_short_pressure">缺少内核设置 psi=1</string>

@@ -696,6 +696,15 @@
     <string name="check_short_fuse">O FUSE está ausente ou bloqueado</string>
     <string name="check_short_vulkan">Falta o driver Vulkan</string>
     <string name="check_short_vulkan_closed">Falta uma entrada em gpu-devices</string>
+    <string name="check_video">Vídeo na placa de vídeo</string>
+    <string name="check_short_video_card">Não compatível com a placa de vídeo</string>
+    <string name="check_short_video_driver">Não compatível com o driver</string>
+    <string name="check_video_less">Vídeos em %1$s são processados pelo processador e gastam mais energia.</string>
+    <string name="check_video_absent">Vídeos em %1$s são processados pelo processador e gastam mais energia. O pacote passa a valer no próximo início do AHL.</string>
+    <string name="check_short_vulkan_hidden">Placa não encontrada na sandbox do AHL</string>
+    <string name="check_vulkan_hidden">A placa de vídeo não é encontrada na sandbox do AHL. Driver: %1$s.</string>
+    <string name="check_short_vulkan_old">O driver NVIDIA é antigo demais, é preciso 570.86 ou mais recente</string>
+    <string name="check_vulkan_old">Versão instalada: %1$s. O AHL desenha com funções do Vulkan que o driver NVIDIA tem desde a 570.86.</string>
     <string name="check_short_devices">Entrada incorreta em gpu-devices</string>
     <string name="check_short_gc">Falta userfaultfd no kernel</string>
     <string name="check_short_pressure">Falta a configuração do kernel psi=1</string>

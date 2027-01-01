@@ -699,6 +699,15 @@
     <string name="check_short_fuse">FUSE отсутствует или заблокирован</string>
     <string name="check_short_vulkan">Нет драйвера Vulkan</string>
     <string name="check_short_vulkan_closed">Нет записи в gpu-devices</string>
+    <string name="check_video">Видео на видеокарте</string>
+    <string name="check_short_video_card">Не поддерживается видеокартой</string>
+    <string name="check_short_video_driver">Не поддерживается драйвером</string>
+    <string name="check_video_less">Видео в %1$s обрабатывает процессор, это расходует больше энергии.</string>
+    <string name="check_video_absent">Видео в %1$s обрабатывает процессор, это расходует больше энергии. Пакет подействует со следующего запуска AHL.</string>
+    <string name="check_short_vulkan_hidden">Карта не найдена в песочнице AHL</string>
+    <string name="check_vulkan_hidden">Видеокарта не найдена в песочнице AHL. Драйвер: %1$s.</string>
+    <string name="check_short_vulkan_old">Драйвер NVIDIA слишком старый, нужен 570.86 или новее</string>
+    <string name="check_vulkan_old">Установлена версия %1$s. AHL рисует функциями Vulkan, которые есть в драйвере NVIDIA начиная с 570.86.</string>
     <string name="check_short_devices">Неверная запись в gpu-devices</string>
     <string name="check_short_gc">В ядре нет userfaultfd</string>
     <string name="check_short_pressure">Нет параметра ядра psi=1</string>

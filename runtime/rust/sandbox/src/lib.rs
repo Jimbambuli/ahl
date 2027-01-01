@@ -59,7 +59,8 @@ pub fn run(args: Vec<OsString>) -> Result<()> {
         }
         ("connect", [socket]) => connect::run(Path::new(socket)),
         ("helper", [name, args @ ..]) => helper::run(&w, name, args),
-        ("codec", []) => render::codec(&w),
+        ("codec", []) => render::codec(&w, false),
+        ("codec", [ask]) if ask == "ask" => render::codec(&w, true),
         (role, _) => Err(usage(&format!("ROLE ARG...: no role {role} with these arguments"))),
     }
 }

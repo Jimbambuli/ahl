@@ -85,6 +85,8 @@ impl Message {
             "glibc" => t.glibc,
             "vulkan" => t.vulkan,
             "closed" => t.closed,
+            "hidden" => t.hidden,
+            "old" => t.old,
             "services" => t.services,
             "userns" => t.userns,
             "fuse" => t.fuse,

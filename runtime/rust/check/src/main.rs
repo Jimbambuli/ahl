@@ -1,6 +1,6 @@
 //! ahl_check kernel|vulkan|devices|wayland: what AHL's check of the system cannot ask from a shell, a fact a line:
 //!   kernel    "userfaultfd yes|no", as ART's garbage collector uses it (user faults only), and "landlock ABI" (0: none)
-//!   vulkan    "gpu NAME (DRIVER), Vulkan X.Y" or "cpu NAME" for each device the machine's loader finds
+//!   vulkan    "gpu NAME (DRIVER), Vulkan X.Y" or "cpu NAME" for each device the machine's loader finds; behind it "nvidia VERSION" if its driver is NVIDIA's own
 //!   devices   "device PATH" for each file below /dev that the drivers of the graphics cards have open once a card is in use
 //!   wayland   "global NAME VERSION" for each global of the compositor; exit status 1 without one
 //! One subject a call: a driver that crashes or hangs takes only its own answer along.

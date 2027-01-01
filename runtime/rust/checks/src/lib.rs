@@ -11,6 +11,7 @@
 #![forbid(unsafe_code)]
 
 pub mod usage;
+mod video;
 
 use base::child::{output, Ended};
 use base::layout::Layout;
@@ -33,6 +34,8 @@ const DISK_GB: u64 = 5;
 pub const LANDLOCK: u32 = 10;
 /// ... and that with which an app that shares the network is kept from the desktop as one without is (seal.h: seal_sys_view)
 const LANDLOCK_SCOPES: u32 = 6;
+/// NVIDIA's own driver from which on Venus works (Mesa, docs/drivers/venus.rst)
+const NVIDIA: (u32, u32) = (570, 86);
 
 /// What the start asks too: what is missing, in its words, or that nothing is.
 pub trait Host {
@@ -48,6 +51,10 @@ pub trait Host {
     fn vulkan_named(&self) -> Option<std::ffi::OsString>;
     /// `ahl sandbox driver` in the world's view, as the render server finds the driver.
     fn driver_inside(&self) -> Option<Command>;
+    /// `ahl sandbox codec ask` in the world's view: what decodes videos.
+    fn codec_inside(&self) -> Option<Command>;
+    /// The kernel's driver of the card that the world draws with.
+    fn gpu_driver(&self) -> Option<String>;
     /// The devices a graphics driver gets in the sandbox, those the user names too.
     fn gpu_devices(&self) -> Vec<PathBuf>;
     /// May the user name PATH as a graphics driver's device?
@@ -134,13 +141,15 @@ struct Known {
     no_box: bool,
     /// only the processor draws
     processor: bool,
+    /// the world draws with a graphics card
+    card: bool,
     /// ahl_check kernel
     kernel: String,
 }
 
 type Point = fn(&Checks, &mut Known) -> Option<Said>;
 
-const POINTS: [(&str, &str, Point); 15] = [
+const POINTS: [(&str, &str, Point); 16] = [
     ("libc", "C library", |c, k| c.libc(k)),
     ("programs", "Programs", |c, k| c.installed(k)),
     ("userns", "User namespaces", |c, k| c.user_namespaces(k)),
@@ -148,6 +157,7 @@ const POINTS: [(&str, &str, Point); 15] = [
     ("fuse", "FUSE", |c, k| c.fuse(k)),
     ("vulkan", "Graphics", |c, k| c.vulkan(k)),
     ("devices", "Graphics devices", |c, k| c.devices(k)),
+    ("video", "Video", |c, k| c.video(k)),
     ("wayland", "Windows", |c, k| c.wayland(k)),
     ("gc", "Memory management", |c, k| c.collector(k)),
     ("pressure", "Memory pressure", |c, k| c.pressure(k)),
@@ -308,16 +318,20 @@ impl Checks<'_> {
             return Some(none(&m));
         }
         let mut found = self.ask_driver("vulkan");
+        if let Some(old) = self.old_nvidia(&found) {
+            return Some(old);
+        }
         // what counts is what the render server finds; not asked where no sandbox runs, which has a point of its own
         if has_card(&found) && !known.no_box {
             found = self.host.driver_inside().map(|c| Self::said(c).1).unwrap_or_default();
             if !has_card(&found) {
-                if let Some((lacks, text)) = self.closed() {
-                    return Some(case(Missing, "closed", lacks, text));
+                if let Some(closed) = self.closed() {
+                    return Some(closed);
                 }
             }
         }
         Some(if has_card(&found) {
+            known.card = true;
             let cards: Vec<&str> = found.lines().filter_map(|l| l.strip_prefix("gpu ")).collect();
             // (the driver, and what Mesa puts in brackets behind the card's name, are for who asks for more)
             let names: Vec<&str> = cards.iter().map(|c| c.split(" (").next().unwrap_or(c)).collect();
@@ -333,23 +347,56 @@ impl Checks<'_> {
         })
     }
 
-    /// The driver finds a graphics card, but (asked by the caller) not in the render server's sandbox: the device files that it opens out here and AHL does not know, and
-    /// what to do. None: it finds none out here either.
-    pub fn closed(&self) -> Option<(String, String)> {
-        if !has_card(&self.ask_driver("vulkan")) {
-            return None;
+    /// NVIDIA's own driver, if the card in use has it and Venus needs a newer one.
+    fn old_nvidia(&self, found: &str) -> Option<Said> {
+        let has = found.lines().find_map(|l| l.strip_prefix("nvidia ")).filter(|v| version(v) < NVIDIA)?;
+        let used = self.host.gpu_driver().is_none_or(|d| d == "nvidia"); // (a laptop's other card may be in use)
+        let text = format!("NVIDIA's driver {has} is too old, AHL needs {}.{} or newer.", NVIDIA.0, NVIDIA.1);
+        used.then(|| case(Missing, "old", has, text))
+    }
+
+    /// The driver finds a graphics card, but (asked by the caller) the world does not: the driver is too old; the sandbox lacks device files that it opens out here and AHL
+    /// does not know; or neither, and the driver's name is all there is to tell. None: it finds none out here either.
+    pub fn closed(&self) -> Option<Said> {
+        let found = self.ask_driver("vulkan");
+        if let Some(old) = self.old_nvidia(&found) {
+            return Some(old);
         }
+        let card = found.lines().find_map(|l| l.strip_prefix("gpu "))?;
         let mut known = self.host.gpu_devices();
         // (every sandbox's, and one that Mesa's do without)
         known.extend(["null", "zero", "full", "random", "urandom", "tty", "ptmx", "pts", "udmabuf"].map(|n| Path::new("/dev").join(n)));
         let opened: BTreeSet<String> = self.ask_driver("devices").lines().filter_map(|l| l.strip_prefix("device ")).map(String::from).collect();
         let lacks = |d: &&String| self.host.gpu_device(Path::new(d)) && !known.iter().any(|k| Path::new(d).starts_with(k));
         let lacks: Vec<&str> = opened.iter().filter(lacks).map(String::as_str).collect();
-        let lacks = if lacks.is_empty() { "/dev/…".into() } else { lacks.join(", ") };
+        if lacks.is_empty() {
+            let driver = card.rsplit_once(" (").and_then(|(_, d)| d.split_once("),")).map_or(card, |d| d.0);
+            return Some(case(Missing, "hidden", driver, format!("Your graphics card is not found in AHL's sandbox (driver: {driver}).")));
+        }
+        let lacks = lacks.join(", ");
         let text = format!(
             "The driver finds your graphics card, but not in AHL's sandbox: it lacks a device file ({lacks}). Write it into ~/.config/ahl/gpu-devices, one a line, and start AHL again."
         );
-        Some((lacks, text))
+        Some(case(Missing, "closed", lacks, text))
+    }
+
+    /// (only where something lacks)
+    fn video(&self, known: &mut Known) -> Option<Said> {
+        if known.no_box || !known.card {
+            return None;
+        }
+        let card = self.host.gpu_driver()?;
+        let said = Self::said(self.host.codec_inside()?).1;
+        let l = video::lacks(&card, &said, &std::fs::read_to_string("/etc/os-release").unwrap_or_default(), video::installed)?;
+        let (why, kinds) = (&l.packages, &l.kinds);
+        let why = match l.mend {
+            "absent" => format!("Missing: {why}. It counts from AHL's next start."),
+            "idle" => format!("{why} is installed but does not work."),
+            "card" => "The graphics card does not decode them.".into(),
+            _ => "The graphics card's driver does not decode them.".into(),
+        };
+        let text = format!("Videos in {kinds} run on the processor and take more power. {why}");
+        Some(case(Limited, "less", kinds.clone(), text).mend(l.mend).name(l.packages))
     }
 
     /// (only where the user has written something that has no effect)

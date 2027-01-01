@@ -693,6 +693,15 @@
     <string name="check_short_fuse">FUSE ontbreekt of is geblokkeerd</string>
     <string name="check_short_vulkan">Vulkan-stuurprogramma ontbreekt</string>
     <string name="check_short_vulkan_closed">Regel in gpu-devices ontbreekt</string>
+    <string name="check_video">Video op de grafische kaart</string>
+    <string name="check_short_video_card">Niet ondersteund door de grafische kaart</string>
+    <string name="check_short_video_driver">Niet ondersteund door het stuurprogramma</string>
+    <string name="check_video_less">Video’s in %1$s lopen via de processor en kosten meer stroom.</string>
+    <string name="check_video_absent">Video’s in %1$s lopen via de processor en kosten meer stroom. Het pakket werkt vanaf de volgende start van AHL.</string>
+    <string name="check_short_vulkan_hidden">Kaart niet gevonden in de sandbox van AHL</string>
+    <string name="check_vulkan_hidden">De grafische kaart wordt in de sandbox van AHL niet gevonden. Stuurprogramma: %1$s.</string>
+    <string name="check_short_vulkan_old">NVIDIA-stuurprogramma is te oud, 570.86 of nieuwer is nodig</string>
+    <string name="check_vulkan_old">Geïnstalleerd is %1$s. AHL tekent met Vulkan-functies die het stuurprogramma van NVIDIA vanaf 570.86 heeft.</string>
     <string name="check_short_devices">Verkeerde regel in gpu-devices</string>
     <string name="check_short_gc">userfaultfd ontbreekt in de kernel</string>
     <string name="check_short_pressure">Kernelinstelling psi=1 ontbreekt</string>

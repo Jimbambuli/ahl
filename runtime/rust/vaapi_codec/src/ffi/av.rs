@@ -49,10 +49,29 @@ impl Drop for Buffer {
 pub struct Device(Buffer);
 
 impl Device {
+    /// With the card's VA-API driver, or if that does not decode with "vulkan", the one on top of any card's Vulkan driver, which libva never takes by itself. One without a
+    /// video processor is none: every picture goes through it.
     pub fn open() -> Option<Device> {
-        let mut b = null_mut();
-        // SAFETY: a place for the new reference; the driver of the desktop's choice.
-        let r = unsafe { av_hwdevice_ctx_create(&mut b, AV_HWDEVICE_TYPE_VAAPI as i32, null(), null_mut(), 0) };
+        let decodes = |d: &Device| d.display().decodes(Kind::Avc, false);
+        let own = Device::load(None).filter(|d| d.display().processes());
+        if own.as_ref().is_some_and(decodes) {
+            return own;
+        }
+        Device::load(Some(c"vulkan")).filter(|d| d.display().processes() && decodes(d)).or(own)
+    }
+
+    /// DRIVER: its name; none: the one of the desktop's choice.
+    fn load(driver: Option<&CStr>) -> Option<Device> {
+        let (mut b, mut options) = (null_mut(), null_mut());
+        // SAFETY: places for the new reference and the list of options, which is copied; names.
+        let r = unsafe {
+            if let Some(name) = driver {
+                av_dict_set(&mut options, c"driver".as_ptr(), name.as_ptr(), 0);
+            }
+            let r = av_hwdevice_ctx_create(&mut b, AV_HWDEVICE_TYPE_VAAPI as i32, null(), options, 0);
+            av_dict_free(&mut options);
+            r
+        };
         if r < 0 {
             None
         } else {

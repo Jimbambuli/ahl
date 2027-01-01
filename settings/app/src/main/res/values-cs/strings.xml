@@ -699,6 +699,15 @@
     <string name="check_short_fuse">FUSE chybí nebo je blokován</string>
     <string name="check_short_vulkan">Chybí ovladač Vulkan</string>
     <string name="check_short_vulkan_closed">Chybí položka v gpu-devices</string>
+    <string name="check_video">Video na grafické kartě</string>
+    <string name="check_short_video_card">Grafická karta to nepodporuje</string>
+    <string name="check_short_video_driver">Ovladač to nepodporuje</string>
+    <string name="check_video_less">Videa v %1$s běží na procesoru a spotřebují více energie.</string>
+    <string name="check_video_absent">Videa v %1$s běží na procesoru a spotřebují více energie. Balíček se projeví po příštím spuštění AHL.</string>
+    <string name="check_short_vulkan_hidden">Karta v sandboxu AHL nenalezena</string>
+    <string name="check_vulkan_hidden">Grafická karta nebyla v sandboxu AHL nalezena. Ovladač: %1$s.</string>
+    <string name="check_short_vulkan_old">Ovladač NVIDIA je příliš starý, je potřeba 570.86 nebo novější</string>
+    <string name="check_vulkan_old">Nainstalovaná verze: %1$s. AHL kreslí pomocí funkcí Vulkan, které má ovladač NVIDIA od verze 570.86.</string>
     <string name="check_short_devices">Chybná položka v gpu-devices</string>
     <string name="check_short_gc">V jádře chybí userfaultfd</string>
     <string name="check_short_pressure">Chybí nastavení jádra psi=1</string>

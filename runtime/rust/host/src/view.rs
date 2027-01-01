@@ -137,6 +137,15 @@ fn system(ahl: &Install) -> Result<Args> {
 
 /// `ahl sandbox driver` in this view: the driver as the render server finds it.
 pub fn driver(ahl: &Install) -> Result<Command> {
+    asked(ahl, "driver", None)
+}
+
+/// `ahl sandbox codec ask` in this view: what decodes the videos on CARD, by its id.
+pub fn codec(ahl: &Install, card: &str) -> Result<Command> {
+    asked(ahl, "codec ask", Some(card))
+}
+
+fn asked(ahl: &Install, role: &str, card: Option<&str>) -> Result<Command> {
     let mut a = Args::new();
     a.options("--allow-new-privs --unshare-pid --unshare-ipc --unshare-uts --die-with-parent --cap-drop ALL");
     let (view, devices) = world(ahl)?;
@@ -144,7 +153,10 @@ pub fn driver(ahl: &Install) -> Result<Command> {
     a.set("AHL_GPU_DEVICES", devices);
     a.set("AHL_TREE", "/app/ahl");
     a.set("AHL_HOME", &ahl.at.home);
-    a.options("/app/ahl/own/bin/ahl sandbox driver");
+    if let Some(card) = card {
+        a.set(sandbox::gpu::CARD, card);
+    }
+    a.options(&format!("/app/ahl/own/bin/ahl sandbox {role}"));
     let mut c = Command::new("bwrap");
     c.args(a.into_list().0).env_remove("AHL_B").env_remove("AHL_N").env_remove("AHL_RUN");
     Ok(c)

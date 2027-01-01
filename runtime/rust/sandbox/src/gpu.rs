@@ -17,7 +17,7 @@ pub struct Card {
     /// its directory below /sys/devices
     device: PathBuf,
     /// the kernel's driver
-    driver: Option<String>,
+    pub driver: Option<String>,
     /// the one the firmware began with
     pub first: bool,
 }

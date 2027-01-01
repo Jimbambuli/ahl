@@ -699,6 +699,15 @@
     <string name="check_short_fuse">FUSE brakuje lub jest zablokowany</string>
     <string name="check_short_vulkan">Brakuje sterownika Vulkan</string>
     <string name="check_short_vulkan_closed">Brakuje wpisu w gpu-devices</string>
+    <string name="check_video">Wideo na karcie graficznej</string>
+    <string name="check_short_video_card">Nieobsługiwane przez kartę graficzną</string>
+    <string name="check_short_video_driver">Nieobsługiwane przez sterownik</string>
+    <string name="check_video_less">Filmy w %1$s odtwarza procesor, co zużywa więcej energii.</string>
+    <string name="check_video_absent">Filmy w %1$s odtwarza procesor, co zużywa więcej energii. Pakiet zadziała od następnego uruchomienia AHL.</string>
+    <string name="check_short_vulkan_hidden">Nie znaleziono karty w piaskownicy AHL</string>
+    <string name="check_vulkan_hidden">Nie znaleziono karty graficznej w piaskownicy AHL. Sterownik: %1$s.</string>
+    <string name="check_short_vulkan_old">Sterownik NVIDIA jest za stary, potrzebny 570.86 lub nowszy</string>
+    <string name="check_vulkan_old">Zainstalowana wersja: %1$s. AHL rysuje funkcjami Vulkan, które sterownik NVIDIA ma od wersji 570.86.</string>
     <string name="check_short_devices">Błędny wpis w gpu-devices</string>
     <string name="check_short_gc">W jądrze brakuje userfaultfd</string>
     <string name="check_short_pressure">Brakuje ustawienia jądra psi=1</string>

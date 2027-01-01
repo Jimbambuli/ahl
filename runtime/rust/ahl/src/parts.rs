@@ -1,5 +1,6 @@
 //! The parts of `ahl` that are libraries of their own, called here alone: the data in one file, the updates, the look at the computer.
 
+use base::child::output;
 use base::signals::arrive;
 use base::{Failed, Result};
 use checks::{Checks, Host};
@@ -8,13 +9,15 @@ use host::message::Message;
 use host::need::{self, Lack};
 use host::{data, gpu, menu, view, window, Install, Kind, STARTER};
 use rustix::process::Signal;
+use sandbox::gpu::{by_number, cards, Card};
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::io::{IsTerminal, Write};
 use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::Duration;
 
 // --- update
 
@@ -50,6 +53,21 @@ fn said(lack: std::result::Result<(), Lack>) -> std::result::Result<(), String> 
     lack.map_err(|l| l.text)
 }
 
+impl Machine<'_> {
+    /// The desktop's card, else the one the firmware began with (ahl world takes another only if that has no Vulkan driver).
+    fn card(&self) -> Option<Card> {
+        let mut all = cards();
+        let mut ask = Command::new(self.0.native.join("bin/ahl_seat"));
+        ask.arg("card").stderr(Stdio::null());
+        let number = if all.len() > 1 { output(&mut ask, Duration::from_secs(1), None).map(|(_, said)| said).unwrap_or_default() } else { vec![] };
+        let desktop = by_number(&all, String::from_utf8_lossy(&number).trim()).cloned();
+        desktop.or_else(|| {
+            all.sort_by_key(|c| !c.first);
+            all.into_iter().next()
+        })
+    }
+}
+
 impl Host for Machine<'_> {
     fn libc(&self) -> std::result::Result<String, String> {
         said(need::libc(self.0)).map(|_| need::glibc().map_or("not glibc".into(), |v| format!("glibc {v}")))
@@ -74,6 +92,12 @@ impl Host for Machine<'_> {
     }
     fn driver_inside(&self) -> Option<Command> {
         view::driver(self.0).ok()
+    }
+    fn codec_inside(&self) -> Option<Command> {
+        view::codec(self.0, &self.card()?.id).ok()
+    }
+    fn gpu_driver(&self) -> Option<String> {
+        self.card()?.driver
     }
     fn gpu_devices(&self) -> Vec<PathBuf> {
         gpu::all()
@@ -107,11 +131,11 @@ pub fn check(ahl: &Install, args: &[OsString]) -> Result<()> {
     }
 }
 
-/// The driver finds the graphics card, but not in AHL's sandbox.
+/// The driver finds the graphics card, but the world does not.
 pub fn closed(ahl: &Install) -> Option<Lack> {
     let (host, programs) = (Machine(ahl), ahl.native.join("bin"));
-    let (files, text) = checks(ahl, &host, &programs).closed()?;
-    Some(Lack { key: Some(format!("closed {files}")), text, status: 1 })
+    let said = checks(ahl, &host, &programs).closed()?;
+    Some(Lack { key: Some(format!("{} {}", said.case, said.arg)), text: said.text, status: 1 })
 }
 
 // --- backup

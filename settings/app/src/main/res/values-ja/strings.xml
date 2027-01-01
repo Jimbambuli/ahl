@@ -690,6 +690,15 @@
     <string name="check_short_fuse">FUSE がないか、ブロックされています</string>
     <string name="check_short_vulkan">Vulkan ドライバーがありません</string>
     <string name="check_short_vulkan_closed">gpu-devices に項目がありません</string>
+    <string name="check_video">グラフィックカードでの動画再生</string>
+    <string name="check_short_video_card">グラフィックカードが対応していません</string>
+    <string name="check_short_video_driver">ドライバーが対応していません</string>
+    <string name="check_video_less">%1$s の動画はプロセッサーで処理され、消費電力が増えます。</string>
+    <string name="check_video_absent">%1$s の動画はプロセッサーで処理され、消費電力が増えます。パッケージは次回の AHL 起動から有効です。</string>
+    <string name="check_short_vulkan_hidden">AHL のサンドボックス内でカードが見つかりません</string>
+    <string name="check_vulkan_hidden">AHL のサンドボックス内でグラフィックカードが見つかりません。ドライバー: %1$s。</string>
+    <string name="check_short_vulkan_old">NVIDIA ドライバーが古すぎます。570.86 以降が必要です</string>
+    <string name="check_vulkan_old">インストール済み: %1$s。AHL は NVIDIA ドライバー 570.86 以降にある Vulkan の機能で描画します。</string>
     <string name="check_short_devices">gpu-devices の項目が正しくありません</string>
     <string name="check_short_gc">カーネルに userfaultfd がありません</string>
     <string name="check_short_pressure">カーネル設定 psi=1 がありません</string>
