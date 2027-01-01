@@ -269,7 +269,7 @@ android.view.cts.PixelCopyTest#testViewProducer
 android.view.cts.PixelCopyTest#testViewProducerAutoSizeWithSrc
 
 [RADV answers an empty submit with the fence of the work before it, which is older than the test]
-android.graphics.cts.EGL15Test#testEGL15AndroidNativeFence
+android.gpu.cts.EGL15Test#testEGL15AndroidNativeFence
 
 [no FUSE in the sandbox: StorageManager.openProxyFileDescriptor fails with its IOException, and with it every write of a blob]
 android.appsearch.cts.AppSearchDataMigrationTest#testAppSearchDataMigration

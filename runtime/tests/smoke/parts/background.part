@@ -1,4 +1,4 @@
-# smoke part background: an app sent away (Back, Home, minimize) and started again, on a desktop that minimizes windows and on one that does not, as the phones' (background.sh, KWin
+# smoke part background: an app sent away (Back, Home, minimize, from fullscreen with the system's picture of it) and started again, on a desktop that minimizes windows and on one that does not, as the phones' (background.sh, KWin
 # test sessions).
 group=2
 order=277

@@ -65,6 +65,13 @@ sh activity start-activity -a android.intent.action.MAIN -c android.intent.categ
 dark && echo "early away: ok" >> $R || cp $O/shot.png $O/shot-early.png
 launch; taskbar; await 10 green && await 10 focus && echo "early back: ok" >> $R
 echo "main made $C" >> $R
+# Android keeps a picture of the task it leaves: the system's server maps the window's buffer for it, whatever the card's kernel driver. Fullscreen: a new, larger buffer
+# (and the activity made anew, without the text)
+T1=$(applog $P | grep -aoE 'BGT Main onCreate task [0-9]+' | tail -1 | grep -oE '[0-9]+$')
+picture() { find $H -path '*/snapshots/*' -name $T1.jpg -newer $O/before 2> /dev/null | grep .; }
+input key 87 1 key 87 0; await 10 grep -q "hwc3-wayland: -> broker: state $T1 .*fullscreen" $L && echo "fullscreen: ok" >> $R; sleep 2
+sh input text f; sleep 1; touch $O/before; away fullscreen key HOME; await 20 picture > /dev/null; sleep 1; cp "$(picture | head -1)" $O/snapshot.jpg 2>> $O/drive.txt
+back fullscreen g
 # Back that finishes
 launch Ends; await 10 more 'Ends onCreate' 0; await 10 focus; sleep 1; key BACK; await 10 more 'Ends onDestroy' 0 && echo "ends: ok" >> $R
 if [ $MODE = goes ]; then   # the app in the background counts as open, as a minimized one: the world does not end beneath it
@@ -80,6 +87,12 @@ chk "Back closes a dialog alone ($(grep '^dialog closed' $R))" "grep -qx 'dialog
 chk "sent away with a dialog open, back with it ($(grep -E '^(after)?dialog (away|back)' $R | tr '\n' ' '))" "[ \$(grep -cE '^(dialog away|afterdialog away|afterdialog back): ok' $R) = 3 ]"
 chk "Back while typing, the text input on ($(grep -E '^(typ|text input)' $R | tr '\n' ' '))" "grep -qx 'text input on' $R && [ \$(grep -cE '^typing (away|back): ok' $R) = 2 ] && ! grep -q '^typed' $R"
 for s in home button; do chk "$s: away and back ($(grep "^$s " $R | tr '\n' ' '))" "[ \$(grep -cE '^$s (away|back): ok' $R) = 2 ]"; done
+chk "fullscreen: away and back ($(grep '^fullscreen' $R | tr '\n' ' '))" "[ \$(grep -cE '^fullscreen( away| back)?: ok' $R) = 3 ]"
+SP=$(python3 -I -c "
+import sys; from PIL import Image
+i = Image.open(sys.argv[1]).convert('RGB'); c = i.getcolors(1 << 24)
+print(100 * sum(n for n, p in c if abs(p[0] - 0x20) + abs(p[1] - 0xa0) + abs(p[2] - 0x40) < 40) // (i.width * i.height))" $O/snapshot.jpg 2>> $O/drive.txt)
+chk "... and the system's picture of the task shows the app (its green on ${SP:-no picture:} %)" "[ '${SP:-0}' -ge 50 ] && ! grep -aqE 'lock buffer failed|drv_dumb_bo_map' $L"
 chk "the same activity all the time ($(grep '^main made' $R))" "grep -qx 'main made 1' $R"
 chk "home before its first frame: no window, and back ($(grep '^early' $R | tr '\n' ' '))" "[ \$(grep -cE '^early (away|back): ok' $R) = 2 ]"
 chk "Back that finishes: the task ends" "grep -qx 'ends: ok' $R"

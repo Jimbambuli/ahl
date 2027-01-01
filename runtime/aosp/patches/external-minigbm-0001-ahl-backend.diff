@@ -1,10 +1,12 @@
 minigbm: a backend for buffers without a DRM device
 
-minigbm needs a DRM device with a backend of its own. On a desktop there may
-be none for the GPU, and a sandboxed process has no DRM device. Without one,
-cros_gralloc now takes the backend of vendor/ahl/gralloc: the process' Vulkan
+minigbm picks a backend by the name of the DRM device's kernel driver. On a
+desktop there may be none for the GPU, and a sandboxed process has no DRM
+device; where there is one (nouveau, radeon, virtio_gpu), the processes that see
+the device would take it and all others not. So cros_gralloc looks for no DRM
+device and always takes the backend of vendor/ahl/gralloc: the process' Vulkan
 driver allocates a buffer and exports it as a dma-buf; without a GPU a buffer
-is a sealed memfd. A machine with a backend uses that as before.
+is a sealed memfd.
 
 Any app hands buffers to other processes, which map them: the region of
 metadata (a memfd) is sealed against shrinking, and an import takes only one
@@ -14,7 +16,7 @@ of them.
 diff --git a/Android.bp b/Android.bp
 --- a/Android.bp
 +++ b/Android.bp
-@@ -59,6 +59,7 @@ filegroup {
+@@ -59,6 +59,7 @@
      name: "minigbm_gralloc_common_files",
  
      srcs: [
@@ -22,7 +24,7 @@ diff --git a/Android.bp b/Android.bp
          "cros_gralloc/cros_gralloc_buffer.cc",
          "cros_gralloc/cros_gralloc_driver.cc",
          "cros_gralloc/cros_gralloc_helpers.cc",
-@@ -135,6 +136,7 @@ cc_defaults {
+@@ -135,6 +136,7 @@
          "libnativebase_headers",
          "libsystem_headers",
          "minigbm_headers",
@@ -30,7 +32,7 @@ diff --git a/Android.bp b/Android.bp
      ],
  
      static_libs: ["libarect"],
-@@ -150,6 +152,7 @@ cc_defaults {
+@@ -150,6 +152,7 @@
          "liblog",
          "libnativewindow",
          "libsync",
@@ -52,7 +54,7 @@ diff --git a/cros_gralloc/cros_gralloc_driver.cc b/cros_gralloc/cros_gralloc_dri
  #include <syscall.h>
  #include <xf86drm.h>
  
-@@ -70,7 +73,8 @@ int memfd_create_reserved_region(const std::string &buffer_name, uint64_t reserv
+@@ -70,7 +73,8 @@
  {
  	const std::string reserved_region_name = buffer_name + " reserved region";
  
@@ -62,7 +64,7 @@ diff --git a/cros_gralloc/cros_gralloc_driver.cc b/cros_gralloc/cros_gralloc_dri
  	if (reserved_region_fd == -1)
  		return -errno;
  
-@@ -79,6 +83,14 @@ int memfd_create_reserved_region(const std::string &buffer_name, uint64_t reserv
+@@ -79,6 +83,14 @@
  		return -errno;
  	}
  
@@ -77,27 +79,82 @@ diff --git a/cros_gralloc/cros_gralloc_driver.cc b/cros_gralloc/cros_gralloc_dri
  	return reserved_region_fd;
  }
  
-@@ -118,6 +130,9 @@ static struct driver *init_try_node(int idx, char const *str)
- 	return drv;
+@@ -96,62 +108,9 @@
+ 	return s_instance;
  }
  
-+// Buffers of the Vulkan device or in shared memory, without a DRM device (vendor/ahl/gralloc)
-+extern "C" struct driver *drv_create_ahl(void);
-+
- static struct driver *init_try_nodes()
- {
- 	/*
-@@ -150,7 +165,8 @@ static struct driver *init_try_nodes()
- 			return drv;
- 	}
- 
+-static struct driver *init_try_node(int idx, char const *str)
+-{
+-	int fd;
+-	char *node;
+-	struct driver *drv;
+-
+-	if (asprintf(&node, str, DRM_DIR_NAME, idx) < 0)
+-		return NULL;
+-
+-	fd = open(node, O_RDWR, 0);
+-	free(node);
+-
+-	if (fd < 0)
+-		return NULL;
+-
+-	drv = drv_create(fd, NULL);
+-	if (!drv)
+-		close(fd);
+-
+-	return drv;
+-}
+-
+-static struct driver *init_try_nodes()
+-{
+-	/*
+-	 * Create a driver from render nodes first, then try card
+-	 * nodes.
+-	 *
+-	 * TODO(gsingh): Enable render nodes on udl/evdi.
+-	 */
+-
+-	struct driver *drv;
+-	char const *render_nodes_fmt = "%s/renderD%d";
+-	char const *card_nodes_fmt = "%s/card%d";
+-	uint32_t num_nodes = DRM_NUM_NODES;
+-	uint32_t min_render_node = DRM_RENDER_NODE_START;
+-	uint32_t max_render_node = (min_render_node + num_nodes);
+-	uint32_t min_card_node = DRM_CARD_NODE_START;
+-	uint32_t max_card_node = (min_card_node + num_nodes);
+-
+-	// Try render nodes...
+-	for (uint32_t i = min_render_node; i < max_render_node; i++) {
+-		drv = init_try_node(i, render_nodes_fmt);
+-		if (drv)
+-			return drv;
+-	}
+-
+-	// Try card nodes... for vkms mostly.
+-	for (uint32_t i = min_card_node; i < max_card_node; i++) {
+-		drv = init_try_node(i, card_nodes_fmt);
+-		if (drv)
+-			return drv;
+-	}
+-
 -	return nullptr;
-+	// No backend for the DRM nodes, or none in this process: AHL's.
-+	return drv_create_ahl();
- }
+-}
++// Buffers of the Vulkan device or in shared memory (vendor/ahl/gralloc). Never a DRM node's backend:
++// only some processes see the nodes, and all have to agree on what a buffer is.
++extern "C" struct driver *drv_create_ahl(void);
  
  static void drv_destroy_and_close(struct driver *drv)
-@@ -193,6 +209,13 @@ bool cros_gralloc_driver::get_resolved_format_and_use_flags(
+ {
+@@ -170,7 +129,7 @@
+ }
+ 
+ cros_gralloc_driver::cros_gralloc_driver()
+-    : drv_(init_try_nodes(), drv_destroy_and_close),
++    : drv_(drv_create_ahl(), drv_destroy_and_close),
+       is_running_with_software_rendering_(is_running_with_software_rendering())
+ {
+ }
+@@ -193,6 +152,13 @@
  	uint64_t resolved_use_flags;
  	struct combination *combo;
  
@@ -111,7 +168,7 @@ diff --git a/cros_gralloc/cros_gralloc_driver.cc b/cros_gralloc/cros_gralloc_dri
  	uint64_t use_flags = descriptor->use_flags;
  	if (is_running_with_software_rendering_ && (use_flags & BO_USE_GPU_HW) != 0) {
  		use_flags |= (BO_USE_SW_READ_OFTEN | BO_USE_SW_WRITE_OFTEN);
-@@ -382,6 +405,27 @@ destroy_hnd:
+@@ -382,6 +348,27 @@
  	return ret;
  }
  
@@ -139,7 +196,7 @@ diff --git a/cros_gralloc/cros_gralloc_driver.cc b/cros_gralloc/cros_gralloc_dri
  int32_t cros_gralloc_driver::retain(buffer_handle_t handle)
  {
  	std::lock_guard<std::mutex> lock(mutex_);
-@@ -398,6 +442,12 @@ int32_t cros_gralloc_driver::retain(buffer_handle_t handle)
+@@ -398,6 +385,12 @@
  		return -EINVAL;
  	}
  
