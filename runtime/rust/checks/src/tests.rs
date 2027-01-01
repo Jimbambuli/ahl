@@ -232,8 +232,8 @@ fn what_a_driver_lacks() {
         "textureCompressionETC2",
     );
     let want = [
-        "Card, radv Mesa 26, 1002:744c; converted by the driver: textureCompressionETC2; lacks: textureCompressionASTC_LDR.",
-        "Force, NVIDIA 580, 10de:2684 (AHL draws with it); converted by the driver: textureCompressionETC2; lacks: textureCompressionASTC_LDR; Android 2022: a, b; AHL: c; then no more answer from the driver.",
+        "Card, radv Mesa 26, 1002:744c; converted by the driver: textureCompressionETC2; converted by AHL: textureCompressionASTC_LDR; lacks nothing else that Android or AHL asks for.",
+        "Force, NVIDIA 580, 10de:2684 (AHL draws with it); converted by the driver: textureCompressionETC2; converted by AHL: textureCompressionASTC_LDR; lacks: Android 2022: a, b; AHL: c; then no more answer from the driver.",
         "Dead (D), Vulkan 1.3; then no more answer from the driver.",
     ];
     assert_eq!(of(&m), want);
@@ -241,7 +241,7 @@ fn what_a_driver_lacks() {
     script("cpu llvmpipe\\n", "textureCompressionETC2 textureCompressionASTC_LDR");
     assert_eq!(of(&m), ["Card, radv Mesa 26, 1002:744c; converted by the driver: textureCompressionETC2, textureCompressionASTC_LDR; lacks nothing else that Android or AHL asks for."]);
     script("cpu llvmpipe\\n", "");
-    assert_eq!(of(&m), ["Card, radv Mesa 26, 1002:744c; lacks: textureCompressionETC2, textureCompressionASTC_LDR."]);
+    assert_eq!(of(&m), ["Card, radv Mesa 26, 1002:744c; converted by AHL: textureCompressionETC2, textureCompressionASTC_LDR; lacks nothing else that Android or AHL asks for."]);
     script("", "");
     assert!(of(&m).is_empty());
 }

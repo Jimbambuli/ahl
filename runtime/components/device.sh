@@ -69,7 +69,7 @@ make_modules() {
     done ) || return 1
   ( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
     && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 $HB/linkerconfig deapexer signapk zip2zip avbtool debugfs_static fsck.erofs \
-      conv_linker_config ahl_rpcbinder ahl_camerabuf abb uinput telecom $HB/adb compliance-metadata.db $HB/brotli \
+      conv_linker_config ahl_rpcbinder ahl_camerabuf abb uinput telecom glslang $HB/adb compliance-metadata.db $HB/brotli \
     && get_build_var PRODUCT_EXTRA_STUB_LIBRARIES > $stubs) > $LOG.m 2>&1 \
     || { tail -30 $LOG.m | grep -E 'FAILED|error' | head; return 1; }
 }
@@ -307,7 +307,9 @@ mesa_venus() {   # SRC: Mesa's source
     echo "[properties]"; echo "pkg_config_libdir = '$B.pc'"
     echo "[host_machine]"; echo "system = 'android'"; echo "cpu_family = '$ARCH'"; echo "cpu = '$ARCH'"; echo "endian = 'little'"; } > $B.cross
   rm -rf $B
-  PKG_CONFIG_LIBDIR=$B.pc meson setup $B $src --cross-file $B.cross --buildtype=release -Dplatforms=android -Dandroid-stub=true \
+  # the tree's compiler of the shaders with which Venus decodes textures, by the name Mesa looks for
+  mkdir -p $B.bin; ln -sfn $X/$A_OUT/host/linux-x86/bin/glslang $B.bin/glslangValidator
+  PATH=$B.bin:$PATH PKG_CONFIG_LIBDIR=$B.pc meson setup $B $src --cross-file $B.cross --buildtype=release -Dplatforms=android -Dandroid-stub=true \
     -Dplatform-sdk-version=35 -Dvulkan-drivers=virtio -Dgallium-drivers= -Dopengl=false -Degl=disabled -Dgles1=disabled -Dgles2=disabled \
     -Dgbm=disabled -Dglx=disabled -Dllvm=disabled -Dshader-cache=disabled -Dzstd=disabled -Dexpat=disabled -Dxmlconfig=disabled \
     -Dvalgrind=disabled -Dlibunwind=disabled -Dandroid-libbacktrace=disabled -Dperfetto=false -Dbuild-tests=false > $LOG.mesa 2>&1 \

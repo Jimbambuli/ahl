@@ -3,7 +3,7 @@
 // On a device the product declares them for its GPU (frameworks/native/data/etc/android.hardware.vulkan.*.xml). The world's
 // GPU is the desktop's, which Vulkan in the world reaches through Mesa's Venus and the process's render server
 // (/dev/socket/venus): what it offers is known only when the world starts, and only Venus says what an app gets (its API
-// version, and formats such as ETC2 and ASTC that the render server emulates). ahl world runs this program in
+// version, and formats such as ETC2 and ASTC that it or the render server decodes). ahl world runs this program in
 // the world, with the render server of the broker, before the PackageManager reads the features (no hardware
 // feature that is not there).
 //

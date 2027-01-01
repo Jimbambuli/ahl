@@ -1,0 +1,262 @@
+vulkan/runtime: ASTC blocks from a buffer, and for the lite runtime too
+
+The decoder takes the blocks from an image with a texel for each, and its
+parameters from push constants. A driver that runs on another Vulkan driver
+(Venus) cannot give its images memory for such an image in every case: the
+levels of an image with a texel for each block are not those of the compressed
+one, and what an app does not transition is undefined. Add a variant that reads
+a level's blocks from a storage buffer, decodes one in a workgroup and takes the
+position from its ID, so that it needs no push constants: an app's stay. 2D and
+3D are modules of their own, as the image in a shader has one dimension.
+
+The file moves out of the full runtime, which needs NIR, into a library that
+drivers with the lite runtime can link. RADV and ANV get the same code as before.
+
+Not about AHL.
+
+diff --git a/src/compiler/glsl/astc_decoder.glsl b/src/compiler/glsl/astc_decoder.glsl
+--- a/src/compiler/glsl/astc_decoder.glsl
++++ b/src/compiler/glsl/astc_decoder.glsl
+@@ -38,12 +38,33 @@ precision highp uimage3D;
+ precision highp utexture3D;
+ 
+ #extension GL_EXT_samplerless_texture_functions : require
++#ifdef PAYLOAD_BUFFER
++/* A workgroup decodes one block, and its ID is the block's position. */
++layout(local_size_x_id = 0, local_size_y_id = 1, local_size_z = 1) in;
++#else
+ layout(local_size_x_id = 0, local_size_y_id = 1, local_size_z = 4) in;
++#endif
+ 
++#ifdef PAYLOAD_BUFFER
++#ifdef IMAGE_3D
++layout(set = 0, binding = 0) writeonly uniform uimage3D OutputImage3D;
++#define OutputImage2Darray OutputImage3D
++const bool is_3Dimage = true;
++#else
++layout(set = 0, binding = 0) writeonly uniform uimage2DArray OutputImage2Darray;
++#define OutputImage3D OutputImage2Darray
++const bool is_3Dimage = false;
++#endif
++/* the blocks of one level, in rows and slices without padding */
++layout(set = 0, binding = 1, std430) readonly buffer Payload {
++   uvec4 payload_blocks[];
++};
++#else
+ layout(set = 0, binding = 0) writeonly uniform uimage2DArray OutputImage2Darray;
+ layout(set = 0, binding = 0) writeonly uniform uimage3D OutputImage3D;
+ layout(set = 0, binding = 1) uniform utexture2DArray PayloadInput2Darray;
+ layout(set = 0, binding = 1) uniform utexture3D PayloadInput3D;
++#endif
+ layout(set = 0, binding = 2) uniform utextureBuffer LUTRemainingBitsToEndpointQuantizer;
+ layout(set = 0, binding = 3) uniform utextureBuffer LUTEndpointUnquantize;
+ layout(set = 0, binding = 4) uniform utextureBuffer LUTWeightQuantizer;
+@@ -53,11 +74,13 @@ layout(set = 0, binding = 7) uniform utextureBuffer LUTPartitionTable;
+ 
+ layout(constant_id = 2) const bool DECODE_8BIT = false;
+ 
++#ifndef PAYLOAD_BUFFER
+ layout(push_constant, std430) uniform pc {
+    ivec2 texel_blk_start;
+    ivec2 texel_end;
+    bool is_3Dimage;
+ };
++#endif
+ 
+ #else /* VULKAN */
+ 
+@@ -154,12 +177,16 @@ void swap(inout int a, inout int b)
+ 
+ ivec4 build_coord()
+ {
++#ifdef PAYLOAD_BUFFER
++    ivec2 payload_coord = ivec2(gl_WorkGroupID.xy);
++#else
+     ivec2 payload_coord = ivec2(gl_WorkGroupID.xy) * 2;
+     payload_coord.x += int(gl_LocalInvocationID.z) & 1;
+     payload_coord.y += (int(gl_LocalInvocationID.z) >> 1) & 1;
+ #ifdef VULKAN
+     payload_coord += texel_blk_start;
+ #endif /* VULKAN */
++#endif /* PAYLOAD_BUFFER */
+     ivec2 coord = payload_coord * ivec2(gl_WorkGroupSize.xy);
+     coord += ivec2(gl_LocalInvocationID.xy);
+     return ivec4(coord, payload_coord);
+@@ -1254,7 +1281,11 @@ ivec4 void_extent_color(uvec4 payload, out int decode_mode)
+ void main()
+ {
+     ivec4 coord = build_coord();
+-#ifdef VULKAN
++#ifdef PAYLOAD_BUFFER
++    ivec2 image_size = imageSize(OutputImage2Darray).xy;
++    if (any(greaterThanEqual(coord.xy, image_size)))
++        return;
++#elif defined(VULKAN)
+     if (any(greaterThanEqual(coord.xy, texel_end.xy)))
+         return;
+ #else /* VULKAN */
+@@ -1265,7 +1296,10 @@ void main()
+     ivec2 pixel_coord = ivec2(gl_LocalInvocationID.xy);
+     int linear_pixel = int(gl_WorkGroupSize.x) * pixel_coord.y + pixel_coord.x;
+     uvec4 payload;
+-#ifdef VULKAN
++#ifdef PAYLOAD_BUFFER
++    uvec2 blocks = (uvec2(image_size) + gl_WorkGroupSize.xy - 1u) / gl_WorkGroupSize.xy;
++    payload = payload_blocks[(gl_WorkGroupID.z * blocks.y + gl_WorkGroupID.y) * blocks.x + gl_WorkGroupID.x];
++#elif defined(VULKAN)
+     if (is_3Dimage)
+         payload = texelFetch(PayloadInput3D, ivec3(coord.zw, gl_WorkGroupID.z), 0);
+     else
+diff --git a/src/vulkan/runtime/meson.build b/src/vulkan/runtime/meson.build
+--- a/src/vulkan/runtime/meson.build
++++ b/src/vulkan/runtime/meson.build
+@@ -208,6 +208,38 @@ libvulkan_lite_runtime = static_library(
+   build_by_default : false,
+ )
+ 
++# Not in a runtime library, since a driver with the lite runtime uses it too.
++vulkan_texcompress_libs = []
++if prog_glslang.found()
++  astc_spv = []
++  foreach name, args : {
++    'astc_spv.h' : [],
++    'astc_buffer_2d_spv.h' : ['-DPAYLOAD_BUFFER'],
++    'astc_buffer_3d_spv.h' : ['-DPAYLOAD_BUFFER', '-DIMAGE_3D'],
++  }
++    astc_spv += custom_target(
++      name,
++      input : astc_decoder_glsl_file,
++      output : name,
++      command : [
++        prog_glslang, '-V', '-S', 'comp', '-x', args, '-o', '@OUTPUT@', '@INPUT@',
++        glslang_quiet, glslang_depfile,
++      ],
++      depfile : name + '.d',
++    )
++  endforeach
++  libvulkan_texcompress_astc = static_library(
++    'vulkan_texcompress_astc',
++    ['vk_texcompress_astc.c', astc_spv],
++    include_directories : [inc_include, inc_src],
++    dependencies : vulkan_lite_runtime_deps,
++    c_args : [c_msvc_compat_args, soong_compat_c_args],
++    gnu_symbol_visibility : 'hidden',
++    build_by_default : false,
++  )
++  vulkan_texcompress_libs += libvulkan_texcompress_astc
++endif
++
+ libvulkan_lite_instance = static_library(
+   'vulkan_lite_instance',
+   ['vk_instance.c'],
+@@ -285,17 +317,6 @@ if prog_glslang.found()
+     vulkan_runtime_files += files('vk_acceleration_structure.c')
+     vulkan_runtime_files += bvh_spv
+   endif
+-  vulkan_runtime_files += files('vk_texcompress_astc.c')
+-  vulkan_runtime_files += custom_target(
+-    'astc_spv.h',
+-    input : astc_decoder_glsl_file,
+-    output : 'astc_spv.h',
+-    command : [
+-      prog_glslang, '-V', '-S', 'comp', '-x', '-o', '@OUTPUT@', '@INPUT@',
+-      glslang_quiet, glslang_depfile,
+-    ],
+-    depfile : 'astc_spv.h.d',
+-  )
+ endif
+ 
+ libvulkan_runtime = static_library(
+@@ -320,11 +341,11 @@ libvulkan_instance = static_library(
+ 
+ if get_option('backend').startswith('vs')
+   idep_vulkan_runtime_body = declare_dependency(
+-    link_with : [libvulkan_lite_runtime, libvulkan_runtime, libvulkan_instance],
++    link_with : [libvulkan_lite_runtime, libvulkan_runtime, libvulkan_instance, vulkan_texcompress_libs],
+   )
+ else
+   idep_vulkan_runtime_body = declare_dependency(
+-    link_whole : [libvulkan_lite_runtime, libvulkan_runtime, libvulkan_instance],
++    link_whole : [libvulkan_lite_runtime, libvulkan_runtime, libvulkan_instance, vulkan_texcompress_libs],
+   )
+ endif
+ 
+diff --git a/src/vulkan/runtime/vk_texcompress_astc.c b/src/vulkan/runtime/vk_texcompress_astc.c
+--- a/src/vulkan/runtime/vk_texcompress_astc.c
++++ b/src/vulkan/runtime/vk_texcompress_astc.c
+@@ -367,6 +367,9 @@ create_layout(struct vk_device *device, VkAllocationCallbacks *allocator,
+       },
+    };
+ 
++   if (astc->params.payload_buffer)
++      bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
++
+    VkDescriptorSetLayoutCreateInfo ds_create_info = {
+       .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+       .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR,
+@@ -383,7 +386,7 @@ create_layout(struct vk_device *device, VkAllocationCallbacks *allocator,
+       .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+       .setLayoutCount = 1,
+       .pSetLayouts = &astc->ds_layout,
+-      .pushConstantRangeCount = 1,
++      .pushConstantRangeCount = astc->params.payload_buffer ? 0 : 1,
+       .pPushConstantRanges = &(VkPushConstantRange){VK_SHADER_STAGE_COMPUTE_BIT, 0, 20},
+    };
+    result = disp->CreatePipelineLayout(_device, &pl_create_info, allocator,
+@@ -396,6 +399,14 @@ static const uint32_t astc_spv[] = {
+ #include "astc_spv.h"
+ };
+ 
++static const uint32_t astc_buffer_2d_spv[] = {
++#include "astc_buffer_2d_spv.h"
++};
++
++static const uint32_t astc_buffer_3d_spv[] = {
++#include "astc_buffer_3d_spv.h"
++};
++
+ static VkResult
+ vk_astc_create_shader_module(struct vk_device *device,
+                              VkAllocationCallbacks *allocator,
+@@ -411,6 +422,13 @@ vk_astc_create_shader_module(struct vk_device *device,
+       .codeSize = sizeof(astc_spv),
+       .pCode = astc_spv,
+    };
++   if (astc->params.payload_buffer && astc->params.is_3d) {
++      shader_module_create_info.codeSize = sizeof(astc_buffer_3d_spv);
++      shader_module_create_info.pCode = astc_buffer_3d_spv;
++   } else if (astc->params.payload_buffer) {
++      shader_module_create_info.codeSize = sizeof(astc_buffer_2d_spv);
++      shader_module_create_info.pCode = astc_buffer_2d_spv;
++   }
+ 
+    return disp->CreateShaderModule(_device, &shader_module_create_info,
+                                    allocator, &astc->shader_module);
+@@ -470,7 +488,7 @@ create_astc_decode_pipeline(struct vk_device *device,
+    VkComputePipelineCreateInfo vk_pipeline_info = {
+       .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+       .stage = pipeline_shader_stage,
+-      .flags = 0,
++      .flags = astc->params.payload_buffer ? VK_PIPELINE_CREATE_DISPATCH_BASE_BIT : 0,
+       .layout = astc->p_layout,
+    };
+ 
+diff --git a/src/vulkan/runtime/vk_texcompress_astc.h b/src/vulkan/runtime/vk_texcompress_astc.h
+--- a/src/vulkan/runtime/vk_texcompress_astc.h
++++ b/src/vulkan/runtime/vk_texcompress_astc.h
+@@ -38,6 +38,15 @@
+ struct vk_texcompress_astc_params {
+    VkMemoryPropertyFlags luts_memory_flags;
+    uint32_t luts_alignment;
++
++   /* The blocks of a level are read from a storage buffer at binding 1, in
++    * rows and slices without padding, instead of from an image.  There are no
++    * push constants: a workgroup decodes one block, and its ID, with the base
++    * of vkCmdDispatchBase(), is the position of the block.
++    */
++   bool payload_buffer;
++   /* the type of the images with payload_buffer */
++   bool is_3d;
+ };
+ 
+ struct vk_texcompress_astc_state {

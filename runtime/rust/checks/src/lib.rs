@@ -71,8 +71,8 @@ pub trait Host {
 
 /// The compressed textures that Android asks for (ahl_check textures)
 const TEXTURES: [&str; 2] = ["textureCompressionETC2", "textureCompressionASTC_LDR"];
-/// ... those that Venus converts where the driver does not: none yet
-const CONVERTED_BY_AHL: &[&str] = &[];
+/// ... those that Venus converts where the driver does not
+const CONVERTED_BY_AHL: &[&str] = &TEXTURES;
 
 pub struct Checks<'a> {
     pub host: &'a dyn Host,
