@@ -20,3 +20,7 @@ A group not here yet: add its heading (## and its name) in its place. The build 
 ## Testing
 
 - [flyboy-byte](https://github.com/flyboy-byte): Tests on a Pixel 7a
+
+## Bug reports
+
+- [EnzoNoronhaCS](https://github.com/EnzoNoronhaCS): First report from an NVIDIA card
