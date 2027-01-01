@@ -10,9 +10,10 @@ use crate::{mkdir, World};
 use base::wait::{self, until_there, Came};
 use base::{conversions, env, About, Failed, Result};
 use rustix::process::{pidfd_open, pidfd_send_signal, Pid, PidfdFlags, Signal};
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::os::fd::{AsFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -229,6 +230,12 @@ pub fn codec(w: &World, ask: bool) -> Result<()> {
     exec(None, a, false)
 }
 
+fn is_64_bit(library: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0; 5];
+    File::open(library).and_then(|mut f| f.read_exact(&mut head)).is_ok() && head == *b"\x7fELF\x02"
+}
+
 /// The codec process of PROGRAMS for the FFmpeg of the system at ROOT: an AppImage's has its own in it; the packages have one for each major version,
 /// ahl_vaapi_codec-N for libavcodec.so.N, and the newest whose library is there is it.
 fn codec_program(programs: &Path, root: &Path) -> Result<PathBuf> {
@@ -240,11 +247,13 @@ fn codec_program(programs: &Path, root: &Path) -> Result<PathBuf> {
     let names = std::fs::read_dir(programs).about(programs.display())?.filter_map(|f| f.ok()?.file_name().into_string().ok());
     let mut versions: Vec<u32> = names.filter_map(|n| n.strip_prefix(NAME)?.strip_prefix('-')?.parse().ok()).collect();
     versions.sort_by(|a, b| b.cmp(a));
-    // where the loader looks: glibc's list of all libraries, musl's directories
+    // where the loader looks: glibc's list of all libraries (a name is not apart there, it is the end of its path), musl's directories
     let list = std::fs::read(root.join("etc/ld.so.cache")).unwrap_or_default();
+    let listed: Vec<PathBuf> = list.split(|b| *b == 0).filter_map(|p| Some(root.join(OsStr::from_bytes(p.strip_prefix(b"/")?)))).collect();
     let there = |n: &u32| {
         let library = format!("libavcodec.so.{n}");
-        list.split(|b| *b == 0).any(|name| name == library.as_bytes()) || ["lib", "usr/lib", "usr/local/lib"].iter().any(|d| root.join(d).join(&library).exists())
+        listed.iter().any(|p| p.ends_with(&library) && is_64_bit(p))
+            || ["lib", "usr/lib", "usr/local/lib"].iter().any(|d| is_64_bit(&root.join(d).join(&library)))
     };
     match versions.iter().find(|n| there(n)) {
         Some(n) => Ok(programs.join(format!("{NAME}-{n}"))),
@@ -287,9 +296,15 @@ mod tests {
         }
         let chosen = || codec_program(&programs, &root).map(|p| p.file_name().unwrap().to_str().unwrap().to_owned());
         assert!(chosen().unwrap_err().text.ends_with("[100, 62, 61]"));
-        std::fs::write(root.join("etc/ld.so.cache"), "glibc\0libavcodec.so.61\0/usr/lib64/libavcodec.so.61\0libavcodec.so.620\0").unwrap();
+        // as ldconfig writes it: paths alone
+        std::fs::write(root.join("etc/ld.so.cache"), "glibc\0/usr/lib64/libavcodec.so.61\0/usr/lib64/libavcodec.so.620\0/usr/lib32/libavcodec.so.62\0")
+            .unwrap();
+        for (dir, n, class) in [("usr/lib64", 61, 2), ("usr/lib32", 62, 1)] {
+            std::fs::create_dir(root.join(dir)).unwrap();
+            std::fs::write(root.join(dir).join(format!("libavcodec.so.{n}")), [0x7f, b'E', b'L', b'F', class]).unwrap();
+        }
         assert_eq!(chosen().unwrap(), "ahl_vaapi_codec-61");
-        std::fs::write(root.join("usr/lib/libavcodec.so.62"), "").unwrap();
+        std::fs::write(root.join("usr/lib/libavcodec.so.62"), b"\x7fELF\x02").unwrap();
         assert_eq!(chosen().unwrap(), "ahl_vaapi_codec-62");
         std::fs::write(programs.join("ahl_vaapi_codec"), "").unwrap();
         assert_eq!(chosen().unwrap(), "ahl_vaapi_codec");
