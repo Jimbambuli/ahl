@@ -607,6 +607,9 @@ the file picker (DocumentsUI), its answer handed to the app as MediaStore's audi
   minimized); there the desktop places a new window itself.
 - The window bar of all apps is the desktop's by default ("system": KWin's decoration; Mutter has none, the world draws a
   caption in its style); "back" (the world's caption with Back) and "nav" are the user's choice (a choice made before stays).
+- Minimizing is the desktop's: a task Android moves to the back is minimized. Where the desktop does not minimize
+  (xdg_toplevel.wm_capabilities, as the phones' phoc) its window goes, the app stays in the background as on a phone, and a
+  start or the task's way to the front gives it a new window; the caption then has no minimize button.
 - Each task is a window of its own, also where tasks overlap on Android's display: SurfaceFlinger covers a layer by the
   opaque layers of its own task only (frameworks/native the-windows-a-host-shows-tasks-in). A window under another one
   keeps drawing as a desktop program's (no more "covered = its last frame"), its caption stays, and a new app's task

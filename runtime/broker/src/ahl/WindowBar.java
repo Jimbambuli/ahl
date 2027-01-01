@@ -119,6 +119,9 @@ final class WindowBar {
 
     private static final Runnable RESTYLE = WindowBar::again;
 
+    /** the captions anew: the desktop told what it can do of a window */
+    static void restyle() { Handler h = handler; if (h != null) { h.removeCallbacks(RESTYLE); h.post(RESTYLE); } }
+
     private static void again() {
         for (Bars b : TASKS.values()) { b.drop(null); update(b); }
     }
@@ -559,7 +562,7 @@ final class WindowBar {
                 for (String n : sides[s].split(",")) {
                     LinearLayout into = s == 0 ? start : end;
                     switch (n.trim()) {
-                        case "minimize": button("minimize", size, gap, into, "").setOnClickListener(v -> ask("minimize")); break;
+                        case "minimize": if (DesktopTasks.minimizes()) button("minimize", size, gap, into, "").setOnClickListener(v -> ask("minimize")); break;
                         case "maximize": maximize = button("maximize", size, gap, into, ""); maximize.setOnClickListener(v -> ask("maximize", bars.maximized ? "off" : "on")); break;
                         case "close": button("close", size, gap, into, "").setOnClickListener(v -> ask("close")); break;
                         default:
@@ -588,7 +591,7 @@ final class WindowBar {
             root.addView(end, new FrameLayout.LayoutParams(-2, -1, Gravity.END));
             root.setOnTouchListener((v, e) -> drag(e));
             root.setOnGenericMotionListener((v, e) -> {
-                if (b.task < 0) return false;
+                if (b.task < 0 || !DesktopTasks.menus()) return false;
                 if (e.getActionMasked() == MotionEvent.ACTION_BUTTON_PRESS && e.getActionButton() == MotionEvent.BUTTON_SECONDARY) {
                     ask("menu", String.valueOf((int) e.getX()), String.valueOf((int) e.getY()));
                     return true;

@@ -92,6 +92,7 @@ final class DesktopTasks {
         TASKS.execute(() -> {
             if (!told.containsKey(id)) return;
             D.log("desktop tasks: task " + id + " wanted from the tray" + (token == null ? " (no activation token)" : ""));
+            if (background.contains(id)) { served.setFocusedTask(id); front(id); }   // (no window the desktop could activate or mark)
             if (token == null) { send("attention " + id); return; }
             send("activate " + id + " " + token);
             homeFirst.remove(id);
@@ -144,7 +145,7 @@ final class DesktopTasks {
                 placeFirst(atm, i.taskId);
                 if (hidden.contains(i.taskId) || leaving.contains(i.taskId)) raised.add(i.taskId);
                 unseen.moved(i.taskId);
-                TASKS.execute(() -> tellUntold(atm, ctx));
+                TASKS.execute(() -> { front(i.taskId); tellUntold(atm, ctx); });
             }
             @Override public void onTaskDescriptionChanged(ActivityManager.RunningTaskInfo i) {
                 TASKS.execute(() -> {
@@ -153,13 +154,13 @@ final class DesktopTasks {
                     if (now != null && pinned.contains(i.taskId) && now.configuration.windowConfiguration.getWindowingMode() == WindowConfiguration.WINDOWING_MODE_PINNED) placePip(atm, now);
                 });
             }
-            // hidden by Android means minimized on the desktop; a task another one covers keeps its window
+            // hidden by Android means minimized on the desktop, or without a window where it does not minimize; a task another one covers keeps its window
             @Override public void onTaskMovedToBack(ActivityManager.RunningTaskInfo i) {
                 if (unseen.pausing(i.taskId)) return;
                 TASKS.execute(() -> {
-                    if (!shownTasks.contains(i.taskId)) homeFirst.add(i.taskId);   // before its first frame: Android starts it all the same
+                    if (!shownTasks.contains(i.taskId) && !background.contains(i.taskId)) homeFirst.add(i.taskId);   // before its first frame: Android starts it all the same
                     if (!told.getOrDefault(i.taskId, "").startsWith("app ")) return;
-                    D.log("desktop tasks: task " + i.taskId + " moved to the back: its window minimized");
+                    D.log("desktop tasks: task " + i.taskId + " moved to the back: its window " + (minimizes ? "minimized" : "goes, the desktop does not minimize"));
                     minimize(i.taskId);
                     if (i.taskId == kept) left(atm, i.taskId);
                 });
@@ -196,6 +197,7 @@ final class DesktopTasks {
                     tellUntold(atm, ctx);
                     hidden.remove(id);
                     leaving.remove(id);
+                    background.remove(id);
                     raised.remove(id);
                     homeFirst.remove(id);
                     free.remove(id);
@@ -244,7 +246,7 @@ final class DesktopTasks {
                 final android.app.ActivityOptions options = info.getCheckedOptions();
                 final boolean back = options != null && options.getLaunchTaskBehind() && by != null && by.taskId != id && !shownTasks.contains(id)
                         && (info.getIntent().getFlags() & android.content.Intent.FLAG_ACTIVITY_NEW_DOCUMENT) != 0;
-                TASKS.execute(() -> { if (of != null) tellParent(id, started); if (home) home(id); else if (back) launchedBehind(id, by.taskId); else launched(atm, ctx, id, pkg, forApp != null ? forApp : caller, by, clicked, front, up); });
+                TASKS.execute(() -> { if (of != null) tellParent(id, started); if (!home) again(atm, id); if (home) home(id); else if (back) launchedBehind(id, by.taskId); else launched(atm, ctx, id, pkg, forApp != null ? forApp : caller, by, clicked, front, up); });
             }
         });
         D.thread("desktop-tasks", () -> {
@@ -293,12 +295,26 @@ final class DesktopTasks {
                         if (b != null) b.shown = android.os.SystemClock.uptimeMillis();
                         final int shownId = id;
                         TASKS.execute(() -> {
+                            background.remove(shownId);
                             tellUntold(atm, ctx);
                             grow(atm, shownId);
                             String shownPkg = pkgOf.get(shownId);
                             if (shownPkg != null) GameModes.shown(ctx, shownPkg);
                             if (homeFirst.remove(shownId)) toBack(atm, shownId, "home came before its first frame");
                         });
+                    } else if (w[0].equals("unshown") && id > 0) {   // sent away before its first frame, where the desktop does not minimize
+                        Splash.tell("done");
+                        final int task = id;
+                        TASKS.execute(() -> {
+                            background.add(task);
+                            leaving.remove(task);
+                            if (homeFirst.remove(task)) toBack(atm, task, "sent away before its first frame");
+                        });
+                    } else if (w[0].equals("capabilities")) {
+                        java.util.List<String> can = java.util.Arrays.asList(w);
+                        minimizes = can.contains("minimize");
+                        menus = can.contains("menu");
+                        WindowBar.restyle();
                     } else if (w[0].equals("close") && id < 0) {
                         closeDialog(id);
                     } else if (w[0].equals("close")) {
@@ -889,8 +905,32 @@ final class DesktopTasks {
         else D.log("desktop tasks: task " + id + " started in the background, no window of Android active: no attention asked for");
     }
 
+    // what the desktop can do of a window (the bridge's "capabilities"); all, unless it says otherwise
+    private static volatile boolean minimizes = true, menus = true;
+    static boolean minimizes() { return minimizes; }
+    static boolean menus() { return menus; }
+
+    // (TASKS) tasks sent away where the desktop does not minimize: no window until Android shows them again, as an app on a phone
+    private static final java.util.Set<Integer> background = new java.util.HashSet<>();
+
+    /** Android brought a task to its front: where the desktop does not minimize it may have a window again */
+    private static void front(int id) {
+        background.remove(id);
+        if (!minimizes) send("front " + id);
+    }
+
+    /** an activity was started into task id: one in the background may be shown by that, without a word of its coming to the front */
+    private static void again(com.android.server.wm.ActivityTaskManagerService atm, int id) {
+        ActivityManager.RunningTaskInfo i = background.contains(id) ? info(atm, id) : null;
+        if (i != null && i.isVisibleRequested) front(id);
+    }
+
     private static void minimize(int id) {
-        leaving.add(id);
+        if (!minimizes) {
+            if (pinned.contains(id) || !background.add(id)) return;
+            shownTasks.remove(id);   // (its next window is a new one)
+            unseen.removed(id);
+        } else leaving.add(id);
         send("minimize " + id);
     }
 
@@ -954,11 +994,11 @@ final class DesktopTasks {
         for (java.util.Map.Entry<Integer, String> e : told.entrySet())
             // (not the window of a task that has just ended, the home app's own among them: the desktop would restore it minimized)
             if (e.getValue().startsWith("app ") && (served == null || info(served, e.getKey()) != null)) {
+                if (!shownTasks.contains(e.getKey()) && !background.contains(e.getKey())) homeFirst.add(e.getKey());
                 minimize(e.getKey());
-                if (!shownTasks.contains(e.getKey())) homeFirst.add(e.getKey());
                 n++;
             }
-        D.log("desktop tasks: task " + id + " (the home screen) started: " + n + " windows of the apps minimized");
+        D.log("desktop tasks: task " + id + " (the home screen) started: " + n + " windows of the apps " + (minimizes ? "minimized" : "gone"));
     }
 
     /** Android's focus is where the desktop's is: with a task's window, a window of no task (the layer id of its surface) or none (frameworks/base display-focus-of-the-host) */
@@ -1003,7 +1043,13 @@ final class DesktopTasks {
                 if (what.equals("close")) {
                     long token = Binder.clearCallingIdentity();
                     try { close(served, id); } finally { Binder.restoreCallingIdentity(token); }
-                } else if (what.equals("minimize")) minimize(id);
+                } else if (what.equals("minimize")) {
+                    if (!minimizes && !pinned.contains(id)) {   // without a window its activity has to stop
+                        long token = Binder.clearCallingIdentity();
+                        try { toBack(served, id, "the desktop does not minimize"); } finally { Binder.restoreCallingIdentity(token); }
+                    }
+                    minimize(id);
+                }
                 else send(line);
                 return true;
             }).get(5, java.util.concurrent.TimeUnit.SECONDS);

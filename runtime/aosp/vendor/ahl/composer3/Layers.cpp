@@ -178,7 +178,10 @@ void State::layout(Display* display, int64_t now) {
         }
     }
     for (auto& [id, t] : tasks)
-        if (seen.count(id) == 0 && t->missingSince == 0) t->missingSince = now;
+        if (seen.count(id) == 0) {
+            background.erase(id);   // its next layers are Android showing it again
+            if (t->missingSince == 0) t->missingSince = now;
+        }
     int32_t top = 0, topZ = INT32_MIN;
     for (auto& [id, b] : seen) {
         auto& t = tasks[id];
@@ -260,8 +263,8 @@ void State::layout(Display* display, int64_t now) {
                       id, now / 1000000);
             }
         }
-        if (auto named = told.find(id); !fresh && id > 0 && t->surface == nullptr && named != told.end() && !outputs.empty()) {
-            ALOGI("hwc3-wayland: task %d: its window again", id);   // (the desktop had taken its layer away)
+        if (auto named = told.find(id); !fresh && id > 0 && t->surface == nullptr && background.count(id) == 0 && named != told.end() && !outputs.empty()) {
+            ALOGI("hwc3-wayland: task %d: its window again", id);   // (the desktop had taken its layer away, or it was in the background)
             makeWindow(t.get(), named->second.second, named->second.first);
         }
         if (id > 0 && b[4] > topZ) topZ = b[4], top = id;

@@ -213,7 +213,21 @@ void toplevelBounds(void* data, xdg_toplevel*, int32_t width, int32_t height) {
     t->st->boundsW = width, t->st->boundsH = height;
     t->st->tellDesktop();
 }
-void toplevelCapabilities(void*, xdg_toplevel*, wl_array*) {}
+void toplevelCapabilities(void* data, xdg_toplevel*, wl_array* capabilities) {
+    auto* t = static_cast<State::Task*>(data);
+    State* st = t->st;
+    const uint32_t* c = static_cast<const uint32_t*>(capabilities->data);
+    const uint32_t* end = c + capabilities->size / sizeof(uint32_t);
+    const bool minimize = std::find(c, end, XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE) != end;
+    const bool menu = std::find(c, end, XDG_TOPLEVEL_WM_CAPABILITIES_WINDOW_MENU) != end;
+    std::scoped_lock l(st->mu);
+    if (!st->capabilitiesKnown || minimize != st->minimizes || menu != st->menus) {
+        st->minimizes = minimize, st->menus = menu, st->capabilitiesKnown = true;
+        ALOGI("hwc3-wayland: the desktop %s windows, %s", minimize ? "minimizes" : "does not minimize", menu ? "has a window menu" : "has no window menu");
+        st->tellCapabilities();
+    }
+    if (!minimize && t->leaving) st->toBackground(t);   // (minimized from the start, before the desktop said that it cannot)
+}
 const xdg_toplevel_listener kToplevel = {.configure = toplevelConfigure, .close = toplevelClose,
                                          .configure_bounds = toplevelBounds, .wm_capabilities = toplevelCapabilities};   // xdg_wm_base v6
 
@@ -439,6 +453,11 @@ void State::tellDesktop() {
     tell("desktop %s", now.c_str());
 }
 
+// "capabilities [minimize] [menu]": what the desktop can do of a window, once it told (mu held)
+void State::tellCapabilities() {
+    if (capabilitiesKnown) tell("capabilities%s%s", minimizes ? " minimize" : "", menus ? " menu" : "");
+}
+
 // What the broker's side of a window asks of the desktop (its window bar, as GTK's header bar asks it): a move or resize
 // from the press the user holds on the window (its serial), the desktop's window menu at a point of the window (task
 // pixels), minimizing, maximizing. The desktop decides (mu held).
@@ -461,6 +480,9 @@ void State::request(Task* t, const char* what, int32_t a, int32_t b) {
                                           t->margin + static_cast<int32_t>(std::lround(a / scale)),
                                           t->margin + static_cast<int32_t>(std::lround(b / scale)));
         }
+    } else if (!strcmp(what, "minimize") && !minimizes) {
+        toBackground(t);
+        return;
     } else if (!strcmp(what, "minimize")) {
         t->leaving = !t->suspended;
         keepPlace(t);
@@ -683,6 +705,13 @@ void State::makeWindow(Task* t, const std::string& title, const std::string& app
         createLayer(t, appId.c_str());
         return;
     }
+    if (background.count(t->id) != 0) return;
+    if (!minimizes && minimized.erase(t->id) != 0) {   // sent away before it had a window
+        background.insert(t->id);
+        ALOGI("hwc3-wayland: task %d: in the background from the start, no window", t->id);
+        tell("unshown %d", t->id);
+        return;
+    }
     createToplevel(t, title, appId);
     if (pips.count(t->id) != 0) ALOGI("hwc3-wayland: task %d: picture-in-picture as a toplevel (the compositor has no layers)", t->id);
 }
@@ -883,6 +912,19 @@ void State::destroyToplevel(Task* t) {
     updateAway(t);   // (of picture-in-picture: what comes instead is shown)
     t->parent = 0, t->over.clear();
     t->overX = t->overY = t->cutX = t->cutY = t->cutW = t->cutH = 0;
+}
+
+// A task sent away where the desktop does not minimize (mu held): its window goes, and comes anew once Android shows the task again.
+// "unshown": it had not shown a frame yet, and none will come
+void State::toBackground(Task* t) {
+    const bool drawn = t->shown;
+    background.insert(t->id);
+    if (t->fullscreen) fullscreens.insert(t->id); else fullscreens.erase(t->id);   // it comes again as it was
+    ALOGI("hwc3-wayland: task %d: in the background: the desktop does not minimize, its window goes", t->id);
+    destroyToplevel(t);
+    t->hidden = false;   // (no window that keeps its last frame)
+    tell("gone %d", t->id);
+    if (!drawn) tell("unshown %d", t->id);
 }
 
 // The task's icon on its toplevel (mu held; applies with the toplevel's next commit): one buffer of the broker's pixels

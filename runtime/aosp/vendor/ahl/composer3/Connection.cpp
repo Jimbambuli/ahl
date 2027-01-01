@@ -202,6 +202,7 @@ void State::loop() {
                     if (outputPixels.first > 0) askDisplay();
                     toldDesktop.clear();
                     tellDesktop();
+                    tellCapabilities();
                     if (outputPeriod > 0) tellRate();
                 }
                 outsideTold = true;   // (as if told: the broker's focus is Android's own at its connection)
@@ -237,10 +238,10 @@ void State::loop() {
                     destroyToplevel(it->second.get());
                     if (caption) tell("gone %d", it->first);   // (a toplevel of no task: its caption goes)
                 } else {
-                    ALOGI("hwc3-wayland: task %d: gone before the broker told its app, no window", it->first);
+                    ALOGI("hwc3-wayland: task %d: gone without a window%s", it->first, told.count(it->first) == 0 ? ", before the broker told its app" : "");
                 }
                 if (topTask == it->first) topTask = 0;
-                asked.erase(it->first);
+                if (told.count(it->first) == 0) asked.erase(it->first);   // (a task in the background may be on its way back)
                 it = tasks.erase(it);
             }
             for (auto& [id, t] : tasks) {   // Android has the size told, the task shows another one all the same
@@ -251,7 +252,7 @@ void State::loop() {
                 commitFirst(t.get());
             }
             for (auto& [id, t] : tasks) {   // not told in time: no window (no makeshift one), a loud error
-                if (t->surface != nullptr || t->overlay || t->overdue || t->missingSince != 0 || now - t->seenAt < kToldWithinNs)
+                if (t->surface != nullptr || t->overlay || t->overdue || background.count(id) != 0 || t->missingSince != 0 || now - t->seenAt < kToldWithinNs)
                     continue;
                 t->overdue = true;
                 ALOGE("hwc3-wayland: task %d: the broker's desktop tasks (%s) did not tell its app in %" PRId64

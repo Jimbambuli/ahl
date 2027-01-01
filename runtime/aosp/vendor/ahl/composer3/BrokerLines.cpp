@@ -18,8 +18,10 @@ namespace aidl::android::hardware::graphics::composer3::impl {
 // it: the decoration the window asks the compositor for (xdg-decoration; client: the window bar is the broker's side's, the
 // bridge draws the shadow and the band); "icon ID SIZE" with a memfd of the pixels, the icon of the task's toplevels
 // (setIcon); "move ID", "edge ID EDGES", "menu ID X Y", "minimize ID", "maximize ID on|off": what
-// the window bar asks of the desktop (request). The bridge tells back "decoration ID client|server" (what the compositor
-// does; client also without the protocol) and "state ID [maximized] [fullscreen] [tiled] [away]", "desktop PLACE MAXIMIZES W H" (tellDesktop); of a system dialog's window (ID
+// the window bar asks of the desktop (request; where the desktop does not minimize, "minimize" takes the
+// window away until "front ID", a start, or its layers after a frame without them: toBackground). The bridge tells back "decoration ID client|server" (what the compositor
+// does; client also without the protocol) and "state ID [maximized] [fullscreen] [tiled] [away]", "desktop PLACE MAXIMIZES W H" (tellDesktop), "capabilities [minimize] [menu]" (tellCapabilities),
+// "unshown ID" (in the background before its first frame); of a system dialog's window (ID
 // < 0) "dialog ID W H" (made, a new size: display pixels), "decoration ID client|server" and "gone ID", for its caption, which
 // asks "move ID"; of an app's window of no task that is a toplevel of its own "owner UID", answered "owner UID APPID TITLE"
 // (the app of UID, the window's name), and its caption's as a system dialog's, "dialog ID W H UID" (the app's name)
@@ -66,6 +68,7 @@ void State::taskLine(const std::string& line) {
         exportAsked.erase(id);
         fullscreens.erase(id);
         minimized.erase(id);
+        background.erase(id);
         aspects.erase(id);
         sessionOf.erase(id);
         ownSizes.erase(id);
@@ -90,6 +93,12 @@ void State::taskLine(const std::string& line) {
     if (sscanf(line.c_str(), "attention %d", &id) == 1) {
         std::unique_lock l(mu);
         attention(id);
+        return;
+    }
+    if (sscanf(line.c_str(), "front %d", &id) == 1) {   // Android brought the task to its front: it may have a window again
+        std::unique_lock l(mu);
+        minimized.erase(id);
+        background.erase(id);
         return;
     }
     int32_t of = 0;
@@ -313,6 +322,7 @@ void State::taskLine(const std::string& line) {
         std::unique_lock l(mu);
         if (removed.count(id) != 0) return;
         minimized.erase(id);
+        background.erase(id);
         if (!withToken) {
             if (asked.count(id) == 0) askToken(id, by, true);   // the launcher's token is the stronger word
             return;

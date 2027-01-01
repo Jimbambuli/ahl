@@ -501,6 +501,12 @@ struct WaylandFrameComposer::State {
     // compositor has layers, else its toplevel as it is (the user's "Always on Top" of the desktop's window menu)
     std::set<int32_t> pips;
     std::set<int32_t> minimized;   // the broker's "minimize ID" before the window: it is made minimized, until a new start wants it
+    // What the desktop can do of a window (xdg_toplevel.wm_capabilities, before the first window's first configure): all, unless it says
+    // otherwise. Where it does not minimize, a task sent away has no window until Android shows it again, as an app on a phone
+    bool minimizes = true, menus = true, capabilitiesKnown = false;
+    void tellCapabilities();
+    std::set<int32_t> background;   // such tasks, until a frame has no layers of them (layout) or a start wants them
+    void toBackground(Task* t);
     std::set<int32_t> fullscreens;   // the broker's "fullscreen ID": its window asks for fullscreen from the start
     // the broker's "aspect ID RATIO BARS": a non-resizable app's aspect ratio, the world's bars above and below it (pixels), and
     // "ratio ID LO HI ORIENT BARS": limits of the window's ratio between the bars (width / height, 0: none; ORIENT 1 stays
