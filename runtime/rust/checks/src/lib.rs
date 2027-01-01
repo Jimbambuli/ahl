@@ -70,7 +70,7 @@ pub trait Host {
 }
 
 /// The compressed textures that Android asks for (ahl_check textures)
-const TEXTURES: [&str; 2] = ["ETC2", "ASTC"];
+const TEXTURES: [&str; 2] = ["textureCompressionETC2", "textureCompressionASTC_LDR"];
 /// ... those that Venus converts where the driver does not: none yet
 const CONVERTED_BY_AHL: &[&str] = &[];
 
@@ -672,7 +672,7 @@ fn card(name: &str, told: &str, with: &str, world: Option<&str>) -> Said {
             }
         }
         if !none.is_empty() {
-            lacks.insert(0, format!("{} textures", none.join(" and ")));
+            lacks.insert(0, none.join(", "));
         }
     }
     let whole = converted.is_some() && told.lines().any(|l| l == "end");

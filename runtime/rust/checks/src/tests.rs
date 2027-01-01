@@ -227,18 +227,21 @@ fn what_a_driver_lacks() {
             "printf 'id 10de:2684@0000:01:00.0\\ncard Force, NVIDIA 580, 10de:2684\\ntextures\\nlacks Android 2022: a, b\\nlacks AHL: c\\n'; kill -SEGV $$";
         m.says("ahl_check", &format!("case \"$*\" in vulkan) printf '{vulkan}';; 'lacks 0') {first};; 'lacks 2') {third};; 'textures '*) [ $vk_require_etc2 ] && echo textures {with};; esac"));
     };
-    script("gpu Card (radv), Vulkan 1.4\\ncpu llvmpipe\\ngpu Force (NVIDIA), Vulkan 1.4\\nnvidia 580.95\\ngpu Dead (D), Vulkan 1.3\\n", "ETC2");
+    script(
+        "gpu Card (radv), Vulkan 1.4\\ncpu llvmpipe\\ngpu Force (NVIDIA), Vulkan 1.4\\nnvidia 580.95\\ngpu Dead (D), Vulkan 1.3\\n",
+        "textureCompressionETC2",
+    );
     let want = [
-        "Card, radv Mesa 26, 1002:744c; converted by the driver: ETC2; lacks: ASTC textures.",
-        "Force, NVIDIA 580, 10de:2684 (AHL draws with it); converted by the driver: ETC2; lacks: ASTC textures; Android 2022: a, b; AHL: c; then no more answer from the driver.",
+        "Card, radv Mesa 26, 1002:744c; converted by the driver: textureCompressionETC2; lacks: textureCompressionASTC_LDR.",
+        "Force, NVIDIA 580, 10de:2684 (AHL draws with it); converted by the driver: textureCompressionETC2; lacks: textureCompressionASTC_LDR; Android 2022: a, b; AHL: c; then no more answer from the driver.",
         "Dead (D), Vulkan 1.3; then no more answer from the driver.",
     ];
     assert_eq!(of(&m), want);
     // one alone is not marked, the processor counts only without a card
-    script("cpu llvmpipe\\n", "ETC2 ASTC");
-    assert_eq!(of(&m), ["Card, radv Mesa 26, 1002:744c; converted by the driver: ETC2, ASTC; lacks nothing else that Android or AHL asks for."]);
+    script("cpu llvmpipe\\n", "textureCompressionETC2 textureCompressionASTC_LDR");
+    assert_eq!(of(&m), ["Card, radv Mesa 26, 1002:744c; converted by the driver: textureCompressionETC2, textureCompressionASTC_LDR; lacks nothing else that Android or AHL asks for."]);
     script("cpu llvmpipe\\n", "");
-    assert_eq!(of(&m), ["Card, radv Mesa 26, 1002:744c; lacks: ETC2 and ASTC textures."]);
+    assert_eq!(of(&m), ["Card, radv Mesa 26, 1002:744c; lacks: textureCompressionETC2, textureCompressionASTC_LDR."]);
     script("", "");
     assert!(of(&m).is_empty());
 }

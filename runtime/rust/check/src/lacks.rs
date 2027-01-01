@@ -167,7 +167,7 @@ pub fn textures(number: &str) -> Result<String> {
 fn taken(instance: &ash::Instance, gpu: vk::PhysicalDevice) -> String {
     // SAFETY: a device of this instance
     let f = unsafe { instance.get_physical_device_features(gpu) };
-    let all = [("ETC2", f.texture_compression_etc2), ("ASTC", f.texture_compression_astc_ldr)];
+    let all = [("textureCompressionETC2", f.texture_compression_etc2), ("textureCompressionASTC_LDR", f.texture_compression_astc_ldr)];
     all.iter().filter(|t| t.1 != 0).fold("textures".into(), |told, t| told + " " + t.0)
 }
 
