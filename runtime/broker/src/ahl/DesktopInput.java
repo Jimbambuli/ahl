@@ -23,9 +23,13 @@ final class DesktopInput {
 
     private static volatile IBinder ime;
     private static volatile boolean editor;
+    private static volatile int editors;
 
     /** A text field of an app has the input: the desktop may show its on-screen keyboard for it */
     static boolean editor() { return editor; }
+
+    /** How often a text field got the input: whether one had it since */
+    static int editors() { return editors; }
 
     static void start() {
         Broker.own(NAME, new Service());
@@ -52,6 +56,7 @@ final class DesktopInput {
         String[] w = l.split(" ");
         if (w[0].equals("on") && w.length > 2) {
             editor = true;
+            editors++;   // (one binder thread at a time: the input method's calls are oneway)
             int[] c = content(Integer.parseInt(w[1]), Integer.parseInt(w[2]));
             D.log("desktop input: an editor: hint 0x" + Integer.toHexString(c[0]) + " purpose " + c[1]);
             DesktopTasks.imeLine("ime on " + c[0] + " " + c[1]);
@@ -59,7 +64,7 @@ final class DesktopInput {
             editor = false;
             D.log("desktop input: no editor");
             DesktopTasks.imeLine("ime off");
-        } else if ((w[0].equals("text") && w.length == 4) || (w[0].equals("cursor") && w.length == 5)) {
+        } else if (l.equals("show") || (w[0].equals("text") && w.length == 4) || (w[0].equals("cursor") && w.length == 5)) {
             DesktopTasks.imeLine("ime " + l);
         }
     }

@@ -4,7 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-/** What the build takes from CONTRIBUTORS.md and what ends it. Run by tools/contributors-test.sh. */
+/** What the build takes from CONTRIBUTORS.md and what ends it. Run by tools/build-test.sh. */
 public final class ContributorsTest {
     static final String ANNA = "- [anna-b](https://github.com/anna-b): Tests on a tablet";
     static int bad;

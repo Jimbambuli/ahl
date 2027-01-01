@@ -65,7 +65,11 @@ impl Made {
         let at = self.at.join(program);
         let _ = std::fs::remove_file(&at);
         std::fs::write(&at, format!("#!/bin/sh\n{script}\n")).unwrap();
-        std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // a child that another test's thread began meanwhile has the file open to write until its own exec: nobody can run it so long
+        while Command::new(&at).output().is_err_and(|e| e.kind() == std::io::ErrorKind::ExecutableFileBusy) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
     fn answers(&self, kernel: &str, vulkan: &str, devices: &str, wayland: &str) {
         let say = |t: &str| if t.starts_with("exit") { t.into() } else { format!("printf '{t}'") };
@@ -81,6 +85,15 @@ impl Made {
     fn point(&self, point: &str) -> String {
         let mut said = String::new();
         self.check(|c| said = c.all().iter().find(|s| s.point == point).map_or("nothing".into(), |s| format!("{} {} {}", s.state.word(), s.case, s.arg)));
+        said
+    }
+}
+
+impl Made {
+    /// MEND NAME of POINT
+    fn mend(&self, point: &str) -> String {
+        let mut said = String::new();
+        self.check(|c| said = c.all().iter().find(|s| s.point == point).map_or("nothing".into(), |s| format!("{} {}", s.mend, s.name)));
         said
     }
 }
@@ -101,11 +114,11 @@ fn each_point_once() {
         let points: Vec<_> = all.iter().map(|s| s.point).collect();
         let want: Vec<_> = POINTS.iter().map(|p| p.0).filter(|p| *p != "devices").collect();
         assert_eq!(points, want);
-        assert!(all.iter().all(|s| s.line().matches('\t').count() == 4 && s.text.ends_with('.')));
+        assert!(all.iter().all(|s| s.line().matches('\t').count() == 6 && s.text.ends_with('.')));
         assert!(!c.print()); // (no Wayland session)
     });
     m.missing = Some("there is no such thing");
-    m.check(|c| assert_eq!(c.all()[0].line(), "missing\tlibc\tnone\t\tThere is no such thing.\n"));
+    m.check(|c| assert_eq!(c.all()[0].line(), "missing\tlibc\tnone\t\tThere is no such thing.\tnone\t\n"));
     assert_eq!(m.point("fuse"), "missing none ");
     assert!(!m.at.join("none").exists());
 }
@@ -150,6 +163,7 @@ fn a_card_only_outside_the_sandbox() {
     assert_eq!(m.point("vulkan"), "missing closed /dev/vendor0, /dev/vendor1");
     m.inside = "gpu Card (Vendor), Vulkan 1.4\\ngpu Two\\n";
     assert_eq!(m.point("vulkan"), "good good Card (Vendor), Vulkan 1.4; Two");
+    assert_eq!(m.mend("vulkan"), " Card, Two");
     m.inside = "";
     m.knows = false;
     assert_eq!(m.point("vulkan"), "missing closed /dev/…");
@@ -162,14 +176,61 @@ fn a_card_only_outside_the_sandbox() {
     assert_eq!(m.point("devices"), "limited ignored 3 (/dev/video0)");
 }
 
+/// What stands in the way, and whose name it has.
+#[test]
+fn what_is_missing() {
+    let m = Made::new("mend");
+    let running = kernel();
+    let linux = format!("Linux {}.{}", version(&running).0, version(&running).1);
+    m.answers("landlock 7", "gpu AMD Ryzen 9 (RADV X) (radv), Vulkan 1.4\\ngpu Two(R) (T), Vulkan 1.3\\n", "", "global wl_shm\\n");
+    assert_eq!(m.mend("landlock"), format!("old {linux}"));
+    m.answers("landlock 0", "", "", "");
+    assert_eq!(m.mend("landlock"), format!("{} {linux}", if version(&running) >= (5, 13) { "off" } else { "old" }));
+    assert_eq!((version("6.8.12"), version("7"), version("")), ((6, 8), (7, 0), (0, 0)));
+    for (all, name) in [
+        ("KDE", "KDE"),
+        ("Phosh:GNOME", "Phosh"),
+        ("ubuntu:GNOME", "GNOME"),
+        ("X-Cinnamon", "Cinnamon"),
+        ("sway:wlroots", "sway"),
+        ("", "Wayland"),
+        ("ubuntu", "Wayland"),
+    ] {
+        assert_eq!(desktop_name(all), name);
+    }
+}
+
 #[test]
 fn the_desktops_portal() {
     let m = Made::new("portal");
     assert_eq!(m.point("portals"), "limited none ");
+    assert!(["none xdg-desktop-portal", "idle xdg-desktop-portal"].contains(&m.mend("portals").as_str()));
     m.says("ahl_desktop", "[ \"$*\" = \"ask 5 portal FileChooser OpenURI ScreenCast Camera Location Print Settings Usb\" ] && printf '%s 4\\n' FileChooser OpenURI ScreenCast Camera Print Settings");
     assert_eq!(m.point("portals"), "limited less Location, Usb");
+    let said = m.mend("portals");
+    assert!(said.starts_with("less xdg-desktop-portal-") && said.split(' ').count() == 4, "{said}");
     m.says("ahl_desktop", "shift 3; printf '%s 4\\n' $*");
     assert_eq!(m.point("portals"), "good good ");
+}
+
+#[test]
+fn the_package_for_a_portal() {
+    for (desktop, system, want) in [
+        ("KDE", "ID=fedora\n", ("xdg-desktop-portal-kde", "kde")),
+        ("KDE", "ID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"\n", ("xdg-desktop-portal-kde6", "kde")),
+        ("GNOME", "ID=\"opensuse-tumbleweed\"\n", ("xdg-desktop-portal-gnome", "gnome")),
+        ("sway", "", ("xdg-desktop-portal-gtk", "gtk")),
+        ("Phosh", "", ("xdg-desktop-portal-gtk", "gtk")),
+    ] {
+        assert_eq!(portal_part(desktop, system), want);
+    }
+    let file = "[portal]\nDBusName=x\nInterfaces=org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.Print;\nUseIn=gnome\n";
+    let state = |i, part, file| portal_state(i, part, file);
+    assert_eq!(
+        [state("Print", "gtk", None), state("Usb", "gtk", None), state("Usb", "kde", None), state("Camera", "kde", None)],
+        ["absent", "no", "absent", "no"]
+    );
+    assert_eq!([state("Print", "gtk", Some(file)), state("Settings", "gtk", Some(file))], ["idle", "no"]);
 }
 
 #[test]
@@ -187,7 +248,7 @@ fn requests_are_answered() {
         std::fs::write(at.outside.join("check.fifo"), format!("../x\n{}\n\n17\n", "9".repeat(5000))).unwrap();
         assert!(there("check.17"));
         let text = std::fs::read_to_string(at.outside.join("check.17")).unwrap();
-        assert!(text.starts_with("AHL 1.0, Linux ") && text.lines().skip(1).all(|l| l.split('\t').count() == 5) && text.lines().count() == 15);
+        assert!(text.starts_with("AHL 1.0, Linux ") && text.lines().skip(1).all(|l| l.split('\t').count() == 7) && text.lines().count() == 15);
         // (no world has this pid namespace)
         std::fs::write(at.outside.join("check.fifo"), "18 x\n19 1 5 6\n").unwrap();
         assert!(there("check.19"));

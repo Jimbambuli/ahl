@@ -1,22 +1,22 @@
-# sdk.sh: (appimage/build.sh, in the SDK) the programs of the AppImage: AHL's own into /app/own, those beside them into /app/bin, /app/lib and /app/licenses
+# sdk.sh: (components/programs.sh, in the SDK) the programs of others in the AppImage: into /app/bin, /app/lib and /app/licenses; FFmpeg's libraries, which AHL's own link (components/own.sh), into /app/ff
 set -e
 L=/app/licenses
+export SOURCE_DATE_EPOCH=0   # (OpenSSL has the time of its build in it)
 
 main() {
   cd /app; mkdir -p bin lib licenses src
   unpack
   dbus_proxy
   ffmpeg
-  rust
-  own_programs
+  bwrap
   pcsc
   zsyncmake
   sdk_libraries
   bash /app/updatetool.sh
 }
 
-# the sources, but those that others unpack
-unpack() { local t; for t in *.tar.*; do [[ $t = @(bubblewrap|rustc|cargo|rust-std)-* ]] || tar -xf $t -C src; done; }
+# the sources, but bubblewrap's, which its recipe unpacks
+unpack() { local t; for t in *.tar.*; do [[ $t = bubblewrap-* ]] || tar -xf $t -C src; done; }
 
 dbus_proxy() {
   cd /app/src/xdg-dbus-proxy-*
@@ -47,26 +47,10 @@ EOS
   make -j$(nproc) install; install -Dm644 -t $L/ffmpeg COPYING.LGPLv2.1 LICENSE.md
 }
 
-# /app/rust: the compiler of rust-lang.org's archives (sources.sh: AI_RUST)
-rust() {
-  local t d
-  cd /app; mkdir rust
-  for t in {rustc,cargo,rust-std}-*.tar.xz; do
-    mkdir rust/x; tar -xf $t -C rust/x --strip-components=1
-    for d in $(cat rust/x/components); do cp -r rust/x/$d/. rust/; done
-    rm -r rust/x
-  done
-}
-# AHL's own programs and bubblewrap: /app/own (build.sh takes them)
-own_programs() {
-  local p
-  ( export PKG_CONFIG_PATH=/app/ff/lib/pkgconfig R=/app/ahl LINUX_JOBS=$(nproc) AHL_CARGO=/app/rust/bin/cargo
-    . $R/components/linux.sh
-    AHL_FFMPEG=static linux_rust /app/src/b-rust /app/own /app
-    linux_static /app/src/b-rust /app/own $(uname -m)
-    linux_bwrap /app/src/b-bwrap /app/own $(ls /app/bubblewrap-*.tar.*) )
-  cp -r /app/own/licenses/. $L/; install -Dm644 /app/musl-COPYRIGHT $L/musl/COPYRIGHT
-  for p in vaapi_codec camera desktop; do [ -x /app/own/bin/ahl_$p ]; done   # (without FFmpeg the video codecs' program is left out)
+# bubblewrap with --allow-new-privs, by the recipe of components/linux.sh (programs.sh: bwrap_recipe)
+bwrap() {
+  ( R=/app LINUX_JOBS=$(nproc); . /app/bwrap.sh; linux_bwrap /app/src/b-bwrap /app/own $(ls /app/bubblewrap-*.tar.*) )
+  cp /app/own/bwrap /app/bin/; cp -r /app/own/licenses/. $L/
 }
 
 # pcsc-lite's client library, which not every desktop has (the NFC helper loads it): newer than the desktop's pcscd or older, both agree on the protocol

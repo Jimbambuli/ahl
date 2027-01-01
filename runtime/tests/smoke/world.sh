@@ -146,7 +146,7 @@ screenshot() {
 }
 
 sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (uid 2000)
-own_network() { [ "$AHL_OWN_NETWORK" = 1 ]; }   # each app in a network namespace of its own, its sockets by rust/appnet
+own_network() { [ "$AHL_OWN_NETWORK" != 0 ]; }   # each app in a network namespace of its own, its sockets by rust/appnet
 # PACKAGE [off]: it may reach this computer's services at localhost, where a test's server is (AHL Settings' switch; without a network of its own an app does anyway)
 computer() { timeout 60 $T/own/bin/ahl sandbox am config put $1 computer $([ "$2" = off ] || echo 1); }
 dumpsys() { timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys "$@"; }

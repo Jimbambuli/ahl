@@ -5,7 +5,11 @@ as the desktop's output, and uses WaylandFrameComposer from
 vendor/ahl/composer3. A layer keeps the task, window, owner, bounds and input
 flags that SurfaceFlinger sends as per-frame metadata blobs (frameworks/native
 the-windows-a-host-shows-tasks-in), and the display's vsyncs can follow the
-screen it is shown on. In every other mode the composer is AOSP's.
+screen it is shown on. A display without new frames is idle (DISPLAY_IDLE_TIMER):
+its vsyncs then come once a second. SurfaceFlinger asks for vsyncs without end from
+a composer whose present fences say no time, as this one's. While no vsyncs are
+asked for the vsync thread sleeps, in every mode. In every other mode the composer
+is AOSP's otherwise.
 
 diff --git a/hals/hwc3/Android.bp b/hals/hwc3/Android.bp
 --- a/hals/hwc3/Android.bp
@@ -63,7 +67,15 @@ diff --git a/hals/hwc3/Device.cpp b/hals/hwc3/Device.cpp
 diff --git a/hals/hwc3/Display.cpp b/hals/hwc3/Display.cpp
 --- a/hals/hwc3/Display.cpp
 +++ b/hals/hwc3/Display.cpp
-@@ -723,6 +723,36 @@ HWC3::Error Display::setReadbackBuffer(const buffer_handle_t buffer,
+@@ -264,6 +264,7 @@ HWC3::Error Display::getDisplayCapabilities(std::vector<DisplayCapability>* outC
+     outCapabilities->clear();
+     outCapabilities->push_back(DisplayCapability::SKIP_CLIENT_COLOR_TRANSFORM);
+     outCapabilities->push_back(DisplayCapability::MULTI_THREADED_PRESENT);
++    outCapabilities->push_back(DisplayCapability::DISPLAY_IDLE_TIMER);
+ 
+     return HWC3::Error::None;
+ }
+@@ -723,6 +724,36 @@ HWC3::Error Display::setReadbackBuffer(const buffer_handle_t buffer,
      return HWC3::Error::Unsupported;
  }
  
@@ -100,6 +112,29 @@ diff --git a/hals/hwc3/Display.cpp b/hals/hwc3/Display.cpp
  HWC3::Error Display::setVsyncEnabled(bool enabled) {
      DEBUG_LOG("%s: display:%" PRId64 " setting vsync %s", __FUNCTION__, mId,
                (enabled ? "on" : "off"));
+@@ -735,9 +766,12 @@ HWC3::Error Display::setVsyncEnabled(bool enabled) {
+ HWC3::Error Display::setIdleTimerEnabled(int32_t timeoutMs) {
+     DEBUG_LOG("%s: display:%" PRId64 " timeout:%" PRId32, __FUNCTION__, mId, timeoutMs);
+ 
+-    (void)timeoutMs;
++    if (timeoutMs < 0) {
++        return HWC3::Error::BadParameter;
++    }
++    mVsyncThread.setIdleTimer(std::chrono::milliseconds(timeoutMs));
+ 
+-    return HWC3::Error::Unsupported;
++    return HWC3::Error::None;
+ }
+ 
+ HWC3::Error Display::setColorTransform(const std::vector<float>& transformMatrix) {
+@@ -909,6 +943,7 @@ HWC3::Error Display::present(
+         return HWC3::Error::NoResources;
+     }
+ 
++    mVsyncThread.onFrame();
+     return mComposer->presentDisplay(this, outDisplayFence, outLayerFences);
+ }
+ 
 diff --git a/hals/hwc3/Display.h b/hals/hwc3/Display.h
 --- a/hals/hwc3/Display.h
 +++ b/hals/hwc3/Display.h
@@ -226,7 +261,7 @@ diff --git a/hals/hwc3/Layer.h b/hals/hwc3/Layer.h
 diff --git a/hals/hwc3/VsyncThread.cpp b/hals/hwc3/VsyncThread.cpp
 --- a/hals/hwc3/VsyncThread.cpp
 +++ b/hals/hwc3/VsyncThread.cpp
-@@ -19,6 +19,7 @@
+@@ -19,12 +19,15 @@
  #include <utils/ThreadDefs.h>
  
  #include <thread>
@@ -234,7 +269,45 @@ diff --git a/hals/hwc3/VsyncThread.cpp b/hals/hwc3/VsyncThread.cpp
  
  #include "Time.h"
  
-@@ -122,6 +123,29 @@ HWC3::Error VsyncThread::scheduleVsyncUpdate(int32_t newVsyncPeriod,
+ namespace aidl::android::hardware::graphics::composer3::impl {
+ namespace {
+ 
++constexpr auto kIdleVsyncPeriod = std::chrono::seconds(1);
++
+ // Returns the timepoint of the next vsync after the 'now' timepoint that is
+ // a multiple of 'vsyncPeriod' in-phase/offset-from 'previousSync'.
+ //
+@@ -75,7 +78,11 @@ HWC3::Error VsyncThread::start(int32_t vsyncPeriodNanos) {
+ }
+ 
+ HWC3::Error VsyncThread::stop() {
+-    mShuttingDown.store(true);
++    {
++        std::unique_lock<std::mutex> lock(mStateMutex);
++        mShuttingDown.store(true);
++    }
++    mWake.notify_all();
+     mThread.join();
+ 
+     return HWC3::Error::None;
+@@ -97,6 +104,8 @@ HWC3::Error VsyncThread::setVsyncEnabled(bool enabled) {
+     std::unique_lock<std::mutex> lock(mStateMutex);
+ 
+     mVsyncEnabled = enabled;
++    mActiveAt = std::chrono::steady_clock::now();
++    mWake.notify_all();
+ 
+     return HWC3::Error::None;
+ }
+@@ -112,6 +121,7 @@ HWC3::Error VsyncThread::scheduleVsyncUpdate(int32_t newVsyncPeriod,
+ 
+     std::unique_lock<std::mutex> lock(mStateMutex);
+     mPendingUpdate.emplace(std::move(update));
++    mWake.notify_all();
+ 
+     TimePoint nextVsync = GetNextVsyncInPhase(mVsyncPeriod, mPreviousVsync, update.updateAfter);
+ 
+@@ -122,6 +132,68 @@ HWC3::Error VsyncThread::scheduleVsyncUpdate(int32_t newVsyncPeriod,
      return HWC3::Error::None;
  }
  
@@ -259,12 +332,51 @@ diff --git a/hals/hwc3/VsyncThread.cpp b/hals/hwc3/VsyncThread.cpp
 +    mPendingUpdate.reset();
 +    mTimeline = Timeline{mPreviousVsync, period};
 +    mReconnected = true;
++    mWake.notify_all();
++}
++
++void VsyncThread::setIdleTimer(std::chrono::milliseconds timeout) {
++    std::unique_lock<std::mutex> lock(mStateMutex);
++    mIdleTimeout = timeout;
++    mActiveAt = std::chrono::steady_clock::now();
++    mWake.notify_all();
++}
++
++void VsyncThread::onFrame() {
++    std::unique_lock<std::mutex> lock(mStateMutex);
++    mActiveAt = std::chrono::steady_clock::now();
++    if (mIdle) {
++        mWake.notify_all();
++    }
++}
++
++bool VsyncThread::waitForWorkLocked(std::unique_lock<std::mutex>& lock) {
++    const auto other = [this] { return mShuttingDown.load() || mPendingUpdate || mReconnected; };
++    if (!mVsyncEnabled) {
++        mIdle = false;
++        mWake.wait(lock, [&] { return mVsyncEnabled || other(); });
++        return true;
++    }
++    const auto idle = [this] {
++        return mIdleTimeout.count() > 0 &&
++               std::chrono::steady_clock::now() - mActiveAt >= mIdleTimeout;
++    };
++    if (!idle()) {
++        mIdle = false;
++        return true;
++    }
++    if (!std::exchange(mIdle, true) && mCallbacks) {
++        mCallbacks->onVsyncIdle(mDisplayId);
++    }
++    return !mWake.wait_until(lock, mPreviousVsync + kIdleVsyncPeriod,
++                             [&] { return !mVsyncEnabled || !idle() || other(); }) ||
++           other();
 +}
 +
  Nanoseconds VsyncThread::updateVsyncPeriodLocked(TimePoint now) {
      if (mPendingUpdate && now > mPendingUpdate->updateAfter) {
          mVsyncPeriod = mPendingUpdate->period;
-@@ -141,7 +165,27 @@ void VsyncThread::threadLoop() {
+@@ -141,7 +213,34 @@ void VsyncThread::threadLoop() {
  
      while (!mShuttingDown.load()) {
          TimePoint now = std::chrono::steady_clock::now();
@@ -273,6 +385,13 @@ diff --git a/hals/hwc3/VsyncThread.cpp b/hals/hwc3/VsyncThread.cpp
 +        bool reconnected;
 +        {
 +            std::unique_lock<std::mutex> lock(mStateMutex);
++            if (!waitForWorkLocked(lock)) {
++                continue;
++            }
++            if (mShuttingDown.load()) {
++                break;
++            }
++            now = std::chrono::steady_clock::now();
 +            reconnected = std::exchange(mReconnected, false);
 +            if (mTimeline) {
 +                // never a vsync closer than half a period to the previous one
@@ -296,7 +415,15 @@ diff --git a/hals/hwc3/VsyncThread.cpp b/hals/hwc3/VsyncThread.cpp
 diff --git a/hals/hwc3/VsyncThread.h b/hals/hwc3/VsyncThread.h
 --- a/hals/hwc3/VsyncThread.h
 +++ b/hals/hwc3/VsyncThread.h
-@@ -52,6 +52,15 @@ class VsyncThread {
+@@ -22,6 +22,7 @@
+ #include <android/hardware/graphics/common/1.0/types.h>
+ 
+ #include <chrono>
++#include <condition_variable>
+ #include <mutex>
+ #include <optional>
+ #include <thread>
+@@ -52,6 +53,19 @@ class VsyncThread {
          int32_t newVsyncPeriod, const VsyncPeriodChangeConstraints& newVsyncPeriodChangeConstraints,
          VsyncPeriodChangeTimeline* timeline);
  
@@ -309,10 +436,22 @@ diff --git a/hals/hwc3/VsyncThread.h b/hals/hwc3/VsyncThread.h
 +    // The vsyncs have this period from now on; before the next one SurfaceFlinger is told that the display is connected.
 +    void reconnect(std::chrono::nanoseconds period);
 +
++    // The display is idle once it had no frame for this long: one vsync a second then, until the next frame. 0: never idle.
++    void setIdleTimer(std::chrono::milliseconds timeout);
++    void onFrame();
++
     private:
      HWC3::Error stop();
  
-@@ -79,6 +88,13 @@ class VsyncThread {
+@@ -65,6 +79,7 @@ class VsyncThread {
+     std::thread mThread;
+ 
+     std::mutex mStateMutex;
++    std::condition_variable mWake;  // of threadLoop, while it has no vsync to send
+ 
+     std::atomic<bool> mShuttingDown{false};
+ 
+@@ -79,6 +94,19 @@ class VsyncThread {
          std::chrono::time_point<std::chrono::steady_clock> updateAfter;
      };
      std::optional<PendingUpdate> mPendingUpdate;
@@ -323,6 +462,12 @@ diff --git a/hals/hwc3/VsyncThread.h b/hals/hwc3/VsyncThread.h
 +    };
 +    std::optional<Timeline> mTimeline;
 +    bool mReconnected = false;
++
++    // (mStateMutex held) until a vsync is wanted; false: look again
++    bool waitForWorkLocked(std::unique_lock<std::mutex>& lock);
++    std::chrono::milliseconds mIdleTimeout{0};
++    std::chrono::time_point<std::chrono::steady_clock> mActiveAt;  // the last frame, or vsyncs enabled since
++    bool mIdle = false;
  };
  
  }  // namespace aidl::android::hardware::graphics::composer3::impl

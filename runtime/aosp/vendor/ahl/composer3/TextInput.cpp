@@ -74,6 +74,10 @@ void State::textLine(const std::string& line) {
     } else if (line == "ime off") {
         text.wanted = false;
         textSync();
+    } else if (line == "ime show" && text.enabled) {   // enabled once more, as the toolkits do at a tap: the compositor shows its keyboard again
+        zwp_text_input_v3_enable(textInput);
+        ALOGI("hwc3-wayland: text input: the keyboard asked for");
+        textState();
     } else if (sscanf(line.c_str(), "ime text %n%*s %d %d", &n, &a, &b) == 2) {
         const size_t at = static_cast<size_t>(n);
         text.around = fromHex(line.substr(at, line.find(' ', at) - at));

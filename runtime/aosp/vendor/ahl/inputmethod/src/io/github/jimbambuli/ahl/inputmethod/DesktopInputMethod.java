@@ -24,7 +24,7 @@ import java.nio.charset.StandardCharsets;
  * The broker's ahl.desktop_input (the system's uid only) is its side of the Wayland bridge's zwp_text_input_v3:
  *  - to the desktop: "on TYPE OPTIONS" when an editor starts input (EditorInfo's inputType and imeOptions), "off" when it
  *    ends, "text HEX CURSOR ANCHOR" the text around the cursor (UTF-8, hex; byte offsets; at most MAX_TEXT bytes; none for
- *    a password), "cursor X Y W H" the insertion marker on the display (CursorAnchorInfo, display pixels);
+ *    a password), "show" when the app asks for the keyboard, "cursor X Y W H" the insertion marker on the display (CursorAnchorInfo, display pixels);
  *  - from the desktop: what the desktop's input method did, applied in text-input-v3's order (its done event): the preedit
  *    replaced, the bytes before and after the cursor deleted, the commit inserted, the new preedit as composing text with
  *    its cursor (APPLY).
@@ -89,7 +89,16 @@ public final class DesktopInputMethod extends InputMethodService {
 
     @Override public boolean onEvaluateInputViewShown() { return false; }
     @Override public boolean onEvaluateFullscreenMode() { return false; }
-    @Override public boolean onShowInputRequested(int flags, boolean configChange) { return false; }
+
+    /** An app asks for the keyboard (the user tapped its field): the desktop is. Told to be hidden at once, which it is for
+     *  Android (no window): else Android takes it for shown, and no later tap would get here. */
+    @Override public boolean onShowInputRequested(int flags, boolean configChange) {
+        if (!configChange) {
+            tell("show");
+            requestHideSelf(0);
+        }
+        return false;
+    }
 
     // ---- the editor's state, to the desktop
 

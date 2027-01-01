@@ -198,6 +198,7 @@ VAStatus vaSyncSurface(VADisplay, VASurfaceID);
 fn quirks() {
     println!("cargo:rustc-check-cfg=cfg(quirk, values(any()))");
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../quirks");
+    assert!(std::path::Path::new(dir).join("README.md").is_file(), "{dir} is missing: the program would be built without the workarounds, and nobody told");
     for name in std::fs::read_dir(dir).into_iter().flatten().filter_map(|f| f.ok()?.file_name().into_string().ok()) {
         if let Some(name) = name.strip_suffix(".rs") {
             println!("cargo:rustc-cfg=quirk=\"{name}\"");

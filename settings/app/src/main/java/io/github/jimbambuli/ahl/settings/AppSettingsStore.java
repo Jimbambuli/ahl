@@ -386,11 +386,9 @@ final class AppSettingsStore {
         return call("location", "watch", b) != null || to == null;
     }
 
-    /** Does this computer suit AHL? A head, then a line per point (CheckPage); none: not known. Blocks for seconds. */
-    String[] check(String starter) {
-        Bundle r = call("check", starter, null);
-        String[] l = r == null ? null : r.getStringArray("lines");
-        return l == null ? new String[0] : l;
+    /** Does this computer suit AHL? "shown": a head, then a line per point (CheckPage), "lines": the same without personal data; null: not known. Blocks for seconds. */
+    Bundle check(String starter) {
+        return call("check", starter, null);
     }
 
     /** The last backup's or restore's outcome ("what", "state", "why", "time" ...) and the data kept by restores ("earliers", "sizes"); null: not here. */

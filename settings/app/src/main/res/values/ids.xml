@@ -33,8 +33,12 @@
     <item name="shown_storage" type="id" />
     <item name="shown_updates" type="id" />
     <item name="shown_about" type="id" />
+    <item name="shown_contributors" type="id" />
+    <item name="shown_licence" type="id" />
     <item name="shown_first_steps" type="id" />
     <!-- About AHL -->
+    <item name="about_contributors" type="id" />
+    <item name="about_licence" type="id" />
     <item name="contributor_group" type="id" />
     <item name="contributor" type="id" />
     <item name="contribute" type="id" />
@@ -57,7 +61,6 @@
     <item name="storage_app_first" type="id" />
     <item name="storage_data_dir" type="id" />
     <item name="update_ahl" type="id" />
-    <item name="update_runtime" type="id" />
     <item name="update_aurora" type="id" />
     <item name="language_region" type="id" />
     <!-- app details -->
@@ -193,6 +196,9 @@
     <item name="shown_check" type="id" />
     <item name="check_computer" type="id" />
     <item name="check_copy" type="id" />
+    <item name="check_row" type="id" />
+    <item name="check_details" type="id" />
+    <item name="check_no_limits" type="id" />
     <item name="backup_all" type="id" />
     <item name="restore_all" type="id" />
     <item name="restore_kept" type="id" />

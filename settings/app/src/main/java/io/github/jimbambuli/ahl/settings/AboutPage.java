@@ -1,21 +1,23 @@
 package io.github.jimbambuli.ahl.settings;
 
-import android.content.Intent;
-import android.net.Uri;
+import android.content.pm.PackageInfo;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.WebView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.core.widget.NestedScrollView;
 
-import com.google.android.material.button.MaterialButton;
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
+import java.util.Arrays;
 
 final class AboutPage extends Page {
-    static final String SOURCE = "https://github.com/Jimbambuli/ahl";
-
     AboutPage(MainActivity activity) {
         super(activity);
     }
@@ -52,68 +54,26 @@ final class AboutPage extends Page {
         Ui.heading(column, R.string.about_versions_title);
         LinearLayout versions = Ui.card(column);
         Ui.fact(versions, "AHL", a.ahlVersion());
-        Ui.fact(versions, a.getString(R.string.app_name), a.versionName() + " (" + a.getString(R.string.build_commit) + ")");
-        Ui.fact(versions, a.getString(R.string.about_runtime), a.prop("runtime"));
-        String digitalis = a.prop("digitalis"), bt = a.prop("binary_translation");
-        Ui.fact(versions, "Digitalis", bt.equals(a.getString(R.string.unknown)) ? digitalis : digitalis + " (binary_translation " + bt + ")");
-        Ui.fact(versions, "ART", Build.ID + " (art " + a.prop("art") + ")");
+        Ui.fact(versions, "Android", Build.VERSION.RELEASE);
+        Ui.fact(versions, a.getString(R.string.about_security_update), securityUpdate());
+        PackageInfo webView = WebView.getCurrentWebViewPackage();
+        Ui.fact(versions, "WebView", webView == null ? a.getString(R.string.unknown) : webView.versionName);
 
-        contributors(column);
-
-        Ui.heading(column, R.string.self_test);
-        LinearLayout test = Ui.card(column);
-        TextView values = Ui.note(test, a.getString(R.string.loading));
-        values.setTypeface(android.graphics.Typeface.MONOSPACE);
-        values.setTextIsSelectable(true);
-        MainActivity.work.execute(() -> {
-            String t = a.selfTest();
-            int nl = t.indexOf('\n');
-            String shown = nl < 0 ? t : t.substring(nl + 1);
-            a.ui.post(() -> values.setText(shown));
-        });
-
-        Ui.heading(column, R.string.about_licence);
-        LinearLayout licence = Ui.card(column);
-        Ui.note(licence, a.getString(R.string.about_licence_text));
-        Ui.row(licence, a.getString(R.string.about_source), SOURCE, null, v -> browse(SOURCE));
-
-        // Android's page of all licence texts in the world (/system/etc and /product/etc NOTICE.xml.gz)
-        Ui.android(a, licence, R.id.aosp_licences, a.getString(R.string.about_licences), null, new Intent("android.settings.LICENSE"));
-
-        Ui.heading(column, R.string.about_credits);
-        LinearLayout credits = Ui.card(column);
-        Ui.fact(credits, a.getString(R.string.about_natural_earth), a.getString(R.string.about_natural_earth_text));
-        Ui.row(credits, a.getString(R.string.about_osm), a.getString(R.string.about_osm_text), null, v -> browse(MapTiles.COPYRIGHT));
-        Ui.note(credits, a.getString(R.string.about_trademark));
+        LinearLayout more = Ui.card(column);
+        int people = (int) Arrays.stream(Contributors.GROUPS).flatMap(g -> Arrays.stream(g.people())).map(Contributors.Person::name).distinct().count();
+        Ui.next(more, R.id.about_contributors, a.getString(R.string.contributors), a.getResources().getQuantityString(R.plurals.contributors_count, people, people),
+                v -> a.push(new ContributorsPage(a)));
+        Ui.next(more, R.id.about_licence, a.getString(R.string.about_licence_sources), null, v -> a.push(new LicencePage(a)));
 
         return page;
     }
 
-    /** The people of CONTRIBUTORS.md by group, and how to help. */
-    private void contributors(LinearLayout column) {
-        Ui.heading(column, R.string.contributors).setAccessibilityHeading(true);
-        for (Contributors.Group g : Contributors.GROUPS) {
-            LinearLayout card = Ui.card(column);
-            TextView title = Ui.note(card, a.getString(g.title()));
-            title.setId(R.id.contributor_group);
-            title.setAccessibilityHeading(true);
-            LinearLayout people = new LinearLayout(a);
-            people.setOrientation(LinearLayout.VERTICAL);
-            card.addView(people);
-            for (Contributors.Person p : g.people()) {
-                Ui.row(people, p.name(), p.what(), null, v -> browse("https://github.com/" + p.name())).setId(R.id.contributor);
-            }
+    /** The day of Android's patch level, in the user's language. */
+    private static String securityUpdate() {
+        try {
+            return DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).format(LocalDate.parse(Build.VERSION.SECURITY_PATCH));
+        } catch (DateTimeException e) {
+            return Build.VERSION.SECURITY_PATCH;
         }
-        MaterialButton help = new MaterialButton(a, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        help.setId(R.id.contribute);
-        help.setText(R.string.contribute);
-        help.setOnClickListener(v -> browse(SOURCE + "/blob/main/CONTRIBUTING.md"));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.setMarginStart(Ui.dp(a, 16));
-        column.addView(help, lp);
-    }
-
-    private void browse(String address) {
-        a.openSystemPage(new Intent(Intent.ACTION_VIEW, Uri.parse(address)));
     }
 }

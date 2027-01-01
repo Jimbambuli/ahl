@@ -19,8 +19,8 @@ and a library of the desktop is loaded where it is needed alone.
 
 ## The apps' network
 `appnet` makes the apps' sockets of the internet and connects them, outside their sandboxes: an app reaches everything but what the computer keeps to itself at its loopback
-addresses. `appnet/src/program/main.rs` says how, `broker/jni/appnet.h` is the zygote's part, `tests/appnet.sh` the proof without a world. Off unless AHL is started with
-`AHL_OWN_NETWORK=1`: then every app has a network namespace of its own. An app that the user lets (AHL Settings, the app's page; `ahl shell config put PACKAGE computer 1`)
+addresses. `appnet/src/program/main.rs` says how, `broker/jni/appnet.h` is the zygote's part, `tests/appnet.sh` the proof without a world. Every app has a
+network namespace of its own; started with `AHL_OWN_NETWORK=0` AHL leaves the apps in the computer's network, to compare. An app that the user lets (AHL Settings, the app's page; `ahl shell config put PACKAGE computer 1`)
 reaches the computer's services at localhost too, and so do its downloads, whose sockets the network's service names as the app's. The broker (`ahl.AppNet`) says who may,
 hears once of each app that was kept from one, and ends the program if it no longer answers.
 

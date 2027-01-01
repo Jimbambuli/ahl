@@ -13,9 +13,27 @@ final class Redaction {
     final Map<String, Integer> removed = new TreeMap<>();
     private final Map<String, Integer> ids = new TreeMap<>();
     private final String home, user, host;
+    private final String hardware;   // names of processors and graphics cards as alternatives of a pattern, or ""
     private String subject;   // the text sub() works on
 
-    Redaction(String home, String user, String host) { this.home = home; this.user = user; this.host = host; }
+    /** hardware: names of this computer's processor and graphics cards; a computer called ryzen is not in "AMD Ryzen 9". */
+    Redaction(String home, String user, String host, java.util.Collection<String> hardware) {
+        this.home = home; this.user = user; this.host = host;
+        StringBuilder b = new StringBuilder();
+        for (String n : hardware) if (n.trim().contains(" ")) b.append(Pattern.quote(n.trim())).append('|');   // (one word could be the computer's name itself)
+        this.hardware = b.toString();
+    }
+
+    /** For this computer and its user; cards: its graphics cards, where they are known. */
+    static Redaction here(java.util.Collection<String> cards) {
+        java.util.List<String> hardware = new java.util.ArrayList<>(cards);
+        try {
+            for (String l : java.nio.file.Files.readAllLines(java.nio.file.Paths.get("/proc/cpuinfo")))
+                if (l.startsWith("model name") && l.indexOf(':') > 0) { hardware.add(l.substring(l.indexOf(':') + 1)); break; }
+        } catch (java.io.IOException e) { /* its name is taken out of the processor's too */ }
+        String home = System.getenv("AHL_DESKTOP_HOME");
+        return new Redaction(home != null ? home : System.getenv("HOME"), System.getenv("USER"), System.getenv("HOSTNAME"), hardware);
+    }
 
     // a quote as it is, escaped (JSON in a string) or percent-encoded
     private static final String Q = "(?:\\\\*[\"']|%22)";
@@ -76,7 +94,7 @@ final class Redaction {
             return before + id("file", name) + type;
         });
         if (user != null && user.length() >= 3) t = sub("user", Pattern.compile("(?<![\\w.-])" + Pattern.quote(user) + "(?![\\w-])"), t, m -> "<user>");
-        if (host != null && host.length() >= 3) t = sub("host", Pattern.compile("(?i)(?<![\\w.-])" + Pattern.quote(host) + "(?![\\w-])"), t, m -> "<host>");
+        if (host != null && host.length() >= 3) t = sub("host", Pattern.compile(hardware + "((?i)(?<![\\w.-])" + Pattern.quote(host) + "(?![\\w-]))"), t, m -> m.group(1) == null ? m.group() : "<host>");
         return t;
     }
 

@@ -1,8 +1,10 @@
 //! Does this computer suit AHL? `ahl check` prints it, AHL Settings shows it (serve). What the world cannot start without is asked by the start itself (Host), in its
 //! words. No name of the user, the machine, a network or a file is in it.
 //!
-//! A line per point, tabs between: STATE (good|limited|missing) POINT CASE ARG SENTENCE. AHL Settings has the text of POINT and CASE in the user's language
-//! (check_POINT, check_POINT_CASE with ARG), SENTENCE is the English one.
+//! A line per point, tabs between: STATE (good|limited|missing) POINT CASE ARG SENTENCE MEND NAME. AHL Settings has the text of POINT and CASE in the user's language
+//! (check_POINT, check_POINT_CASE with ARG), SENTENCE is the English one. MEND: what is missing
+//! or stands in the way (check_short_POINT_MEND with NAME), none if the point is good. NAME: what that is about: the kernel, the desktop, the graphics cards, a
+//! package; of a portal without some interfaces the package of its desktop's part and for each interface of ARG what portal_state says.
 //!
 //! What AHL itself takes of the computer is asked here too (usage).
 
@@ -82,6 +84,8 @@ pub struct Said {
     pub case: &'static str,
     pub arg: String,
     pub text: String,
+    pub mend: &'static str,
+    pub name: String,
 }
 
 impl State {
@@ -97,18 +101,27 @@ impl State {
 impl Said {
     fn line(&self) -> String {
         let clean = |s: &str| s.replace(['\t', '\n'], " "); // (a driver's name is its own)
-        format!("{}\t{}\t{}\t{}\t{}\n", self.state.word(), self.point, self.case, clean(&self.arg), clean(&self.text))
+        let (arg, text, name) = (clean(&self.arg), clean(&self.text), clean(&self.name));
+        format!("{}\t{}\t{}\t{arg}\t{text}\t{}\t{name}\n", self.state.word(), self.point, self.case, self.mend)
+    }
+
+    fn name(self, name: impl Into<String>) -> Said {
+        Said { name: name.into(), ..self }
+    }
+
+    fn mend(self, mend: &'static str) -> Said {
+        Said { mend, ..self }
     }
 }
 
-type Case = (State, &'static str, String, String);
-
-fn case(state: State, name: &'static str, arg: impl Into<String>, text: impl Into<String>) -> Case {
-    (state, name, arg.into(), text.into())
+/// (the point is set by all)
+fn case(state: State, case: &'static str, arg: impl Into<String>, text: impl Into<String>) -> Said {
+    let arg = arg.into();
+    Said { state, point: "", case, name: arg.clone(), arg, text: text.into(), mend: if state == Good { "" } else { case } }
 }
 
 /// The start's own words.
-fn none(missing: &str) -> Case {
+fn none(missing: &str) -> Said {
     let mut c = missing.chars();
     let first = c.next().map(|c| c.to_ascii_uppercase());
     case(Missing, "none", "", format!("{}{}.", first.map(String::from).unwrap_or_default(), c.as_str()))
@@ -125,7 +138,7 @@ struct Known {
     kernel: String,
 }
 
-type Point = fn(&Checks, &mut Known) -> Option<Case>;
+type Point = fn(&Checks, &mut Known) -> Option<Said>;
 
 const POINTS: [(&str, &str, Point); 15] = [
     ("libc", "C library", |c, k| c.libc(k)),
@@ -160,7 +173,7 @@ fn old_answers(dir: &Path, age: Duration) {
 impl Checks<'_> {
     pub fn all(&self) -> Vec<Said> {
         let mut known = Known { kernel: self.ask("kernel").1, ..Known::default() };
-        let said = |p: &(&'static str, &str, Point)| (p.2)(self, &mut known).map(|(state, case, arg, text)| Said { state, point: p.0, case, arg, text });
+        let said = |p: &(&'static str, &str, Point)| (p.2)(self, &mut known).map(|s| Said { point: p.0, ..s });
         POINTS.iter().filter_map(said).collect()
     }
 
@@ -177,8 +190,7 @@ impl Checks<'_> {
 
     fn head(&self) -> String {
         let u = rustix::system::uname();
-        let release = u.release().to_string_lossy();
-        let number = &release[..release.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(release.len())];
+        let number = kernel();
         let system = std::fs::read_to_string("/etc/os-release").ok().and_then(|t| pretty_name(&t)).unwrap_or("unknown system".into());
         format!("AHL {}, Linux {number} {}, {system}", self.version, u.machine().to_string_lossy())
     }
@@ -255,23 +267,25 @@ impl Checks<'_> {
         }
     }
 
-    fn libc(&self, _: &mut Known) -> Option<Case> {
+    fn libc(&self, _: &mut Known) -> Option<Said> {
         Some(self.host.libc().map_or_else(|m| none(&m), |v| case(Good, "good", v.clone(), format!("{v}."))))
     }
 
-    fn installed(&self, known: &mut Known) -> Option<Case> {
+    fn installed(&self, known: &mut Known) -> Option<Said> {
         let has = self.host.programs();
         known.no_box |= has.is_err();
-        Some(has.map_or_else(|m| none(&m), |()| case(Good, "good", "", "All programs that AHL needs are installed.")))
+        let lacks: Vec<&str> = [("bwrap", "bubblewrap"), ("xdg-dbus-proxy", "xdg-dbus-proxy")].iter().filter(|p| !in_path(p.0)).map(|p| p.1).collect();
+        let lacks = if lacks.is_empty() { "bubblewrap".into() } else { lacks.join(", ") }; // (one that is too old)
+        Some(has.map_or_else(|m| none(&m).name(lacks), |()| case(Good, "good", "", "All programs that AHL needs are installed.")))
     }
 
-    fn user_namespaces(&self, known: &mut Known) -> Option<Case> {
+    fn user_namespaces(&self, known: &mut Known) -> Option<Said> {
         let has = self.host.user_namespaces();
         known.no_box |= has.is_err();
         Some(has.map_or_else(|m| none(&m), |()| case(Good, "good", "", "The kernel lets AHL make its sandboxes.")))
     }
 
-    fn sandbox(&self, known: &mut Known) -> Option<Case> {
+    fn sandbox(&self, known: &mut Known) -> Option<Said> {
         let yes = std::fs::read_to_string("/sys/module/apparmor/parameters/enabled").is_ok_and(|t| t.trim() == "Y");
         let guard = if yes { Some("AppArmor") } else { Path::new("/sys/fs/selinux/enforce").exists().then_some("SELinux") };
         if !in_path("bwrap") {
@@ -285,11 +299,11 @@ impl Checks<'_> {
         Some(case(Good, "good", guard.unwrap_or("–"), text))
     }
 
-    fn fuse(&self, _: &mut Known) -> Option<Case> {
+    fn fuse(&self, _: &mut Known) -> Option<Said> {
         Some(self.host.fuse().map_or_else(|m| none(&m), |()| case(Good, "good", "", "The apps' shared storage works.")))
     }
 
-    fn vulkan(&self, known: &mut Known) -> Option<Case> {
+    fn vulkan(&self, known: &mut Known) -> Option<Said> {
         if let Err(m) = self.host.vulkan() {
             return Some(none(&m));
         }
@@ -305,8 +319,10 @@ impl Checks<'_> {
         }
         Some(if has_card(&found) {
             let cards: Vec<&str> = found.lines().filter_map(|l| l.strip_prefix("gpu ")).collect();
+            // (the driver, and what Mesa puts in brackets behind the card's name, are for who asks for more)
+            let names: Vec<&str> = cards.iter().map(|c| c.split(" (").next().unwrap_or(c)).collect();
             let cards = cards.join("; ");
-            case(Good, "good", cards.clone(), cards + ".")
+            case(Good, "good", cards.clone(), cards + ".").name(names.join(", "))
         } else if !found.trim().is_empty() {
             known.processor = true;
             let cpu = found.lines().map(|l| l.strip_prefix("cpu ").unwrap_or(l)).collect::<Vec<_>>().join("; ");
@@ -337,7 +353,7 @@ impl Checks<'_> {
     }
 
     /// (only where the user has written something that has no effect)
-    fn devices(&self, _: &mut Known) -> Option<Case> {
+    fn devices(&self, _: &mut Known) -> Option<Said> {
         let lines = self.host.gpu_ignored();
         let text = format!(
             "Lines of ~/.config/ahl/gpu-devices without effect: {lines}. Only character devices below /dev that exist, no input devices, cameras or sound cards."
@@ -346,10 +362,12 @@ impl Checks<'_> {
     }
 
     /// What the composer HAL needs, and what a window lacks without the others (WaylandFrameComposer.cpp); a processor's buffers go by wl_shm.
-    fn wayland(&self, known: &mut Known) -> Option<Case> {
+    fn wayland(&self, known: &mut Known) -> Option<Said> {
         const NEEDED: [&str; 6] = ["wl_compositor", "wl_subcompositor", "wl_shm", "xdg_wm_base", "wp_viewporter", "zwp_linux_dmabuf_v1"];
         const USED: [&str; 5] =
             ["xdg_activation_v1", "zwp_text_input_manager_v3", "zwp_pointer_constraints_v1", "zwp_relative_pointer_manager_v1", "wl_data_device_manager"];
+        let all = env("XDG_CURRENT_DESKTOP").map_or("Wayland".into(), |d| d.to_string_lossy().into_owned());
+        let name = desktop_name(&all);
         let (true, has) = self.ask("wayland") else {
             let text = "There is no Wayland session here. Log in to a Wayland session of your desktop; AHL has no windows under X11.";
             return Some(case(Missing, "none", "", text));
@@ -374,16 +392,16 @@ impl Checks<'_> {
             let text = format!(
                 "Windows work, but the compositor lacks {less}: some of keyboard input methods, mouse capture, drag and drop, focus or pausing hidden apps do not work. A newer desktop may help."
             );
-            case(Limited, "less", less, text)
+            case(Limited, "less", less, text).name(name)
         } else {
-            let desktop = env("XDG_CURRENT_DESKTOP").map_or("Wayland".into(), |d| d.to_string_lossy().replace(':', ", "));
+            let desktop = all.replace(':', ", ");
             let text = format!("{desktop} has everything AHL's windows use.");
             case(Good, "good", desktop, text)
         })
     }
 
     /// Android for x86-64 is compiled for ART's collector on userfaultfd (aosp/vendor/ahl/product/ahl_arm64.mk: arm64's is not).
-    fn collector(&self, known: &mut Known) -> Option<Case> {
+    fn collector(&self, known: &mut Known) -> Option<Said> {
         let good = cfg!(target_arch = "aarch64") || known.kernel.lines().any(|l| l == "userfaultfd yes");
         Some(if good {
             case(Good, "good", "", "The kernel has what Android's memory management uses.")
@@ -396,7 +414,7 @@ impl Checks<'_> {
     }
 
     /// (as ahl world asks for lmkd)
-    fn pressure(&self, _: &mut Known) -> Option<Case> {
+    fn pressure(&self, _: &mut Known) -> Option<Said> {
         Some(if std::fs::read("/proc/pressure/memory").is_ok_and(|t| !t.is_empty()) {
             case(Good, "good", "", "Android sees when the computer's memory gets short.")
         } else {
@@ -405,15 +423,20 @@ impl Checks<'_> {
         })
     }
 
-    fn landlock(&self, known: &mut Known) -> Option<Case> {
+    fn landlock(&self, known: &mut Known) -> Option<Said> {
         let n: u32 = known.kernel.lines().find_map(|l| l.strip_prefix("landlock ")).and_then(|n| n.parse().ok()).unwrap_or(0);
+        let running = kernel();
+        let (major, minor) = version(&running);
+        // (Landlock came with Linux 5.13: a later one without it was built or started so)
+        let mend = if n == 0 && (major, minor) >= (5, 13) { "off" } else { "old" };
+        let name = format!("Linux {major}.{minor}");
         // apps are kept from the computer's services and abstract sockets by appnet; that no app gets round it is Landlock's part: TCP from 4, UDP from 10
         if self.own_network && n < LANDLOCK {
             let text = format!(
                 "Apps are kept away from what this computer offers to itself alone. On this kernel an app made to do harm can still reach some of it (Landlock version {n}); web \
                  pages are protected a little less too. All else works. A newer kernel closes the gap."
             );
-            return Some(case(Limited, "around", n.to_string(), text));
+            return Some(case(Limited, "around", n.to_string(), text).mend(mend).name(name));
         }
         let text = match n {
             ..LANDLOCK_SCOPES => format!(
@@ -425,17 +448,23 @@ impl Checks<'_> {
                 "The additional protection of isolated processes, such as web pages, is reduced (version {n} of {LANDLOCK}); all else works. A newer kernel brings it."
             ),
         };
-        Some(case(Limited, if n < LANDLOCK_SCOPES { "open" } else { "less" }, n.to_string(), text))
+        Some(case(Limited, if n < LANDLOCK_SCOPES { "open" } else { "less" }, n.to_string(), text).mend(mend).name(name))
     }
 
-    fn sound(&self, _: &mut Known) -> Option<Case> {
+    fn sound(&self, _: &mut Known) -> Option<Said> {
         Some(self.host.sound().map_or_else(
-            || case(Limited, "none", "", "No PipeWire and no PulseAudio runs: apps are silent. Install and start PipeWire."),
+            || {
+                let silent = case(Limited, "none", "", "No PipeWire and no PulseAudio runs: apps are silent. Install and start PipeWire.");
+                match [("pipewire", "PipeWire"), ("pulseaudio", "PulseAudio")].iter().find(|p| in_path(p.0)) {
+                    Some(there) => silent.mend("idle").name(there.1),
+                    None => silent,
+                }
+            },
             |s| case(Good, "good", s, format!("{s}.")),
         ))
     }
 
-    fn portals(&self, _: &mut Known) -> Option<Case> {
+    fn portals(&self, _: &mut Known) -> Option<Said> {
         const ALL: [&str; 8] = ["FileChooser", "OpenURI", "ScreenCast", "Camera", "Location", "Print", "Settings", "Usb"];
         let mut c = Command::new(self.programs.join("ahl_desktop"));
         c.args(["ask", "5", "portal"]).args(ALL);
@@ -449,17 +478,22 @@ impl Checks<'_> {
             ["FileChooser", "OpenURI", ..] => {
                 let text = "The desktop's portal does not answer: no file dialog, no links to the browser, no screen sharing. \
                             Install xdg-desktop-portal and the part for your desktop.";
-                case(Limited, "none", "", text)
+                let there = data_file("dbus-1/services/org.freedesktop.portal.Desktop.service").is_some();
+                case(Limited, "none", "", text).mend(if there { "idle" } else { "none" }).name("xdg-desktop-portal")
             }
             _ => {
                 let text = format!("The desktop's portal has no {list}: apps do without. The part of xdg-desktop-portal for your desktop may add it.");
-                case(Limited, "less", list, text)
+                let desktop = env("XDG_CURRENT_DESKTOP").map_or(String::new(), |d| d.to_string_lossy().into_owned());
+                let (package, part) = portal_part(desktop_name(&desktop), &std::fs::read_to_string("/etc/os-release").unwrap_or_default());
+                let file = data_file(&format!("xdg-desktop-portal/portals/{part}.portal"));
+                let states: Vec<&str> = no.iter().map(|p| portal_state(p, part, file.as_deref())).collect();
+                case(Limited, "less", list, text).name(format!("{package} {}", states.join(" ")))
             }
         })
     }
 
     /// (a machine of 4 GB shows a little less)
-    fn memory(&self, _: &mut Known) -> Option<Case> {
+    fn memory(&self, _: &mut Known) -> Option<Said> {
         let text = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
         let kb = text.lines().find_map(|l| l.strip_prefix("MemTotal:")).and_then(|l| l.trim().strip_suffix(" kB")?.parse::<u64>().ok());
         let gb = (kb.unwrap_or(0) + (1 << 19)) >> 20;
@@ -470,7 +504,7 @@ impl Checks<'_> {
         })
     }
 
-    fn disk(&self, _: &mut Known) -> Option<Case> {
+    fn disk(&self, _: &mut Known) -> Option<Said> {
         let at = self.home.ancestors().find(|d| d.is_dir()).unwrap_or(Path::new("/"));
         let gb = rustix::fs::statvfs(at).map_or(0, |s| s.f_bavail.saturating_mul(s.f_frsize) >> 30);
         Some(if gb >= DISK_GB {
@@ -479,6 +513,57 @@ impl Checks<'_> {
             case(Limited, "low", format!("{gb} GB"), format!("{gb} GB where AHL keeps its data: too little for large apps. Free some space."))
         })
     }
+}
+
+/// The running kernel's version, without what a distribution adds.
+fn kernel() -> String {
+    let release = rustix::system::uname().release().to_string_lossy().into_owned();
+    release[..release.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(release.len())].into()
+}
+
+/// Its first two numbers
+fn version(kernel: &str) -> (u32, u32) {
+    let mut n = kernel.split('.').map(|n| n.parse().unwrap_or(0));
+    (n.next().unwrap_or(0), n.next().unwrap_or(0))
+}
+
+/// The desktop's own name of XDG_CURRENT_DESKTOP ("Phosh:GNOME", "ubuntu:GNOME", "X-Cinnamon").
+fn desktop_name(all: &str) -> &str {
+    let name = all.split(':').find(|n| !n.is_empty() && !["ubuntu", "pop", "zorin"].contains(n)).unwrap_or("Wayland");
+    name.strip_prefix("X-").unwrap_or(name)
+}
+
+/// The package with DESKTOP's part of xdg-desktop-portal and the name of its .portal file. Debian, Ubuntu, Fedora, Arch and Alpine name the packages alike, openSUSE has
+/// KDE's as ...-kde6.
+fn portal_part(desktop: &str, os_release: &str) -> (&'static str, &'static str) {
+    let suse = os_release.lines().any(|l| (l.starts_with("ID=") || l.starts_with("ID_LIKE=")) && l.contains("suse"));
+    match desktop {
+        "KDE" if suse => ("xdg-desktop-portal-kde6", "kde"),
+        "KDE" => ("xdg-desktop-portal-kde", "kde"),
+        d if d.starts_with("GNOME") => ("xdg-desktop-portal-gnome", "gnome"),
+        _ => ("xdg-desktop-portal-gtk", "gtk"),
+    }
+}
+
+/// Of an INTERFACE that the portal lacks: absent, PART (whose .portal file is not there) would have it; idle, it is installed and has it, but something else is set or it
+/// does not run; no, it has none.
+fn portal_state(interface: &str, part: &str, file: Option<&str>) -> &'static str {
+    let Some(file) = file else {
+        let has = ["FileChooser", "Print", "Settings"].contains(&interface) || part != "gtk" && ["ScreenCast", "Usb"].contains(&interface);
+        return if has { "absent" } else { "no" };
+    };
+    let all = file.lines().find_map(|l| l.trim().strip_prefix("Interfaces=")).unwrap_or_default();
+    if all.split(';').any(|i| i.trim().strip_prefix("org.freedesktop.impl.portal.") == Some(interface)) {
+        "idle"
+    } else {
+        "no"
+    }
+}
+
+/// The file NAME of the first of the system's data directories that has it.
+fn data_file(name: &str) -> Option<String> {
+    let dirs = env("XDG_DATA_DIRS").unwrap_or("/usr/local/share:/usr/share".into());
+    std::env::split_paths(&dirs).find_map(|d| std::fs::read_to_string(d.join(name)).ok())
 }
 
 fn has_card(found: &str) -> bool {

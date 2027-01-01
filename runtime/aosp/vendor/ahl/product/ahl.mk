@@ -188,6 +188,10 @@ PRODUCT_VENDOR_PROPERTIES += \
 # display that has them; CTS CodecInfoTest#testHDRDisplayCapabilities)
 PRODUCT_VENDOR_PROPERTIES += \
     ro.surface_flinger.has_HDR_display=false
+# a display without a new frame for a second is idle: the composer sends a vsync a second then instead of the desktop's rate, and
+# SurfaceFlinger turns them off at up to 65 Hz (Scheduler::kernelIdleTimerCallback); a still or hidden window wakes nothing
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.surface_flinger.set_idle_timer_ms=1000
 # a game may use the display's whole rate, as on a desktop: without a value GameManagerService limits every game to 60 frames a second
 PRODUCT_VENDOR_PROPERTIES += \
     ro.surface_flinger.game_default_frame_rate_override=0

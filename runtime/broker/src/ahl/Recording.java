@@ -24,7 +24,7 @@ final class Recording {
     private static android.os.Handler handler;
 
     final String pkg; final int uid; final boolean full; final File dir, log; long logPos; int n;
-    final Redaction redaction = new Redaction(System.getenv("AHL_DESKTOP_HOME") != null ? System.getenv("AHL_DESKTOP_HOME") : System.getenv("HOME"), System.getenv("USER"), System.getenv("HOSTNAME"));
+    final Redaction redaction = Redaction.here(java.util.List.of());
     final List<String> steps = new ArrayList<>();
 
     private Recording(String pkg, int uid, boolean full) {

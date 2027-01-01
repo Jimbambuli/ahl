@@ -674,6 +674,11 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** An address in the desktop's browser. */
+    void browse(String address) {
+        openSystemPage(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(address)));
+    }
+
     /** An app was installed: the page Apps shows its details. */
     void installed(String pkg) {
         for (Page p : pages) p.packagesChanged();

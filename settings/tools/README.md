@@ -6,7 +6,7 @@ Checks of the app in a test desktop session, and two helpers. The runtime's smok
 | File | For |
 | --- | --- |
 | `update-test.sh` with `InstallerTest.java`, `SetupUpdateTest.java` | the limits of what an app gives to install, and the look for newer microG versions, with a JDK alone |
-| `contributors-test.sh` with `ContributorsTest.java` | what the build takes from `CONTRIBUTORS.md` and what ends it, with a JDK alone |
+| `build-test.sh` with `ContributorsTest.java`, `PlaceholdersTest.java` | what the build takes from `CONTRIBUTORS.md`, and which translations it refuses for their placeholders, with a JDK alone |
 | `ahl-check-first-steps.sh`, `ahl-check-setup-window.sh` | the page First steps and its setups, against a source on this machine (`-build.sh` makes the test build, `-source.py` is the source) |
 | `ahl-check-microg-update.sh` | microG's update, against a source on this machine; `-real.sh` once with the real one |
 | `ahl-check-outside.sh` | who may offer an app for installation |

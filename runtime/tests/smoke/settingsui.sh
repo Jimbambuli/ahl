@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test "settingsui": AHL Settings' pages wide and narrow, Android's pages from them, the keyboard, screenshots; Performance and Troubleshooting with perftest (values, crash stack, error report saved through a fake FileChooser portal without personal data), the people on About AHL, developer options on/off, world restart and cache clear from the page.
+# Smoke test "settingsui": AHL Settings' pages wide and narrow, Android's pages from them, the keyboard, screenshots; Performance and Troubleshooting with perftest (values, crash stack, error report saved through a fake FileChooser portal without personal data), the subpages of About AHL, developer options on/off, world restart and cache clear from the page.
 # Needs AHL_SETTINGS_APK. SETTINGSUI_OSM=1: probe of the online map (needs network, not in the smoke part).
 # usage: settingsui.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
@@ -16,7 +16,7 @@ LINKS="input:aosp_physical_keyboard:com.android.settings input:aosp_onscreen_key
   desktop:aosp_links:com.android.settings desktop:aosp_notifications:com.android.settings
   app:app_info:com.android.settings app:change_permissions:com.android.permissioncontroller app:notifications:com.android.settings
   app:app_locale:com.android.settings
-  troubleshooting:aosp_device_info:com.android.settings about:aosp_licences:com.android.htmlviewer"
+  troubleshooting:aosp_device_info:com.android.settings licence:aosp_licences:com.android.htmlviewer"
 
 . $(dirname $(readlink -f $0))/settingsdrive.sh
 
@@ -48,18 +48,20 @@ link() {   # VIEW PACKAGE-REGEX: the row's page starts and draws, Back returns
   echo "$1: started $t, back $b" >> $O/links.txt
   [ "$b" = $P ] || { key 4; sleep 1; }
 }
-# About AHL's people: a row opens the GitHub profile, the button the page on helping, both in the desktop's browser (portalfake.py's OpenURI); Tab goes through them in order
-contributors() {
-  local i id PF1; txt contributor_group > $O/contributor-groups.txt
-  python3 -I $B/portalfake.py $O/portal > $O/portal.log 2>&1 & PF1=$!; await 10 gdbus introspect --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop > /dev/null 2>&1
-  for id in contributor contribute; do
-    taprow $id; for i in $(seq 50); do [ $(grep -c '^OpenURI ' $O/portal.log) -ge $([ $id = contributor ] && echo 1 || echo 2) ] && break; sleep 0.2; done
-    for i in $(seq 50); do focused | grep -q "$P/" && break; sleep 0.2; done
-  done
-  kill $PF1 2> /dev/null; wait $PF1 2> /dev/null
-  open_page about; for i in $(seq 40); do key 61; sleep 0.3
+# the subpages of About AHL. Contributors: a row opens the GitHub profile, the button the page on helping, both in the desktop's browser (portalfake.py's OpenURI); Tab goes through them in order
+subpage() { taprow $1 && waitview shown_$2 10 && echo "sub $2 ok" >> $O/steps.txt; sleep 1; shot wide-$2; }   # ROW PAGE
+back() { key 4; waitview shown_about 10 && echo "back $1 ok" >> $O/steps.txt; }   # PAGE: Back from it to About AHL
+about() {
+  local n PF1; texts; cp $O/texts.txt $O/texts-about.txt
+  subpage about_contributors contributors; txt contributor_group > $O/contributor-groups.txt
+  for n in $(seq 40); do key 61; sleep 0.3
     dumpsys activity top | grep -aE '[{][0-9a-f]+ [^ ]+ .F[^ ]* .*#' | grep -oE 'app:id/[a-z_]+' | tail -1 >> $O/tab.txt; tail -1 $O/tab.txt | grep -q 'id/contribute$' && break; done
+  python3 -I $B/portalfake.py $O/portal > $O/portal.log 2>&1 & PF1=$!; await 10 gdbus introspect --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop > /dev/null 2>&1
+  taprow contributor; opened 1; taprow contribute; opened 2
+  kill $PF1 2> /dev/null; wait $PF1 2> /dev/null
+  back contributors; subpage about_licence licence; links licence; back licence
 }
+opened() { local i; for i in $(seq 50); do [ $(grep -c '^OpenURI ' $O/portal.log) -ge $1 ] && break; sleep 0.2; done; for i in $(seq 50); do focused | grep -q "$P/" && break; sleep 0.2; done; }   # N: so many addresses, the focus back
 links() { local l lp id pkg; for l in $LINKS; do IFS=: read lp id pkg <<< "$l"; [ $lp = $1 ] && link $id "$pkg"; done; }   # PAGE
 
 # wide: each page, a screenshot, Android's pages from it
@@ -74,9 +76,10 @@ for p in $PAGES; do
       echo "altitude lookup value $(timeout 60 $T/own/bin/ahl sandbox am config location get 2> /dev/null | sed -n 's/^altitude=//p' | cut -d. -f1)" >> $O/steps.txt
     fi
   fi
-  [ $p = about ] && contributors
+  [ $p = about ] && about
+  [ $p = troubleshooting ] && texts && cp $O/texts.txt $O/texts-troubleshooting.txt
   [ $p = display ] && waitview language_region 10 && echo "display language row" >> $O/steps.txt
-  if [ $p = updates ]; then waitview update_ahl 10 && seen update_runtime && seen update_state && seen update_aurora && echo "updates page" >> $O/steps.txt; fi
+  if [ $p = updates ]; then waitview update_ahl 10 && seen update_state && seen update_aurora && echo "updates page" >> $O/steps.txt; fi
   if [ $p = storage ]; then   # the sizes, where the data lies; the cache of all apps goes
     waitview storage_total 20 && seen storage_data_dir && seen storage_world_cache && seen storage_app_first && echo "storage page" >> $O/steps.txt
     n0=$(blobs); taprow clear_cache_all; for i in $(seq 60); do [ $(blobs) = 0 ] && break; sleep 0.5; done
@@ -232,6 +235,7 @@ shot narrow-list
 for p in $PAGES; do
   if open_page $p && sleep 1 && covered; then echo "narrow $p ok" >> $O/steps.txt; else echo "narrow $p missing" >> $O/steps.txt; fi
   sleep 0.5; shot narrow-$p
+  [ $p = about ] && views "$P/" | awk -v b="$(frame | awk '{print $2 + 732}')" '$3 == "id/about_licence" && $7 > 0 && $5 + $7 <= b {print "narrow about fits"}' >> $O/steps.txt
   key 4; sleep 1; if ! covered && seen page_$p; then echo "narrow back $p ok" >> $O/steps.txt; else echo "narrow back $p missing" >> $O/steps.txt; fi
 done
 # the keyboard alone: in the list (shown), the arrow down twice (Apps, then Google services) and Enter
@@ -259,10 +263,12 @@ chk "page location: the altitude's lookup on the button (the service's value wit
 chk "page storage: the sizes, where the data lies, Android's backup, the world's cache, the apps" "grep -qx 'storage page' $O/steps.txt"
 chk "page storage: «Clear the cache of all apps» empties the apps' caches (installd's clearAppData), the file of the last app goes" "grep -qE '^storage clear all [01] 0\$' $O/steps.txt"
 chk "an app's details: its storage, «Clear the cache» empties its cache (one of the two files goes)" "grep -qE '^app clear cache 2 1\$' $O/steps.txt"
-chk "page updates: AHL's version, the runtime, the command, the apps' row" "grep -qx 'updates page' $O/steps.txt"
-chk "page about: the groups that have people, Development first" "[ \"\$(head -1 $O/contributor-groups.txt)\" = Development ] && ! grep -qvxE 'Development|Testing|Bug reports|Translations|Documentation and design' $O/contributor-groups.txt"
-chk "page about: a person's row opens the GitHub profile, the button CONTRIBUTING.md, in the desktop's browser" "grep -qE '^OpenURI https://github.com/[A-Za-z0-9-]+ ' $O/portal.log && grep -q '^OpenURI https://github.com/Jimbambuli/ahl/blob/main/CONTRIBUTING.md ' $O/portal.log"
-chk "page about: Tab goes from the people to the button" "uniq $O/tab.txt | grep -A1 'id/contributor\$' | grep -q 'id/contribute\$'"
+chk "page updates: AHL's version, the command, the apps' row" "grep -qx 'updates page' $O/steps.txt"
+for s in contributors licence; do chk "page about: its row opens the page $s, Back comes back" "grep -qx 'sub $s ok' $O/steps.txt && grep -qx 'back $s ok' $O/steps.txt"; done
+chk "page about: its last row is within the 732 dp of the window AHL Settings has at first, nothing to scroll" "grep -qx 'narrow about fits' $O/steps.txt"
+chk "page contributors: the groups that have people, Development first" "[ \"\$(head -1 $O/contributor-groups.txt)\" = Development ] && ! grep -qvxE 'Development|Testing|Bug reports|Translations|Documentation and design' $O/contributor-groups.txt"
+chk "page contributors: a person's row opens the GitHub profile, the button CONTRIBUTING.md, in the desktop's browser" "grep -qE '^OpenURI https://github.com/[A-Za-z0-9-]+ ' $O/portal.log && grep -q '^OpenURI https://github.com/Jimbambuli/ahl/blob/main/CONTRIBUTING.md ' $O/portal.log"
+chk "page contributors: Tab goes from the people to the button" "uniq $O/tab.txt | grep -A1 'id/contributor\$' | grep -q 'id/contribute\$'"
 chk "the keyboard alone opens a page (arrows, Enter)" "grep -qx 'keyboard ok' $O/steps.txt"
 chk "a screenshot of each page, wide and narrow" "[ \$(ls $O/shot-wide-*.png $O/shot-narrow-*.png 2>/dev/null | wc -l) -ge 28 ]"
 for v in $VALUES; do chk "Performance: the value $v of perftest appears" "grep -qx 'value $v' $O/values.txt"; done
@@ -279,6 +285,10 @@ chk "Troubleshooting: the app's log is shown" "grep -qx 'log shown' $O/steps.txt
 chk "the error report is saved through the desktop's file dialog, a zip of the recordings' format" "[ -n '$Z' ] && grep -q '\"target\": \"ahl\"' $O/report/*/manifest.json"
 chk "the report holds the app's log and its crash with the stack" "grep -q 'personal' $O/report/*/log.txt && grep -q 'perftest: the crash asked for' $O/report/*/crashes.txt"
 chk "the report holds no user name ($USER), home path, e-mail address" "! grep -rqE '(^|[^A-Za-z0-9_.-])$USER([^A-Za-z0-9_-]|\$)|/home/[^/~<]|$HOME|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\\.[A-Za-z]{2,}' $O/report"
+IDS="$(sed -n 's/^ro\.ahl\.build\.\(runtime\|digitalis\|art\)=//p' $T/data/build.prop) fs_verity"   # the build's commits, a value of the self-test
+chk "what AHL is built from and the self-test ($(echo $IDS)): on Troubleshooting, not on About, in the error report" \
+  "[ \$(wc -w <<< '$IDS') = 4 ] && for i in $(echo $IDS); do grep -q \$i $O/texts-troubleshooting.txt && ! grep -q \$i $O/texts-about.txt && grep -q \$i $O/report/*/versions.txt || { false; break; }; done"
+chk "page about: the versions of AHL, Android, its security update and the WebView" "for v in AHL Android 'Android security update' WebView; do grep -qE \" \$v\\$\" $O/texts-about.txt || { false; break; }; done"
 chk "restart from the page: the world ends for a restart (sys.powerctl reboot,ahl-restart)" "grep -qx restart $O/restart1.txt"
 chk "the world anew on its data: AHL Settings starts, the app's data is there" "grep -qx restarted $O/steps.txt && grep -qx 'data kept' $O/steps.txt"
 chk "clear the cache from the page: the world ends for it (reboot,ahl-clear-cache)" "grep -qx clear-cache $O/restart2.txt"

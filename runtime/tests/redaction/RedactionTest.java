@@ -3,7 +3,7 @@ package ahl;
 /** What Redaction takes out of a line and what it leaves; every value is made up. With files as arguments: the lines of them it changes, before and after. */
 public final class RedactionTest {
     static int failed, n;
-    static Redaction r() { return new Redaction("/home/mara", "mara", "blaubeere"); }
+    static Redaction r() { return new Redaction("/home/mara", "mara", "blaubeere", java.util.List.of()); }
     static void out(String line, String... gone) {
         String t = r().text(line);
         n++;
@@ -68,13 +68,21 @@ public final class RedactionTest {
         same("versionName=1.2.3 target sdk 36, 2026-12-27 05:01, +0100, frame +16ms");
         Redaction one = r(); one.text("a 192.0.2.1 b 192.0.2.2 a 192.0.2.1"); n++;
         if (!one.removed.toString().equals("{ip=3}") || !one.text("192.0.2.2").equals("<ip-2>")) { failed++; System.out.println("FAIL the same address, the same number: " + one.removed); }
+        // a computer named like its hardware: its name goes, that of the hardware stays
+        Redaction named = new Redaction("/home/mara", "mara", "ryzen", java.util.List.of("AMD Ryzen 9 7900X 12-Core Processor ", "ryzen"));
+        String[][] pairs = {
+            {"good\tvulkan\tAMD Ryzen 9 7900X 12-Core Processor (RADV RAPHAEL)\tryzen", "good\tvulkan\tAMD Ryzen 9 7900X 12-Core Processor (RADV RAPHAEL)\t<host>"},
+            {"Ryzen: login on ryzen, RYZEN.", "<host>: login on <host>, <host>."},
+            {"AMD Ryzen 9 of ryzen", "AMD <host> 9 of <host>"},
+        };
+        for (String[] p : pairs) { n++; if (!named.text(p[0]).equals(p[1])) { failed++; System.out.println("FAIL " + p[0] + " -> " + named.text(p[0])); } }
         System.out.println(failed == 0 ? "ok   " + n + " checks" : "FAIL " + failed + " of " + n + " checks");
         System.exit(failed == 0 ? 0 : 1);
     }
 
     private static void files(String[] a) throws Exception {
         for (String f : a) {
-            Redaction x = new Redaction(System.getenv("HOME"), System.getenv("USER"), System.getenv("HOSTNAME"));
+            Redaction x = new Redaction(System.getenv("HOME"), System.getenv("USER"), System.getenv("HOSTNAME"), java.util.List.of());
             String s = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(f)), java.nio.charset.StandardCharsets.UTF_8);
             long t = System.nanoTime();
             String[] before = s.split("\n", -1), after = x.text(s).split("\n", -1);

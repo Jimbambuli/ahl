@@ -1,6 +1,6 @@
 # linux.sh: (sourced with R set) the Linux half of AHL, the programs that link a distribution's libraries, with Meson. One recipe for the build's
 # components (native.sh, venus.sh), the
-# AppImage (appimage/sdk.sh) and a distribution (make-ahl linux); the other half: android.sh. Each takes a build directory and DESTDIR, then Meson's
+# AppImage (own.sh, appimage/sdk.sh) and a distribution (make-ahl linux); the other half: android.sh. Each takes a build directory and DESTDIR, then Meson's
 # further arguments; compiler and
 # flags are the environment's (CC, CFLAGS, LDFLAGS), LINUX_JOBS the jobs
 linux_build() {   # BUILD SOURCE ARGUMENTS...
@@ -47,13 +47,14 @@ linux_rust() {   # BUILD DESTDIR CRATES [TARGET]
 }
 # the AppImage's programs that run whatever C library the system has, so that they can tell what it lacks: ahl itself and ahl_desktop, static with musl,
 # in the place of linux_rust's.
-# After linux_rust, with its BUILD and DESTDIR. AHL_CARGO's Rust has musl's target
+# After linux_rust, with its BUILD and DESTDIR. AHL_CARGO's Rust has musl's target; another architecture's is linked as there
 linux_static() {   # BUILD DESTDIR ARCHITECTURE
-  local b=$1 o=$2 t=$3-unknown-linux-musl c n
+  local b=$1 o=$2 t=$3-unknown-linux-musl c n x=()
   c=$(linux_cargo) || return 1
+  [ $3 = $(uname -m) ] || x=(--config "target.$t.linker=\"$b/linker\"")
   for n in "-p ahl" "-p ahl_helpers --no-default-features --features desktop"; do
     (cd $R/rust && RUSTC=${c/%cargo*/rustc${c##*cargo}} $c build $n --release --offline --locked --target $t \
-    --target-dir $b/static -j ${LINUX_JOBS:-4} --config 'source.crates-io.replace-with="ahl"' --config "source.ahl.directory=\"$b/vendor\"") || return 1
+    --target-dir $b/static -j ${LINUX_JOBS:-4} "${x[@]}" --config 'source.crates-io.replace-with="ahl"' --config "source.ahl.directory=\"$b/vendor\"") || return 1
   done
   install $b/static/$t/release/ahl $o/bin/ahl; rm -f $o/bin/ahl_desktop; install $b/static/$t/release/ahl_helpers $o/bin/ahl_desktop
   for n in ahl ahl_desktop; do ! readelf -d $o/bin/$n | grep -q NEEDED || { echo "$n is not static" >&2; return 1; }; done

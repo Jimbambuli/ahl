@@ -82,6 +82,13 @@ if [ $C = kwin ]; then mwait 'sent delete 2 before' 20; waitfor 'HELLO text "üb
 # 3. keys of the desktop's keyboard: space and x
 N0=$(grep -c 'HELLO text ' $L); type 57 45
 if [ $C = kwin ]; then waitfor 'HELLO text "überall x"' 5; else waitfor 'HELLO text " x"' 5; fi
+# 3a. a tap where the cursor is already: the desktop is asked for its keyboard once more (its user may have put it away); nothing else changes
+behind() { click $((X + EX + EW - 20)) $((WY + EY + EH * 3 / 4)); }
+behind; sleep 1; read -r KA KC KD KR < <(echo $(for w in 'keyboard asked for' 'text input enabled' 'text input disabled' 'HELLO text '; do grep -c "$w" $L; done)); KS=$(grep -c commit_state $M) KX=$(grep -cE 'activate|reset' $M)
+behind; waitfor 'hwc3-wayland: text input: the keyboard asked for' 5 $((KA + 1)); [ $C = mutter ] || mwait commit_state 5 $((KS + 1)); sleep 1
+AGAIN="asked $(($(grep -c 'keyboard asked for' $L) - KA)) enabled $(($(grep -c 'text input enabled' $L) - KC)) disabled $(($(grep -c 'text input disabled' $L) - KD)) texts $(($(grep -c 'HELLO text ' $L) - KR))"
+TOLD="state $(($(grep -c commit_state $M) - KS)) activate,reset $(($(grep -cE 'activate|reset' $M) - KX))"
+sleep 1; QUIET=$(grep -c 'keyboard asked for' $L); type 30 14; sleep 1; QUIET=$(($(grep -c 'keyboard asked for' $L) - QUIET))   # (a, then BackSpace)
 # 3b. the desktop's keymap: KWin's German (y/z swapped, space, ä, AltGr+Q, dead ^ then e), then US after a layout switch; Mutter: US
 mod() { input key $1 1 sleep 30 key $2 1 sleep 30 key $2 0 sleep 30 key $1 0 sleep 60; }
 if [ $C = kwin ]; then
@@ -136,6 +143,9 @@ fi
 [ $C = kwin ] && chk "a key the desktop's keymap makes BackSpace (Caps Lock here) deletes the last character" "[ '$BS' = ok ]"
 chk "keys of the desktop's keyboard type into the field through the input method (space, x)" \
   "grep -qE 'HELLO text \"(überall)? x\"' $L"
+chk "a tap into the field whose input is on already asks the desktop for its keyboard, once, without ending the input ($AGAIN)" "[ '$AGAIN' = 'asked 1 enabled 0 disabled 0 texts 0' ]"
+[ $C = kwin ] && chk "... KWin has its input method show itself, with the same input ($TOLD)" "[[ '$TOLD' = 'state '[1-9]*' activate,reset 0' ]]"
+chk "... keys alone do not ask for it ($QUIET)" "[ '$QUIET' = 0 ]"
 grep -E "event hub source: (the desktop's keymap|the seat has no keyboard)|InputReader: Device (added|removed): .*AHL Wayland|hwc3-wayland: the keyboard's (keymap|layout)|KeyboardLayoutManager|SELECT_KEYBOARD_LAYOUT" $L | cut -c1-240 > $O/keymap.txt
 if [ $C = kwin ]; then
   chk "the desktop's keymap: German types its characters (Ayz ä@ê: capital, y and z, space, ä, AltGr @, dead key ê)" \

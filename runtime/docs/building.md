@@ -75,7 +75,7 @@ already there and current is kept (a build after a change rebuilds only what the
 | virglrenderer (the Venus render server) | `components/venus.sh` | tag 1.3.0, commit ca50e008, plus `components/venus/*.diff` |
 | the crates of our Rust programs | `rust/Cargo.lock` | their archives from crates.io, checked by the SHA-256 there; cargo itself loads nothing from the network |
 | bubblewrap | `appimage/sources.sh` | 0.13.1, checked by SHA-256, plus `appimage/bubblewrap-allow-new-privs.diff` |
-| Rust for the AppImage | `appimage/sources.sh` (`AI_RUST`) | 1.85.0 from rust-lang.org, checked by SHA-256: it has the target of musl, with which `ahl` itself is linked statically |
+| Rust for the AppImage | `appimage/sources.sh` (`AI_RUST`) | 1.85.0 from rust-lang.org, checked by SHA-256: this machine's compiler with the libraries of the architecture the package is for, musl's too, with which `ahl` itself is linked statically |
 | WebView (Chromium) | the version in `data/webview-sources.txt`, the checksum in `components/webview.sh` | 160.0.8195.60, the finished APK from this repository's release `webview-160.0.8195.60`, checked by SHA-256; with `make-ahl webview` Chromium's sources at the tag of that version, with Chromium's depot_tools (their current state) |
 | repo | `make-ahl` | v2.74.1, launcher checked by SHA-256 |
 | Gradle | `make-ahl` | 8.13, checked by SHA-256 |
@@ -118,6 +118,10 @@ comes from the store. The recipe's own text, comments too, and those of `compone
 So after a change in `broker/src/` or `rust/` a plain `make-ahl build` does not touch AOSP; a change in `aosp/vendor/ahl` or `aosp/patches`
 runs Soong, which builds what depends on it. `make-ahl linux` builds the Linux side alone, without AOSP ([packaging.md](packaging.md)).
 
+`make-ahl programs` builds the Linux side's programs for any desktop with glibc 2.39 or later, without AOSP and the tree (`components/programs.sh`; with `--arch` for the other
+architecture): AHL's own, bubblewrap, the D-Bus filter and AppImageUpdate's tool, with their licences, in `work/programs-ARCH/out`. `package` does the same and takes them from there. What others wrote
+and AHL's own programs are built apart: after a change in `rust/` only AHL's own are. The render server is `make-ahl build --only venus`.
+
 ## For arm64
 
 `--arch aarch64` makes the runtime for arm64 on the same x86_64 machine. It is prepared, not yet a tested product. Everything of it is beside the x86_64
@@ -126,8 +130,18 @@ one, so changing between the two builds nothing again: `work/tree-aarch64`, the 
 ```
 runtime/make-ahl setup --arch aarch64      # also the SDK of aarch64, whose libraries the desktop side's programs are linked with
 runtime/make-ahl build --arch aarch64
-runtime/make-ahl package --arch aarch64    # out/ahl-aarch64.AppImage; needs qemu-user in binfmt_misc (Fedora: qemu-user-static), installed once as root
+runtime/make-ahl package --arch aarch64    # out/ahl-aarch64.AppImage
 ```
+
+What it takes beside the packages above; `runtime/make-ahl check --arch aarch64` names what is missing:
+
+- `lld` and `llvm-strip` (Fedora: `lld llvm`, Debian: `lld llvm`): clang compiles and links AHL's own programs and the render server on the
+  x86_64 machine, against the libraries of aarch64's org.freedesktop.Sdk, which `setup` fetches
+- qemu-user in binfmt_misc (Fedora: `qemu-user-static`, Debian: `qemu-user-binfmt`), installed once as root: the programs of others in the package (FFmpeg, bubblewrap,
+  the D-Bus filter, AppImageUpdate's tool, ...) are built with the compiler of aarch64's SDK. That takes about half an hour, once: it is done again only when their
+  sources, `appimage/sdk.sh`, `appimage/updatetool.sh` or the SDK change
+
+On an arm64 machine the Linux side is built with that machine's own compiler, without clang, lld and qemu-user (not tested; AOSP itself is built on x86_64 only).
 
 The programs in Rust need Rust's standard library for `aarch64-unknown-linux-gnu` (Fedora: `rust-std-static-aarch64-unknown-linux-gnu`, or `rustup target add`);
 `AHL_CARGO` names the cargo of a Rust that has it.
@@ -142,6 +156,7 @@ Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with e
 - `work/aosp17`: the AOSP tree (sources and Soong's `out/`)
 - `work/store`: the components (`aosp device venus native broker`), each under a key of its inputs (recipe,
   sources, patches, tool versions): a component whose key is there is reused instead of built
+- `work/programs-x86_64`: the programs of the package, those of others and AHL's own
 - `work/tree-x86_64`: the assembled tree (links into the store), `work/log/build`: the logs, one per component and key
 - `chromium/`: Chromium's sources and build, only with `make-ahl webview` (`AHL_WEBVIEW_DIR` puts it elsewhere); the APK it makes is copied to `work/src/webview`
 - `tools/`, `gradle-home/`: Gradle, the Android SDK, Gradle's cache; `work/bin/repo`, `bin/rmtree`

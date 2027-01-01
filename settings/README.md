@@ -52,9 +52,10 @@ file dialog picks the file, AHL ends, writes or reads it with a window that says
 Troubleshooting: whether this computer suits AHL (`CheckPage.java`; the runtime's `ahl check`); the error report of the app or of AHL (a zip made by the broker with the
 rules of the debug recordings: no home folder, user or computer name, credentials, e-mail or network addresses, as far as they are recognised), saved where the user
 picks it in the desktop's file dialog; the app's log, live, with a filter; its crashes and hangs with their stacks (DropBox);
-starting it for a debugger (JDWP, `ahl debug`); AHL's and Android's versions, the active HALs, the graphics and sound path
-and the features; Android's developer options; restarting AHL and clearing its cache (the compiled code and the apps'
-caches; their data stays). The rights for it are those AOSP Settings has for the same: DUMP, READ_DROPBOX_DATA, REAL_GET_TASKS,
+starting it for a debugger (JDWP, `ahl debug`); Android's developer options; restarting AHL and clearing its cache (the compiled
+code and the apps' caches; their data stays); at the end what AHL is built from (commits, Android's build), the active HALs, the
+graphics and sound path, the features and the self-test. About AHL has only the versions that tell a user something,
+and rows to the pages Contributors, and License and sources. The rights for it are those AOSP Settings has for the same: DUMP, READ_DROPBOX_DATA, REAL_GET_TASKS,
 PACKAGE_USAGE_STATS.
 
 ## Where things are
@@ -65,7 +66,7 @@ PACKAGE_USAGE_STATS.
 | `location-provider-stubs/` | classes for the compiler alone (see "Location") |
 | `splitdemo/` | a test app made as an App Bundle, to try installing split APKs; not delivered |
 | `tools/` | checks and helpers ([tools/README.md](tools/README.md)) |
-| `CONTRIBUTORS.md` | the people on the page About AHL, a line each; its head says how to add one (`buildSrc/` reads it, `tools/contributors-test.sh`) |
+| `CONTRIBUTORS.md` | the people on the page Contributors, a line each; its head says how to add one (`buildSrc/` reads it, `tools/build-test.sh`) |
 | `licences/` | licence texts: AHL's and that of the libraries |
 
 ## Building
@@ -91,6 +92,11 @@ gradle --no-daemon :app:assembleRelease
 The APK is `app/build/outputs/apk/release/app-release.apk`: not debuggable, without R8 (for work on the app: `assembleDebug`). Without `AHL_SETTINGS_KEYSTORE` Gradle signs it with your debug key
 (`~/.android/debug.keystore`). What another key means for a world: `runtime/docs/signing.md`, "AHL Settings and its key".
 
+### Translations
+
+English is `app/src/main/res/values/strings.xml`, each language has its own `values-LANGUAGE/strings.xml`; `values-de-rCH` has only what differs from `values-de`. A new text comes in
+every language. The release build ends if a language lacks a text, has one that English does not have (Android's lint) or has other placeholders (`%1$s`; `buildSrc/`).
+
 ## Location
 
 The page Location: a place can be set by hand, on a small world map that is part of the app, or by name; the name search
@@ -114,7 +120,7 @@ contributors.
 
 AHL Settings is under the GNU General Public License, version 3 or later (`licences/GPL-3.0.txt`). The build writes the licence
 of every library it packs into the APK (`assets/licenses`, `app/build.gradle`: from the libraries' POMs) and ends if one is not
-known. About AHL opens Android's page with the texts of everything in the world, these among them (`runtime/tools/licenses.py`).
+known. The page License and sources opens Android's page with the texts of everything in the world, these among them (`runtime/tools/licenses.py`).
 
 ## Icon
 

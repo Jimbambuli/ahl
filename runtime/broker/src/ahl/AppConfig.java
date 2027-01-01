@@ -502,10 +502,12 @@ final class AppConfig {
                     new Thread(() -> power.reboot(why), "restart").start();
                     return null;
                 }
-                case "check": {   // does this computer suit AHL (rust/checks): "lines", the first a head, without personal data
+                case "check": {   // does this computer suit AHL (rust/checks): "shown", the first a head, and "lines", the same without personal data
                     if (!pkg.equals(STARTER)) throw new IllegalArgumentException("check " + pkg);
                     Bundle r = new Bundle();
-                    r.putStringArray("lines", ComputerCheck.lines());
+                    String[] shown = ComputerCheck.lines();
+                    r.putStringArray("shown", shown);
+                    r.putStringArray("lines", ComputerCheck.redacted(shown));
                     return r;
                 }
                 case "backup":   // everything in one file, and back (rust/backup)

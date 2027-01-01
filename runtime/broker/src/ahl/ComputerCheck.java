@@ -26,18 +26,27 @@ final class ComputerCheck {
         finally { f.delete(); }
     }
 
-    /** A head, then a line per point, without personal data; none: no answer. Blocks for seconds. */
+    /** A head, then a line per point, as they are; none: no answer. Blocks for seconds. */
     static String[] lines() {
         String n = String.valueOf(android.os.SystemClock.elapsedRealtimeNanos());
         File f = new File(System.getenv("AHL_OUTSIDE"), "check." + n);
         if (!AppConfig.tell("check.fifo", n)) return new String[0];
         for (int i = 0; i < 300 && !f.exists(); i++) android.os.SystemClock.sleep(100);   // (a driver or a portal that hangs: the check's own limits)
         try {
-            Redaction r = new Redaction(System.getenv("AHL_DESKTOP_HOME") != null ? System.getenv("AHL_DESKTOP_HOME") : System.getenv("HOME"), System.getenv("USER"), System.getenv("HOSTNAME"));
-            return r.text(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)).split("\n");
+            return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).split("\n");
         } catch (IOException e) {
             D.warn("check: " + e);
             return new String[0];
         }
+    }
+
+    /** The same lines without personal data, to be copied. */
+    static String[] redacted(String[] lines) {
+        java.util.List<String> cards = new java.util.ArrayList<>();
+        for (String l : lines) {
+            String[] f = l.split("\t", -1);
+            if (f.length == 7 && f[1].equals("vulkan")) java.util.Collections.addAll(cards, f[6].split(", "));
+        }
+        return Redaction.here(cards).text(String.join("\n", lines)).split("\n");
     }
 }

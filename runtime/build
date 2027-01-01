@@ -77,7 +77,7 @@ desktop_compiler() {
   SYSROOT_ID=$(cat $SYSROOT/.id 2> /dev/null) || { echo "build: no libraries of $ARCH in $SYSROOT: make-ahl setup --arch $ARCH"; exit 1; }
   printf "[constants]\nsysroot = '%s'\n" $SYSROOT > $BUILD/sysroot-$ARCH.ini
   CROSS="--cross-file $BUILD/sysroot-$ARCH.ini --cross-file $R/cross/$ARCH.ini"
-  A_CC="clang --target=$ARCH-unknown-linux-gnu --sysroot=$SYSROOT -fuse-ld=lld"
+  A_CC=$(cross_cc $SYSROOT)
 }
 # COMPONENTS: those of --only and what they need, in their order
 only_components() {

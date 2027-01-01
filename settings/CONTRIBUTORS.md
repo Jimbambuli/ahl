@@ -1,7 +1,7 @@
 # Contributors
 
 <!--
-The people who help with AHL. The build of AHL Settings reads this file for its page About AHL.
+The people who help with AHL. The build of AHL Settings reads this file for its page Contributors.
 
 To add someone: one line under the group, in this form (the text after the colon short, in English):
 

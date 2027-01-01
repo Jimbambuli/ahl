@@ -786,7 +786,7 @@ struct WaylandFrameComposer::State {
     // The desktop's text input (text-input-v3): the world's only input
     // method (AhlInputMethod, no window of its own) has the focused editor, the broker's ahl.DesktopInput tells its state:
     // "ime on HINT PURPOSE" (text-input-v3's content type), "ime off", "ime text HEX CURSOR ANCHOR" (the text around the
-    // cursor, UTF-8 in hex, byte offsets), "ime cursor X Y W H" (the insertion marker, display pixels). While an editor is on
+    // cursor, UTF-8 in hex, byte offsets), "ime show" (the app asks for the keyboard), "ime cursor X Y W H" (the insertion marker, display pixels). While an editor is on
     // and the seat's text input focus is on a window of Android's (enter: it follows the keyboard focus), the bridge has
     // zwp_text_input_v3 enabled with that state (surface-local logical pixels for the cursor); what the desktop's input method
     // does comes with each done event as "ime apply BEFORE AFTER COMMIT PREEDIT BEGIN END" (bytes to delete around the cursor,

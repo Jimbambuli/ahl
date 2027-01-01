@@ -209,6 +209,8 @@ final class DesktopTasks {
                     windowed.remove(id);
                     asked.remove(id);
                     lowered.remove(id);
+                    fieldsBefore.remove(id);
+                    keyboards.remove(id);
                     untold.remove(id);
                     bars.remove(id);
                     minSizes.remove(id);
@@ -1417,27 +1419,35 @@ final class DesktopTasks {
         return back ? before : me.taskId;
     }
 
-    // a window the desktop made lower while its user typed: the task's height without that (px). Wayland does not tell an on-screen keyboard's height
+    // the height (px) a task's configuration is of, where the desktop's on-screen keyboard gave the window another. Wayland does not tell the keyboard's height
     private static final java.util.Map<Integer, Integer> lowered = new java.util.concurrent.ConcurrentHashMap<>();
+    // DesktopInput.editors() when the window last got higher or another width; the tasks whose window got its height back since a text field had the input
+    private static final java.util.Map<Integer, Integer> fieldsBefore = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Set<Integer> keyboards = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /**
-     * An on-screen keyboard of the desktop makes a maximized window lower. A device's keyboard changes no configuration, so no activity is made again and what was typed stays: the task
-     * keeps the screen size of its configuration, as WMShell's split screen keeps it when the keyboard moves a task (SplitLayout.applyLayoutOffsetTarget). The app is laid out in the
-     * bounds either way; the next size that is no keyboard's gives the task its own configuration again.
+     * An on-screen keyboard of the desktop makes a maximized window lower, and higher again. A device's keyboard changes no configuration, so no activity is made again and what was typed
+     * stays: the task keeps the screen size of its configuration, as WMShell's split screen keeps it when the keyboard moves a task (SplitLayout.applyLayoutOffsetTarget). The app is laid
+     * out in the bounds either way; the next size that is no keyboard's gives the task its own configuration again.
+     * The desktop's size comes some time after the text field that called the keyboard, which may have gone by then: the new configuration makes the activity again, its field calls the
+     * keyboard again, and so on without end. So once a window got its height back after a text field had the input, a lower size is the keyboard's until the window has another width.
      */
     private static void keyboard(android.window.WindowContainerTransaction wct, ActivityManager.RunningTaskInfo me, Rect b, Rect to, boolean byDesktop) {
-        Integer before = lowered.get(me.taskId);
-        int whole = before != null ? before : b.height();
-        boolean lower = byDesktop && to.width() == b.width() && to.height() < whole
-                && (DesktopInput.editor() || before != null && to.height() > b.height());   // (the text field may go before the keyboard has gone)
-        if (lower) {
-            lowered.put(me.taskId, whole);
+        int id = me.taskId, whole = lowered.getOrDefault(id, b.height()), fields = DesktopInput.editors();
+        boolean kept = lowered.containsKey(id), height = byDesktop && to.width() == b.width(), higher = to.height() > b.height();
+        boolean keep = height && to.height() != whole
+                && (DesktopInput.editor() || to.height() < whole && (kept && higher || keyboards.contains(id)));   // (the text field may go before the keyboard has gone)
+        if (!height) keyboards.remove(id);
+        else if (higher && !kept && fields != fieldsBefore.getOrDefault(id, fields)) keyboards.add(id);
+        if (higher || !height) fieldsBefore.put(id, fields);
+        if (keep) {
+            lowered.put(id, whole);
             wct.setScreenSizeDp(me.token, me.configuration.screenWidthDp, me.configuration.screenHeightDp);
-        } else if (before != null) {
-            lowered.remove(me.taskId);
+        } else if (kept) {
+            lowered.remove(id);
             wct.setScreenSizeDp(me.token, android.content.res.Configuration.SCREEN_WIDTH_DP_UNDEFINED, android.content.res.Configuration.SCREEN_HEIGHT_DP_UNDEFINED);
         }
-        if (lower != (before != null)) D.log("desktop tasks: task " + me.taskId + (lower ? " lower while its user types: keeps its configuration" : " has the configuration of its size"));
+        if (keep != kept) D.log("desktop tasks: task " + id + (keep ? (to.height() < whole ? " lower" : " higher") + " while its user types: keeps its configuration" : " has the configuration of its size"));
     }
 
     /** the desktop's size of the window (W x H) is the task's, within the display; answer: the bridge waits for one (another "kept" would answer the desktop's configure before the app drew its size); user: not of the display's turn */

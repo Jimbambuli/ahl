@@ -64,12 +64,15 @@ const SYS: [&str; 9] = [
     "fs/incremental-fs/features",
 ];
 
-/// ... and the devices the world may name for its render servers (AHL_GPU_DEVICES).
+/// ... and, for its render servers, the devices the world may name (AHL_GPU_DEVICES) and the kernel modules their driver looks for.
 pub fn world(ahl: &Install) -> Result<(Args, String)> {
     let mut a = system(ahl)?;
     let named = gpu::list();
     for d in sandbox::gpu::devices_and(&named) {
         a.add(&[&"--dev-bind-try", &d, &d]);
+    }
+    for m in sandbox::gpu::modules() {
+        a.try_ro(&m, &m);
     }
     if test_networks(&ahl.tree, base::env("AHL_TEST_TAPS").is_some()) {
         a.options("--dev-bind-try /dev/net/tun /dev/net/tun");

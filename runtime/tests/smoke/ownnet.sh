@@ -1,11 +1,11 @@
 #!/bin/bash
-# Smoke test "ownnet": what an app reaches when each has a network namespace of its own (AHL_OWN_NETWORK=1, rust/appnet), on a made-up computer in a made-up network: eth0 with a router, wlan0 with
+# Smoke test "ownnet": what an app reaches when each has a network namespace of its own (rust/appnet), on a made-up computer in a made-up network: eth0 with a router, wlan0 with
 # another, services on localhost alone, on all addresses, at an abstract socket, and a container whose port is published as Docker does it (a DNAT rule). The rule itself: tests/appnet.sh.
 # Covers: no service of localhost, with the user's choice for the app it does; the computer's address, a container's port, the router, a group's answer; from outside to a server of the app; the
 # desktop's network changes from ethernet to Wi-Fi and back; the program ends or hangs: the app ends and comes back with a network, never past it; native code, arm64 code translated too.
 # usage: ownnet.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 if [ "$3" = world ]; then   # without the capabilities of the namespace's setup, as ahl's
-  export AHL_OWN_NETWORK=1; . $(dirname $0)/world.sh; world_init "$1" "$2"; P=io.github.jimbambuli.ahl.nettest
+  unset AHL_OWN_NETWORK; . $(dirname $0)/world.sh; world_init "$1" "$2"; P=io.github.jimbambuli.ahl.nettest
   export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n 's/^bus //p' $O/nmfake.log)
   world_bus; python3 -I $B/notifyd.py $O/notify.log > $O/notifyd.txt 2>&1 & ND=$!   # the desktop's notification service
   ST=io.github.jimbambuli.ahl.settings; SB_ARGS=(); if [ -f "$AHL_SETTINGS_APK" ]; then SB_ARGS=(--ro-bind $(readlink -f $AHL_SETTINGS_APK) /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk); fi

@@ -234,7 +234,7 @@ marks as by exception only, each with the reason why AHL may hand it on. A new o
 
 ## Does the computer suit AHL
 
-`ahl check` (`ahl-x86_64.AppImage check`) says it point by point, also before the first start and without a desktop session; the same is in AHL Settings, Troubleshooting. The text holds no
+`ahl check` (`ahl-x86_64.AppImage check`) says it point by point, also before the first start and without a desktop session; what is missing is in AHL Settings, Troubleshooting, too. The text holds no
 personal data. The points and their limits: `rust/checks`.
 
 ### Several graphics cards

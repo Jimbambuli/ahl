@@ -17,7 +17,13 @@ $CLI --install $B/hello.apk > $O/install.txt 2>&1
 $CLI --size 1200x900 $P > $O/start.txt 2>&1 < /dev/null; waitview shown_first_steps 30 && { sleep 1; taprow first_done; sleep 1; }
 
 open_page troubleshooting && taprow check_computer && waitview check_copy 40; sleep 1; shot check; texts; cp $O/texts.txt $O/texts-check.txt; $CLI check > $O/check.txt 2>&1
-chk "the check of the computer: a row for each point ($(grep -c . $O/check.txt) lines of ahl check)" "seen shown_check && [ \$(grep -cE '^(good|limited|missing) ' $O/check.txt) = 14 ] && [ \$(grep -c . $O/texts-check.txt) -ge 28 ]"
+shown_() { views "$P/" | grep -c " id/$1 "; }
+n=$(grep -cE '^(limited|missing) ' $O/check.txt); m=$(shown_ check_row)
+chk "the check of the computer: ahl check says $(grep -c . $O/check.txt) lines, the page has a row for what is missing ($n, $m), or that nothing is" "seen shown_check && [ \$(grep -cE '^(good|limited|missing) ' $O/check.txt) = 14 ] && { [ $n = 0 ] && [ $m = 0 ] && seen check_no_limits || [ $n -gt 0 ] && [ $m -gt 0 ] && ! seen check_no_limits; }"
+if [ $m -gt 0 ]; then
+  taprow check_row; sleep 1; n=$(shown_ check_details); shot check-open; taprow check_row; sleep 1; m=$(shown_ check_details)
+  chk "... a tap on it opens what there is to say, another one closes it ($n, $m)" "[ $n = 1 ] && [ $m = 0 ]"
+fi
 chk "... without the user's name, home or the computer's name" "! grep -qwE '$(id -un)|$(uname -n)' $O/check.txt && ! grep -q '/home/' $O/check.txt"
 
 open_page storage && waitview storage_total 20; sleep 1; shot storage

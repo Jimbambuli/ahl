@@ -50,6 +50,10 @@ android {
         minifyEnabled false
         signingConfig keyStore ? signingConfigs.ahl : signingConfigs.debug
     }
+    // assembleRelease ends if a language lacks a text or has one too many (values-de-rCH may: Android takes the others from values-de); placeholders: the task placeholders
+    lint {
+        fatal "MissingTranslation", "ExtraTranslation", "StringFormatMatches"
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -109,7 +113,17 @@ abstract class LicenceAssets extends DefaultTask {
     }
 }
 
-// the people of the page About AHL: the class Contributors from CONTRIBUTORS.md (buildSrc)
+def placeholders = tasks.register("placeholders") {
+    def res = file("src/main/res")
+    inputs.dir(res)
+    doLast {
+        List<String> wrong = ahl.Placeholders.check(res)
+        if (wrong) throw new GradleException("Texts whose placeholders differ from the English ones:\n" + wrong.join("\n"))
+    }
+}
+tasks.named("preBuild") { dependsOn placeholders }
+
+// the people of the page Contributors: the class Contributors from CONTRIBUTORS.md (buildSrc)
 abstract class ContributorsSource extends DefaultTask {
     @InputFile abstract RegularFileProperty getList()
     @OutputDirectory abstract DirectoryProperty getOutputDir()

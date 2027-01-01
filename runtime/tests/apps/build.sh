@@ -141,6 +141,7 @@ simple_apps() {
   java_app af aftest 26                 # autofill: a login form and its own autofill service
   java_app surf surftest 29             # Surfaces and layers in a second process (zygcost.sh starts it)
   java_app nettest nettest 29           # what an app reaches (ownnet.sh)
+  resources field.zip $APPS/fieldtest/res; java_app field fieldtest 26 $W/field.zip   # a page whose text field has the focus (softkeyboard.sh)
   java_app web web 26 -A $APPS/web/assets   # WebView
 }
 # the camera; camtest2: another uid that opens it (cam.sh)

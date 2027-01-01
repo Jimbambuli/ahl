@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # panel.py: a panel of the desktop's (wlr-layer-shell, grey) that takes room from maximized windows, as an on-screen keyboard does; a line on stdin each: bottom N, left N (that many
 # pixels), off. "done LINE" on stdout once the compositor has it; the panel goes with the end of stdin.
-import os, socket, struct, sys
+# panel.py LOG N SHOW HIDE: it is the keyboard itself, N pixels: there SHOW ms after LOG (the world's logcat) says that a text field has the input, gone HIDE ms after that one has none
+import os, select, socket, struct, sys, time
 
 s = socket.socket(socket.AF_UNIX)
 s.connect(os.path.join(os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"]))
@@ -69,7 +70,18 @@ def show(edge, n):
     shown[edge] = layer, surface
 
 
-for line in sys.stdin:
+def keyboard(log, n, show, hide):   # the lines a keyboard gives, until the end of stdin: what it was told it does later, whatever it was told since, as a desktop does
+    f, rest, wanted, todo = open(log, "rb"), b"", False, []
+    f.seek(0, 2)
+    while not select.select([sys.stdin], [], [], 0.01)[0]:
+        *lines, rest = (rest + f.read()).split(b"\n")
+        for l in lines:
+            now = True if b"wayland: text input enabled" in l else False if b"wayland: text input disabled" in l or b"wayland: text input: the focus left" in l else wanted
+            if now != wanted: wanted = now; todo.append((time.monotonic() + int(show if now else hide) / 1000, now))
+        while todo and time.monotonic() >= todo[0][0]: yield f"bottom {n}" if todo.pop(0)[1] else "off"
+
+
+for line in keyboard(*sys.argv[1:]) if len(sys.argv) > 1 else sys.stdin:
     edge, *n = line.split()
     if edge == "off": off()
     else: show(edge, int(n[0]))

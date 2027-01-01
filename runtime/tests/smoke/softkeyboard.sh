@@ -5,8 +5,8 @@
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.hello; rm -f $O/steps.txt; export WORLD_OUTPUT=480x1000; mkdir -p $XDG_CONFIG_HOME
 printf '[General]\ncount=1\nrules=all\n\n[all]\nDescription=all\ntypes=1\nmaximizehoriz=true\nmaximizehorizrule=3\nmaximizevert=true\nmaximizevertrule=3\n' > $XDG_CONFIG_HOME/kwinrulesrc
-WORLD_MAX_S=280 world_start
-mkfifo $O/panel.in; only_std python3 -I $B/panel.py < $O/panel.in > $O/panel.txt 2>&1 & PP=$!; exec 8> $O/panel.in
+WORLD_MAX_S=340 world_start
+mkfifo $O/panel.in; only_std python3 -I $B/panel.py < $O/panel.in > $O/panel.txt 2>&1 & PP=$!; exec 8<> $O/panel.in   # (open for both: it stays while no panel reads it)
 panel() { local n=$(grep -c '^done' $O/panel.txt); echo "$*" >&8; await 10 panel_done $((n + 1)); }
 panel_done() { [ $(grep -c '^done' $O/panel.txt) -ge $1 ]; }
 size() { grep -aoE "hwc3-wayland: task $1 at [0-9,]+ [0-9]+x[0-9]+" $L | tail -1 | awk '{print $NF}'; }
@@ -29,7 +29,25 @@ panel left 100; await 10 sized $T1 $((W - 100))x$((HT - 360)); sleep 2; echo "na
 panel off; await 10 sized $T1 $FULL; sleep 3
 sh activity broadcast -a $P.INPUT_TYPE -p $P --ei type 0 > $O/broadcast.txt 2>&1; waitfor 'hwc3-wayland: text input disabled' 10; sleep 1; M=$(made)
 panel bottom 360; await 10 sized $T1 ${W}x$((HT - 360)); sleep 2; echo "untyped $(size $T1) made $(($(made) - M)) conf $(conf)" >> $O/steps.txt
-exec 8>&-; wait $PP
+panel off; await 10 sized $T1 $FULL; sleep 1
+# an app whose activity is made again whenever its window crosses 700 dp of height, and whose page has the focus in its text field at once
+Q=io.github.jimbambuli.ahl.field; install_apks $B/field.apk; N=$(grep -ac 'hwc3-wayland: keyboard focus on task' $L); start field $Q/android.app.Activity
+waitfor "hwc3-wayland: keyboard focus on task" 20 $((N + 1)); sleep 2; T2=$(grep -aoE 'hwc3-wayland: keyboard focus on task [0-9]+' $L | tail -1 | grep -oE '[0-9]+$')
+pages() { applog $Q | grep -ac 'PAGE onCreate'; }
+page() { sh activity start-activity -W -n $Q/.Page "$@" > $O/start-page.txt 2>&1; }
+panel bottom 360; sleep 3; panel off; await 10 sized $T2 $FULL; sleep 2; panel bottom 360; await 10 sized $T2 ${W}x$((HT - 360)); sleep 1
+# the page starts below the keyboard; its user types and puts the keyboard away
+page; waitfor 'PAGE onCreate' 10; sleep 3; M=$(pages) UNDER=$(size $T2); sh input text abc; sleep 1
+panel off; await 10 sized $T2 $FULL; sleep 3
+echo "under $UNDER away $(size $T2) made $(($(pages) - M)) typed $(applog $Q | sed -n 's/.*PAGE text "\(.*\)".*/\1/p' | tail -1)" >> $O/steps.txt
+panel left 100; sleep 2; panel off; await 10 sized $T2 $FULL; sleep 2   # (another width: nothing is known of a keyboard any more)
+kill $PP; wait $PP
+# a keyboard that comes with the text field and goes with it (panel.py LOG), then one so late that the page's field has gone again
+keyboard() { only_std python3 -I $B/panel.py $L 360 $2 $3 < $O/panel.in > $O/$1.txt 2>&1 & PP=$!; sleep 1; M=$(pages); }
+ups() { grep -c '^done bottom' $O/$1.txt; }
+keyboard comes 200 100; page; sleep 8; echo "comes $(size $T2) made $(($(pages) - M)) keyboard $(ups comes)" >> $O/steps.txt; kill $PP; wait $PP; await 10 sized $T2 $FULL; sleep 2
+keyboard late 700 500; page --ei leaves 300; sleep 10; N=$(pages); sleep 8; echo "late made $((N - M)) then $(($(pages) - N)) keyboard $(ups late)" >> $O/steps.txt; kill $PP; wait $PP
+exec 8>&-
 world_stop
 is() { grep "^$1 " $O/steps.txt; }
 st() { grep -qE "^$1\$" $O/steps.txt; }
@@ -41,4 +59,7 @@ chk "the keyboard gone: the window's size again, the activity and its text stay 
 chk "... and shown once more ($(is again))" "st 'again $LOW made 0 typed abcd conf $CF'"
 chk "a window that also gets narrower has its own configuration ($(is narrower))" "st 'narrower $((W - 100))x$((HT - 360)) .*' && ! st 'narrower .* conf .* ${CF##* }'"
 chk "without a text field the lower window is its new size, the activity made again for it ($(is untyped))" "st 'untyped $LOW made [1-9][0-9]* conf .*' && ! st 'untyped .* conf $CF'"
+chk "a page that started below the keyboard stays, with its text, when that goes ($(is under))" "st 'under $LOW away $FULL made 0 typed abc'"
+chk "a keyboard that comes with a page's text field makes no second page ($(is comes))" "st 'comes $LOW made 1 keyboard 1'"
+chk "one that comes late, when the field has gone: the page may be made again, but not without end ($(is late))" "st 'late made [1-5] then 0 keyboard [1-9][0-9]*'"
 world_end

@@ -32,9 +32,7 @@ final class UpdatesPage extends Page {
         LinearLayout column = Ui.column(page);
         Ui.heading(column, R.string.updates_installed);
         LinearLayout installed = Ui.card(column);
-        Ui.fact(installed, a.getString(R.string.app_name), a.versionName() + " (" + a.getString(R.string.build_commit) + ")")
-                .setId(R.id.update_ahl);
-        Ui.fact(installed, a.getString(R.string.about_runtime), a.prop("runtime")).setId(R.id.update_runtime);
+        Ui.fact(installed, "AHL", a.ahlVersion()).setId(R.id.update_ahl);
 
         Ui.heading(column, R.string.updates_ahl);
         ahl = new AhlUpdate(a, Ui.card(column));

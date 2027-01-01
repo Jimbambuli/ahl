@@ -19,4 +19,6 @@ arch_names() {
   esac
   A_PRODUCT=ahl_$A_ISA
 }
+# the C compiler for an ARCH that is not this machine's, against SYSROOT, a directory with usr/ and lib of org.freedesktop.Sdk (cross/ARCH.ini has the same for Meson)
+cross_cc() { echo "clang --target=$ARCH-unknown-linux-gnu --sysroot=$1 -fuse-ld=lld"; }   # SYSROOT
 arch_names

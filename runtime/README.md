@@ -71,8 +71,12 @@ The Android world runs in a sandbox (`rust/host`), and in it every app in one of
 - on D-Bus, through a filter, the services in `data/dbus-names.txt`, which says what each is for (the helpers for Bluetooth, modem, fingerprint, sensors and location are in sandboxes of their own and reach their own service alone), and the desktop portals: documents, files, links, e-mail,
   the Secret for the screen lock's key, location, screen cast, printing and USB devices, each opened after the desktop's dialog
 
-No app reaches the desktop's buses or sockets itself; apps without INTERNET have no network. Those with it share the desktop's network, 127.0.0.1 too.
-With a kernel before Linux 6.12, or without Landlock, they are separated from the desktop less well; `ahl check` says so.
+No app reaches the desktop's buses or sockets itself; apps without INTERNET have no network. Each app has a network of its own (a network namespace); for one with INTERNET a program
+of AHL's outside its sandbox (`rust/appnet`) makes the connections: to the internet, the local network and other apps, but not to what this computer offers to itself alone (127.0.0.1).
+AHL tells you when an app was kept from such a service; a switch on the app's page in AHL Settings, Allow services of this computer, lets it. A service on all addresses of the computer
+is reachable at the computer's address, as from any other device in the network.
+With a kernel before Linux 6.12, or without Landlock, they are separated from the desktop less well; with a Landlock before version 10 an app made to do harm
+can still reach services at 127.0.0.1 over UDP. `ahl check` says so.
 
 Connections AHL makes by itself, without an app of yours:
 

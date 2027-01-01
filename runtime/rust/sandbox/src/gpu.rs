@@ -225,6 +225,19 @@ pub fn devices_and(users: &str) -> Vec<PathBuf> {
     names.iter().flat_map(|n| paths_like(n)).filter(|p| p.exists()).collect()
 }
 
+/// What NVIDIA's own driver looks for in /sys/module: without nvidia/initstate it takes its kernel module for not loaded and finds no card. All of its modules (firejail and bubblejail
+/// do the same), which are there only once they are loaded; none with another driver (nouveau has a name of its own).
+pub fn modules() -> Vec<PathBuf> {
+    modules_in(Path::new("/sys/module"))
+}
+
+fn modules_in(all: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<_> =
+        std::fs::read_dir(all).into_iter().flatten().flatten().filter(|m| m.file_name().as_encoded_bytes().starts_with(b"nvidia")).map(|m| m.path()).collect();
+    found.sort();
+    found
+}
+
 /// The kernel's drivers, by the start of their names, with whose Vulkan drivers a render server's system calls are measured (filter::RENDER); Mesa's names of these and of the one
 /// that draws on the processor.
 const MEASURED: ([&str; 3], [&str; 4]) = (["amdgpu", "i915", "msm"], ["radeon_icd", "intel_icd", "freedreno_icd", "lvp_icd"]);
@@ -363,6 +376,18 @@ mod tests {
         for all in [left(&[], false), left(&[Some("amdgpu")], true), left(&[Some("newgpu")], false), left(&[Some("amdgpu"), None], false)] {
             assert_eq!(all, None);
         }
+    }
+
+    #[test]
+    fn modules_of_nvidia_alone() {
+        let dir = std::env::temp_dir().join(format!("ahl-modules-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let load = |names: &[&str]| names.iter().for_each(|n| std::fs::create_dir_all(dir.join(n).join("parameters")).unwrap());
+        load(&["amdgpu", "nouveau", "drm", "kvm"]);
+        assert!(modules_in(&dir).is_empty() && modules_in(&dir.join("none")).is_empty());
+        load(&["nvidia", "nvidia_drm", "nvidia_modeset"]);
+        assert_eq!(modules_in(&dir), ["nvidia", "nvidia_drm", "nvidia_modeset"].map(|m| dir.join(m)));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

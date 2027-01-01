@@ -21,10 +21,11 @@ taprow() {   # VIEW (an id, or CLASS#N: the N-th view of that class)
   local v f s=id/$1; [[ $1 == *#* ]] && s=$1
   v=$(views "$P/" | python3 -I $B/viewdump.py --pick $s) || { echo "tap $1: no such view" >> $O/drive.txt; views "$P/" > $O/views-missing-$1.txt 2>&1; cp $O/views.zip $O/views-missing-$1.zip; return 1; }
   f=($(frame)); set -- $1 $v
-  for i in 1 2 3 4 5 6; do [ $3 -lt $(( ${f[3]} - 40 )) ] && [ $3 -gt $(( ${f[1]} + 120 )) ] && break
-    if [ $3 -le $(( ${f[1]} + 120 )) ]; then local x=$(( $(xof page_pane) + 10 ))   # above: up, on the page's margin (not in a box that scrolls)
-      sh input swipe $x $(( ${f[1]} + 200 )) $x $(( ${f[3]} - 60 )) 300 >> $O/drive.txt 2>&1
-    else local x=$(( $(xof page_pane) + 10 )); sh input swipe $x $(( ${f[3]} - 60 )) $x $(( ${f[1]} + 200 )) 400 >> $O/drive.txt 2>&1; fi; sleep 0.8
+  for i in 1 2 3 4 5 6 7 8 9 10; do [ $3 -lt $(( ${f[3]} - 40 )) ] && [ $3 -gt $(( ${f[1]} + 120 )) ] && break
+    # on the page's margin (not in a box that scrolls), as far as the row is from the middle and slowly: a fling goes past the row, and back
+    local x=$(( $(xof page_pane) + 10 )) m=$(( (${f[1]} + ${f[3]}) / 2 )) h=$(( (${f[3]} - ${f[1]}) / 2 - 100 )) d
+    d=$(( ($3 - m) / 2 )); [ $d -le $h ] || d=$h; [ $d -ge -$h ] || d=-$h
+    sh input swipe $x $(( m + d )) $x $(( m - d )) 1000 >> $O/drive.txt 2>&1; sleep 0.8
     v=$(views "$P/" | python3 -I $B/viewdump.py --pick $s) || return 1; set -- $1 $v; done
   # the row at rest (a page still loading or sliding in moves it): the same place twice
   local w; for i in $(seq 20); do sleep 0.3; w=$(views "$P/" | python3 -I $B/viewdump.py --pick $s) || return 1; [ "$w" = "$2 $3" ] && break; set -- $1 $w; done

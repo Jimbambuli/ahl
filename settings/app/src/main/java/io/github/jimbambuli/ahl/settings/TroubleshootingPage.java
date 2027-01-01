@@ -62,7 +62,7 @@ final class TroubleshootingPage extends Page {
         LinearLayout column = Ui.column(page);
         PerformancePage.chooser(a, column, pkg, a::reshow);
 
-        Ui.next(Ui.card(column), R.id.check_computer, a.getString(R.string.check_title), a.getString(R.string.check_text),
+        Ui.next(Ui.card(column), R.id.check_computer, a.getString(R.string.check_entry), a.getString(R.string.check_text),
                 v -> a.push(new CheckPage(a)));
 
         Ui.heading(column, R.string.report);
@@ -170,25 +170,6 @@ final class TroubleshootingPage extends Page {
             }
         }
 
-        Ui.heading(column, R.string.trouble_world);
-        LinearLayout w = Ui.card(column);
-        Ui.fact(w, "AHL", a.prop("runtime"));
-        Ui.fact(w, "AOSP", "Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + "), " + Build.ID
-                + ", " + a.getString(R.string.trouble_patch, Build.VERSION.SECURITY_PATCH));
-        TextView hals = Ui.fact(w, a.getString(R.string.trouble_hals), a.getString(R.string.loading));
-        TextView paths = Ui.fact(w, a.getString(R.string.trouble_paths), a.getString(R.string.loading));
-        TextView features = Ui.fact(w, a.getString(R.string.trouble_features), a.getString(R.string.loading));
-        PerformancePage.measure.execute(() -> {
-            String[] all = a.settings.services(a.getPackageName());
-            if (all == null) all = Diagnostics.services();
-            String h = hals(all), p = paths(all), f = features();
-            a.ui.post(() -> {
-                hals.setText(h);
-                paths.setText(p);
-                features.setText(f);
-            });
-        });
-
         Ui.heading(column, R.string.trouble_android);
         LinearLayout an = Ui.card(column);
         // off until «Build number» in Android's About is tapped seven times
@@ -205,6 +186,38 @@ final class TroubleshootingPage extends Page {
                 v -> confirmRestart(false));
         Ui.next(rs, R.id.world_clear_cache, a.getString(R.string.trouble_clear), a.getString(R.string.trouble_clear_text),
                 v -> confirmRestart(true));
+
+        Ui.heading(column, R.string.trouble_world);
+        LinearLayout w = Ui.card(column);
+        Ui.fact(w, a.getString(R.string.about_runtime), a.prop("runtime"));
+        Ui.fact(w, a.getString(R.string.app_name), a.versionName() + " (" + a.getString(R.string.build_commit) + ")");
+        String digitalis = a.prop("digitalis"), bt = a.prop("binary_translation");
+        Ui.fact(w, "Digitalis", bt.equals(a.getString(R.string.unknown)) ? digitalis : digitalis + " (binary_translation " + bt + ")");
+        Ui.fact(w, "ART", a.prop("art"));
+        Ui.fact(w, "AOSP", "Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + "), " + Build.ID
+                + ", " + a.getString(R.string.trouble_patch, Build.VERSION.SECURITY_PATCH));
+        TextView hals = Ui.fact(w, a.getString(R.string.trouble_hals), a.getString(R.string.loading));
+        TextView paths = Ui.fact(w, a.getString(R.string.trouble_paths), a.getString(R.string.loading));
+        TextView features = Ui.fact(w, a.getString(R.string.trouble_features), a.getString(R.string.loading));
+        PerformancePage.measure.execute(() -> {
+            String[] all = a.settings.services(a.getPackageName());
+            if (all == null) all = Diagnostics.services();
+            String h = hals(all), p = paths(all), f = features();
+            a.ui.post(() -> {
+                hals.setText(h);
+                paths.setText(p);
+                features.setText(f);
+            });
+        });
+
+        Ui.heading(column, R.string.self_test);
+        TextView values = Ui.note(Ui.card(column), a.getString(R.string.loading));
+        values.setTypeface(android.graphics.Typeface.MONOSPACE);
+        values.setTextIsSelectable(true);
+        MainActivity.work.execute(() -> {
+            String t = a.selfTest();
+            a.ui.post(() -> values.setText(t.substring(t.indexOf('\n') + 1)));
+        });
         if (pkg != null) startLog();
         return page;
     }

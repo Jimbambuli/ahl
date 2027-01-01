@@ -34,9 +34,9 @@ pub const REFUSED: u8 = b'r';
 /// The network's service (jni/resolv_device.c): a socket's cookie, and the uid that whoever made it named as the one it is for (TrafficStats.setThreadStatsUid).
 pub const SOCKET_OF: u8 = b's';
 
-/// The switch, off for now: each app in a network namespace of its own, its sockets by this program.
+/// Each app in a network namespace of its own, its sockets by this program; `AHL_OWN_NETWORK=0` leaves the apps in the computer's network (to compare).
 pub fn wanted() -> bool {
-    base::env("AHL_OWN_NETWORK").is_some_and(|v| v == "1")
+    base::env("AHL_OWN_NETWORK").is_none_or(|v| v != "0")
 }
 
 pub fn seqpacket() -> Result<OwnedFd> {

@@ -1,0 +1,2 @@
+<!-- resources of a height, as the layouts of many apps have: Android makes an activity again when the window crosses it, either way -->
+<resources><string name="height">h700</string></resources>

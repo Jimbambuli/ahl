@@ -2,9 +2,10 @@
 LINUX_SOURCES="bubblewrap-0.13.1.tar.xz virglrenderer-1.3.0.tar.gz"   # make-ahl linux (components/linux.sh); virglrenderer: the commit of components/venus.sh
 AI_SDK=26.08   # the branch of org.freedesktop.Sdk (Flathub) its programs are built in
 AI_RUNTIME=runtime-$ARCH-20251108
-AI_SOURCES="bubblewrap-0.13.1.tar.xz xdg-dbus-proxy-0.1.9.tar.xz ffmpeg-8.1.4.tar.xz zsync-0.6.3.tar.bz2 pcsc-lite-2.5.5.tar.xz"
+# the programs of others (sdk.sh)
+AI_PROGRAMS="bubblewrap-0.13.1.tar.xz xdg-dbus-proxy-0.1.9.tar.xz ffmpeg-8.1.4.tar.xz zsync-0.6.3.tar.bz2 pcsc-lite-2.5.5.tar.xz"
 # AppImageUpdate's tool and all it is made of (updatetool.sh)
-AI_SOURCES+=" AppImageUpdate-20251018.tar.gz zsync2-20250926.tar.gz curl-8.24.0.tar.xz openssl-3.5.10.tar.gz libgpg-error-1.62.tar.bz2 libassuan-3.0.2.tar.bz2 libgcrypt-1.12.5.tar.bz2 gpgme-2.3.1.tar.bz2 cpr-1.15.1.tar.gz json-3.12.0.tar.xz argagg-0.4.7.tar.gz libappimage-d326d15.tar.gz"
+AI_PROGRAMS+=" AppImageUpdate-20251018.tar.gz zsync2-20250926.tar.gz curl-8.24.0.tar.xz openssl-3.5.10.tar.gz libgpg-error-1.62.tar.bz2 libassuan-3.0.2.tar.bz2 libgcrypt-1.12.5.tar.bz2 gpgme-2.3.1.tar.bz2 cpr-1.15.1.tar.gz json-3.12.0.tar.xz argagg-0.4.7.tar.gz libappimage-d326d15.tar.gz"
 declare -A AI_URL=(
   [virglrenderer-1.3.0.tar.gz]=https://github.com/Jimbambuli/ahl/releases/download/virglrenderer-1.3.0/virglrenderer-1.3.0.tar.gz   # (GitLab's own archive of the tag, kept: it makes them anew, not always with the same bytes)
   [bubblewrap-0.13.1.tar.xz]=https://github.com/containers/bubblewrap/releases/download/v0.13.1/bubblewrap-0.13.1.tar.xz
@@ -49,23 +50,23 @@ declare -A AI_SHA=(
   [argagg-0.4.7.tar.gz]=5e740b904128eb2716750c72f19d33da49d904d34f1734f7e9113e9943cf3f7c
   [libappimage-d326d15.tar.gz]=0ce896192bd0de43f3125faae47159e6d6c8e0d7ff48e3db153f945f37397a13
 )
-# the Rust its programs are built with, the oldest rust/Cargo.toml takes: with musl's target, which the SDK's extension has not (components/linux.sh: linux_static). No part of the AppImage's sources
+# the Rust AHL's programs are built with, the oldest rust/Cargo.toml takes: this machine's compiler with the libraries of ARCH, musl's too, which the SDK's extension
+# has not (components/linux.sh: linux_static). No part of the AppImage's sources
 AI_RUST=
-rust_archive() { AI_RUST+=" $1-1.85.0-$2.tar.xz"; AI_URL[$1-1.85.0-$2.tar.xz]=https://static.rust-lang.org/dist/2025-02-20/$1-1.85.0-$2.tar.xz AI_SHA[$1-1.85.0-$2.tar.xz]=$3; }
-case $ARCH in
-  x86_64)
-    rust_archive rustc x86_64-unknown-linux-gnu 7436f13797475082cd87aa65547449e01659d6a810b4cd5f8aedc48bb9f89dfb
-    rust_archive cargo x86_64-unknown-linux-gnu 0aff33b57b0e0b102d762a2b53042846c1ca346cff4b7bd96b5c03c9e8e51d81
-    rust_archive rust-std x86_64-unknown-linux-gnu 285e105d25ebdf501341238d4c0594ecdda50ec9078f45095f793a736b1f1ac2
-    rust_archive rust-std x86_64-unknown-linux-musl 27cebed8bafcb07c1c61a3dfc548efc3c032720d953375391896b664f8fe06f5;;
-  aarch64)
-    rust_archive rustc aarch64-unknown-linux-gnu e742b768f67303010b002b515f6613c639e69ffcc78cd0857d6fe7989e9880f6
-    rust_archive cargo aarch64-unknown-linux-gnu cdebe48b066d512d664c13441e8fae2d0f67106c2080aa44289d98b24192b8bc
-    rust_archive rust-std aarch64-unknown-linux-gnu 8af1d793f7820e9ad0ee23247a9123542c3ea23f8857a018651c7788af9bc5b7
-    rust_archive rust-std aarch64-unknown-linux-musl 4aa3da29bfa0f807d5cfcde055d7619fe911a52a4459eff75fcd2d90f2279a7c;;
-esac
+rust_archive() { AI_URL[$1-1.85.0-$2.tar.xz]=https://static.rust-lang.org/dist/2025-02-20/$1-1.85.0-$2.tar.xz AI_SHA[$1-1.85.0-$2.tar.xz]=$3; }
+rust_archive rustc x86_64-unknown-linux-gnu 7436f13797475082cd87aa65547449e01659d6a810b4cd5f8aedc48bb9f89dfb
+rust_archive cargo x86_64-unknown-linux-gnu 0aff33b57b0e0b102d762a2b53042846c1ca346cff4b7bd96b5c03c9e8e51d81
+rust_archive rust-std x86_64-unknown-linux-gnu 285e105d25ebdf501341238d4c0594ecdda50ec9078f45095f793a736b1f1ac2
+rust_archive rust-std x86_64-unknown-linux-musl 27cebed8bafcb07c1c61a3dfc548efc3c032720d953375391896b664f8fe06f5
+rust_archive rustc aarch64-unknown-linux-gnu e742b768f67303010b002b515f6613c639e69ffcc78cd0857d6fe7989e9880f6
+rust_archive cargo aarch64-unknown-linux-gnu cdebe48b066d512d664c13441e8fae2d0f67106c2080aa44289d98b24192b8bc
+rust_archive rust-std aarch64-unknown-linux-gnu 8af1d793f7820e9ad0ee23247a9123542c3ea23f8857a018651c7788af9bc5b7
+rust_archive rust-std aarch64-unknown-linux-musl 4aa3da29bfa0f807d5cfcde055d7619fe911a52a4459eff75fcd2d90f2279a7c
+for n in {rustc,cargo,rust-std}-1.85.0-$(uname -m)-unknown-linux-gnu rust-std-1.85.0-$ARCH-unknown-linux-{gnu,musl}; do
+  [[ "$AI_RUST " = *" $n.tar.xz "* ]] || AI_RUST+=" $n.tar.xz"
+done
 # the crates of rust/, with crates.io's checksums as Cargo.lock has them (components/linux.sh: linux_rust)
 AI_CRATES=
 while read -r n v c; do n=$n-$v.crate; AI_CRATES+=" $n"; AI_URL[$n]=https://static.crates.io/crates/${n%-"$v.crate"}/$n AI_SHA[$n]=$c
 done < <(awk -F'"' '/^name = /{n=$2} /^version = /{v=$2} /^checksum = /{print n, v, $2}' $R/rust/Cargo.lock)
-LINUX_SOURCES+=$AI_CRATES AI_SOURCES+=$AI_CRATES
+LINUX_SOURCES+=$AI_CRATES AI_SOURCES=$AI_PROGRAMS$AI_CRATES

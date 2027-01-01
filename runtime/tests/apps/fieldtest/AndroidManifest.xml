@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- softkeyboard.sh: a page with a text field that has the focus at once (Page), over an empty one that has none -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.field"
+    android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
+    <application android:label="Field test">
+        <activity android:name="android.app.Activity" android:exported="true" />
+        <activity android:name=".Page" android:exported="true" />
+    </application>
+</manifest>

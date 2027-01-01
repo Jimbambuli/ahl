@@ -10,6 +10,8 @@
 #   make-ahl build [--only a,b,c]   every component (build --no-smoke; what the store has is reused), then AHL Settings with Gradle.
 #                                   --only: these components (aosp, device, venus, native, broker) and what they need, nothing else
 #   make-ahl package                out/ahl-ARCH.AppImage with its .zsync (appimage/build.sh)
+#   make-ahl programs               the Linux half's programs alone, for any desktop with glibc 2.39 or later: work/programs-ARCH/out (components/programs.sh). Without AOSP
+#                                   and the tree; package does it too
 #   make-ahl pages                  the update site of a release, for both architectures: out/ahl-VERSION-pages.tar (docs/updates.md)
 #   make-ahl sources                the source archives beside a release: out/sources (docs/packaging.md); after build, without uncommitted changes
 #
@@ -35,7 +37,7 @@
 #                                   Never removed: keys/, and org.freedesktop.Sdk in the user's Flatpak installation
 #
 # --arch x86_64|aarch64 with most of them: the architecture of the result (default: this machine's; components/arch.sh). aarch64 is made on an
-# x86_64 machine, beside the other; package then needs qemu-user (binfmt_misc). Each command can be run again: what is there and current is kept.
+# x86_64 machine, beside the other, with clang and lld; the first package needs qemu-user (binfmt_misc) too. Each command can be run again: what is there and current is kept.
 # Everything is written below AHL_BASE (default ~/ahl-build): work/ (AOSP's tree, the store, build directories, logs), tools/, keys/, out/.
 #
 # env: AHL_BASE
@@ -60,6 +62,7 @@ C=$AHL_WORK X=${AHL_AOSP:-$AHL_WORK/aosp17} TL=$AHL_BASE/tools O=$AHL_BASE/out
 . $R/components/arch.sh || exit 2
 . $R/appimage/sources.sh   # AI_SDK, AI_SOURCES, AI_RUNTIME
 T=$C/tree-$ARCH AIW=$C/appimage$([ $ARCH = x86_64 ] || echo -$ARCH)   # the assembled tree, the AppImage's build directory
+PROGRAMS=$C/programs-$ARCH   # components/programs.sh
 SET=${AHL_SETTINGS:-$R/../settings}
 # AOSP's JDK 21 (pinned by aosp/manifest.xml): the broker's javac and d8, Gradle, keytool
 export AHL_JDK=${AHL_JDK:-$X/prebuilts/jdk/jdk21/linux-x86}
@@ -153,7 +156,9 @@ check() {
 check_cross() {
   local n
   for n in lld llvm-strip; do command -v $n > /dev/null || die "missing for $ARCH: $n (Fedora: lld llvm, Debian: lld llvm)"; done
-  grep -qs '^enabled' /proc/sys/fs/binfmt_misc/qemu-$ARCH || say "no qemu-user for $ARCH in binfmt_misc, which make-ahl package needs (Fedora: qemu-user-static, Debian: qemu-user-binfmt)"
+  n=$(. $R/components/linux.sh; linux_cargo); n=${n/%cargo*/rustc${n##*cargo}}
+  [ -d "$($n --print sysroot)/lib/rustlib/$ARCH-unknown-linux-gnu/lib" ] || die "missing for $ARCH: Rust's library for $ARCH-unknown-linux-gnu (Fedora: rust-std-static-$ARCH-unknown-linux-gnu, elsewhere: rustup target add $ARCH-unknown-linux-gnu; AHL_CARGO names the cargo of a Rust that has it)"
+  grep -qs '^enabled' /proc/sys/fs/binfmt_misc/qemu-$ARCH || say "no qemu-user for $ARCH in binfmt_misc, which the first make-ahl package or programs needs for the programs of others, FFmpeg for one (Fedora: qemu-user-static, Debian: qemu-user-binfmt)"
 }
 check_machine() {
   local disk memory   # GB
@@ -357,13 +362,22 @@ update_key() {
 # The AppImage. A release's is signed in itself, for its updates, and with a signature beside it, for people. It finds its updates by ahl-ARCH.AppImage.zsync at the
 # fixed address of the update site (pages), which names the file of that release on GitHub, whatever other releases (the WebView's) or betas there are; without
 # AHL_UPDATE_URL it has no address
+appimage_sources() {   # FILE...
+  local f; mkdir -p $TL/appimage
+  for f in "$@"; do [ -n "${AI_URL[$f]:-}" ] || die "no $f for $ARCH"; fetch "${AI_URL[$f]}" $TL/appimage/$f ${AI_SHA[$f]}; done
+}
+programs_command() {
+  appimage_sources $AI_SOURCES $AI_RUST
+  flatpak info --arch=$ARCH org.freedesktop.Sdk//$AI_SDK > /dev/null 2>&1 || sdk
+  . $R/components/programs.sh; programs $PROGRAMS $TL/appimage; BUILT=": $PROGRAMS/out"
+}
 appimage() {
-  local f n=ahl-$ARCH.AppImage from=$TL/appimage traces=warn
-  mkdir -p $from $O
-  for f in $AI_RUNTIME $AI_SOURCES $AI_RUST; do [ -n "${AI_URL[$f]:-}" ] || die "no AppImage runtime for $ARCH"; fetch "${AI_URL[$f]}" $from/$f ${AI_SHA[$f]}; done
+  local n=ahl-$ARCH.AppImage from=$TL/appimage traces=warn
+  mkdir -p $O
+  appimage_sources $AI_RUNTIME $AI_SOURCES $AI_RUST
   [ -z "${AHL_UPDATE_URL:-}" ] || export AI_UPDATE="zsync|${AHL_UPDATE_URL%/}/$n.zsync" AI_FILE_URL=$RELEASES/$(release_tag)/$n
   [ "${AHL_RELEASE:-}" != 1 ] || traces=stop
-  run_group env AI_ARCH=$ARCH AI_STARTER=$O/ahl-settings.apk AI_SIGN_HOME=${AHL_UPDATE_KEY:+$GH} AI_SIGN_KEY=${AHL_UPDATE_KEY:+$KEY} AI_TRACES=$traces AI_TRACE_PATHS="$AHL_BASE $C $X $R $SET" \
+  run_group env AI_ARCH=$ARCH AI_PROGRAMS_DIR=$PROGRAMS AI_STARTER=$O/ahl-settings.apk AI_SIGN_HOME=${AHL_UPDATE_KEY:+$GH} AI_SIGN_KEY=${AHL_UPDATE_KEY:+$KEY} AI_TRACES=$traces AI_TRACE_PATHS="$AHL_BASE $C $X $R $SET" \
     bash $R/appimage/build.sh $T $AIW $from || die "the AppImage was not built"
   rm -f $O/$n.asc $O/$n.zsync; mv $AIW/$n $O/; [ ! -f $AIW/$n.zsync ] || mv $AIW/$n.zsync $O/
   signature $O/$n || die "the AppImage is not signed"
@@ -613,7 +627,7 @@ clean() {
   [ -x $AHL_BASE/bin/rmtree ] || own_rmtree
   paths=($C/store $C/build $C/log $C/appimage $C/appimage-aarch64 $O $SET/app/build $SET/splitdemo/build $SET/.gradle
     $X/out/soong/.intermediates/vendor/ahl $X/out-arm64/soong/.intermediates/vendor/ahl)
-  for a in x86_64 aarch64; do paths+=($C/tree-$a $C/linux-$a $C/android-$a); done
+  for a in x86_64 aarch64; do paths+=($C/tree-$a $C/linux-$a $C/android-$a $C/programs-$a); done
   [ -z "$level" ] || paths+=($X/out $X/out-arm64 $C/ccache $C/ccache-aosp)
   if [ "$level" = --sources ]; then
     ask=1; paths+=($X $X-patched-projects $X-series-added $X-tree.lock $C/src $C/bin $TL $AHL_BASE/gradle-home $AHL_BASE/chromium)
@@ -646,6 +660,7 @@ case $1 in
   webview) timed webview webview "$2";;
   build) shift; timed build build_all "$@";;
   package) timed package package_command;;
+  programs) timed programs programs_command;;
   pages) timed pages pages;;
   sources) timed sources sources;;
   android) shift; timed android android_command "$@";;
