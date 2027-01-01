@@ -8,11 +8,11 @@ ok() { echo "ok   $1"; }; bad() { echo "FAIL $1"; FAILED=1; sed 's/^/     /' $W/
 passes() { local n=$1; shift; "$@" > $W/out 2>&1 && ok "$n" || bad "$n"; }
 refuses() { local n=$1 w=$2; shift 2; if "$@" > $W/out 2>&1 || ! grep -q -- "$w" $W/out; then bad "$n"; else ok "$n"; fi; }   # NAME ITS-WORDS CMD...
 
-mkdir -p $W/src $SA/app; (cd $R && tar -c make-ahl VERSION components/arch.sh components/webview.sh components/version.sh data tools appimage/sources.sh) | tar -x -C $W/src --one-top-level=runtime
+mkdir -p $W/src $SA/app; (cd $R && tar -c make-ahl VERSION components/arch.sh components/webview.sh components/version.sh data tools build packaging appimage/sources.sh) | tar -x -C $W/src --one-top-level=runtime
 echo x > $SA/app/x; git -C $W/src init -q; git -C $W/src add -A; git -C $W/src commit -qm t; C=$(git -C $W/src rev-parse --short=12 HEAD)
-gpg --batch -q --passphrase '' --quick-generate-key a rsa2048 sign never > /dev/null 2>&1; gpg --armor --export-secret-keys a > $W/a.asc
+gpg --batch -q --passphrase '' --quick-generate-key a rsa2048 sign never > /dev/null 2>&1; mkdir -p -m 700 $W/keys $W/keys/flatpak-repo; gpg --armor --export-secret-keys a > $W/keys/flatpak-repo/ahl-repo-private.asc
 FPR=$(gpg --batch --with-colons --list-keys a 2> /dev/null | awk -F: '$1 == "fpr" {print $10; exit}')
-V=$(cat $R/VERSION); export AHL_BASE=$W/base AHL_UPDATE_KEY=$W/a.asc AHL_UPDATE_URL=https://example.net/ahl AHL_SETTINGS=$SA
+V=$(cat $R/VERSION); export AHL_BASE=$W/base AHL_UPDATE_URL=https://example.net/ahl AHL_SETTINGS=$SA
 mkdir -p $T/broker $T/data $O; echo $V > $T/data/version; echo "ro.ahl.build.runtime=$C" > $T/data/build.prop
 zs() { printf 'zsync: 0.6.2\nFilename: ahl-%s.AppImage\nURL: %s\n\nbinary' $1 "https://github.com/Jimbambuli/ahl/releases/download/$2/ahl-$1.AppImage" > $O/ahl-$1.AppImage.zsync; }
 page_files() { python3 -I - $O/pages <<'PY'
@@ -83,17 +83,36 @@ rm $W/gh/v1; refuses "the workflow: a release that is a draft or gone" "no publi
 rm $W/wf/site/ahl-aarch64.AppImage.zsync; refuses "the workflow: arm64 gone" "missing in the new site: .*aarch64" look ahl
 
 # package: one state, the known keys
-mkdir -p $W/keys $W/base/tools/android-sdk/build-tools/35.0.0; A=$W/base/tools/android-sdk/build-tools/35.0.0/aapt2
+bash $RT/make-ahl keys $W/keys > $W/made 2>&1   # (the rest of them)
+mkdir -p $W/base/tools/android-sdk/build-tools/35.0.0; A=$W/base/tools/android-sdk/build-tools/35.0.0/aapt2
 fake() { printf '#!/bin/bash\ncase "$*" in *badging*) echo "package: name='"'x' versionName='%s'"'";; *resources*) printf "    resource 0x7f130000 string/build_commit\\n      () \\"%s\\"\\n";; esac\n' "$1" "$2" > $A; chmod 755 $A; }
-echo apk > $O/ahl-settings.apk; K="env AHL_RELEASE=1 AHL_RELEASE_PINNED=1 AHL_SIGN_KEYS=$W/keys bash $RT/make-ahl package"
+echo apk > $O/ahl-settings.apk; K="env AHL_RELEASE=1 AHL_RELEASE_PINNED=1 bash $RT/make-ahl package --keys $W/keys"
 fake $V $C; echo $V-dev+1 > $T/data/version; refuses "a release of a development build" "is AHL $V-dev+1" $K; echo $V > $T/data/version
 echo ro.ahl.build.runtime=000000000000 > $T/data/build.prop; refuses "a release of another commit's tree" "built from 000000000000" $K; echo "ro.ahl.build.runtime=$C" > $T/data/build.prop
 fake 0.1 $C; refuses "a release with AHL Settings of another version" "not of the version $V" $K
 fake $V 000000000000; refuses "a release with AHL Settings of another commit" "built from 000000000000" $K
 fake $V $C; echo y >> $SA/app/x; refuses "a release with uncommitted changes" "uncommitted" $K; git -C $W/src checkout -q -- .
 refuses "one state: goes on to the next check" "the WebView in" $K
-sed -n '/^update_key() {/,/^}/p;/^update_key_end() {/,/^}/p;/^die() /p;/^say() /p;/^KNOWN_KEYS=/p' $RT/make-ahl > $W/rk.sh
-key() { ( set -e; R=$RT; . $W/rk.sh; AHL_RELEASE=1; update_key ); }
+sed -n '/^update_key() {/,/^}/p;/^ended() {/,/^}/p;/^ends() /p;/^gnupg_end() /p;/^die() /p;/^say() /p;/^KNOWN_KEYS=/p' $RT/make-ahl > $W/rk.sh
+key() { ( set -e; R=$RT; . $W/rk.sh; AHL_RELEASE=1 AHL_KEYS=$W/keys; update_key ); }
 refuses "a release with an update key that is not named" "${FPR,,} updates" key
 echo "${FPR,,} updates" >> $RT/data/release-keys.txt; passes "... with the one that is" key
+
+# the keys: one directory or file, asked for before anything is built, nothing of them left
+Z="bash $RT/make-ahl repositories"; pass="--keys-password-file $W/pass"; echo secret-of-the-test > $W/pass; memory() { ls -d $XDG_RUNTIME_DIR/ahl-keys* /dev/shm/ahl-keys* 2> /dev/null; }
+passes "the keys are made once, each" eval '[ "$(grep -c ^made: $W/made)" = 12 ] && sha256sum $(find $W/keys -type f) > $W/sums && bash $RT/make-ahl keys $W/keys && sha256sum -c --quiet $W/sums'
+passes "packed in one file, encrypted" eval 'bash $RT/make-ahl keys $W/keys --pack $W/keys.gpg $pass && [ "$(stat -c %a $W/keys.gpg)" = 600 ] && ! grep -aq PRIVATE $W/keys.gpg'
+passes "... and not over another one" eval '! bash $RT/make-ahl keys $W/keys --pack $W/keys.gpg $pass'
+refuses "... used by it: goes on to the next check" "uncommitted changes" ${K%/keys}/keys.gpg $pass
+passes "... and nothing of it is left" eval '[ -z "$(memory)" ]'
+echo other > $W/pass2; refuses "another password" "another password" $Z --keys $W/keys.gpg --keys-password-file $W/pass2
+refuses "no directory" "there is no $W/none" $Z --keys $W/none
+chmod 755 $W/keys; refuses "keys that others may read" "its owner alone" $Z --keys $W/keys; chmod 700 $W/keys
+mv $W/keys/settings/ahl-settings.p12 $W/; refuses "a missing key, before the build" "missing:settings/ahl-settings.p12" bash $RT/make-ahl build --keys $W/keys; mv $W/ahl-settings.p12 $W/keys/settings/
+refuses "signing without keys" "which keys" bash $RT/make-ahl sign
+passes "nothing is left after a refusal either" eval '[ -z "$(memory)" ]'
+# ended while the keys lie in memory
+mkdir -p $W/slow; printf '#!/bin/bash\nls -d %s/ahl-keys*/keys/world /dev/shm/ahl-keys*/keys/world > %s/seen 2> /dev/null\nsleep 20\n' $XDG_RUNTIME_DIR $W > $W/slow/python3; chmod 755 $W/slow/python3
+cut_off() { local p; PATH=$W/slow:$PATH timeout -s INT 6 bash $RT/make-ahl check --keys $W/keys.gpg $pass; sleep 0.3; [ -s $W/seen ] && [ -z "$(memory)" ]; }
+passes "... nor after it was ended" cut_off
 exit $FAILED

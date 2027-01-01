@@ -8,7 +8,7 @@
 #   --keep-going: a smoke part that fails does not end the run; all parts run, at the end the list of the failed ones (exit 1 if any)
 #   --cts: the short CTS selection (tests/cts/README.md, data/cts-modules.txt) against the known failures (data/cts-exceptions.txt)
 #   --make 'TARGET...': only m TARGET... in the AOSP tree, in the builds' queue and environment (tests/cts/cts build)
-# env: AHL_SIGN_KEYS=DIR: the device world signed with the keys in DIR (docs/signing.md); a release (AHL_RELEASE=1) needs it
+# env: AHL_KEYS=DIR: the device world signed with the keys in DIR/world (docs/signing.md)
 #   AHL_PEER_STORE: another build machine's store (rsync source host:dir, AHL_PEER_SSH): a missing component whose key is there is fetched, not built
 #   smoke tests: the parts of tests/smoke/parts/*.part (tools/smoke.sh); a part the product cannot do yet is named with its reason (tests/smoke/new-path-open.txt) and not run
 #   AOSP builds queue first come, first served (tools/buildqueue.sh: position and expected wait are printed); m uses the whole machine (-j nproc)
@@ -44,7 +44,7 @@ export CCACHE_DIR=${CCACHE_DIR:-$C/ccache} CCACHE_BASEDIR=$C
 export PATH=$BASE/bin:$PATH                     # rmtree: removes directories (what is mounted below them unmounted first, then rm --one-file-system)
 . $R/components/arch.sh || exit 2
 mkdir -p $STORE $LOGD $BUILD
-COMPONENTS="aosp device venus ${AHL_SIGN_KEYS:+sign }native broker"
+COMPONENTS="aosp device venus ${AHL_KEYS:+sign }native broker"
 declare -A KEY   # component -> key
 
 main() {
@@ -65,8 +65,8 @@ main() {
 
 # the release's keys (docs/signing.md); without them everything has AOSP's public test keys, for development and CI
 check_sign_keys() {
-  if [ -n "${AHL_SIGN_KEYS:-}" ]; then bash $R/tools/signing-keys.sh check $AHL_SIGN_KEYS || exit 1
-  elif [ "${AHL_RELEASE:-}" = 1 ]; then echo "build: a release (AHL_RELEASE=1) needs its signing keys: AHL_SIGN_KEYS=DIR (docs/signing.md)"; exit 1; fi
+  if [ -n "${AHL_KEYS:-}" ]; then bash $R/tools/signing-keys.sh check $AHL_KEYS || exit 1
+  elif [ "${AHL_RELEASE:-}" = 1 ]; then echo "build: a release without its keys: signed with AOSP's public test keys until make-ahl sign (docs/signing.md)"; fi
 }
 # the desktop side's code (components/linux.sh): this machine's compiler and libraries, or clang against org.freedesktop.Sdk of the other architecture (CROSS: Meson's arguments)
 desktop_compiler() {
@@ -185,7 +185,7 @@ check_tree() {
   # 64-bit code alone, in all that is delivered and in the tests
   python3 -I $R/tools/abis.py $dirs --arch $ARCH "${except[@]}" > $LOGD/abis.txt || { echo "abis     FAILED ($LOGD/abis.txt)"; grep '^RED' $LOGD/abis.txt | head -20; exit 1; }
   [ -n "${KEY[sign]:-}" ] || return 0
-  AHL_AOSP=$X AHL_JDK=$JDK python3 -I $R/tools/signatures.py --certs $AHL_SIGN_KEYS $TREE > $LOGD/signatures.txt || { echo "sign     FAILED ($LOGD/signatures.txt)"; grep '^RED' $LOGD/signatures.txt | head -20; exit 1; }
+  AHL_AOSP=$X AHL_JDK=$JDK python3 -I $R/tools/signatures.py --certs $AHL_KEYS/world $TREE > $LOGD/signatures.txt || { echo "sign     FAILED ($LOGD/signatures.txt)"; grep '^RED' $LOGD/signatures.txt | head -20; exit 1; }
   echo "sign     $(tail -1 $LOGD/signatures.txt) ($LOGD/signatures.txt)"
 }
 

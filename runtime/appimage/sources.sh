@@ -6,7 +6,16 @@ AI_RUNTIME=runtime-$ARCH-20251108
 AI_PROGRAMS="bubblewrap-0.13.1.tar.xz xdg-dbus-proxy-0.1.9.tar.xz ffmpeg-8.1.4.tar.xz zsync-0.6.3.tar.bz2 pcsc-lite-2.5.5.tar.xz"
 # AppImageUpdate's tool and all it is made of (updatetool.sh)
 AI_PROGRAMS+=" AppImageUpdate-20251018.tar.gz zsync2-20250926.tar.gz curl-8.24.0.tar.xz openssl-3.5.10.tar.gz libgpg-error-1.62.tar.bz2 libassuan-3.0.2.tar.bz2 libgcrypt-1.12.5.tar.bz2 gpgme-2.3.1.tar.bz2 cpr-1.15.1.tar.gz json-3.12.0.tar.xz argagg-0.4.7.tar.gz libappimage-d326d15.tar.gz"
+# the headers of every FFmpeg the packages' video codecs are built for, the first version of each major one or nearly (components/linux.sh: linux_codecs); a new major version: one more here
+PACKAGES_FFMPEG="ffmpeg-6.0.1.tar.xz ffmpeg-7.0.3.tar.xz ffmpeg-8.1.4.tar.xz ffmpeg-9.0.3.tar.xz"
+# Alpine, with whose libraries the packages for musl are linked, and its apk, which makes its packages (components/packaged.sh): the branch and its root file system for this machine
+ALPINE=3.24 ALPINE_URL=https://dl-cdn.alpinelinux.org/alpine/v3.24 ALPINE_ROOT=alpine-minirootfs-3.24.4-$(uname -m).tar.gz
 declare -A AI_URL=(
+  [ffmpeg-6.0.1.tar.xz]=https://ffmpeg.org/releases/ffmpeg-6.0.1.tar.xz
+  [ffmpeg-7.0.3.tar.xz]=https://ffmpeg.org/releases/ffmpeg-7.0.3.tar.xz
+  [ffmpeg-9.0.3.tar.xz]=https://ffmpeg.org/releases/ffmpeg-9.0.3.tar.xz
+  [alpine-minirootfs-3.24.4-x86_64.tar.gz]=$ALPINE_URL/releases/x86_64/alpine-minirootfs-3.24.4-x86_64.tar.gz
+  [alpine-minirootfs-3.24.4-aarch64.tar.gz]=$ALPINE_URL/releases/aarch64/alpine-minirootfs-3.24.4-aarch64.tar.gz
   [virglrenderer-1.3.0.tar.gz]=https://github.com/Jimbambuli/ahl/releases/download/virglrenderer-1.3.0/virglrenderer-1.3.0.tar.gz   # (GitLab's own archive of the tag, kept: it makes them anew, not always with the same bytes)
   [bubblewrap-0.13.1.tar.xz]=https://github.com/containers/bubblewrap/releases/download/v0.13.1/bubblewrap-0.13.1.tar.xz
   [xdg-dbus-proxy-0.1.9.tar.xz]=https://github.com/flatpak/xdg-dbus-proxy/releases/download/0.1.9/xdg-dbus-proxy-0.1.9.tar.xz
@@ -29,6 +38,11 @@ declare -A AI_URL=(
   [libappimage-d326d15.tar.gz]=https://github.com/AppImageCommunity/libappimage/archive/d326d15c8a9299d3f135be8282f6545b32805996.tar.gz
 )
 declare -A AI_SHA=(
+  [ffmpeg-6.0.1.tar.xz]=9b16b8731d78e596b4be0d720428ca42df642bb2d78342881ff7f5bc29fc9623
+  [ffmpeg-7.0.3.tar.xz]=bbb18f3cc5c1c34b21cf176c0168c4d9aa97697542a97f60d491a58a814dea65
+  [ffmpeg-9.0.3.tar.xz]=ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da
+  [alpine-minirootfs-3.24.4-x86_64.tar.gz]=cdaa38cb8de3537967ee5b6c9b6cd00cc962da2b018e6eea48696bb274923012
+  [alpine-minirootfs-3.24.4-aarch64.tar.gz]=4b14c18f7e90a063b61462ea1462a5732c154bf6adad594974fe6487cd98a8de
   [virglrenderer-1.3.0.tar.gz]=56170f8caa1bb642a2624b649e3bcca095ec2834814e5c308efc8a85a709e4ce
   [bubblewrap-0.13.1.tar.xz]=0e85c8702248b8dd64144f594147553650cdd0e4c951690345faace79c217c4d
   [xdg-dbus-proxy-0.1.9.tar.xz]=5450dda586ec3bb3ca709d311e845487883faa3b09cf562608d7e84f4311dced

@@ -215,8 +215,31 @@ pub fn codec(w: &World) -> Result<()> {
     let mut vars: Vec<(OsString, OsString)> = std::env::vars_os().filter(|(n, _)| n.to_str().is_some_and(driver_variable)).collect();
     vars.sort();
     vars.iter().for_each(|(n, v)| a.set(n, v));
-    a.add(&[&native.join("bin/ahl_vaapi_codec")]);
+    a.add(&[&codec_program(&native.join("bin"), Path::new("/"))?]);
     exec(None, a, false)
+}
+
+/// The codec process of PROGRAMS for the FFmpeg of the system at ROOT: an AppImage's has its own in it; the packages have one for each major version,
+/// ahl_vaapi_codec-N for libavcodec.so.N, and the newest whose library is there is it.
+fn codec_program(programs: &Path, root: &Path) -> Result<PathBuf> {
+    const NAME: &str = "ahl_vaapi_codec";
+    let one = programs.join(NAME);
+    if one.exists() {
+        return Ok(one);
+    }
+    let names = std::fs::read_dir(programs).about(programs.display())?.filter_map(|f| f.ok()?.file_name().into_string().ok());
+    let mut versions: Vec<u32> = names.filter_map(|n| n.strip_prefix(NAME)?.strip_prefix('-')?.parse().ok()).collect();
+    versions.sort_by(|a, b| b.cmp(a));
+    // where the loader looks: glibc's list of all libraries, musl's directories
+    let list = std::fs::read(root.join("etc/ld.so.cache")).unwrap_or_default();
+    let there = |n: &u32| {
+        let library = format!("libavcodec.so.{n}");
+        list.split(|b| *b == 0).any(|name| name == library.as_bytes()) || ["lib", "usr/lib", "usr/local/lib"].iter().any(|d| root.join(d).join(&library).exists())
+    };
+    match versions.iter().find(|n| there(n)) {
+        Some(n) => Ok(programs.join(format!("{NAME}-{n}"))),
+        None => Err(Failed::new(format!("no FFmpeg that AHL has a codec process for: libavcodec.so of {versions:?}"))),
+    }
 }
 
 fn driver_variable(name: &str) -> bool {
@@ -241,6 +264,27 @@ fn filter(w: &World, name: &str) -> Result<File> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_codec_process_is_that_of_the_systems_ffmpeg() {
+        let root = std::env::temp_dir().join(format!("ahl-codec-{}", std::process::id()));
+        let programs = root.join("bin");
+        std::fs::create_dir_all(root.join("etc")).unwrap();
+        std::fs::create_dir_all(root.join("usr/lib")).unwrap();
+        std::fs::create_dir(&programs).unwrap();
+        for n in ["61", "62", "100", "x"] {
+            std::fs::write(programs.join(format!("ahl_vaapi_codec-{n}")), "").unwrap();
+        }
+        let chosen = || codec_program(&programs, &root).map(|p| p.file_name().unwrap().to_str().unwrap().to_owned());
+        assert!(chosen().unwrap_err().text.ends_with("[100, 62, 61]"));
+        std::fs::write(root.join("etc/ld.so.cache"), "glibc\0libavcodec.so.61\0/usr/lib64/libavcodec.so.61\0libavcodec.so.620\0").unwrap();
+        assert_eq!(chosen().unwrap(), "ahl_vaapi_codec-61");
+        std::fs::write(root.join("usr/lib/libavcodec.so.62"), "").unwrap();
+        assert_eq!(chosen().unwrap(), "ahl_vaapi_codec-62");
+        std::fs::write(programs.join("ahl_vaapi_codec"), "").unwrap();
+        assert_eq!(chosen().unwrap(), "ahl_vaapi_codec");
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn a_server_is_waited_for_while_it_lives() {

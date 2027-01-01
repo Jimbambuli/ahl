@@ -1,7 +1,9 @@
 # What building and running AHL takes of the system, and the package that has it (make-ahl check, make-ahl linux check). Several: with commas; -: not known
 # USE: linux (make-ahl linux alone), aosp (make-ahl setup, build, package), both, codecs (make-ahl linux builds the video codecs' helper with it),
 #      repositories (make-ahl repositories, on the machine that makes a release),
-#      run (AHL runs with it: a package depends on it; the libraries its programs link are not here, the package tools find them),
+#      packages (make-ahl packages),
+#      run (AHL runs with it: a package depends on it),
+#      links (a library its programs link, WHAT: its name; rpm and apk know it by that name, so no package is named there),
 #      wants (a package recommends it: AHL starts without, or another one does it too). Beside these: the kernel's FUSE
 # WHAT: a command, pc:MODULE of pkg-config, py:MODULE of Python, lib:LIBRARY that is loaded by its name alone (Venus' render server); of wants only what it is for
 # a|b: either, the first that the distribution has (Ubuntu 24.04's cargo is too old for rust/, so it has a newer one beside it)
@@ -21,9 +23,28 @@ both    zstd                 zstd                  zstd                      zst
 both    pc:vulkan            libvulkan-dev         vulkan-loader-devel       vulkan-icd-loader,vulkan-headers    vulkan-loader-dev     vulkan-devel
 both    pc:libdrm            libdrm-dev            libdrm-devel              libdrm                              libdrm-dev            libdrm-devel
 both    pc:libcap            libcap-dev            libcap-devel              libcap                              libcap-dev            libcap-devel
+linux   curl                 curl                  curl                      curl                                curl                  curl
 codecs  pc:libva             libva-dev             libva-devel               libva                               libva-dev             libva-devel
 codecs  pc:libavcodec        libavcodec-dev        libavcodec-free-devel     ffmpeg                              ffmpeg-dev            ffmpeg-7-libavcodec-devel
 codecs  pc:libavutil         libavutil-dev         libavutil-free-devel      ffmpeg                              ffmpeg-dev            ffmpeg-7-libavutil-devel
+packages cc                  gcc,libc6-dev         gcc                       gcc                                 -                     gcc
+packages clang               clang                 clang                     clang                               -                     clang
+packages ld.lld              lld                   lld                       lld                                 -                     lld
+packages llvm-strip          llvm                  llvm                      llvm                                -                     llvm
+packages readelf             binutils              binutils                  binutils                            -                     binutils
+packages flatpak             flatpak               flatpak                   flatpak                             -                     flatpak
+packages bwrap               bubblewrap            bubblewrap                bubblewrap                          -                     bubblewrap
+packages rpmbuild            rpm                   rpm-build                 rpm-tools                           -                     rpm-build
+packages curl                curl                  curl                      curl                                -                     curl
+packages git                 git                   git                       git                                 -                     git
+packages meson               meson                 meson                     meson                               -                     meson
+packages ninja               ninja-build           ninja-build               ninja                               -                     ninja
+packages pkg-config          pkgconf               pkgconf-pkg-config        pkgconf                             -                     pkgconf-pkg-config
+packages python3             python3               python3                   python                              -                     python3
+packages py:yaml             python3-yaml          python3-pyyaml            python-yaml                         -                     python3-PyYAML
+packages patch               patch                 patch                     patch                               -                     patch
+packages xz                  xz-utils              xz                        xz                                  -                     xz
+packages zstd                zstd                  zstd                      zstd                                -                     zstd
 aosp    curl                 curl                  curl                      -                                   -                     -
 aosp    git                  git                   git                       -                                   -                     -
 aosp    py:mako              python3-mako          python3-mako              -                                   -                     -
@@ -40,11 +61,21 @@ repositories apt-ftparchive  apt-utils             apt-utils                 -  
 repositories createrepo_c    createrepo-c          createrepo_c              createrepo_c                        -                     -
 repositories rpmsign         rpm                   rpm-sign                  rpm-tools                           -                     -
 repositories repo-add        pacman-package-manager pacman                   pacman                              -                     -
-repositories apk             -                     apk-tools                 -                                   -                     -
 repositories openssl         openssl               openssl                   openssl                             -                     -
+repositories python3         python3               python3                   python                              -                     -
+repositories curl            curl                  curl                      curl                                -                     -
+repositories bwrap           bubblewrap            bubblewrap                bubblewrap                          -                     -
 repositories gpg             gpg                   gnupg2                    gnupg                               -                     -
 run     xdg-dbus-proxy       xdg-dbus-proxy        xdg-dbus-proxy            xdg-dbus-proxy                      xdg-dbus-proxy        xdg-dbus-proxy
 run     lib:libvulkan.so.1   libvulkan1            vulkan-loader             vulkan-icd-loader                   vulkan-loader         libvulkan1
+links   libc.so.6            libc6(>=2.39)         -                         glibc                               -                     -
+links   libm.so.6            libc6(>=2.39)         -                         glibc                               -                     -
+links   libgcc_s.so.1        libgcc-s1             -                         gcc-libs                            -                     -
+links   libcap.so.2          libcap2               -                         libcap                              -                     -
+links   libdrm.so.2          libdrm2(>=2.4.101)    -                         libdrm                              -                     -
+links   libva.so.2           libva2                -                         libva                               -                     -
+links   libavcodec.so        libavcodec60|libavcodec61|libavcodec62|libavcodec63 - ffmpeg                        ffmpeg-libavcodec     -
+links   libavutil.so         libavutil58|libavutil59|libavutil60|libavutil61 - ffmpeg                            ffmpeg-libavutil      -
 wants   vulkan-driver        mesa-vulkan-drivers|vulkan-icd mesa-vulkan-drivers       vulkan-driver                       -                     -
 wants   sound,camera,MIDI    pipewire|pulseaudio   pipewire                  pipewire                            -                     pipewire
 wants   raw-cameras          libturbojpeg0|libturbojpeg turbojpeg             libjpeg-turbo                       libturbojpeg          libturbojpeg0

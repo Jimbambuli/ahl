@@ -14,7 +14,7 @@ when the user says so, and it runs from AHL's next start on. The old file stays 
 
 - It takes a file only with a signature of the key the running one is signed with.
 - AHL refuses a file with an older AHL in it, signed or not.
-- Only an AppImage built with `AHL_UPDATE_KEY` and `AHL_UPDATE_URL` has updates; without the address there is no `.zsync` either. The key: [signing.md](signing.md),
+- Only an AppImage built with `--keys` and `AHL_UPDATE_URL` has updates; without the address there is no `.zsync` either. The key: [signing.md](signing.md),
   "The key of the updates".
 - `AppImageUpdate` on the file does the same.
 

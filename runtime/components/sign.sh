@@ -1,4 +1,4 @@
-# The release's signatures (docs/signing.md): the device world signed again with the keys of $AHL_SIGN_KEYS. A component only of such a build; the AOSP
+# The release's signatures (docs/signing.md): the device world signed again with the keys of $AHL_KEYS/world. A component only of such a build; the AOSP
 # tree and the components it takes stay as they are.
 # AOSP's sign_target_files_apks does it, on a target-files archive of the parts that carry a signature or name the keys; the unpacked APEXes are made
 # again from the signed packages.
@@ -7,12 +7,12 @@ LUNCH=$(source $R/components/aosp.sh; echo $LUNCH)
 SEC=build/make/target/product/security
 keytext() {
   echo "lunch $LUNCH"
-  (cd $AHL_SIGN_KEYS && sha256sum *.x509.pem apex.avbpubkey)   # public parts only
+  (cd $AHL_KEYS/world && sha256sum *.x509.pem apex.avbpubkey)   # public parts only
   hashfiles tools/apex.sh data/device-modules.txt
 }
 build() {
   local K HX=$X/$A_OUT/host/linux-x86 PK=$X/$A_OUT/target/product/$A_PRODUCT/obj/PACKAGING T=$OUT/.tf f n c maps=
-  K=$(readlink -f $AHL_SIGN_KEYS)
+  K=$(readlink -f $AHL_KEYS/world)
   signing_tools
   target_files
   sign_packages

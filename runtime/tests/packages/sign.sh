@@ -14,24 +14,25 @@ add $p > log/add 2>&1; r=$?; chk "the tools it names: $p" "[ $r = 0 ]"; [ $r = 0
 . src/$1/packaging/build.sh
 AHLS="2026.12.30-0001-dev+0a 2026.12.30-0001 2026.12.30-0002-dev+ff 2026.12.30-0002 2026.12.30-0010 2026.12.31-0001 2027.01.02-0001 2027.10.01-0001"
 SYSTEMS="17.2026.12.01 17.2026.12.01.2 17.2026.12.01.10 17.2026.12.05 17.2027.01.05 17.2027.10.01 18.2027.09.05" WEBVIEWS="160.0.8195.60 160.0.8195.60.2 160.0.8195.70 160.0.8195.100 164.0.8300.5" FONTS="17.1 17.2 17.10 18.1"
-rising() {   # NAME CMP DCOL SUFFIX FIRST: CMP A B, is A older; DCOL: the column of data/packages.txt (package_version); FIRST: how it wrote 1.0.0-beta.1
-  local name=$1 cmp=$2 DCOL=$3 end=$4 first=$5 a b bad= n=0 list
+rising() {   # NAME CMP FORMAT SUFFIX FIRST: CMP A B, is A older; FORMAT: deb, rpm, arch, apk (package_version); FIRST: how it wrote 1.0.0-beta.1
+  local name=$1 cmp=$2 format=$3 end=$4 first=$5 a b bad= n=0 list
   for list in "$AHLS" "$SYSTEMS" "$WEBVIEWS" "$FONTS"; do
     a=; [ "$list" != "$AHLS" ] || a=$first$end
-    for b in $list; do b=$(package_version $b)$end; [ -z "$a" ] || { $cmp $a $b && ! $cmp $b $a; } || bad+=" $a,$b"; a=$b n=$((n + 1)); done
+    for b in $list; do b=$(package_version $format $b)$end; [ -z "$a" ] || { $cmp $a $b && ! $cmp $b $a; } || bad+=" $a,$b"; a=$b n=$((n + 1)); done
   done
   chk "$name: each of $n versions is older than the next one$bad" '[ -z "$bad" ]'
 }
 older_deb() { dpkg --compare-versions $1 lt $2; }; older_rpm() { [ "$(rpm --eval "%{lua: print(rpm.vercmp('$1', '$2'))}")" = -1 ]; }; older_arch() { [ "$(vercmp $1 $2)" = -1 ]; }; older_apk() { [ "$(apk version -t $1 $2)" = "<" ]; }
-rising apt older_deb 0 -1 1.0.0~beta.1; rising "dnf, zypper" older_rpm 1 -1 1.0.0~beta.1; rising pacman older_arch 2 -1 1.0.0beta.1; rising apk older_apk 3 -r0 1.0.0_beta1
-chk "one release of a distribution is of the number apt is asked for" 'older_deb 2027.01.02.0001-1 2027.01.02.0001-1.debian13 && older_deb 2027.01.02.0001-1.ubuntu26.04 2027.01.02.0001-2'
+rising apt older_deb deb -1 1.0.0~beta.1; rising "dnf, zypper" older_rpm rpm -1 1.0.0~beta.1; rising pacman older_arch arch -1 1.0.0beta.1; rising apk older_apk apk -r0 1.0.0_beta1
+chk "the packages for one release of Debian or Fedora, as they were, are older than the next version's" 'older_deb 2026.12.31.0003-1.ubuntu26.04 2027.01.02.0001-1 && older_rpm 2026.12.31.0003-1.fc45 2027.01.02.0001-1'
+bash src/$1/make-ahl keys ~/keys > log/keys 2>&1   # (its key of the updates is changed below, the others are not asked for)
 key() { GNUPGHOME=$(mktemp -d); export GNUPGHOME; gpg --batch -q --passphrase '' --quick-generate-key "$1" rsa4096 sign never 2> /dev/null; gpg --armor --export-secret-keys > $1.asc; gpg --with-colons --list-keys | awk -F: '$1 == "fpr" {print tolower($10); exit}'; }
 key ahl-test > log/fpr; key other > log/other; unset GNUPGHOME
 known() { sed -i '/ updates$/d' src/$1/data/release-keys.txt; echo "$2 updates" >> src/$1/data/release-keys.txt; }   # VERSION FINGERPRINT
 # (of no network: the last release's lists and files are named, or lie where make-ahl keeps them)
 repositories() {   # VERSION KEY TO [FROM]
-  mkdir -p released; [ -z "${4:-}" ] || cp signed/$4/site/packages.sha256 log/released-$3
-  AHL_RELEASED_PACKAGES=${4:+$HOME/log/released-$3} AHL_RELEASE=1 AHL_BASE=~/base/$3 AHL_UPDATE_KEY=~/$2.asc AHL_UPDATE_URL=https://jimbambuli.github.io/ahl bash src/$1/make-ahl repositories > log/repositories-$3 2>&1
+  mkdir -p released; cp $2.asc keys/flatpak-repo/ahl-repo-private.asc; [ -z "${4:-}" ] || cp signed/$4/site/packages.sha256 log/released-$3
+  AHL_RELEASED_PACKAGES=${4:+$HOME/log/released-$3} AHL_RELEASE=1 AHL_BASE=~/base/$3 AHL_KEYS=~/keys AHL_UPDATE_URL=https://jimbambuli.github.io/ahl bash src/$1/make-ahl repositories > log/repositories-$3 2>&1
 }
 into() { mkdir -p base/$2/out released; ln -sfn ~/in/packages/$1 base/$2/out/packages; ln -sfn ~/released base/$2/out/released; [ ! -f in/parts-$1.txt ] || cp in/parts-$1.txt base/$2/out/parts-x86_64.txt; }   # PACKAGES TO
 make() {   # VERSION KEY TO PACKAGES [FROM]

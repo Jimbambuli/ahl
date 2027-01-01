@@ -17,7 +17,7 @@ wget https://github.com/Jimbambuli/ahl/releases/download/v2026.12.31-0003/ahl-an
 PREFIX=$HOME/.local runtime/make-ahl install ahl-android-2026.12.31-0003-x86_64.tar.zst
 ```
 
-How to make a package of it: [packaging.md](packaging.md#packages-of-a-distribution).
+The packages of all distributions are one command: [packaging.md](packaging.md#the-packages).
 
 ## Everything, with Android
 
@@ -162,12 +162,12 @@ Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with e
 - `tools/`, `gradle-home/`: Gradle, the Android SDK, Gradle's cache; `work/bin/repo`, `bin/rmtree`
 - `keys/`: AHL Settings' signing key ([signing.md](signing.md), "AHL Settings and its key")
 - `out/`: the results (`sources/`: [packaging.md](packaging.md), "Licences"): `ahl-x86_64.AppImage`, `ahl-settings.apk`; with
-  `AHL_UPDATE_URL` also `ahl-x86_64.AppImage.zsync`, with `AHL_UPDATE_KEY` the signature `ahl-x86_64.AppImage.asc`
+  `AHL_UPDATE_URL` also `ahl-x86_64.AppImage.zsync`, with `--keys` the signature `ahl-x86_64.AppImage.asc`
 
 Environment: `AHL_BASE`; `AHL_BUILD_VARIANT` (Android's build type: `user`, as devices ship, or `userdebug` for work on
 Android itself; default user); `AHL_SYNC_JOBS` (parallel downloads of repo sync, default 4);
 `AHL_ACCEPT_ANDROID_SDK_LICENSES=1` (accept the Android SDK's licenses without a question, e.g. in a
-script); the key variables below. AOSP's build runs one job per CPU, but no more than the free memory bears (about 3 GB a job and 10 GB for ninja; `AHL_KEEP_GB` leaves more to the rest of the machine).
+script). AOSP's build runs one job per CPU, but no more than the free memory bears (about 3 GB a job and 10 GB for ninja; `AHL_KEEP_GB` leaves more to the rest of the machine).
 
 ## Cleaning up
 

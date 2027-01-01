@@ -1,9 +1,0 @@
-Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: AHL
-Source: https://github.com/Jimbambuli/ahl
-Comment: The licences of all parts of AHL are in
- /usr/share/licenses/io.github.Jimbambuli.AHL.
-
-Files: *
-Copyright: the authors named there
-License: @LICENSE@

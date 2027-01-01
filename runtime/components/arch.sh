@@ -20,5 +20,28 @@ arch_names() {
   A_PRODUCT=ahl_$A_ISA
 }
 # the C compiler for an ARCH that is not this machine's, against SYSROOT, a directory with usr/ and lib of org.freedesktop.Sdk (cross/ARCH.ini has the same for Meson)
-cross_cc() { echo "clang --target=$ARCH-unknown-linux-gnu --sysroot=$1 -fuse-ld=lld"; }   # SYSROOT
+cross_cc() { local libc=${2:-gnu} who=unknown; [ $libc != musl ] || who=alpine; echo "clang --target=$ARCH-$who-linux-$libc --sysroot=$1 -fuse-ld=lld"; }   # SYSROOT [gnu|musl]
+# the same for Meson: a cross file
+cross_meson() {   # SYSROOT LIBC
+  local cc; cc=$(cross_cc "$@"); cc=${cc% *}
+  cat <<EOS
+[binaries]
+c = ['${cc// /\', \'}']
+c_ld = 'lld'
+pkg-config = 'pkg-config'
+strip = 'llvm-strip'
+[properties]
+sys_root = '$1'
+pkg_config_libdir = ['$1/usr/lib/$ARCH-linux-gnu/pkgconfig', '$1/usr/lib/pkgconfig', '$1/usr/share/pkgconfig']
+[built-in options]
+b_pie = true
+c_args = ['-O2', '-D_FORTIFY_SOURCE=2', '-fstack-protector-strong', '-Wno-incompatible-pointer-types-discards-qualifiers']
+c_link_args = ['-Wl,-z,relro,-z,now']
+[host_machine]
+system = 'linux'
+cpu_family = '$ARCH'
+cpu = '$ARCH'
+endian = 'little'
+EOS
+}
 arch_names

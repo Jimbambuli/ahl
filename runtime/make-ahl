@@ -24,10 +24,15 @@
 #   make-ahl install ARCHIVE        of core: all of AHL below DESTDIR/PREFIX (default /usr/local), the other parts' archives lie beside it; APPARMOR=1: with a profile, for Ubuntu.
 #                                   Of another part: that one alone
 #   make-ahl install linux          the Linux half alone
-#   make-ahl packages ARCHIVE...    this distribution's packages of these parts in out/packages, with core's also ahl-linux and ahl (packaging/)
-#   make-ahl packages check         what this distribution lacks for them
-#   make-ahl repositories           of a release: the package sources of apt, dnf, zypper, pacman and apk for the packages of every distribution in out/packages and the released ones of
-#                                   the parts that have not changed, signed with AHL_UPDATE_KEY (packaging/repositories.sh); pages takes them with it. check: what this machine lacks for it
+#   make-ahl packages [ARCHIVE...]  the packages of all distributions in out/packages: deb, rpm, Arch's and Alpine's, of these parts (default: those in out/), with core's also ahl-linux and ahl. On any
+#                                   machine, without root (packaging/build.sh)
+#   make-ahl packages check         what this machine lacks for them
+#   make-ahl repositories           of a release: the package sources of apt, dnf, zypper, pacman and apk for the packages in out/packages and the released ones of the parts that have
+#                                   not changed, signed (packaging/repositories.sh); pages takes them with it. check: what this machine lacks for it
+#
+# Signing (docs/signing.md): --keys DIR, or a file that keys --pack made, with build, package, android, sign, repositories, check; AHL_KEYS in the environment is the same. --keys-password-file FILE: the file's
+#   make-ahl keys DIR [--pack FILE] makes the keys that DIR lacks, never over one; --pack: DIR as one file with a password
+#   make-ahl sign --keys DIR        what was built and packed without keys, signed and packed again: nothing is compiled
 #
 #   make-ahl quirks                 the workarounds for faults of others (quirks/README.md): what each affects, and what has the fix
 #
@@ -43,17 +48,16 @@
 # env: AHL_BASE
 #   AHL_SETTINGS (AHL Settings' folder, default: settings beside this one), AHL_SYNC_JOBS (repo sync -j, default 4),
 #   AHL_ACCEPT_ANDROID_SDK_LICENSES=1 (the Android SDK's licenses without a question)
-#   AHL_SETTINGS_KEYSTORE, AHL_SETTINGS_KEY_ALIAS, AHL_SETTINGS_KEY_PASSWORD_FILE (a key for AHL Settings instead of the one setup makes)
 #   AHL_WEBVIEW_DIR (Chromium's tree, default AHL_BASE/chromium; elsewhere clean does not touch it) and components/webview/build.sh's others
-#   AHL_RELEASE=1: a release, of the version in VERSION as it is (else VERSION-dev+COMMIT); it needs (docs/signing.md)
-#     AHL_SIGN_KEYS=DIR (the world's keys), AHL_UPDATE_KEY=FILE (the private OpenPGP key of the AppImage), AHL_UPDATE_URL (the update site), and
+#   AHL_RELEASE=1: a release, of the version in VERSION as it is (else VERSION-dev+COMMIT); what is signed as one needs AHL_UPDATE_URL (the update site) and
 #     the newest security fixes and WebView (tools/security.py current); AHL_RELEASE_PINNED=1: an old release once more, not asked
 #   AHL_RELEASED_PACKAGES=FILE (repositories: the last release's packages.sha256; default: the one at AHL_UPDATE_URL)
 #   AHL_RELEASED_PARTS=FILE (android: the last release's parts-ARCH.txt; default: in a release the one at AHL_UPDATE_URL, else none)
 #   AHL_TAG (the release's tag on GitHub, default vVERSION); build's own (AHL_STORE, AHL_SLOTS, ...) as in build
 set -eo pipefail
 ARCH=$(uname -m) WORDS=()
-while [ $# -gt 0 ]; do case $1 in --arch) ARCH=${2:?--arch x86_64 or aarch64}; shift;; *) WORDS+=("$1");; esac; shift; done
+while [ $# -gt 0 ]; do case $1 in --arch) ARCH=${2:?--arch x86_64 or aarch64}; shift;; --keys) AHL_KEYS=${2:?--keys DIR or FILE}; shift;;
+  --keys-password-file) KEYS_PASSWORD=${2:?--keys-password-file FILE}; shift;; *) WORDS+=("$1");; esac; shift; done
 set -- "${WORDS[@]}"
 R=$(cd "$(dirname "$0")" && pwd -P)
 export AHL_BASE=${AHL_BASE:-$HOME/ahl-build}
@@ -88,14 +92,14 @@ no_changes() { [ -z "$(git -C $1 status --porcelain -- . 2>&1)" ]; }
 # venus_source: the variables of components/venus.sh that name virglrenderer's source (VR ...)
 venus_source() { (source $R/components/venus.sh; declare -p VR VR_URL VR_TAG VR_COMMIT); }
 # signature FILE: beside it as FILE.asc, with the key of the updates if there is one (update_key)
-signature() { [ -z "${AHL_UPDATE_KEY:-}" ] || gpg --homedir $GH --batch --yes --armor --detach-sign -u $KEY -o $1.asc $1; }
+signature() { [ -z "${AHL_KEYS:-}" ] || gpg --homedir $GH --batch --yes --armor --detach-sign -u $KEY -o $1.asc $1; }
 say() { echo "make-ahl: $*"; }
 die() { echo "make-ahl: $*" >&2; exit 1; }
 # fetch URL FILE SHA256: downloaded once, checked
 fetch() {
   [ -f "$2" ] && echo "$3  $2" | sha256sum -c > /dev/null 2>&1 && return 0
   command -v curl > /dev/null || die "curl is missing to download $1; or put the file at $2"
-  say "download $1"; curl -sSfL --retry 3 -o "$2.part" "$1" || die "download failed: $1"
+  say "download $1"; curl -sSfL --retry 8 --retry-all-errors -o "$2.part" "$1" || die "download failed: $1"
   [[ $1 == *format=TEXT ]] && { base64 -d < "$2.part" > "$2.dec" && mv "$2.dec" "$2.part"; }
   echo "$3  $2.part" | sha256sum -c > /dev/null 2>&1 || die "checksum of $1 is not $3"
   mv "$2.part" "$2"
@@ -201,9 +205,12 @@ virgl_source() {
   [ -d $VR/.git ] || { mkdir -p ${VR%/*}; git clone -q --depth 1 --branch $VR_TAG $VR_URL $VR || die "clone of $VR_URL failed"; }
   [ "$(git -C $VR rev-parse $VR_TAG^{commit})" = $VR_COMMIT ] || die "$VR: tag $VR_TAG is not $VR_COMMIT"
 }
-sdk() {
+sdk_flathub() {   # NAME...
   flatpak --user remote-add --if-not-exists flathub $FLATHUB
-  flatpak --user install -y --noninteractive --arch=$ARCH flathub org.freedesktop.Platform//$AI_SDK org.freedesktop.Sdk//$AI_SDK
+  flatpak --user install -y --noninteractive --no-related --arch=$ARCH flathub ${@/%///$AI_SDK}
+}
+sdk() {
+  sdk_flathub org.freedesktop.Platform org.freedesktop.Sdk
   [ $ARCH = $(uname -m) ] || bash $R/tools/sysroot-$ARCH.sh $AI_SDK   # the libraries the build links with (build: SYSROOT)
 }
 gradle_tool() {
@@ -226,7 +233,6 @@ android_sdk() {
 }
 # AHL Settings' key: a PKCS12 key store of this machine, made once; the password in a file beside it (user only)
 settings_key() {
-  [ -n "${AHL_SETTINGS_KEYSTORE:-}" ] && return 0
   local K=$AHL_BASE/keys
   [ -f $K/ahl-settings.p12 ] && return 0
   mkdir -p $K; chmod 700 $K
@@ -236,9 +242,42 @@ settings_key() {
   say "AHL Settings' key: $K/ahl-settings.p12 (keep it: an update signed with another key is a new certificate, docs/signing.md)"
 }
 settings_key_env() {
-  export AHL_SETTINGS_KEYSTORE=${AHL_SETTINGS_KEYSTORE:-$AHL_BASE/keys/ahl-settings.p12}
-  export AHL_SETTINGS_KEY_ALIAS=${AHL_SETTINGS_KEY_ALIAS:-ahl-settings}
-  export AHL_SETTINGS_KEY_PASSWORD_FILE=${AHL_SETTINGS_KEY_PASSWORD_FILE:-$AHL_BASE/keys/ahl-settings.pass}
+  local K=$AHL_BASE/keys; [ -z "${AHL_KEYS:-}" ] || K=$AHL_KEYS/settings
+  export AHL_SETTINGS_KEYSTORE=$K/ahl-settings.p12 AHL_SETTINGS_KEY_ALIAS=ahl-settings AHL_SETTINGS_KEY_PASSWORD_FILE=$K/ahl-settings.pass
+}
+
+# --- the signing keys: one directory (docs/signing.md), or that packed in one file with a password
+# keys_open: AHL_KEYS is the directory, and complete; a packed one is unpacked into memory, and gone with this command
+keys_open() {
+  [ -n "${AHL_KEYS:-}" ] || return 0
+  [ -e "$AHL_KEYS" ] || die "--keys: there is no $AHL_KEYS"
+  [ -d "$AHL_KEYS" ] || keys_unpack
+  AHL_KEYS=$(readlink -f "$AHL_KEYS"); export AHL_KEYS
+  bash $R/tools/signing-keys.sh check $AHL_KEYS || exit 1
+}
+keys_unpack() {
+  local d memory= file=$AHL_KEYS
+  for d in ${XDG_RUNTIME_DIR:-} /dev/shm; do [ "$(stat -f -c %T $d 2> /dev/null)" != tmpfs ] || [ ! -w $d ] || { memory=$d; break; }; done
+  [ -n "$memory" ] || die "--keys: no place in memory (XDG_RUNTIME_DIR or /dev/shm as tmpfs) to unpack $file to; not onto a disk"
+  ends; KEYS_OPEN=$(mktemp -d -p $memory ahl-keys.XXXXXX); mkdir -m 700 $KEYS_OPEN/keys $KEYS_OPEN/gnupg
+  keys_gpg $KEYS_OPEN/gnupg -d "$file" | tar -x -C $KEYS_OPEN/keys || die "--keys: $file is not opened (another password?)"
+  gnupg_end $KEYS_OPEN/gnupg
+  AHL_KEYS=$KEYS_OPEN/keys
+}
+# keys_gpg HOME ARGUMENT...: gpg with the password of --keys-password-file, or asked for at the terminal
+keys_gpg() {
+  local how=(); home=$1; shift
+  if [ -n "${KEYS_PASSWORD:-}" ]; then how=(--batch --passphrase-file "$KEYS_PASSWORD"); [ -r "$KEYS_PASSWORD" ] || die "no password file $KEYS_PASSWORD"
+  elif ! { : < /dev/tty; } 2> /dev/null; then die "--keys: the password is asked for at a terminal, and there is none: --keys-password-file FILE"; fi
+  gpg --homedir $home -q --no-symkey-cache --pinentry-mode loopback "${how[@]}" "$@"
+}
+# keys DIR [--pack FILE]: DIR with what is missing made, and never written over; packed: one file with a password, for a backup or --keys
+keys_command() {
+  local dir=${1:?make-ahl keys DIR [--pack FILE]} file=${3:-} h
+  if [ "${2:-}" != --pack ]; then bash $R/tools/signing-keys.sh create "$dir"; return; fi
+  [ -d "$dir" ] && [ -n "$file" ] && [ ! -e "$file" ] || die "keys DIR --pack FILE: a directory of keys, and a file that is not there yet"
+  h=$(mktemp -d); (umask 077; tar -c -C "$dir" . | keys_gpg $h --symmetric --cipher-algo AES256 -o "$file") || { gnupg_end $h; die "not packed"; }
+  gnupg_end $h; say "keys: $file"
 }
 
 # --- webview: the user's own build of it, noted for components/webview.sh with the checksum pack wrote
@@ -323,14 +362,13 @@ release_newest() {
   python3 -I $R/tools/security.py current >&2 || die "not a release: raise the versions named above, commit, test and build again (an old release once more: AHL_RELEASE_PINNED=1)"
 }
 release_signatures() {
-  AHL_AOSP=$X python3 -I $R/tools/signatures.py --certs $AHL_SIGN_KEYS --known $KNOWN_KEYS $T $O/ahl-settings.apk > $O/signatures.txt && return
+  AHL_AOSP=$X python3 -I $R/tools/signatures.py --certs $AHL_KEYS/world --known $KNOWN_KEYS $T $O/ahl-settings.apk > $O/signatures.txt && return
   grep '^RED' $O/signatures.txt >&2 || :; die "signatures: not a release ($O/signatures.txt)"
 }
 # a release is signed with its own keys, of one state, and has the newest fixes: nothing with a test key into it
 release_ready() {
   [ "${AHL_RELEASE:-}" = 1 ] || return 0
-  [ -n "${AHL_SIGN_KEYS:-}" ] || die "a release needs its signing keys: AHL_SIGN_KEYS=DIR (docs/signing.md)"
-  [ -n "${AHL_UPDATE_KEY:-}" ] || die "a release is signed: AHL_UPDATE_KEY=FILE (docs/signing.md)"
+  if [ -z "${AHL_KEYS:-}" ]; then release_state; say "NOT SIGNED, for no installation but your own: make-ahl sign --keys signs it (docs/signing.md)"; return; fi
   [ -n "${AHL_UPDATE_URL:-}" ] || die "a release finds its updates: AHL_UPDATE_URL (docs/signing.md)"
   release_state; release_newest; release_webview; release_signatures
   say "the quirks in this release; is one fixed wherever AHL runs? (docs/packaging.md)"; quirks
@@ -340,23 +378,26 @@ quirks() { (. $R/components/quirks.sh; quirk_check && quirk_list) || exit 1; }
 deliverable() {
   [ -f $O/ahl-settings.apk ] && [ -d $T/broker ] || die "make-ahl build first"
   release_ready
-  [ -z "${AHL_UPDATE_KEY:-}" ] || update_key
+  [ -z "${AHL_KEYS:-}" ] || update_key
 }
 # in a process group of its own, waited for: a signal is answered at once, not after the command
 run_group() { set -m; "$@" & RG=$!; set +m; wait $RG; }
-update_key_end() {
+ended() {
   trap '' INT TERM HUP
   [ -z "${RG:-}" ] || { kill -TERM -- -$RG; wait $RG; } 2> /dev/null || true
-  gpgconf --homedir $GH --kill all || true; gpgconf --homedir $GH --remove-socketdir 2> /dev/null || true; rm -rf $GH
+  [ -z "${GH:-}" ] || gnupg_end $GH
+  [ -z "${KEYS_OPEN:-}" ] || rm -rf --one-file-system $KEYS_OPEN
 }
+gnupg_end() { gpgconf --homedir $1 --kill all || true; gpgconf --homedir $1 --remove-socketdir 2> /dev/null || true; rm -rf $1; }
+ends() { trap ended EXIT; trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP; }
 # the key AppImages are signed with, in a GnuPG home of its own, which ends with this script
 update_key() {
-  [ -f "$AHL_UPDATE_KEY" ] || die "no key file AHL_UPDATE_KEY=$AHL_UPDATE_KEY"
-  GH=$(mktemp -d); trap update_key_end EXIT; trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
-  gpg --homedir $GH --batch -q --import "$AHL_UPDATE_KEY" || die "AHL_UPDATE_KEY: gpg does not import it"
+  local file=$AHL_KEYS/flatpak-repo/ahl-repo-private.asc
+  ends; GH=$(mktemp -d)
+  gpg --homedir $GH --batch -q --import "$file" || die "$file: gpg does not import it"
   KEY=$(gpg --homedir $GH --batch --with-colons --list-secret-keys | awk -F: '$1 == "fpr" && !n++ {print $10}')
-  [ -n "$KEY" ] || die "AHL_UPDATE_KEY has no private key"
-  [ "${AHL_RELEASE:-}" != 1 ] || grep -qixE "$KEY +updates" $KNOWN_KEYS || die "not a release: AHL_UPDATE_KEY is not the key named in $KNOWN_KEYS, installations would refuse the update; it is: ${KEY,,} updates"
+  [ -n "$KEY" ] || die "$file has no private key"
+  [ "${AHL_RELEASE:-}" != 1 ] || grep -qixE "$KEY +updates" $KNOWN_KEYS || die "not a release: $file is not the key named in $KNOWN_KEYS, installations would refuse the update; it is: ${KEY,,} updates"
 }
 
 # The AppImage. A release's is signed in itself, for its updates, and with a signature beside it, for people. It finds its updates by ahl-ARCH.AppImage.zsync at the
@@ -371,13 +412,19 @@ programs_command() {
   flatpak info --arch=$ARCH org.freedesktop.Sdk//$AI_SDK > /dev/null 2>&1 || sdk
   . $R/components/programs.sh; programs $PROGRAMS $TL/appimage; BUILT=": $PROGRAMS/out"
 }
+# the Linux half of the packages
+packaged_command() {
+  appimage_sources $LINUX_SOURCES $AI_RUST $PACKAGES_FFMPEG $ALPINE_ROOT
+  flatpak info --arch=$ARCH org.freedesktop.Sdk//$AI_SDK > /dev/null 2>&1 || sdk_flathub org.freedesktop.Sdk
+  . $R/components/programs.sh; programs_packaged $PROGRAMS $TL/appimage
+}
 appimage() {
   local n=ahl-$ARCH.AppImage from=$TL/appimage traces=warn
   mkdir -p $O
   appimage_sources $AI_RUNTIME $AI_SOURCES $AI_RUST
   [ -z "${AHL_UPDATE_URL:-}" ] || export AI_UPDATE="zsync|${AHL_UPDATE_URL%/}/$n.zsync" AI_FILE_URL=$RELEASES/$(release_tag)/$n
   [ "${AHL_RELEASE:-}" != 1 ] || traces=stop
-  run_group env AI_ARCH=$ARCH AI_PROGRAMS_DIR=$PROGRAMS AI_STARTER=$O/ahl-settings.apk AI_SIGN_HOME=${AHL_UPDATE_KEY:+$GH} AI_SIGN_KEY=${AHL_UPDATE_KEY:+$KEY} AI_TRACES=$traces AI_TRACE_PATHS="$AHL_BASE $C $X $R $SET" \
+  run_group env AI_ARCH=$ARCH AI_PROGRAMS_DIR=$PROGRAMS AI_STARTER=$O/ahl-settings.apk AI_SIGN_HOME=${AHL_KEYS:+$GH} AI_SIGN_KEY=${AHL_KEYS:+$KEY} AI_TRACES=$traces AI_TRACE_PATHS="$AHL_BASE $C $X $R $SET" \
     bash $R/appimage/build.sh $T $AIW $from || die "the AppImage was not built"
   rm -f $O/$n.asc $O/$n.zsync; mv $AIW/$n $O/; [ ! -f $AIW/$n.zsync ] || mv $AIW/$n.zsync $O/
   signature $O/$n || die "the AppImage is not signed"
@@ -528,9 +575,10 @@ linux() {
     linux_venus $LX/venus $LX/out/venus $LS/virglrenderer-*.tar.* ) > $LX/log 2>&1
   status=$?; set -e
   [ $status = 0 ] || { grep -E "error|ERROR|FAILED" $LX/log >&2 || tail -20 $LX/log >&2; die "linux: the build failed ($LX/log)"; }
-  echo "linux $(ahl_version) $(cd $LX/out && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-16)" > $LX/out/components.txt
+  linux_components $LX/out
   BUILT=": $LX/out"
 }
+linux_components() { echo "linux $(ahl_version) $(cd $1 && find . -type f ! -name components.txt | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-16)" > $1/components.txt; }   # DIR: which Linux half it is
 # install_ahl ARCHIVE|linux: below DESTDIR/PREFIX. Where AHL is and who updates it is said in one place, PREFIX/bin/ahl
 install_ahl() {
   local archive=$1 prefix=${PREFIX:-/usr/local} to t core=$(part_name core)
@@ -642,9 +690,24 @@ BUILT=
 timed() { local n=$1 t=$(date +%s); shift; "$@"; say "$n done in $(( $(date +%s) - t )) s$BUILT"; }
 package_command() { deliverable; appimage; BUILT=": $O/ahl-$ARCH.AppImage"; }
 android_command() { deliverable; BUILT=:; android "$@"; }
+# sign: what is built and lies in out/ once more, with the keys: the world, AHL Settings, then the AppImage, the archives and packages. Nothing is compiled, so the keys need not be where AHL is built by others
+sign_command() {
+  local missing had=() a
+  [ -n "${AHL_KEYS:-}" ] || die "sign: which keys? --keys DIR or FILE (docs/signing.md)"
+  missing=$(bash $R/build --arch $ARCH --no-smoke --keys | awk '$3 == "missing" && $1 != "sign" {print $1}')
+  [ -z "$missing" ] || die "sign: not built yet: $missing: make-ahl build, as it was without the keys"
+  [ ! -f $O/ahl-$ARCH.AppImage ] || had+=(package)
+  ! compgen -G "$O/ahl-*-$ARCH.tar.zst" > /dev/null || had+=(android)
+  ! ls $O/packages 2> /dev/null | grep -qE "[-_.]($ARCH|$([ $ARCH = x86_64 ] && echo amd64 || echo arm64))\." || had+=(packages)
+  build_all; deliverable
+  for a in "${had[@]}"; do
+    case $a in package) appimage;; android) android;; packages) packages_command;; esac
+  done
+  BUILT=": $T, AHL Settings${had:+, ${had[*]}}"
+}
 packages_command() {
-  all_there both linux codecs || exit 1
-  [ "${1:-}" != check ] || { say "packages: the libraries to build them are here"; exit; }
+  all_there packages || exit 1
+  [ "${1:-}" != check ] || { say "packages: what makes them is here"; exit; }
   . $R/packaging/build.sh; packages "$@"; BUILT=": $O/packages"
 }
 repositories_command() {
@@ -654,6 +717,7 @@ repositories_command() {
 }
 usage() { sed -n '2,/^set -eo/p' $0 | sed '$d; s/^# \{0,1\}//'; exit 2; }
 
+case ${1:-} in check|build|sign|package|android|repositories) keys_open;; esac
 case $1 in
   check) check;;
   setup) timed setup setup;;
@@ -663,7 +727,9 @@ case $1 in
   programs) timed programs programs_command;;
   pages) timed pages pages;;
   sources) timed sources sources;;
+  sign) timed sign sign_command;;
   android) shift; timed android android_command "$@";;
+  keys) shift; keys_command "$@";;
   linux) timed linux linux_command "${2:-}";;
   install) install_ahl "${2:-}"; say "installed: ${DESTDIR:-}${PREFIX:-/usr/local}/lib/ahl";;
   packages) shift; timed packages packages_command "$@"; ls -l $O/packages;;

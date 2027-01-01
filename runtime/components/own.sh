@@ -4,23 +4,12 @@ set -e
 APP=$1 ARCH=$2 SYSROOT=${3:-} R=$APP/ahl L=$APP/licenses
 
 main() {
-  rust
+  . $R/components/linux.sh
+  linux_compiler $APP/rust $APP/rust-archives/*.tar.xz
   [ -z "$SYSROOT" ] || other_architecture
   programs
 }
 
-# APP/rust: the compiler of rust-lang.org's archives (sources.sh: AI_RUST)
-rust() {
-  local t d x=$APP/rust/x all; all=$(ls $APP/rust-archives)
-  [ "$(cat $APP/rust/done 2> /dev/null)" != "$all" ] || return 0
-  rm -rf --one-file-system $APP/rust; mkdir -p $APP/rust
-  for t in $APP/rust-archives/*.tar.xz; do
-    mkdir $x; tar -xf $t -C $x --strip-components=1
-    for d in $(cat $x/components); do cp -r $x/$d/. $APP/rust/; done
-    rm -r $x
-  done
-  echo "$all" > $APP/rust/done
-}
 # the same paths in the programs as from within the SDK, where APP is /app
 other_architecture() {
   . $R/components/arch.sh
@@ -32,7 +21,6 @@ programs() {
   rm -rf --one-file-system $APP/own $L; mkdir -p $L
   # (no settings of this user's cargo)
   ( export PKG_CONFIG_PATH=$SYSROOT/app/ff/lib/pkgconfig CARGO_HOME=$APP/cargo LINUX_JOBS=$(nproc) AHL_CARGO=$APP/rust/bin/cargo
-    . $R/components/linux.sh
     AHL_FFMPEG=static linux_rust $APP/src/b-rust $APP/own $APP/crates $TARGET
     linux_static $APP/src/b-rust $APP/own $ARCH )
   cp -r $APP/own/licenses/. $L/; install -Dm644 $APP/musl-COPYRIGHT $L/musl/COPYRIGHT

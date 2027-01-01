@@ -32,7 +32,7 @@ DESTDIR=$pkg PREFIX=/usr runtime/make-ahl install ahl-core-VERSION-ARCH.tar.zst 
 | Package | What is in it | Its version | Packed |
 |---|---|---|---|
 | `ahl` | no files: it brings all the others | AHL's | |
-| `ahl-linux` | the Linux half, another one for each release of a distribution | AHL's | 3 to 5 MB |
+| `ahl-linux` | the Linux half | AHL's | 3 MB (Alpine 6) |
 | `ahl-core` | AHL's own part of the Android side: the broker, AHL Settings, the vendor partition, our apps and libraries | AHL's | 17 MB |
 | `ahl-system` | the system the apps run on, AOSP with our patches | Android's version and its security patch level, `17.2027.01.05`; the same level once more: `17.2027.01.05.2` | 340 MB |
 | `ahl-webview` | the WebView | Chromium's, `160.0.8195.60`; our second build of it: `160.0.8195.60.2` | 78 MB |
@@ -60,28 +60,40 @@ DESTDIR=$pkg PREFIX=/usr runtime/make-ahl install ahl-core-VERSION-ARCH.tar.zst 
 - An update while AHL runs replaces the files below it, also that of a part alone. AHL sees it once the package manager is done: with no app open it starts anew by itself; else
   the open apps go on, and the next start asks to restart AHL (its open apps are closed). In a terminal: `ahl stop`.
 
-The recipes for Debian and Ubuntu, Fedora and openSUSE, Alpine and Arch are in `packaging/`, those of the parts in `packaging/part/`. On the distribution itself, with its packaging tools (`build-essential debhelper dh-apparmor`,
-`rpm-build` (Fedora, openSUSE), `alpine-sdk`, `base-devel`), in some minutes and without the network once the archives of `LINUX_SOURCES` are there:
+### The packages
+
+One command on any of Debian, Ubuntu, Fedora, openSUSE or Arch makes those of all formats, without root and without a virtual machine. It takes the archives of a release, or those `make-ahl android` left in `out/`:
 
 ```
-runtime/make-ahl packages check                                   # what is missing
-runtime/make-ahl packages ahl-core-VERSION-ARCH.tar.zst           # out/packages: ahl, ahl-linux and ahl-core
-runtime/make-ahl packages ahl-system-*.tar.zst ahl-webview-*.tar.zst ahl-fonts-*.tar.zst   # those of the parts that are new
+runtime/make-ahl packages check                     # what is missing, with the command that installs it
+runtime/make-ahl packages ahl-*-x86_64.tar.zst      # out/packages; without a name: all archives in out/
 ```
 
-- `ahl` and `ahl-linux` are others for each release of a distribution (its libraries), the parts are the same: publish one of each kind.
-- `AHL_LEVEL=3` compresses less, for a quick try. The filled-in recipes are in `work/packages` (`arch/PKGBUILD` for the AUR); their addresses are the files of the release.
+| Package | For |
+|---|---|
+| `.deb` | Debian 13, Ubuntu 24.04, Ubuntu 26.04 |
+| `.rpm` | Fedora, openSUSE Tumbleweed |
+| `.pkg.tar.zst` | Arch Linux, Arch Linux ARM |
+| `.apk` | Alpine 3.24 |
+
+- With `ahl-core`'s archive it builds the Linux half too (`components/packaged.sh`), once for glibc (2.39 or later, with the libraries of org.freedesktop.Sdk) and once for musl (with Alpine's, fetched from Alpine): about two minutes
+  the first time, later only what has changed. `--arch aarch64` does the same for arm64 on the same machine.
+- What a distribution has differs in FFmpeg alone. So `ahl-linux` has the video codecs' program for each major version of it (`PACKAGES_FFMPEG` in `appimage/sources.sh`), and AHL starts the one whose
+  library is there. FFmpeg itself stays the distribution's, with its security updates and with the codecs the user has chosen. A new major version: one more line there, and its package in `data/packages.txt`.
+- Names of packages are in `data/packages.txt` alone; a library that has none there ends the build. `packaging/pack.py` writes the formats; of a distribution's tools only `rpmbuild` is needed, which each has.
+- They are not signed. What is signed are the package sources (below). The same input gives the same packages.
+- `AHL_LEVEL=3` compresses less, for a quick try.
+- In your own distribution's way (the AUR, an overlay): the two commands above, `make-ahl linux` and `make-ahl install`, are all a recipe needs.
 - Removing: `ahl`, and the parts as no longer needed: `sudo apt autopurge ahl`, `sudo dnf remove ahl`, `sudo zypper remove -u ahl`, `sudo pacman -Rns ahl`, `doas apk del ahl`. The apps and their data are left;
   `ahl --uninstall` before it takes AHL's entries out of your home, with `--purge` the data too.
 - An AppImage and the package beside each other have the same apps and data; one runs at a time, the menu starts the AppImage. AHL says so and how to keep one.
 - Fedora, Debian and Ubuntu install what is recommended with it. On Alpine and Arch add a Vulkan driver (`mesa-vulkan-ati`, `vulkan-radeon`, ...) and PipeWire yourself.
 - Alpine: the package has the kernel's FUSE loaded at each start of the system. Alpine's own kernels for x86_64 are built without `CONFIG_USERFAULTFD`: with
   them the first start, and the first one after an update, compiles Android's own code once for the kernel (about 55 MB).
-- `abuild` needs a key (`abuild-keygen -a -i`), as for any package.
-- `tests/packages/run.sh` builds and tries them in a VM of each distribution: installed by the package manager alone, started, updated, removed.
+- Before a release `tests/packages/run.sh` tries them in a VM of each distribution: installed by the package manager alone, started, updated, removed.
 
 Up to 2026.12.31-0003 there were two packages, `ahl` and `ahl-android`. The system's update puts the new ones in their place (`WHOLE` in `packaging/build.sh`). apt's `upgrade` removes no package, so Debian and Ubuntu get
-`ahl-android` once more, as a transitional package without files, which `apt autoremove` takes away. It is made with each `ahl-system`, and can go (`part_deb`, its rule in `packaging/repositories.sh`) when nobody updates
+`ahl-android` once more, as a transitional package without files, which `apt autoremove` takes away. It is made with each `ahl-system`, and can go (`package_part`, its rule in `packaging/repositories.sh`) when nobody updates
 from the two packages any more: a year after the first release of the parts, and not before Ubuntu's next LTS is out. Later than that one of them is updated with `apt full-upgrade`.
 
 ## The package sources
@@ -138,9 +150,9 @@ doas apk add -U ahl
 
 - The key is the one of the updates, `updates` in `data/release-keys.txt`: E3C9 F85D 7904 83B6 5E6A 921F 13D2 CA03 8CF2 670C. For apt it is in `ahl.sources` and counts for this source alone.
 - To get rid of a source again: remove `/etc/apt/sources.list.d/ahl.sources`, `/etc/yum.repos.d/ahl.repo` (openSUSE: `/etc/zypp/repos.d/ahl.repo`), the lines `[ahl]` (`[ahl-aarch64]`) in `/etc/pacman.conf` or AHL's line in `/etc/apk/repositories`.
-- After an upgrade of Debian or Ubuntu to its next release, remove `ahl.sources` and add it again; on Alpine change the number in AHL's line: `ahl` is another package there.
+- After an upgrade of Debian or Ubuntu to its next release, remove `ahl.sources` and add it again; on Alpine change the number in AHL's line.
 
-How they are made: `runtime/make-ahl repositories`, on one machine, from the packages of all distributions in `out/packages` (`repositories check` names the tools it needs; Fedora has them all). The directories
+How they are made: `runtime/make-ahl repositories --keys DIR`, from the packages in `out/packages` (`repositories check` names the tools it needs; Fedora has them all). The directories
 are signed and go onto the update site (`make-ahl pages` takes them along); the packages stay files of the releases on GitHub.
 
 - A part that has not changed is not made again: the directories name the released file, which keeps its bytes, its signature and, for apt, dnf and zypper, its address at the older release. What is released is in
@@ -151,11 +163,12 @@ are signed and go onto the update site (`make-ahl pages` takes them along); the 
 - apt knows only addresses below its source. `apt/mirrors.txt` (apt-transport-mirror) gives the directories one place and the packages another, so a part is there once for Debian and both Ubuntus.
 - dnf and zypper read the same kind of directory. dnf takes the packages' address from it (`xml:base`); zypper does not, so its `ahl.repo` has the releases as the second address, where it looks
   for what the first lacks. A part is there once for both.
-- apk knows no OpenPGP, but RSA keys: `ahl.rsa.pub` is the same key in the form it reads. Its directory (`Packages.adb`, apk 3) has a rule for the packages' addresses. An Alpine package does not say for which Alpine it is, so `make-ahl packages` names the file after it.
+- apk knows no OpenPGP, but RSA keys: `ahl.rsa.pub` is the same key in the form it reads. Its directory (`Packages.adb`, apk 3) has a rule for the packages' addresses. `apk` itself is taken from Alpine, as for the packages.
 - pacman knows no address that changes with the version. Its directory lies in each release beside the packages it names, and pacman asks GitHub for the latest one (`releases/latest/download`):
   so the two always fit together, but a directory read before a release finds its packages no more after it until `pacman -Sy`. `ahl.db` is x86_64's, another architecture has a name of its own (`ahl-aarch64.db`).
 - RPMs are signed themselves too: dnf's default is to check each package (`pkg_gpgcheck`). So are Arch's (pacman's default), with a `.sig` beside each. A `.deb` is covered by the directory's checksum.
 - The version `2026.12.30-0002` is `2026.12.30.0002` in every distribution, as a `-` divides a package's version from the package's own number.
+- Every distribution has a directory of its own all the same (`SYSTEMS_DEB`, `SYSTEMS_RPM`, `SYSTEMS_APK` in `packaging/repositories.sh`), so that one could get other packages without a change for its users. A new release of one: one more there.
 - arm64: the directories take its packages in the same way (`aarch64` beside `x86_64`, apt in the same file), once they are in `out/packages`.
 
 `tests/packages/repositories.sh` tries it all in the VMs, against a GitHub made up in the VM: set up as above, installed, forgeries refused, updated with the system (from the two packages of before, to AHL's next version, to a
@@ -169,8 +182,8 @@ The version is the date and the number of the day's build, `YEAR.MONTH.DAY-NUMBE
 From a clone of the released state, without uncommitted changes, `VERSION` set, tag `vVERSION` (another one: `AHL_TAG`). The keys and what each
 variable means: [signing.md](signing.md).
 
-1. `export AHL_RELEASE=1 AHL_SIGN_KEYS=DIR AHL_UPDATE_KEY=FILE AHL_UPDATE_URL=https://jimbambuli.github.io/ahl` and AHL Settings' key
-   (`AHL_SETTINGS_KEYSTORE`, `AHL_SETTINGS_KEY_ALIAS`, `AHL_SETTINGS_KEY_PASSWORD_FILE`)
+1. `export AHL_RELEASE=1 AHL_KEYS=DIR AHL_UPDATE_URL=https://jimbambuli.github.io/ahl`; `AHL_KEYS` is what `--keys` is for one command. Who builds need not have the keys: without them steps 2, 3 and 5 make
+   everything unsigned, and then `runtime/make-ahl sign --keys DIR` (also with `--arch aarch64`) signs what is there and packs it again, without compiling anything
 2. `runtime/make-ahl quirks`: a workaround whose fix every supported distribution has by now goes: delete its file (`quirks/README.md`). Then
    `runtime/make-ahl build`, and again with `--arch aarch64`
 3. `runtime/make-ahl package` and `runtime/make-ahl android`, both again with `--arch aarch64`: each ends if the tree or AHL Settings is not of this version and commit, or if a key is not one of
@@ -178,8 +191,8 @@ variable means: [signing.md](signing.md).
    and ends if so, or if they do not answer (to make an old release once more: `AHL_RELEASE_PINNED=1`); checks the signatures, looks for code that is not 64-bit (`tools/abis.py`, as every build does) and for paths and
    names of the build machine (`tools/buildpaths.py`); a finding ends it
 4. `runtime/make-ahl sources`
-5. `runtime/make-ahl packages` on each distribution with the archive of `ahl-core`, on one of each format with those of the parts step 3 calls new; all results together in `out/packages` of this machine (of the
-   parts one for each format), then `runtime/make-ahl repositories`. Not again once its files are uploaded: the new signatures make them other files
+5. `runtime/make-ahl packages`, with the archives of `ahl-core` and of the parts step 3 calls new, and again with `--arch aarch64`; then `runtime/make-ahl repositories`. Not again once its files are uploaded: the
+   new signatures make them other files
 6. `runtime/make-ahl pages`: the one update site of both architectures, with the package sources. It ends if a part of the other architecture is missing (its installations would
    lose their updates)
 7. start `out/ahl-x86_64.AppImage` (and `ahl-aarch64.AppImage` on an ARM machine)
@@ -194,7 +207,7 @@ variable means: [signing.md](signing.md).
 A newer WebView, or other fonts, without a new version of AHL: the packages alone, the AppImage gets it with AHL's next version. From the state of the last release with nothing but the new version of the part in it (`VERSION` as it is):
 
 1. steps 1 and 2 above for each architecture, then `runtime/make-ahl android webview` (also with `--arch aarch64`): it ends if `ahl-system` or `ahl-fonts` would be others than the released ones under their versions
-2. `runtime/make-ahl packages ahl-webview-VERSION-ARCH.tar.zst`, on one distribution of each format
+2. `runtime/make-ahl packages ahl-webview-VERSION-ARCH.tar.zst`
 3. `runtime/make-ahl repositories`: all else is the released files. `out/repositories/upload/vVERSION` has the new packages and pacman's directory
 4. `runtime/make-ahl pages`, with the AppImages' `.zsync` of the last release in `out/`
 5. at the last release of AHL on GitHub (no release of its own: the latest one has to be AHL's, and pacman reads that): add the packages first, then replace `ahl.db`, `ahl.db.sig` and arm64's (`gh release upload vVERSION

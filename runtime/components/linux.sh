@@ -14,24 +14,15 @@ linux_build() {   # BUILD SOURCE ARGUMENTS...
 # only where FFmpeg and libva are;
 # AHL_FFMPEG=static: FFmpeg's libraries are archives. TARGET: another architecture's, with A_CC's compiler as the linker (build)
 linux_rust() {   # BUILD DESTDIR CRATES [TARGET]
-  local b=$1 o=$2 s=$3 t=${4:-} v=$1/vendor f n c x=() p
+  local b=$1 o=$2 s=$3 t=${4:-} v=$1/vendor f n c x=() p   # (v: linux_crates)
   c=$(linux_cargo) || return 1
-  [ ! -e $v ] || rm -rf --one-file-system $v; mkdir -p $v $o/bin $o/licenses
-  while read -r n f; do
-    echo "$f  $s/$n.crate" | sha256sum -c --quiet || return 1
-    tar -xzf $s/$n.crate -C $v --no-same-owner; echo "{\"files\":{},\"package\":\"$f\"}" > $v/$n/.cargo-checksum.json
-  done < <(awk -F'"' '/^name = /{n=$2} /^version = /{v=$2} /^checksum = /{print n "-" v, $2}' $R/rust/Cargo.lock)
-  if [ -n "$t" ]; then
-    printf '#!/bin/sh\nexec %s "$@"\n' "$A_CC" > $b/linker; chmod +x $b/linker
-    x=(--target $t --config "target.$t.linker=\"$b/linker\"")
-    # (for the programs that ask the C compiler and pkg-config for a library)
-    local -x CC=$A_CC PKG_CONFIG_SYSROOT_DIR=$SYSROOT PKG_CONFIG_LIBDIR=$SYSROOT/usr/lib/${t%%-*}-linux-gnu/pkgconfig:$SYSROOT/usr/share/pkgconfig
-  fi
+  mkdir -p $o/bin $o/licenses; linux_crates $b $s $t || return 1
+  [ -z "$t" ] || x=(--target $t --config "target.$t.linker=\"$b/linker\"")
   f=$b/${t:+$t/}release; [ ! -d $f ] || find $f -maxdepth 1 -type f -perm -u+x -delete   # (a program that is no more)
   p=("${LINUX_TESTS:+--workspace --exclude ahl_vaapi_codec}")
-  ! ${PKG_CONFIG:-pkg-config} --exists libavcodec libavutil libva || p+=("-p ahl_vaapi_codec")
+  ! (linux_target "$t"; ${PKG_CONFIG:-pkg-config} --exists libavcodec libavutil libva) || p+=("-p ahl_vaapi_codec")
   for n in "${p[@]}"; do
-    (cd $R/rust && RUSTC=${c/%cargo*/rustc${c##*cargo}} $c build $n --release --offline --locked --target-dir $b -j ${LINUX_JOBS:-4} "${x[@]}" \
+    (linux_target "$t"; cd $R/rust && RUSTC=${c/%cargo*/rustc${c##*cargo}} $c build $n --release --offline --locked --target-dir $b -j ${LINUX_JOBS:-4} "${x[@]}" \
     --config 'source.crates-io.replace-with="ahl"' --config "source.ahl.directory=\"$v\"") || return 1
   done
   find $f -maxdepth 1 -type f -perm -u+x -exec install -t $o/bin {} +
@@ -44,6 +35,57 @@ linux_rust() {   # BUILD DESTDIR CRATES [TARGET]
   done
   for n in $v/*/; do n=${n%/} f=${n##*/}; f=$o/licenses/rust-${f%%-[0-9]*}
     case $f in */rust-windows-*) ;; *) mkdir -p $f; find $n -maxdepth 1 \( -name 'LICENSE*' -o -name 'COPYRIGHT*' \) -exec cp -t $f {} +;; esac; done
+}
+# BUILD/vendor: the crates of Cargo.lock from CRATES; BUILD/linker: A_CC's compiler for TARGET
+linux_crates() {   # BUILD CRATES [TARGET]
+  local v=$1/vendor n f
+  [ ! -e $v ] || rm -rf --one-file-system $v; mkdir -p $v
+  while read -r n f; do
+    echo "$f  $2/$n.crate" | sha256sum -c --quiet || return 1
+    tar -xzf $2/$n.crate -C $v --no-same-owner; echo "{\"files\":{},\"package\":\"$f\"}" > $v/$n/.cargo-checksum.json
+  done < <(awk -F'"' '/^name = /{n=$2} /^version = /{v=$2} /^checksum = /{print n "-" v, $2}' $R/rust/Cargo.lock)
+  [ -z "${3:-}" ] || { printf '#!/bin/sh\nexec %s "$@"\n' "$A_CC" > $1/linker; chmod +x $1/linker; }
+}
+# in a subshell: for the programs that ask the C compiler and pkg-config for a library of TARGET
+linux_target() {   # TARGET
+  [ -z "$1" ] || export CC=$A_CC PKG_CONFIG_SYSROOT_DIR=$SYSROOT PKG_CONFIG_LIBDIR=$SYSROOT/usr/lib/${1%%-*}-linux-gnu/pkgconfig:$SYSROOT/usr/lib/pkgconfig:$SYSROOT/usr/share/pkgconfig
+}
+# the video codecs' program for every FFmpeg that distributions have, one for each major version of its libraries (their structures differ): DESTDIR/bin/ahl_vaapi_codec-N, N that of
+# libavcodec; AHL starts the one whose library is there (rust/sandbox/src/render.rs). FFmpeg itself is not built: its headers say how the structures are, and the program is linked with
+# libraries that have nothing but the names. Without versions of the symbols: distributions have others. APP is /app in SYSROOT; after linux_crates
+linux_codecs() {   # BUILD DESTDIR TARGET APP ARCHIVE...
+  local b=$1 o=$2 t=$3 app=$4 c a d n u names; shift 4
+  c=$(linux_cargo) || return 1
+  names=$(grep -oE '\bfn (av|avcodec)_[a-z0-9_]+\(' $R/rust/vaapi_codec/src/ffi/raw.rs | sed 's/fn //; s/(//')
+  for a in "$@"; do
+    d=$app/ffmpeg; [ ! -e $d ] || rm -rf --one-file-system $d; mkdir -p $d/{include,lib}
+    tar -xf $a -C $d/include --strip-components=1 --no-same-owner --wildcards '*/libavcodec/*.h' '*/libavutil/*.h'
+    printf '#define AV_HAVE_BIGENDIAN 0\n#define AV_HAVE_FAST_UNALIGNED 0\n' > $d/include/libavutil/avconfig.h
+    n=$(sed -n 's/^#define LIBAVCODEC_VERSION_MAJOR *//p' $d/include/libavcodec/version_major.h) u=$(sed -n 's/^#define LIBAVUTIL_VERSION_MAJOR *//p' $d/include/libavutil/version.h)
+    linux_names $d libavcodec $n $(grep -E '^(avcodec_|av_packet_|av_new_packet)' <<< "$names") || return 1
+    linux_names $d libavutil $u $(grep -vE '^(avcodec_|av_packet_|av_new_packet)' <<< "$names") || return 1
+    (linux_target $t; export PKG_CONFIG_PATH=$SYSROOT/app/ffmpeg; cd $R/rust && RUSTC=${c/%cargo*/rustc${c##*cargo}} $c build -p ahl_vaapi_codec --release --offline --locked --target-dir $b -j ${LINUX_JOBS:-4} \
+      --target $t --config "target.$t.linker=\"$b/linker\"" --config 'source.crates-io.replace-with="ahl"' --config "source.ahl.directory=\"$b/vendor\"") || return 1
+    readelf -d $b/$t/release/ahl_vaapi_codec | grep -q "NEEDED.*libavcodec.so.$n\]" || { echo "the video codecs' program is not linked with libavcodec.so.$n" >&2; return 1; }
+    install $b/$t/release/ahl_vaapi_codec $o/bin/ahl_vaapi_codec-$n
+  done
+}
+linux_names() {   # DIR LIBRARY VERSION NAME...
+  local d=$1 l=$2 v=$3; shift 3
+  printf 'void %s(void) {}\n' "$@" | $A_CC -shared -fPIC -nostdlib -Wl,-soname,$l.so.$v -x c -o $d/lib/$l.so - || return 1
+  printf '%s\n' "Name: $l" "Description: $l" "Version: $v" "Cflags: -I/app/${d##*/}/include" "Libs: -L/app/${d##*/}/lib -l${l#lib}" > $d/$l.pc
+}
+# DIR: the compiler of rust-lang.org's archives (appimage/sources.sh: AI_RUST)
+linux_compiler() {   # DIR ARCHIVE...
+  local d=$1 t c; shift
+  [ "$(cat $d/done 2> /dev/null)" != "${*##*/}" ] || return 0
+  [ ! -e $d ] || rm -rf --one-file-system $d; mkdir -p $d
+  for t in "$@"; do
+    mkdir $d/x; tar -xf $t -C $d/x --strip-components=1
+    for c in $(cat $d/x/components); do cp -r $d/x/$c/. $d/; done
+    rm -r $d/x
+  done
+  echo "${*##*/}" > $d/done
 }
 # the AppImage's programs that run whatever C library the system has, so that they can tell what it lacks: ahl itself and ahl_desktop, static with musl,
 # in the place of linux_rust's.

@@ -5,7 +5,7 @@
 | Smoke parts: AHL in a test desktop session of its own, one function each | `tests/smoke/`, the test apps in `tests/apps/` | always, for the part you change |
 | CTS: Android's own Compatibility Test Suite | `tests/cts/` ([README](../tests/cts/README.md)) | a system service, a HAL or a patch changes |
 | Tests without a world | `tests/*.sh`, `tests/redaction/` | the build, the release, the updates or the error report change |
-| Packages in a VM of each distribution | `tests/packages/` | `packaging/` or `make-ahl install` changes |
+| Packages in a VM of each distribution | `tests/packages/` | a release comes |
 | Probes: by hand, with a real camera, an APK of yours or the internet | `tests/probes/` | you look for a cause |
 | Hardware: Bluetooth devices, a machine without free memory | `tests/hardware/` | by hand, on a machine meant for it: read the head of the script first |
 

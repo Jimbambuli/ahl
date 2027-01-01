@@ -7,20 +7,34 @@ They are public, so anybody can sign an app with the platform's key: right for d
 | Build | Signed with | `ro.build.tags` |
 |---|---|---|
 | default | AOSP's public test keys | `test-keys` |
-| `AHL_SIGN_KEYS=DIR` | the keys in `DIR` | `release-keys` |
-| `AHL_RELEASE=1` | needs `AHL_SIGN_KEYS`, else the build stops at once | `release-keys` |
+| `--keys DIR` | the keys in `DIR` | `release-keys` |
 
-## Making the keys
-
-Once, after `make-ahl setup` (AOSP's avbtool is needed), into a directory outside the repository:
+## The keys: one directory, one parameter
 
 ```
-AHL_AOSP=~/ahl-build/work/aosp17 tools/signing-keys.sh create ~/ahl-signing-keys
+make-ahl keys ~/ahl-signing-keys            # makes what is missing, never writes over a key
+make-ahl check --keys ~/ahl-signing-keys    # complete, for you alone (0700), none of them a public test key
 ```
 
-The script takes a few seconds. It makes only what is missing and never writes over a key, so it can be run again when
-a later version needs one more. `tools/signing-keys.sh check DIR` tells whether the set is complete, whether each
-certificate belongs to its private key and whether one of them is a public test key.
+Every command that signs takes `--keys DIR` (or `AHL_KEYS`): `build`, `package`, `android`, `repositories`, `sign`. The names in it are fixed:
+
+| In the directory | What |
+|---|---|
+| `world/` | Android's keys, the table below |
+| `settings/ahl-settings.p12`, `ahl-settings.pass` | AHL Settings' key store (PKCS12, alias `ahl-settings`) and its password |
+| `flatpak-repo/ahl-repo-private.asc` | the OpenPGP key of the updates and of the package sources (the name is from AHL's first package format) |
+
+**Packed in one file**, for a backup or a stick: `make-ahl keys ~/ahl-signing-keys --pack keys.tar.gpg` asks for a password (AES-256), and `--keys keys.tar.gpg` takes the file as it takes the directory. It is unpacked
+into memory only (`XDG_RUNTIME_DIR` or `/dev/shm`) and gone at the end of the command, also of an interrupted one (not with `SIGKILL`: then remove `ahl-keys.*` there). In a script: `--keys-password-file FILE`.
+
+**Building without the keys and signing later**, on another machine or by somebody else: `build`, `package`, `android` and `packages` without `--keys`, then
+
+```
+make-ahl sign --keys ~/ahl-signing-keys     # the world, AHL Settings, then what lies in out/ packed again: AppImage, archives, packages. Nothing is compiled
+make-ahl repositories --keys ~/ahl-signing-keys
+```
+
+### Android's keys
 
 | Name | Signs | Algorithm |
 |---|---|---|
@@ -38,14 +52,7 @@ The private keys have no password: the directory's protection is its permissions
 Keep at least one copy offline. Private keys never belong in the repository, a log or a build tree. The build reads them only
 to sign, and the check below looks for private keys in the tree.
 
-## Building with them
-
-```
-AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys ./make-ahl build
-AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys AHL_UPDATE_KEY=FILE ./make-ahl package   # "The key of the updates"
-AHL_UPDATE_URL=ADDRESS ./make-ahl pages   # the update site for GitHub Pages
-./make-ahl sources   # the source archives beside the release; all steps in order: packaging.md, "A release"
-```
+### How the world is signed
 
 The component `sign` (`components/sign.sh`) takes the finished device world, packs its signed parts as a
 target-files archive and lets AOSP's `sign_target_files_apks` sign it, as a device maker does. It then unpacks the APEX
@@ -73,20 +80,8 @@ AHL Settings is signed by Gradle with its own key ("AHL Settings and its key" be
 ## The key of the updates
 
 The AppImage is signed with an OpenPGP key of its own: in itself (`appimage/sign.sh`, the sections `.sha256_sig` and `.sig_key`), which every update is checked by, and in
-a file beside it for people. An installation takes no update signed with another key, or with none. The key must not expire. Make it once, without a password (keep the file as the other keys):
-
-```
-export GNUPGHOME=$(mktemp -d)
-gpg --batch --passphrase '' --quick-generate-key "AHL updates" rsa4096 sign never
-(umask 077; gpg --armor --export-secret-keys > ~/ahl-signing-keys/ahl-update-private.asc)
-```
-
-`AHL_UPDATE_KEY=FILE` (needed with `AHL_RELEASE=1`) signs with it; `AHL_UPDATE_URL` is the address of the update site, which the AppImage names:
-
-```
-AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys AHL_UPDATE_KEY=~/ahl-signing-keys/ahl-update-private.asc \
-  AHL_UPDATE_URL=https://jimbambuli.github.io/ahl ./make-ahl package
-```
+a file beside it for people. An installation takes no update signed with another key, or with none. The key must not expire.
+`AHL_UPDATE_URL` is the address of the update site, which the AppImage names. All steps of a release in order: [packaging.md](packaging.md), "A release".
 
 The key is imported into a GnuPG home in `$TMPDIR` that ends with the command, also when it is interrupted (not with
 `SIGKILL`: then remove `tmp.*` there by hand). The results in `out/`: `ahl-ARCH.AppImage`, its signature `.asc` and its `.zsync`.
@@ -102,14 +97,14 @@ as PEM into the GnuPG home that ends with it (`packaging/apk-key.py`). So the ke
 ## Checking a tree
 
 ```
-AHL_AOSP=~/ahl-build/work/aosp17 python3 tools/signatures.py --certs ~/ahl-signing-keys ~/ahl-build/work/tree-x86_64 ~/ahl-build/out/ahl-settings.apk
+AHL_AOSP=~/ahl-build/work/aosp17 python3 tools/signatures.py --certs ~/ahl-signing-keys/world ~/ahl-build/work/tree-x86_64 ~/ahl-build/out/ahl-settings.apk
 ```
 
 It lists each APK, each APEX container and the public key the APEX names, build tags, shared user ids (all packages of one must have the same
 signer), `mac_permissions.xml`, OTA certificates and AVB keys if there are any, and the one signer whose packages may be
 reported with another certificate (microG). An APEX must have no image and be the module unpacked in `/apex` (the same
 `apex_manifest.pb`). A line is `RED` if the signature does not verify, if it is a public test key, or if it is not
-one of the keys in the directory. A build with `AHL_SIGN_KEYS` runs the check and fails on a red line, `make-ahl package`
+one of the keys in the directory. A build with `--keys` runs the check and fails on a red line, `make-ahl package`
 runs it again with AHL Settings if `AHL_RELEASE=1`, and then each key has to be named in `data/release-keys.txt` too (`--known`): an installation takes no update with another one. The public test keys are listed in `data/aosp-test-keys.txt`. The test
 apps in `broker/` stay signed with test keys; the package does not contain them.
 
@@ -134,13 +129,7 @@ Decide on the keys before the first release and keep them.
 AHL Settings is the world's privileged app in `/product`, built as a release (`assembleRelease`: not debuggable, without R8); it
 is signed with a key of whoever builds it. `make-ahl setup`
 makes one, once: `keys/ahl-settings.p12` (PKCS12, alias `ahl-settings`, the password in `keys/ahl-settings.pass`, both only
-readable for you). Keep it for later builds. To use a key of your own instead:
-
-```
-keytool -genkeypair -keystore my-key.p12 -storetype PKCS12 -alias ahl-settings -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=AHL Settings"
-# keytool asks for a password: the same password into a file only you can read, e.g. my-key.pass (chmod 600)
-export AHL_SETTINGS_KEYSTORE=$PWD/my-key.p12 AHL_SETTINGS_KEY_ALIAS=ahl-settings AHL_SETTINGS_KEY_PASSWORD_FILE=$PWD/my-key.pass
-```
+readable for you). Keep it for later builds. With `--keys` it is the one in `settings/` instead.
 
 What another key means:
 
@@ -155,4 +144,4 @@ What another key means:
   AHL Settings that world has, as every update on Android (another key: INSTALL_FAILED_UPDATE_INCOMPATIBLE).
 - No other app or part of AHL checks AHL Settings' certificate.
 - Your AppImage uses the same data as the project's (`~/.local/share/ahl`). It is signed only with a key of yours
-  (`AHL_UPDATE_KEY`, "The key of the updates" above).
+  (`--keys`, "The key of the updates" above).

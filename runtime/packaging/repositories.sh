@@ -3,14 +3,17 @@
 #   out/repositories/site         what make-ahl pages puts on the update site: ahl.asc, apt/, rpm/, arch/, apk/, parts-ARCH.txt, the lists packages.sha256 and directories.txt
 #   out/repositories/upload/TAG   the files that are new at the release TAG, under the names they have there
 #   out/released/TAG              the released files, kept for the next time; what is not there is fetched
+# One package is for every distribution of its format; each has its directory nevertheless, as os-release names it (ID, VERSION_ID): SYSTEMS, a new release of one: one more here
 # A part alone (ahl-webview, ahl-fonts): with VERSION as it is, so that its packages come to those of the last release.
+
+SYSTEMS_DEB="debian13 ubuntu24.04 ubuntu26.04" SYSTEMS_RPM="fc45 tumbleweed" SYSTEMS_APK="alpine3.24"
 
 repositories() {
   local version tag site=$O/repositories/site up=$O/repositories/upload pool=$O/repositories/pool url=${AHL_UPDATE_URL%/} a v
-  . $R/components/version.sh; version=$(ahl_version); tag=${AHL_TAG:-v$version} v=$(package_version $version)
+  . $R/components/version.sh; version=$(ahl_version); tag=${AHL_TAG:-v$version} v=$(package_version deb $version)
   [[ $version != *-dev* ]] || die "repositories: AHL $version is no release (AHL_RELEASE=1)"
   [ -n "$url" ] || die "repositories: the address of the update site: AHL_UPDATE_URL"
-  [ -n "${AHL_UPDATE_KEY:-}" ] || die "repositories: the key they are signed with: AHL_UPDATE_KEY"
+  [ -n "${AHL_KEYS:-}" ] || die "repositories: the keys they are signed with: --keys DIR or FILE"
   update_key; export GNUPGHOME=$GH
   fresh $O/repositories; mkdir -p $site $up/$tag $pool/$tag
   gpg --batch --armor --export $KEY > $site/ahl.asc
@@ -48,7 +51,7 @@ wanted() {   # ARCH
   local list=$site/parts-$1.txt name part_version p
   if [ -f $O/parts-$1.txt ]; then cp $O/parts-$1.txt $list; else from_site parts-$1.txt $list; fi
   [ -s $list ] || { rm $list; return 0; }
-  while read -r _ name part_version _; do WANTED[$name $1]=$(package_version $part_version); done < <(grep '^part ' $list)
+  while read -r _ name part_version _; do WANTED[$name $1]=$(package_version deb $part_version); done < <(grep '^part ' $list)
   for p in ahl ahl-linux $(part_name core); do WANTED[$p $1]=$v; done
 }
 # is_wanted FILE: of this release. NAME, ITS_ARCH; Debian's ahl-android without files (part_deb) stays as it was released, the ones before it had all of Android in them
@@ -92,10 +95,10 @@ whole() {
     is_wanted ${f##*/}; have=$ITS_ARCH
     for p in ahl $(awk '$1 == "name" {print $3}' $R/data/parts.txt); do
       case $f in
-        *.deb) name=${p}_${WANTED[$p $have]}-1; [ $p != ahl ] || name+=.${f##*-1.}; [ $p = ahl ] || name+=_${f##*_};;
-        *.rpm) name=$p-${WANTED[$p $have]}-1; [ $p != ahl ] || name+=.${f##*-1.}; [ $p = ahl ] || name+=.$have.rpm;;
+        *.deb) name=${p}_${WANTED[$p $have]}-1_${f##*_};;
+        *.rpm) name=$p-${WANTED[$p $have]}-1.$have.rpm;;
         *.pkg.tar.zst) name=$p-${WANTED[$p $have]}-1-$have.pkg.tar.zst;;
-        *.apk) name=$p-${WANTED[$p $have]}-r0.${f##*-r0.};;
+        *.apk) name=$p-${WANTED[$p $have]}-r0.$have.apk;;
       esac
       set -- $pool/*/$name; [ $# != 0 ] || die "repositories: no $name for ${f##*/}, neither in $O/packages nor released"
     done
@@ -103,18 +106,15 @@ whole() {
 }
 sign_beside() { gpg --batch --yes --armor --detach-sign -u $KEY -o $1.asc $1; }
 
-# One directory for each release of a distribution, by os-release's ID and VERSION_ID. apt takes addresses below the source's own only: a list of mirrors gives the packages another one
+# apt takes addresses below the source's own only: a list of mirrors gives the packages another one
 repositories_apt() {
-  local f release releases=() debs=($pool/*/ahl-linux_*.deb) dir=$site/apt
+  local release debs=($pool/*/ahl-linux_*.deb) dir=$site/apt
   [ ${#debs[@]} -gt 0 ] || return 0
   whole "${debs[@]}"
-  for f in "${debs[@]}"; do release=${f##*-1.}; release=${release%_*}; [[ " ${releases[*]} " = *" $release "* ]] || releases+=($release); done
   mkdir -p $dir; printf '%s\t%s\n' $url/apt/ type:index $RELEASES/ type:deb > $dir/mirrors.txt
   (cd $pool; apt-ftparchive packages .) | sed 's|^Filename: \./|Filename: |' > $dir/all
-  for release in ${releases[@]}; do
-    mkdir $dir/$release
-    # (one for this release of a distribution, or for all)
-    awk -v RS= -v ORS='\n\n' -v v="-1.$release\n" '!/\nVersion: [0-9.]*-1\.[a-z]/ || index($0, v)' $dir/all > $dir/$release/Packages
+  for release in $SYSTEMS_DEB; do
+    mkdir $dir/$release; cp $dir/all $dir/$release/Packages
     apt-ftparchive -o APT::FTPArchive::Release::Origin=AHL -o APT::FTPArchive::Release::Label=AHL -o APT::FTPArchive::Release::Suite=$release release $dir/$release > $dir/Release
     gpg --batch --clearsign -u $KEY -o $dir/$release/InRelease $dir/Release
     { printf '%s\n' "Types: deb" "URIs: mirror+$url/apt/mirrors.txt" "Suites: $release/" Signed-By:; sed 's/^$/./; s/^/ /' $site/ahl.asc; } > $dir/$release/ahl.sources
@@ -122,18 +122,19 @@ repositories_apt() {
   rm $dir/all $dir/Release
 }
 
-# One for each Fedora, for openSUSE Tumbleweed, and each architecture; the parts are the same for all
 repositories_rpm() {
   local f a dist rpms=($pool/*/ahl-linux-*.rpm)
   [ ${#rpms[@]} -gt 0 ] || return 0
   whole "${rpms[@]}"
   for f in "${rpms[@]}"; do
-    a=${f%.rpm}; dist=${a%.*}; dist=${dist##*.} a=${a##*.}
-    (cd $pool; ls */ahl*-1.{$dist.,}$a.rpm) > $O/repositories/list
-    mkdir -p $site/rpm/$dist/$a
-    createrepo_c -q --pkglist $O/repositories/list --baseurl $RELEASES/ --outputdir $site/rpm/$dist/$a $pool
-    sign_beside $site/rpm/$dist/$a/repodata/repomd.xml
-    case $dist in fc*) repofile fedora "$url/rpm/fc\$releasever/\$basearch";; *) repofile $dist "$url/rpm/$dist/\$basearch"$'\n'"        $RELEASES";; esac
+    a=${f%.rpm}; a=${a##*.}
+    (cd $pool; ls */ahl*-1.$a.rpm) > $O/repositories/list
+    for dist in $SYSTEMS_RPM; do
+      mkdir -p $site/rpm/$dist/$a
+      createrepo_c -q --pkglist $O/repositories/list --baseurl $RELEASES/ --outputdir $site/rpm/$dist/$a $pool
+      sign_beside $site/rpm/$dist/$a/repodata/repomd.xml
+      case $dist in fc*) repofile fedora "$url/rpm/fc\$releasever/\$basearch";; *) repofile $dist "$url/rpm/$dist/\$basearch"$'\n'"        $RELEASES";; esac
+    done
   done
   rm $O/repositories/list
 }
@@ -159,17 +160,19 @@ repositories_arch() {
   done
 }
 
-# One for each Alpine and architecture; the index says how the packages' addresses are made. apk knows no OpenPGP, but RSA: the same key in the form it reads
+# The index says how the packages' addresses are made. apk knows no OpenPGP, but RSA: the same key in the form it reads
 repositories_apk() {
   local f a release apks=($pool/$tag/ahl-linux-*.apk) dir
   [ ${#apks[@]} -gt 0 ] || return 0
   whole "${apks[@]}"
   mkdir -p $site/apk; openssl pkey -in $GH/apk.pem -pubout -out $site/apk/ahl.rsa.pub
-  for f in "${apks[@]}"; do
-    release=alpine${f##*.alpine}; release=${release%.apk}; a=${release##*.} release=${release%.*} dir=$site/apk/$release/$a
-    mkdir -p $dir
-    apk mkndx --allow-untrusted --sign-key $GH/apk.pem --pkgname-spec "$RELEASES/$tag/\${name}-\${version}.$release.\${arch}.apk" -o $dir/Packages.adb $pool/$tag/ahl*.$release.$a.apk
-  done
+  appimage_sources $ALPINE_ROOT; . $R/components/programs.sh
+  (work=$PROGRAMS src=$TL/appimage; mkdir -p $work; programs_alpine) || die "repositories: no Alpine in $PROGRAMS/alpine, for its apk"
+  for f in "${apks[@]}"; do for release in $SYSTEMS_APK; do
+    a=${f%.apk}; a=${a##*.} dir=$site/apk/$release/$a; mkdir -p $dir
+    alpine_root $PROGRAMS/alpine/root 0 --ro-bind $pool/$tag /pool --ro-bind $GH/apk.pem /key.pem --bind $dir /out -- sh -c 'apk mkndx --allow-untrusted --sign-key /key.pem --pkgname-spec "$1" -o /out/Packages.adb /pool/ahl*.$2.apk' - \
+      "$RELEASES/$tag/\${name}-\${version}.\${arch}.apk" $a
+  done; done
 }
 # GH/apk.pem: the key of the updates for apk, in the directory that ends with make-ahl
-apk_key() { python3 -I $R/packaging/apk-key.py "$AHL_UPDATE_KEY" $KEY $GH/apk.pem || die "repositories: apk's directories cannot be signed with AHL_UPDATE_KEY"; }
+apk_key() { python3 -I $R/packaging/apk-key.py $AHL_KEYS/flatpak-repo/ahl-repo-private.asc $KEY $GH/apk.pem || die "repositories: apk's directories cannot be signed with this key"; }

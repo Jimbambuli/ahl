@@ -24,7 +24,7 @@ programs_sdk() {
 # programs_strip DIR...: (absolute) with a strip that knows the architecture
 programs_strip() {
   local elf; elf=$(find "$@" -type f -exec sh -c '[ "$(head -c4 "$1" | tail -c3)" != ELF ] || echo "$1"' - {} \;)
-  if [ $ARCH = $(uname -m) ]; then programs_sdk "${@/#/--filesystem=}" strip --strip-unneeded $elf; else llvm-strip --strip-unneeded $elf; fi
+  if [ $ARCH = $(uname -m) ] && [ -n "${PROGRAMS_SDK:-}" ]; then programs_sdk "${@/#/--filesystem=}" strip --strip-unneeded $elf; else llvm-strip --strip-unneeded $elf; fi
 }
 
 programs_info() { flatpak info $1 --arch=$ARCH org.freedesktop.Sdk//$AI_SDK; }   # --show-commit, --show-location
@@ -71,4 +71,54 @@ programs_out() {
   cp -rP $work/own/files/own/bin $o/own; cp -r $b/bin $o/bin; cp $b/lib/lib{turbojpeg.so.0,pcsclite.so.1,pcsclite_real.so.1} $o/lib/
   cp -r $b/licenses $o/; cp -r $work/own/files/licenses/. $o/licenses/
   programs_strip $o/{own,bin,lib}
+}
+
+# programs_packaged WORK SRC: the Linux half of the distributions' packages (packaged.sh): WORK/packaged/{gnu,musl}, from the sources in SRC. It takes neither the programs above nor qemu-user
+programs_packaged() {
+  local work=$1 src=$2 k libc b parts="components/arch.sh components/linux.sh components/packaged.sh components/quirks.sh components/venus appimage data/logo.txt data/dbus-names.txt rust quirks broker/jni aosp/vendor/ahl/hal"
+  mkdir -p $work; work=$(readlink -f $work) src=$(readlink -f $src) b=$work/packaged
+  programs_alpine
+  k=$({ programs_info --show-commit; cat $work/alpine/done; clang --version | head -1; ld.lld --version; programs_sums $AI_RUST $LINUX_SOURCES $PACKAGES_FFMPEG
+    cd $R; find $parts -type f | LC_ALL=C sort | xargs sha256sum; } | sha256sum)
+  [ "$(cat $b/done 2> /dev/null)" != "$k" ] || return 0
+  [ ! -e $b ] || rm -rf --one-file-system $b
+  mkdir -p $b $work/build/app $work/build/sdk; rm -rf --one-file-system $work/build/app/ahl; mkdir $work/build/app/ahl; (cd $R && cp -r --parents $parts $work/build/app/ahl/)
+  ln -sfn $(programs_info --show-location)/files $work/build/sdk/usr; ln -sfn usr/lib $work/build/sdk/lib; ln -sfn usr/lib64 $work/build/sdk/lib64
+  for libc in gnu musl; do
+    programs_log $work/build/$libc.log bash $R/components/packaged.sh $work/build/app $ARCH $libc $([ $libc = gnu ] && echo $work/build/sdk || echo $work/alpine/$ARCH) $src $b/$libc
+    programs_strip $b/$libc
+  done
+  programs_glibc $b/gnu || return 1
+  echo "$k" > $b/done
+}
+# programs_alpine: WORK/alpine/root, Alpine's root file system for this machine (apk runs in it: alpine_root), and WORK/alpine/ARCH, its libraries for ARCH with what links them
+programs_alpine() {
+  local d=$work/alpine p="gcc musl-dev linux-headers libcap-dev libdrm-dev vulkan-loader-dev vulkan-headers libva-dev" k
+  k="$ALPINE_ROOT ${AI_SHA[$ALPINE_ROOT]} $ALPINE $ARCH $p"
+  [ "$(head -1 $d/done 2> /dev/null)" != "$k" ] || return 0
+  [ ! -e $d ] || { chmod -R u+w $d; rm -rf --one-file-system $d; }; mkdir -p $d/root $d/$ARCH
+  tar -xzf $src/$ALPINE_ROOT -C $d/root --no-same-owner
+  programs_log $d/apk.log alpine_root $d/root 1000 --share-net --ro-bind /etc/resolv.conf /etc/resolv.conf --bind $d/$ARCH /out -- apk add --root /out --initdb --usermode --no-scripts --arch $ARCH \
+    --keys-dir /usr/share/apk/keys/$ARCH -X $ALPINE_URL/main -X $ALPINE_URL/community $p || return 1
+  { echo "$k"; find $d/$ARCH -path '*lib/apk/db/installed' -exec sha256sum {} +; } > $d/done
+}
+# alpine_root ROOT UID OPTION... -- COMMAND...: in Alpine, without the network
+alpine_root() {
+  local root=$1 uid=$2; shift 2
+  bwrap --unshare-all --die-with-parent --uid $uid --gid $uid --bind $root / --proc /proc --dev /dev --clearenv --setenv PATH /usr/sbin:/usr/bin:/sbin:/bin "$@"
+}
+# programs_glibc DIR...: every program and library for the system's glibc runs on the oldest one named (AI_GLIBC, 2.39)
+programs_glibc() {
+  local f v oldest=${AI_GLIBC:-2.39} bad=0
+  while read -r f; do
+    readelf -d "$f" 2> /dev/null | grep -q 'NEEDED.*libc\.so\.6' || continue
+    v=$(readelf -VW "$f" | grep -oE 'GLIBC_(ABI_[A-Z0-9_]+|[0-9.]+)' | sort -uV | tail -1)
+    case $v in
+      GLIBC_ABI_DT_RELR) v=;;
+      GLIBC_ABI*) ;;
+      *) [ "$(printf '%s\n' ${v#GLIBC_} $oldest | sort -V | tail -1)" != $oldest ] || v=;;
+    esac
+    [ -z "$v" ] || { echo "$f needs $v" >&2; bad=1; }
+  done < <(find "$@" -type f)
+  return $bad
 }

@@ -28,7 +28,7 @@ main() {
   desktop_files
   programs $PROGRAMS $SRC
   linux_part
-  check_glibc
+  programs_glibc $L/{bin,broker,own,venus,update} || exit 1
   licences
   check_contents
   build_id
@@ -62,21 +62,6 @@ linux_part() {
   programs_strip $L/{broker,venus}
 }
 
-# every program and library for the system's glibc runs on the oldest one named
-check_glibc() {
-  local f v oldest=${AI_GLIBC:-2.39} bad=0
-  while read -r f; do
-    readelf -d "$f" 2> /dev/null | grep -q 'NEEDED.*libc\.so\.6' || continue
-    v=$(readelf -VW "$f" | grep -oE 'GLIBC_(ABI_[A-Z0-9_]+|[0-9.]+)' | sort -uV | tail -1)
-    case $v in
-      GLIBC_ABI_DT_RELR) v=;;
-      GLIBC_ABI*) ;;
-      *) [ "$(printf '%s\n' ${v#GLIBC_} $oldest | sort -V | tail -1)" != $oldest ] || v=;;
-    esac
-    [ -z "$v" ] || { echo "appimage: ${f#$A/} needs $v" >&2; bad=1; }
-  done < <(find $L/{bin,broker,own,venus,update} -type f)
-  [ $bad = 0 ] || exit 1
-}
 # the licence texts of all that is in it: a file without a licence ends the build
 licences() {
   mkdir -p $A/share/licenses/$ID; cp -r $PROGRAMS/out/licenses/. $A/share/licenses/$ID/
@@ -96,7 +81,7 @@ build_id() {
 # the file system behind the runtime
 image() {
   rm -f $I $I.zsync $WK/fs.sqfs
-  mksquashfs $A $WK/fs.sqfs -comp zstd -Xcompression-level ${AI_LEVEL:-19} -b 256K -root-owned -noappend -no-xattrs -no-progress -mkfs-time 0 > $WK/mksquashfs.txt
+  mksquashfs $A $WK/fs.sqfs -comp zstd -Xcompression-level ${AI_LEVEL:-19} -b 256K -root-owned -noappend -no-xattrs -no-progress -mkfs-time 0 -all-time 0 > $WK/mksquashfs.txt
   cat $SRC/$AI_RUNTIME $WK/fs.sqfs > $I; rm $WK/fs.sqfs; chmod 755 $I
 }
 # the update address in its section of the runtime, then the signature, then the .zsync, which has the file's checksums
