@@ -1,7 +1,8 @@
-//! ahl_check kernel|vulkan|lacks NUMBER|devices|wayland: what AHL's check of the system cannot ask from a shell, a fact a line:
+//! ahl_check kernel|vulkan|lacks NUMBER|textures NUMBER|devices|wayland: what AHL's check of the system cannot ask from a shell, a fact a line:
 //!   kernel    "userfaultfd yes|no", as ART's garbage collector uses it (user faults only), and "landlock ABI" (0: none)
 //!   vulkan    "gpu NAME (DRIVER), Vulkan X.Y" or "cpu NAME" for each device the machine's loader finds; behind it "nvidia VERSION" if its driver is NVIDIA's own
-//!   lacks     of the device of that number: "id VENDOR:DEVICE[@SLOT]", "card TEXT", "lacks WHOSE: TEXT" (what Android or AHL asks for and the driver has not), "end"
+//!   lacks     of the device of that number: "id VENDOR:DEVICE[@SLOT]", "card TEXT", "textures KIND...", "lacks WHOSE: TEXT" (what Android or AHL asks for and the driver has not), "end"
+//!   textures  of that device: "textures KIND...", the kinds of compressed textures it takes, of ETC2 and ASTC
 //!   devices   "device PATH" for each file below /dev that the drivers of the graphics cards have open once a card is in use
 //!   wayland   "global NAME VERSION" for each global of the compositor; exit status 1 without one
 //! One subject a call: a driver that crashes or hangs takes only its own answer along.
@@ -21,9 +22,10 @@ fn main() {
         [Some("kernel")] => Ok(kernel::told()),
         [Some("vulkan")] => vulkan::told(),
         [Some("lacks"), Some(number)] => lacks::tell(number).map(|()| String::new()),
+        [Some("textures"), Some(number)] => lacks::textures(number),
         [Some("devices")] => vulkan::devices(),
         [Some("wayland")] => globals(),
-        _ => Err(Failed { status: 2, text: "usage: ahl_check kernel|vulkan|lacks NUMBER|devices|wayland".into() }),
+        _ => Err(Failed { status: 2, text: "usage: ahl_check kernel|vulkan|lacks NUMBER|textures NUMBER|devices|wayland".into() }),
     };
     kernel::end(match told {
         Ok(text) => {

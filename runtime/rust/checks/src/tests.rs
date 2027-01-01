@@ -221,22 +221,25 @@ fn what_a_driver_lacks() {
         m.check(|c| said = c.all().into_iter().filter(|s| s.point == "driver").map(|s| s.text).collect());
         said
     };
-    let script = |vulkan: &str| {
-        let first = "printf 'id 1002:744c@0000:03:00.0\\ncard Card, radv Mesa 26, 1002:744c\\nend\\n'";
-        let third = "printf 'id 10de:2684@0000:01:00.0\\ncard Force, NVIDIA 580, 10de:2684\\nlacks Android 2022: a, b\\nlacks AHL: c\\n'; kill -SEGV $$";
-        m.says("ahl_check", &format!("case \"$*\" in vulkan) printf '{vulkan}';; 'lacks 0') {first};; 'lacks 2') {third};; esac"));
+    let script = |vulkan: &str, with: &str| {
+        let first = "printf 'id 1002:744c@0000:03:00.0\\ncard Card, radv Mesa 26, 1002:744c\\ntextures\\nend\\n'";
+        let third =
+            "printf 'id 10de:2684@0000:01:00.0\\ncard Force, NVIDIA 580, 10de:2684\\ntextures\\nlacks Android 2022: a, b\\nlacks AHL: c\\n'; kill -SEGV $$";
+        m.says("ahl_check", &format!("case \"$*\" in vulkan) printf '{vulkan}';; 'lacks 0') {first};; 'lacks 2') {third};; 'textures '*) [ $vk_require_etc2 ] && echo textures {with};; esac"));
     };
-    script("gpu Card (radv), Vulkan 1.4\\ncpu llvmpipe\\ngpu Force (NVIDIA), Vulkan 1.4\\nnvidia 580.95\\ngpu Dead (D), Vulkan 1.3\\n");
+    script("gpu Card (radv), Vulkan 1.4\\ncpu llvmpipe\\ngpu Force (NVIDIA), Vulkan 1.4\\nnvidia 580.95\\ngpu Dead (D), Vulkan 1.3\\n", "ETC2");
     let want = [
-        "Card, radv Mesa 26, 1002:744c; lacks nothing that Android or AHL asks for.",
-        "Force, NVIDIA 580, 10de:2684 (AHL draws with it); lacks: Android 2022: a, b; AHL: c; then no more answer from the driver.",
+        "Card, radv Mesa 26, 1002:744c; converted by the driver: ETC2; lacks: ASTC textures.",
+        "Force, NVIDIA 580, 10de:2684 (AHL draws with it); converted by the driver: ETC2; lacks: ASTC textures; Android 2022: a, b; AHL: c; then no more answer from the driver.",
         "Dead (D), Vulkan 1.3; then no more answer from the driver.",
     ];
     assert_eq!(of(&m), want);
     // one alone is not marked, the processor counts only without a card
-    script("cpu llvmpipe\\n");
-    assert_eq!(of(&m), [want[0]]);
-    script("");
+    script("cpu llvmpipe\\n", "ETC2 ASTC");
+    assert_eq!(of(&m), ["Card, radv Mesa 26, 1002:744c; converted by the driver: ETC2, ASTC; lacks nothing else that Android or AHL asks for."]);
+    script("cpu llvmpipe\\n", "");
+    assert_eq!(of(&m), ["Card, radv Mesa 26, 1002:744c; lacks: ETC2 and ASTC textures."]);
+    script("", "");
     assert!(of(&m).is_empty());
 }
 

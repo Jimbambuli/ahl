@@ -8,7 +8,7 @@ use crate::filter::render;
 use crate::gpu::{self, given};
 use crate::{mkdir, World};
 use base::wait::{self, until_there, Came};
-use base::{env, About, Failed, Result};
+use base::{conversions, env, About, Failed, Result};
 use rustix::process::{pidfd_open, pidfd_send_signal, Pid, PidfdFlags, Signal};
 use std::ffi::OsString;
 use std::fs::File;
@@ -45,8 +45,8 @@ fn server_sandbox(w: &World, cache: &Path, card: Option<&str>) -> Result<(Args, 
     a.set("LD_LIBRARY_PATH", venus.join("lib"));
     a.set("RENDER_SERVER_EXEC_PATH", venus.join("libexec/virgl_render_server"));
     a.set("XDG_CACHE_HOME", cache);
-    for v in ["vk_require_etc2", "vk_require_astc"] {
-        a.set(v, env(v).unwrap_or("true".into()));
+    for (option, value) in conversions() {
+        a.set(option, value);
     }
     if let Some(drivers) = named.or(given.drivers.map(Into::into)) {
         a.set("VK_DRIVER_FILES", drivers);

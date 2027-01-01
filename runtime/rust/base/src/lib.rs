@@ -55,6 +55,11 @@ impl<T, E: Display> About<T> for std::result::Result<T, E> {
     }
 }
 
+/// What AHL sets for the desktop's graphics driver: Mesa's converts these compressed textures where the card has none. The user's own value counts.
+pub fn conversions() -> [(&'static str, OsString); 2] {
+    ["vk_require_etc2", "vk_require_astc"].map(|v| (v, env(v).unwrap_or("true".into())))
+}
+
 /// The end of the program NAME: what it says and its exit status.
 pub fn ended(name: &str, result: Result<()>) -> std::process::ExitCode {
     let Err(failed) = result else { return std::process::ExitCode::SUCCESS };

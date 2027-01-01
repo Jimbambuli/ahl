@@ -69,6 +69,11 @@ pub trait Host {
     fn sound(&self) -> Option<&'static str>;
 }
 
+/// The compressed textures that Android asks for (ahl_check textures)
+const TEXTURES: [&str; 2] = ["ETC2", "ASTC"];
+/// ... those that Venus converts where the driver does not: none yet
+const CONVERTED_BY_AHL: &[&str] = &[];
+
 pub struct Checks<'a> {
     pub host: &'a dyn Host,
     /// the directory of AHL's programs
@@ -267,12 +272,22 @@ impl Checks<'_> {
     fn cards(&self, found: &str) -> Vec<Said> {
         let all = found.lines().filter(|l| l.starts_with("gpu ") || l.starts_with("cpu ")).enumerate();
         let all: Vec<(usize, &str)> = all.filter(|(_, l)| l.starts_with("gpu ") || !has_card(found)).collect();
-        let told: Vec<String> = std::thread::scope(|s| {
-            let asked: Vec<_> = all.iter().map(|(n, _)| self.driver(&["lacks", &n.to_string()])).map(|c| s.spawn(|| Self::said(c).1)).collect();
-            asked.into_iter().map(|a| a.join().unwrap_or_default()).collect()
+        let told: Vec<(String, String)> = std::thread::scope(|s| {
+            let ask = |c: Command| s.spawn(|| Self::said(c).1);
+            let both = |(n, _): &(usize, &str)| {
+                let (n, options) = (n.to_string(), base::conversions());
+                let (mut card, mut world) = (self.driver(&["lacks", &n]), self.driver(&["textures", &n]));
+                for (option, _) in &options {
+                    card.env_remove(option);
+                }
+                world.envs(options);
+                (ask(card), ask(world))
+            };
+            let asked: Vec<_> = all.iter().map(both).collect();
+            asked.into_iter().map(|(a, b)| (a.join().unwrap_or_default(), b.join().unwrap_or_default())).collect()
         });
         let world = if all.len() > 1 { self.host.gpu_card() } else { None };
-        all.iter().zip(&told).map(|((_, name), told)| card(&name[4..], told, world.as_deref())).collect()
+        all.iter().zip(&told).map(|((_, name), told)| card(&name[4..], &told.0, &told.1, world.as_deref())).collect()
     }
 
     fn ask(&self, what: &str) -> (bool, String) {
@@ -638,18 +653,34 @@ fn data_file(name: &str) -> Option<String> {
     std::env::split_paths(&dirs).find_map(|d| std::fs::read_to_string(d.join(name)).ok())
 }
 
-/// A card's line from what ahl_check lacks TOLD; NAME, if that is nothing. WORLD: the id of the world's card, where there are several.
-fn card(name: &str, told: &str, world: Option<&str>) -> Said {
+/// A card's line from what ahl_check lacks TOLD; NAME, if that is nothing. WITH: its textures with the options that the world's driver has. WORLD: the id of the world's card, where there are several.
+fn card(name: &str, told: &str, with: &str, world: Option<&str>) -> Said {
     let of = |what: &str| told.lines().filter_map(|l| l.strip_prefix(what)).collect::<Vec<_>>();
     let id = of("id ").first().copied().unwrap_or("?");
     let ours = world.is_some_and(|w| w == id || w.split('@').next() == Some(id)); // (a driver that does not tell the slot)
     let mut text = format!("{}{}", of("card ").first().unwrap_or(&name), if ours { " (AHL draws with it)" } else { "" });
-    let lacks = of("lacks ");
-    let whole = told.lines().any(|l| l == "end");
+    let kinds = |told: &str| told.lines().find_map(|l| l.strip_prefix("textures")).map(|l| l.split_whitespace().map(String::from).collect::<Vec<_>>());
+    let (alone, converted) = (kinds(told), kinds(with));
+    let mut lacks: Vec<String> = of("lacks ").into_iter().map(String::from).collect();
+    if let (Some(alone), Some(converted)) = (&alone, &converted) {
+        let has = |all: &[String], t: &str| all.iter().any(|a| a == t);
+        let (driver, rest): (Vec<&str>, Vec<&str>) = TEXTURES.iter().filter(|t| !has(alone, t)).partition(|t| has(converted, t));
+        let (ahl, none): (Vec<&str>, Vec<&str>) = rest.iter().partition(|t| CONVERTED_BY_AHL.contains(t));
+        for (who, what) in [("the driver", driver), ("AHL", ahl)] {
+            if !what.is_empty() {
+                text += &format!("; converted by {who}: {}", what.join(", "));
+            }
+        }
+        if !none.is_empty() {
+            lacks.insert(0, format!("{} textures", none.join(" and ")));
+        }
+    }
+    let whole = converted.is_some() && told.lines().any(|l| l == "end");
     if !lacks.is_empty() {
         text += &format!("; lacks: {}", lacks.join("; "));
     } else if whole {
-        text += "; lacks nothing that Android or AHL asks for";
+        text +=
+            if text.contains("; converted by ") { "; lacks nothing else that Android or AHL asks for" } else { "; lacks nothing that Android or AHL asks for" };
     }
     if !whole {
         text += "; then no more answer from the driver";

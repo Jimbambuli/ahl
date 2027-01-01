@@ -48,7 +48,7 @@ const DMA_BUF: vk::ExternalMemoryHandleTypeFlags = vk::ExternalMemoryHandleTypeF
 /// Linear, as DRM numbers the layouts
 const LINEAR: u64 = 0;
 
-/// The formats of the profile of 2022 with what a buffer, a linear and an optimal image of each can do. (Without ETC2, EAC and ASTC: the features stand for them)
+/// The formats of the profile of 2022 with what a buffer, a linear and an optimal image of each can do. (Without ETC2, EAC and ASTC: textures)
 fn formats() -> Vec<(Has, Has, Has, &'static [F])> {
     const NONE: Has = Has::empty();
     const S: Has = Has::SAMPLED_IMAGE;
@@ -154,10 +154,27 @@ struct Asked<'a> {
     extensions: Vec<String>,
 }
 
-/// Card NUMBER of the loader's, told as it comes: "id VENDOR:DEVICE[@SLOT]", "card TEXT", "lacks WHOSE: TEXT" for each that asks for more, "end".
+fn numbered(cards: &Cards, number: &str) -> Result<vk::PhysicalDevice> {
+    number.parse().ok().and_then(|n: usize| cards.all.get(n)).copied().ok_or_else(|| Failed::new("no such card"))
+}
+
+/// The compressed textures that the driver takes, as its environment has it: asked with and without the options that make it convert them.
+pub fn textures(number: &str) -> Result<String> {
+    let cards = Cards::find()?;
+    Ok(taken(&cards.instance, numbered(&cards, number)?) + "\n")
+}
+
+fn taken(instance: &ash::Instance, gpu: vk::PhysicalDevice) -> String {
+    // SAFETY: a device of this instance
+    let f = unsafe { instance.get_physical_device_features(gpu) };
+    let all = [("ETC2", f.texture_compression_etc2), ("ASTC", f.texture_compression_astc_ldr)];
+    all.iter().filter(|t| t.1 != 0).fold("textures".into(), |told, t| told + " " + t.0)
+}
+
+/// Card NUMBER of the loader's, told as it comes: "id VENDOR:DEVICE[@SLOT]", "card TEXT", "textures KIND...", "lacks WHOSE: TEXT" for each that asks for more, "end".
 pub fn tell(number: &str) -> Result<()> {
     let cards = Cards::find()?;
-    let gpu = *number.parse().ok().and_then(|n: usize| cards.all.get(n)).ok_or_else(|| Failed::new("no such card"))?;
+    let gpu = numbered(&cards, number)?;
     let say = |line: String| {
         let mut out = std::io::stdout();
         writeln!(out, "{}", line.replace('\n', " ")).and_then(|()| out.flush()).about("standard output")
@@ -185,6 +202,8 @@ pub fn tell(number: &str) -> Result<()> {
     let (major, minor, patch) = (vk::api_version_major(version), vk::api_version_minor(version), vk::api_version_patch(version));
     let (name, driver) = (text(p.device_name_as_c_str()), [text(driver.driver_name_as_c_str()), text(driver.driver_info_as_c_str())].join(" "));
     say(format!("card {name}, {}, Vulkan {major}.{minor}.{patch}, {id}", driver.trim()))?;
+
+    say(taken(&cards.instance, gpu))?;
 
     let told = |whose: &str, lacks: Vec<String>| if lacks.is_empty() { Ok(()) } else { say(format!("lacks {whose}: {}", lacks.join(", "))) };
     if a.minor < 1 {
@@ -252,8 +271,6 @@ impl Asked<'_> {
             ("shaderStorageImageArrayDynamicIndexing", f.shader_storage_image_array_dynamic_indexing),
             ("shaderUniformBufferArrayDynamicIndexing", f.shader_uniform_buffer_array_dynamic_indexing),
             ("shaderStorageBufferArrayDynamicIndexing", f.shader_storage_buffer_array_dynamic_indexing),
-            ("textureCompressionASTC_LDR", f.texture_compression_astc_ldr),
-            ("textureCompressionETC2", f.texture_compression_etc2),
             ("shaderInt16", f.shader_int16),
             ("largePoints", f.large_points),
             ("multiview", views.multiview),
