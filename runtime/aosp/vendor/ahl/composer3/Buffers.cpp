@@ -458,7 +458,7 @@ void State::dropBuffer(Buffer* b) {
     b->releases.clear();
     if (b->wl == nullptr) return;
     byWl.erase(b->wl);
-    wl_buffer_destroy(b->wl);
+    if (quirkKeepBuffer == nullptr || !quirkKeepBuffer(this, b)) wl_buffer_destroy(b->wl);
 }
 
 void State::dropBuffers(Plane* p) {

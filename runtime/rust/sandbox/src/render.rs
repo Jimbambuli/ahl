@@ -19,7 +19,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// The card this command's render server draws with (gpu::CARD).
-fn card() -> Option<String> {
+pub fn card() -> Option<String> {
     env(gpu::CARD).and_then(|c| c.into_string().ok())
 }
 

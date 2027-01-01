@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 pub const CARD: &str = "AHL_GPU_CARD";
 /// The desktop composes on another card than CARD: it takes the buffers of windows only in memory both reach.
 pub const SHOWN_ELSEWHERE: &str = "AHL_GPU_SHOWN_ELSEWHERE";
+/// The name of NVIDIA's own driver in the kernel (nouveau: Mesa's).
+const NVIDIA: &str = "nvidia";
 
 /// A card that draws, by the kernel: one with a render node.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -124,9 +126,15 @@ pub fn given(id: Option<&str>, named: Option<&str>) -> Given {
     Given { devices, drivers, measured }
 }
 
+/// May what draws with the card ID names, else with any, have NVIDIA's own driver?
+pub fn nvidia(id: Option<&str>) -> bool {
+    let all = cards();
+    let own = |c: &Card| c.driver.as_deref() == Some(NVIDIA);
+    id.and_then(|id| find(&all, id)).map_or_else(|| all.iter().any(own), own)
+}
+
 /// DEVICES without the other cards'. What belongs to none (a display controller that a chip's render node needs) stays.
 fn only(card: &Card, all: &[Card], devices: Vec<PathBuf>) -> Vec<PathBuf> {
-    const NVIDIA: &str = "nvidia";
     let of = |node: &Path| Path::new("/sys/class/drm").join(node.file_name()?).join("device").canonicalize().ok();
     let others = |node: &PathBuf| of(node).is_some_and(|d| d != card.device && all.iter().any(|c| c.device == d));
     let mut mine = vec![];

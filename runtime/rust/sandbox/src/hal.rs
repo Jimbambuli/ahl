@@ -5,7 +5,7 @@
 use crate::bwrap::{exec, Args, DEVICE_PATH};
 use crate::gpu;
 use crate::helper::{beside, Helper, FD};
-use crate::render::{other_filter, Of, Server};
+use crate::render::{card, other_filter, Of, Server};
 use crate::{is_socket, lines, mkdir, pair, World};
 use base::{env, About, Failed, Result};
 use std::ffi::{OsStr, OsString};
@@ -229,6 +229,10 @@ fn variables(w: &World, program: &[OsString]) -> Result<Vec<OsString>> {
     }
     if has("AHL_HAL_GPU") && gpu::cards().len() > 1 {
         v.push("MINIGBM_SEVERAL_GPUS=1".into());
+    }
+    // the composer: a workaround for that driver (quirks/nvidia-window-buffers-held.cpp)
+    if has("AHL_HAL_DISPLAY") && gpu::nvidia(card().as_deref()) {
+        v.push("AHL_NVIDIA_DRIVER=1".into());
     }
     // Thread priorities without rights as in the broker; with "capabilities CHOWN" also a change of owner the sandbox cannot represent
     // (system programs only). A vendor program has the vendor's copy: its namespace does not reach /system/lib64. The camera HAL's

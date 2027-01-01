@@ -438,6 +438,7 @@ struct WaylandFrameComposer::State {
     std::map<zwp_linux_buffer_params_v1*, Buffer*> asking;
     std::map<int64_t, std::set<BufferKey>> refused;   // by layer: the buffers the compositor refused (the client target shows them)
     void commitWaiting();
+    std::shared_ptr<void> heldBuffers;   // quirkKeepBuffer's
     // the compositor does not read (it hangs): nothing more is committed until it does, then the last frame. libwayland ends a
     // connection it cannot write to
     bool hangs = false;
@@ -1136,6 +1137,10 @@ void touchFrame(void* data, wl_touch*);
 // a round of the connection was read; null without its file (quirks/)
 __attribute__((weak)) void quirkTouchRound(State* st);
 void touchCancel(void* data, wl_touch*);
+
+// (mu held) whether the quirk destroys the wl_buffer of a buffer that is dropped, later; a round of the connection. Null without their file (quirks/)
+__attribute__((weak)) bool quirkKeepBuffer(State* st, State::Buffer* b);
+__attribute__((weak)) void quirkKeptBuffers(State* st);
 
 // DataDevice.cpp
 extern const wl_data_device_listener kDataDevice;

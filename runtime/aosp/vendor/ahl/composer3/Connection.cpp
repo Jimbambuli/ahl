@@ -302,6 +302,7 @@ void State::loop() {
             }
             if (turnsCost.since != 0) tellTurns(nowNs());   // (the windows may have stopped drawing)
             if (turnsCost.since != 0) timeout = std::min(timeout, turnsCost.since + turnsToldEvery - nowNs() + 1000000);
+            if (quirkKeptBuffers != nullptr) quirkKeptBuffers(this);
         }
         bool behind;
         {

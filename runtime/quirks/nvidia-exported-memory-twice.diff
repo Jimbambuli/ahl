@@ -1,0 +1,338 @@
+Description: exported memory of NVIDIA's driver is given out twice
+ The driver gives memory to another allocation while others still have it by its
+ dma-buf: pictures of one app in the textures of another, and the card falls out
+ of use (Xid 31, VK_ERROR_DEVICE_LOST), seen with a desktop that shows the
+ windows as they are (direct import, KWin). Which order of calls it takes is not
+ known. Exporters may free their memory at any time. On this driver the render
+ server does so for memory of the card only once no one else has the dma-buf
+ open, as /proc/self/fdinfo tells it.
+ It is not enough with KWin: nvidia-window-buffers-held.cpp goes with it.
+ Not covered: the end of the device, which frees all of its memory, and who
+ keeps an import but not its dma-buf.
+Author: Jimbambuli <30672094+Jimbambuli@users.noreply.github.com>
+Bug: none known
+Applied-Upstream: no
+Affects: NVIDIA's own driver, seen with 580.196.11 and 620.85.02
+Test: none of its own; a benchmark of a minute on a desktop, with such a driver
+Applies-To: virglrenderer
+
+--- a/src/venus/vkr_device.c
++++ b/src/venus/vkr_device.c
+@@ -210,6 +210,8 @@ vkr_dispatch_vkCreateDevice(struct vn_dispatch_context *dispatch,
+    mtx_init(&dev->object_mutex, mtx_plain);
+    list_inithead(&dev->objects);
+ 
++   vkr_held_memories_init(dev);
++
+    list_add(&dev->base.track_head, &physical_dev->devices);
+ 
+    vkr_context_add_object(ctx, &dev->base);
+@@ -347,6 +349,8 @@ vkr_device_destroy(struct vkr_context *ctx, struct vkr_device *dev, bool destroy
+ 
+    mtx_destroy(&dev->object_mutex);
+ 
++   vkr_held_memories_fini(dev, destroy_vk || ctx->on_worker_thread);
++
+    list_for_each_entry_safe (struct vkr_queue, queue, &dev->queues, base.track_head)
+       vkr_queue_destroy(ctx, queue);
+ 
+--- a/src/venus/vkr_device.h
++++ b/src/venus/vkr_device.h
+@@ -8,10 +8,24 @@
+ 
+ #include "vkr_common.h"
+ 
++#include <pthread.h>
++
+ #include "venus-protocol/vn_protocol_renderer_util.h"
+ 
+ #include "vkr_context.h"
+ 
++/* exported memory the client has freed, until no one else has its dma-buf open */
++struct vkr_held_memories {
++   bool enabled;
++   bool has_thread;
++   bool stop;
++   pthread_t thread;
++   pthread_mutex_t mutex;
++   pthread_cond_t cond;
++   struct list_head list;
++   uint32_t count;
++};
++
+ struct vkr_device {
+    struct vkr_object base;
+ 
+@@ -26,6 +40,8 @@ struct vkr_device {
+ 
+    mtx_t object_mutex;
+    struct list_head objects;
++
++   struct vkr_held_memories held;
+ };
+ VKR_DEFINE_OBJECT_CAST(device, VK_OBJECT_TYPE_DEVICE, VkDevice)
+ 
+--- a/src/venus/vkr_device_memory.c
++++ b/src/venus/vkr_device_memory.c
+@@ -5,6 +5,8 @@
+ 
+ #include "vkr_device_memory.h"
+ 
++#include <fcntl.h>
++
+ #include "venus-protocol/vn_protocol_renderer_transport.h"
+ 
+ #include "vkr_device_memory_gen.h"
+@@ -500,6 +502,184 @@ vkr_dispatch_vkAllocateMemory(struct vn_dispatch_context *dispatch,
+    mem->memory_type_index = mem_type_index;
+ }
+ 
++#define VKR_HELD_MAX 512
++#define VKR_HELD_MIN_WAIT_MS 10
++#define VKR_HELD_MAX_WAIT_MS 1000
++
++struct vkr_held_memory {
++   struct list_head head;
++   VkDeviceMemory memory;
++   int fd;
++};
++
++/* whether anyone else has the dma-buf open; false if the kernel does not tell */
++static bool
++vkr_held_memory_is_shared(const struct vkr_held_memory *held)
++{
++   char buf[256];
++   snprintf(buf, sizeof(buf), "/proc/self/fdinfo/%d", held->fd);
++   const int fd = open(buf, O_RDONLY | O_CLOEXEC);
++   if (fd < 0)
++      return false;
++   const ssize_t len = read(fd, buf, sizeof(buf) - 1);
++   close(fd);
++   buf[MAX2(len, 0)] = '\0';
++
++   const char *count = strstr(buf, "\ncount:");
++   return count && strtol(count + strlen("\ncount:"), NULL, 10) > 1;
++}
++
++static void
++vkr_held_memory_free(struct vkr_device *dev, struct vkr_held_memory *held, bool free_vk)
++{
++   if (free_vk)
++      dev->proc_table.FreeMemory(dev->base.handle.device, held->memory, NULL);
++   close(held->fd);
++   free(held);
++}
++
++static void
++vkr_held_memories_remove_locked(struct vkr_device *dev, struct vkr_held_memory *held)
++{
++   list_del(&held->head);
++   dev->held.count--;
++   vkr_held_memory_free(dev, held, true);
++}
++
++/* A dma-buf tells no one that it was closed: look, less and less often, while there is any */
++static void *
++vkr_held_memories_thread(void *arg)
++{
++   struct vkr_device *dev = arg;
++   struct vkr_held_memories *all = &dev->held;
++   uint32_t wait_ms = VKR_HELD_MIN_WAIT_MS;
++
++   u_thread_setname("vkr-held-memory");
++
++   pthread_mutex_lock(&all->mutex);
++   while (!all->stop) {
++      int ret = 0;
++      if (list_is_empty(&all->list)) {
++         pthread_cond_wait(&all->cond, &all->mutex);
++      } else {
++         struct timespec ts;
++         clock_gettime(CLOCK_MONOTONIC, &ts);
++         ts.tv_nsec += wait_ms * 1000000ll;
++         ts.tv_sec += ts.tv_nsec / 1000000000;
++         ts.tv_nsec %= 1000000000;
++         ret = pthread_cond_timedwait(&all->cond, &all->mutex, &ts);
++      }
++      if (all->stop)
++         break;
++
++      bool changed = ret != ETIMEDOUT;
++      list_for_each_entry_safe (struct vkr_held_memory, held, &all->list, head) {
++         if (!vkr_held_memory_is_shared(held)) {
++            vkr_held_memories_remove_locked(dev, held);
++            changed = true;
++         }
++      }
++      wait_ms = changed ? VKR_HELD_MIN_WAIT_MS : MIN2(wait_ms * 2, VKR_HELD_MAX_WAIT_MS);
++   }
++   pthread_mutex_unlock(&all->mutex);
++
++   return NULL;
++}
++
++void
++vkr_held_memories_init(struct vkr_device *dev)
++{
++   struct vkr_physical_device *physical_dev = dev->physical_device;
++   VkPhysicalDeviceDriverProperties driver = {
++      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES,
++   };
++   VkPhysicalDeviceProperties2 props = {
++      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
++      .pNext = &driver,
++   };
++   physical_dev->proc_table.GetPhysicalDeviceProperties2(
++      physical_dev->base.handle.physical_device, &props);
++
++   struct vkr_held_memories *all = &dev->held;
++   all->enabled = driver.driverID == VK_DRIVER_ID_NVIDIA_PROPRIETARY;
++   if (!all->enabled)
++      return;
++
++   pthread_condattr_t attr;
++   pthread_condattr_init(&attr);
++   pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
++   pthread_cond_init(&all->cond, &attr);
++   pthread_condattr_destroy(&attr);
++   pthread_mutex_init(&all->mutex, NULL);
++   list_inithead(&all->list);
++}
++
++/* the device's end is that of all its memory, whoever has it open */
++void
++vkr_held_memories_fini(struct vkr_device *dev, bool free_vk)
++{
++   struct vkr_held_memories *all = &dev->held;
++   if (!all->enabled)
++      return;
++
++   if (all->has_thread) {
++      pthread_mutex_lock(&all->mutex);
++      all->stop = true;
++      pthread_cond_signal(&all->cond);
++      pthread_mutex_unlock(&all->mutex);
++      pthread_join(all->thread, NULL);
++   }
++
++   list_for_each_entry_safe (struct vkr_held_memory, held, &all->list, head)
++      vkr_held_memory_free(dev, held, free_vk);
++
++   pthread_cond_destroy(&all->cond);
++   pthread_mutex_destroy(&all->mutex);
++}
++
++/* to be called once the memory has its dma-buf */
++static void
++vkr_device_memory_init_held(struct vkr_device_memory *mem, int fd)
++{
++   if (!mem->device->held.enabled || !mem->might_export ||
++       !(mem->property_flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))
++      return;
++
++   struct vkr_held_memory *held = malloc(sizeof(*held));
++   if (!held)
++      return;
++   held->memory = mem->base.handle.device_memory;
++   held->fd = os_dupfd_cloexec(fd);
++   if (held->fd < 0) {
++      vkr_log("mem is not held: dup failed (%s)", strerror(errno));
++      free(held);
++      return;
++   }
++   mem->held = held;
++}
++
++static void
++vkr_held_memories_add(struct vkr_device *dev, struct vkr_held_memory *held)
++{
++   struct vkr_held_memories *all = &dev->held;
++
++   if (!vkr_held_memory_is_shared(held)) {
++      vkr_held_memory_free(dev, held, true);
++      return;
++   }
++
++   pthread_mutex_lock(&all->mutex);
++   if (!all->has_thread)
++      all->has_thread = !pthread_create(&all->thread, NULL, vkr_held_memories_thread, dev);
++   list_addtail(&held->head, &all->list);
++   all->count++;
++   if (!all->has_thread || all->count > VKR_HELD_MAX)
++      vkr_held_memories_remove_locked(
++         dev, list_first_entry(&all->list, struct vkr_held_memory, head));
++   pthread_cond_signal(&all->cond);
++   pthread_mutex_unlock(&all->mutex);
++}
++
+ static void
+ vkr_dispatch_vkFreeMemory(struct vn_dispatch_context *dispatch,
+                           struct vn_command_vkFreeMemory *args)
+@@ -509,6 +689,14 @@ vkr_dispatch_vkFreeMemory(struct vn_dispatch_context *dispatch,
+    if (!mem)
+       return;
+ 
++   if (mem->held) {
++      struct vkr_device *dev = mem->device;
++      struct vkr_held_memory *held = mem->held;
++      vkr_device_remove_object(dispatch->data, dev, &mem->base);
++      vkr_held_memories_add(dev, held);
++      return;
++   }
++
+    /* host memory is the driver's until it has freed it */
+    struct vkr_device_memory freed = *mem;
+    vkr_device_memory_destroy_and_remove(dispatch->data, args);
+@@ -622,6 +810,10 @@ vkr_device_memory_release(struct vkr_device_memory *mem)
+       munmap(mem->host_ptr, mem->host_size);
+       close(mem->host_fd);
+    }
++   if (mem->held) {
++      close(mem->held->fd);
++      free(mem->held);
++   }
+ }
+ 
+ bool
+@@ -748,6 +940,7 @@ vkr_device_memory_export_blob(struct vkr_device_memory *mem,
+          close(fd);
+          return false;
+       }
++      vkr_device_memory_init_held(mem, fd);
+    }
+ 
+    mem->exported = true;
+--- a/src/venus/vkr_device_memory.h
++++ b/src/venus/vkr_device_memory.h
+@@ -9,6 +9,8 @@
+ #include "vkr_common.h"
+ 
+ struct gbm_bo;
++struct vkr_device;
++struct vkr_held_memory;
+ 
+ struct vkr_device_memory {
+    struct vkr_object base;
+@@ -35,6 +37,9 @@ struct vkr_device_memory {
+    uint32_t memory_type_index;
+ 
+    bool exported;
++
++   /* what is to outlive this object, NULL where nothing is */
++   struct vkr_held_memory *held;
+ };
+ VKR_DEFINE_OBJECT_CAST(device_memory, VK_OBJECT_TYPE_DEVICE_MEMORY, VkDeviceMemory)
+ 
+@@ -44,6 +49,12 @@ vkr_context_init_device_memory_dispatch(struct vkr_context *ctx);
+ void
+ vkr_device_memory_release(struct vkr_device_memory *mem);
+ 
++void
++vkr_held_memories_init(struct vkr_device *dev);
++
++void
++vkr_held_memories_fini(struct vkr_device *dev, bool free_vk);
++
+ bool
+ vkr_device_memory_export_blob(struct vkr_device_memory *mem,
+                               uint64_t blob_size,
