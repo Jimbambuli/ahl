@@ -58,13 +58,13 @@ linux_codecs() {   # BUILD DESTDIR TARGET APP ARCHIVE...
   c=$(linux_cargo) || return 1
   names=$(grep -oE '\bfn (av|avcodec)_[a-z0-9_]+\(' $R/rust/vaapi_codec/src/ffi/raw.rs | sed 's/fn //; s/(//')
   for a in "$@"; do
-    d=$app/ffmpeg; [ ! -e $d ] || rm -rf --one-file-system $d; mkdir -p $d/{include,lib}
+    d=$app/ffmpeg-${t##*-}; [ ! -e $d ] || rm -rf --one-file-system $d; mkdir -p $d/{include,lib}
     tar -xf $a -C $d/include --strip-components=1 --no-same-owner --wildcards '*/libavcodec/*.h' '*/libavutil/*.h'
     printf '#define AV_HAVE_BIGENDIAN 0\n#define AV_HAVE_FAST_UNALIGNED 0\n' > $d/include/libavutil/avconfig.h
     n=$(sed -n 's/^#define LIBAVCODEC_VERSION_MAJOR *//p' $d/include/libavcodec/version_major.h) u=$(sed -n 's/^#define LIBAVUTIL_VERSION_MAJOR *//p' $d/include/libavutil/version.h)
     linux_names $d libavcodec $n $(grep -E '^(avcodec_|av_packet_|av_new_packet)' <<< "$names") || return 1
     linux_names $d libavutil $u $(grep -vE '^(avcodec_|av_packet_|av_new_packet)' <<< "$names") || return 1
-    (linux_target $t; export PKG_CONFIG_PATH=$SYSROOT/app/ffmpeg; cd $R/rust && RUSTC=${c/%cargo*/rustc${c##*cargo}} $c build -p ahl_vaapi_codec --release --offline --locked --target-dir $b -j ${LINUX_JOBS:-4} \
+    (linux_target $t; export PKG_CONFIG_PATH=$SYSROOT/app/${d##*/}; cd $R/rust && RUSTC=${c/%cargo*/rustc${c##*cargo}} $c build -p ahl_vaapi_codec --release --offline --locked --target-dir $b -j ${LINUX_JOBS:-4} \
       --target $t --config "target.$t.linker=\"$b/linker\"" --config 'source.crates-io.replace-with="ahl"' --config "source.ahl.directory=\"$b/vendor\"") || return 1
     readelf -d $b/$t/release/ahl_vaapi_codec | grep -q "NEEDED.*libavcodec.so.$n\]" || { echo "the video codecs' program is not linked with libavcodec.so.$n" >&2; return 1; }
     install $b/$t/release/ahl_vaapi_codec $o/bin/ahl_vaapi_codec-$n

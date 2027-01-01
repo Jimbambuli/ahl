@@ -50,6 +50,7 @@ The programs of the Linux side have their own tests: `cargo test` in `rust/` (ne
 | --- | --- |
 | `tests/tools.sh` | small pieces of the tools and of the command `ahl` (built with cargo, or `AHL_PROGRAM=FILE`) |
 | `tests/release.sh` | the checks of a release and the update site, on a made-up tree |
+| `tests/dev.sh` | the channel of builds in development (`make-ahl dev`): what it refuses, which files it keeps, the upload, against a made-up GitHub |
 | `tests/updates.sh` | AHL's updates, with the real update tool on made-up AppImages |
 | `tests/appnet.sh` | the apps' network (`rust/appnet`): who may reach what, on a made-up computer in a made-up network |
 | `tests/backup.sh` | `ahl backup` and `ahl restore`, on a made-up data directory |

@@ -79,6 +79,8 @@ passes "the workflow: the same parts again" look ahl
 passes "the workflow: the first time" look nothing
 mkdir -p $W/www/ahl/apt/debian13; echo apt/debian13/InRelease > $W/www/ahl/directories.txt; refuses "the workflow: a package source gone" "missing in the new site: apt/debian13" look ahl
 mkdir -p $W/wf/site/apt/debian13; echo x > $W/wf/site/apt/debian13/InRelease; passes "the workflow: the package source again" look ahl
+mkdir -p $W/www/ahl/dev; echo rpm/fc45/repomd.xml > $W/www/ahl/dev/directories.txt; refuses "the workflow: the builds in development gone" "missing in the new site: dev/rpm/fc45" look ahl
+mkdir -p $W/wf/site/dev/rpm/fc45; echo x > $W/wf/site/dev/rpm/fc45/repomd.xml; passes "the workflow: with them" look ahl
 # GitHub's API: $W/gh/TAG has a line "STATE sha256:SUM NAME" for each file of the release
 mkdir -p $W/bin $W/gh; cat > $W/bin/gh <<'SH'
 #!/bin/bash
@@ -98,6 +100,8 @@ passes "the workflow: the packages are there, one still at the release before" t
 sed -i 's/0002 ahl-core/0009 ahl-core/' $W/gh/v2; refuses "the workflow: another package at the address" "v2/ahl-core.deb" there
 sed -i '/ahl-core/d' $W/gh/v2; refuses "the workflow: a package not uploaded" "v2/ahl-core.deb" there
 echo "starter sha256:$(sum 2) ahl-core.deb" >> $W/gh/v2; refuses "the workflow: a package half uploaded" "v2/ahl-core.deb" there
+sed -i '/ahl-core/d' $W/gh/v2; echo "uploaded sha256:$(sum 2) ahl-core.deb" >> $W/gh/v2; at 4 dev-builds/ahl-core.rpm > $W/wf/site/dev/packages.sha256; echo "uploaded sha256:$(sum 5) ahl-core.rpm" > $W/gh/dev-builds
+refuses "the workflow: another package of a build in development" "dev-builds/ahl-core.rpm" there; echo "uploaded sha256:$(sum 4) ahl-core.rpm" > $W/gh/dev-builds; passes "the workflow: the packages of both" there
 rm $W/gh/v1; refuses "the workflow: a release that is a draft or gone" "no published release v1" there; rm $W/wf/site/packages.sha256
 rm $W/wf/site/ahl-aarch64.AppImage.zsync; refuses "the workflow: arm64 gone" "missing in the new site: .*aarch64" look ahl
 

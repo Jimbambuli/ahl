@@ -67,6 +67,7 @@ One command on any of Debian, Ubuntu, Fedora, openSUSE or Arch makes those of al
 ```
 runtime/make-ahl packages check                     # what is missing, with the command that installs it
 runtime/make-ahl packages ahl-*-x86_64.tar.zst      # out/packages; without a name: all archives in out/
+runtime/make-ahl packages --format rpm,apk          # these formats alone; also with make-ahl sign
 ```
 
 | Package | For |
@@ -82,6 +83,8 @@ runtime/make-ahl packages ahl-*-x86_64.tar.zst      # out/packages; without a na
   library is there. FFmpeg itself stays the distribution's, with its security updates and with the codecs the user has chosen. A new major version: one more line there, and its package in `data/packages.txt`.
 - Names of packages are in `data/packages.txt` alone; a library that has none there ends the build. `packaging/pack.py` writes the formats; of a distribution's tools only `rpmbuild` is needed, which each has.
 - They are not signed. What is signed are the package sources (below). The same input gives the same packages.
+- They are packed beside each other, as many at once as the machine has processors and free memory for. A part that is as it was the last time (`work/made` keeps the last three of each, some 10 GB for both architectures) is neither archived nor packed again.
+- A file's name has a `.` where the version has a `~`: GitHub takes none in the name of a release's file.
 - `AHL_LEVEL=3` compresses less, for a quick try.
 - In your own distribution's way (the AUR, an overlay): the two commands above, `make-ahl linux` and `make-ahl install`, are all a recipe needs.
 - Removing: `ahl`, and the parts as no longer needed: `sudo apt autopurge ahl`, `sudo dnf remove ahl`, `sudo zypper remove -u ahl`, `sudo pacman -Rns ahl`, `doas apk del ahl`. The apps and their data are left;
@@ -185,12 +188,13 @@ build is newer than all of the day before, and the release newer than what was b
 | AHL, the AppImage, the tag `v...` | `2027.01.08-0943-a67ae30` | `2027.01.08`, `2027.01.08.1` |
 | deb, rpm | `2027.01.08~0943.a67ae30` | the same |
 | pacman | `2027.01.08dev0943.a67ae30` | the same |
-| apk | `2027.01.08_pre0943~a67ae30` | the same |
+| apk | `2027.01.08_pre0943` (it takes a commit only behind a `~`) | the same |
 | AHL Settings' version code | 1500 a day from 2027-01-01 on, and the minute | and 1440, 1441 |
 
 The other parts keep their own versions. In development one with another content than the published one gets a later version by itself, by the commit's time: `17.2027.01.05.1-202701080943` is after
 `17.2027.01.05` and before the release's next, `17.2027.01.05.2`; if `17.2027.01.05` is not released yet, it is `17.2027.01.05-202701080943`, before it. With the same content it keeps the version, and nobody loads it again.
-What is published, `parts-ARCH.txt` at the update site says (`AHL_RELEASED_PARTS=FILE`: this list instead).
+What is published, `parts-ARCH.txt` at the update site says (`AHL_RELEASED_PARTS=FILE`: this list instead), in development also the one of the last build with `make-ahl dev`; and a part that was
+only built here last keeps its version as long as it has the same content.
 
 `VERSION` must not be before the day of the release's commit (UTC): a build in development of that day would be newer.
 
@@ -229,10 +233,27 @@ A newer WebView, or other fonts, without a new version of AHL: the packages alon
    FILE --clobber`), and replace the `pages` archive with its `.sha256`. Between the directory and its signature pacman refuses it for a moment
 6. the workflow, as in step 9
 
+### A build in development, for those who try it
+
+```
+runtime/make-ahl dev --keys DIR      # from a commit: both architectures, all formats, signed; out/dev
+runtime/make-ahl dev --upload        # out/dev to GitHub; it needs gh, logged in, and no keys
+```
+
+- The first builds, starts AHL without a desktop or a graphics card and an app in it, and makes the packages, the AppImages and the package sources. Nothing leaves the machine.
+- It is a channel beside the releases: the same package sources and update address with `/dev` in them (`https://jimbambuli.github.io/ahl/dev/`), the same keys. There is no switch in AHL: who installs from there, or starts an
+  AppImage from there, gets its updates from there.
+- Its files are at one release on GitHub, `dev-builds`, a pre-release that stays. A part that is as it was is not uploaded again: apt, dnf and zypper are sent to the file where it is, be it a release's. apk and pacman
+  know one address for all, so the unchanged parts of a release hang at `dev-builds` once too.
+- The upload's order: the files, pacman's directory, the site's other directories (the workflow "Publish updates", as for a release; it takes `dev` along in both cases), and once they are published, what the last three builds
+  do not name is removed. If it ends in between, run it again. The commit has to be on GitHub: the tag moves to it, so that the source is there.
+- After a release the channel stays as it is until the next `make-ahl dev`.
+
 Files that several versions of AHL are built from have releases of their own, each with the tag that its address names. Make them on GitHub as a pre-release, always: the latest release has to be one of AHL.
 
 - `webview-NAME`: the finished WebView ([webview.md](webview.md))
 - `videos`: the videos of the project's page; the workflow "Publish updates" puts those the page names into the site
+- `dev-builds`: the builds in development (above)
 - `virglrenderer-1.3.0`: `virglrenderer-1.3.0.tar.gz`, whose address and checksum are in `appimage/sources.sh`
 
 ## Licences

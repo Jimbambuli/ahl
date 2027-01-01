@@ -1,4 +1,4 @@
-"""pack.py FORMAT TREE OUT NAME=VALUE...: one package of the files in TREE, which are root's in it, into the directory OUT; prints its path. FORMAT: deb, rpm, arch, apk.
+"""pack.py FORMAT TREE OUT NAME=VALUE...: one package of the files in TREE, which are root's in it, into the directory OUT; prints its path (a . where the version has a ~, which GitHub takes in no name of a release's file). FORMAT: deb, rpm, arch, apk.
 What is in a package does not depend on the machine it is made on: no distribution's tools but rpmbuild and apk, which write their formats themselves. The values:
   name version arch (x86_64, aarch64) summary text license   the same for all; version as the format writes it, without the package's own number
   depends recommends conflicts breaks replaces               as the format writes them, one a line (arch: recommends are its optdepends; rpm: replaces are Obsoletes)
@@ -81,7 +81,7 @@ def digests(path):
 
 def deb():
     arch = {'x86_64': 'amd64', 'aarch64': 'arm64'}[v['arch']]
-    to = '%s/%s_%s-1_%s.deb' % (out, name, version, arch)
+    to = '%s/%s_%s-1_%s.deb' % (out, name, version.replace('~', '.'), arch)
     fields = [('Package', name), ('Version', version + '-1'), ('Architecture', arch), ('Section', g('section') or 'utils'), ('Priority', 'optional'), ('Maintainer', WHO), ('Homepage', URL),
               ('Installed-Size', str((size + 1023) // 1024))] + [(k.title(), ', '.join(lines(k))) for k in ('depends', 'recommends', 'conflicts', 'breaks', 'replaces')]
     control = ''.join('%s: %s\n' % f for f in fields if f[1]) + 'Description: %s\n' % g('summary') + ''.join(' %s\n' % (x or '.') for x in g('text').split('\n'))
@@ -138,7 +138,7 @@ def arch():
 
 
 def rpm():
-    to = '%s/%s-%s-1.%s.rpm' % (out, name, version, v['arch'])
+    to = '%s/%s-%s-1.%s.rpm' % (out, name, version.replace('~', '.'), v['arch'])
     quote = lambda p: '"/%s"' % p.replace('%', '%%').replace('"', '\\"')
     # (the directories below AHL's own are its packages', the others the system's)
     own = [('%dir ' if os.path.isdir(os.path.join(tree, p)) and not os.path.islink(os.path.join(tree, p)) else '') + quote(p) for p in paths

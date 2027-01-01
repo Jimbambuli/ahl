@@ -25,7 +25,7 @@
 #                                   Of another part: that one alone
 #   make-ahl install linux          the Linux half alone
 #   make-ahl packages [ARCHIVE...]  the packages of all distributions in out/packages: deb, rpm, Arch's and Alpine's, of these parts (default: those in out/), with core's also ahl-linux and ahl. On any
-#                                   machine, without root (packaging/build.sh)
+#                                   machine, without root (packaging/build.sh). --format deb,rpm,arch,apk: these alone, also with sign. A part that is as it was the last time is not packed again
 #   make-ahl packages check         what this machine lacks for them
 #   make-ahl repositories           of a release: the package sources of apt, dnf, zypper, pacman and apk for the packages in out/packages and the released ones of the parts that have
 #                                   not changed, signed (packaging/repositories.sh); pages takes them with it. check: what this machine lacks for it
@@ -33,6 +33,9 @@
 # Signing (docs/signing.md): --keys DIR, or a file that keys --pack made, with build, package, android, sign, repositories, check; AHL_KEYS in the environment is the same. --keys-password-file FILE: the file's
 #   make-ahl keys DIR [--pack FILE] makes the keys that DIR lacks, never over one; --pack: DIR as one file with a password
 #   make-ahl sign --keys DIR        what was built and packed without keys, signed and packed again: nothing is compiled
+#   make-ahl dev --keys DIR         the commit that lies here for those who try AHL in development (docs/packaging.md): both architectures built, AHL started once without a desktop and an app in it, all
+#                                   packages, AppImages and package sources, signed: out/dev. Nothing leaves this machine
+#   make-ahl dev --upload           out/dev to the one release on GitHub that builds in development have, and its directories onto the update site; then what is older than the last three builds goes
 #
 #   make-ahl quirks                 the workarounds for faults of others (quirks/README.md): what each affects, and what has the fix
 #
@@ -52,12 +55,13 @@
 #   AHL_RELEASE=1: a release, of the version in VERSION (else one in development, of the commit: components/version.sh); what is signed as one needs AHL_UPDATE_URL (the update site) and
 #     the newest security fixes and WebView (tools/security.py current); AHL_RELEASE_PINNED=1: an old release once more, not asked
 #   AHL_RELEASED_PACKAGES=FILE (repositories: the last release's packages.sha256; default: the one at AHL_UPDATE_URL)
-#   AHL_RELEASED_PARTS=FILE (android: the last release's parts-ARCH.txt; default: the one at AHL_UPDATE_URL, or at the project's page; empty: there is none)
+#   AHL_RELEASED_PARTS=FILE (android: the last release's parts-ARCH.txt; default: the one at AHL_UPDATE_URL, or at the project's page, and in development also that of the last build with make-ahl dev;
+#     empty: there is none)
 #   AHL_TAG (the release's tag on GitHub, default vVERSION); build's own (AHL_STORE, AHL_SLOTS, ...) as in build
 set -eo pipefail
 ARCH=$(uname -m) WORDS=()
 while [ $# -gt 0 ]; do case $1 in --arch) ARCH=${2:?--arch x86_64 or aarch64}; shift;; --keys) AHL_KEYS=${2:?--keys DIR or FILE}; shift;;
-  --keys-password-file) KEYS_PASSWORD=${2:?--keys-password-file FILE}; shift;; *) WORDS+=("$1");; esac; shift; done
+  --keys-password-file) KEYS_PASSWORD=${2:?--keys-password-file FILE}; shift;; --format) FORMATS=${2:?--format deb,rpm,arch,apk}; FORMATS=${FORMATS//,/ }; shift;; *) WORDS+=("$1");; esac; shift; done
 set -- "${WORDS[@]}"
 R=$(cd "$(dirname "$0")" && pwd -P)
 export AHL_BASE=${AHL_BASE:-$HOME/ahl-build}
@@ -82,7 +86,12 @@ SDK_PACKAGES="platforms;android-36 build-tools;35.0.0"
 FLATHUB=https://dl.flathub.org/repo/flathub.flatpakrepo
 
 RELEASES=https://github.com/Jimbambuli/ahl/releases/download
+PAGES=https://jimbambuli.github.io/ahl   # the update site, where AHL_UPDATE_URL names no other
+DEV_TAG=dev-builds   # the release of make-ahl dev: one for all of them
+# update_site: its address; that of builds in development lies below it (AHL_CHANNEL=dev: make-ahl dev and what it calls)
+update_site() { local u=${AHL_UPDATE_URL%/}; echo $u${AHL_CHANNEL:+/$AHL_CHANNEL}; }
 release_tag() { echo ${AHL_TAG:-v$(cat $T/data/version)}; }   # the release's tag, by which its files have their address
+dev_appimage() { echo ahl-$1-$2.AppImage; }   # VERSION ARCH: what it is called at DEV_TAG: several are there
 # aapt2 ARGUMENT...: the Android SDK's, on AHL Settings' APK
 aapt2() { $TL/android-sdk/build-tools/35.0.0/aapt2 "$@"; }
 # fresh DIR: empty
@@ -99,10 +108,33 @@ die() { echo "make-ahl: $*" >&2; exit 1; }
 fetch() {
   [ -f "$2" ] && echo "$3  $2" | sha256sum -c > /dev/null 2>&1 && return 0
   command -v curl > /dev/null || die "curl is missing to download $1; or put the file at $2"
-  say "download $1"; curl -sSfL --retry 8 --retry-all-errors -o "$2.part" "$1" || die "download failed: $1"
-  [[ $1 == *format=TEXT ]] && { base64 -d < "$2.part" > "$2.dec" && mv "$2.dec" "$2.part"; }
-  echo "$3  $2.part" | sha256sum -c > /dev/null 2>&1 || die "checksum of $1 is not $3"
-  mv "$2.part" "$2"
+  say "download $1"; local part=$2.$BASHPID.part; curl -sSfL --retry 8 --retry-all-errors -o "$part" "$1" || die "download failed: $1"
+  [[ $1 == *format=TEXT ]] && { base64 -d < "$part" > "$part.dec" && mv "$part.dec" "$part"; }
+  echo "$3  $part" | sha256sum -c > /dev/null 2>&1 || die "checksum of $1 is not $3"
+  mv "$part" "$2"
+}
+# made FILE KEY: FILE as it was made before of the same things (KEY); 1: it has to be made. kept FILE KEY: for the next time, of each archive and package the last three
+made() { local d=$C/made/${1##*/}; [ "$(cat $d.key 2> /dev/null)" = "$2" ] && cp --reflink=auto $d $1; }
+kept() {
+  local n=${1##*/} f; mkdir -p $C/made; rm -f $C/made/$n.key
+  cp --reflink=auto $1 $C/made/$n && echo "$2" > $C/made/$n.key
+  [[ $n =~ ^([a-z-]+)[-_][0-9].*[-_.]((x86_64|aarch64|amd64|arm64)\..*)$ ]] || return 0
+  for f in $(cd $C/made; ls -t "${BASH_REMATCH[1]}"[-_][0-9]*"${BASH_REMATCH[2]}" | tail -n +4); do rm -f $C/made/$f $C/made/$f.key; done
+}
+# apart COMMAND...: beside what else runs here, as its own process group; joined: all are done, and 1 if one failed
+JOBS=()
+apart() { ends; set -m; "$@" < /dev/null & JOBS+=($!); set +m; }
+joined() { local p r=0; for p in "${JOBS[@]}"; do wait $p || r=1; done; JOBS=(); return $r; }
+# beside COMMAND...: the same for what packs with all processors: as many at once as this machine has processors and free memory for, those of another make-ahl with them
+beside() {
+  local cores=$(nproc) free
+  [ -n "${SLOTS:-}" ] || { free=$(awk '/^MemAvailable:/ {print int($2 / 1048576)}' /proc/meminfo) SLOTS=$((cores / 4)); [ $SLOTS -le $((free / (2 + cores / 6))) ] || SLOTS=$((free / (2 + cores / 6))); [ $SLOTS -gt 0 ] || SLOTS=1; }
+  apart in_slot "$@"
+}
+in_slot() {
+  mkdir -p $C/slots   # (no local variables: COMMAND sees the caller's)
+  while :; do for ((SLOT = 0; SLOT < SLOTS; SLOT++)); do exec 8> $C/slots/$SLOT; ! flock -n 8 || break 2; done; sleep 0.2; done
+  "$@"
 }
 
 # --- check
@@ -383,7 +415,9 @@ deliverable() {
 # in a process group of its own, waited for: a signal is answered at once, not after the command
 run_group() { set -m; "$@" & RG=$!; set +m; wait $RG; }
 ended() {
-  trap '' INT TERM HUP
+  local p; trap '' INT TERM HUP
+  for p in "${JOBS[@]}"; do kill -TERM -- -$p; done 2> /dev/null || true
+  [ ${#JOBS[@]} = 0 ] || wait "${JOBS[@]}" 2> /dev/null || true
   [ -z "${RG:-}" ] || { kill -TERM -- -$RG; wait $RG; } 2> /dev/null || true
   [ -z "${GH:-}" ] || gnupg_end $GH
   [ -z "${KEYS_OPEN:-}" ] || rm -rf --one-file-system $KEYS_OPEN
@@ -419,10 +453,11 @@ packaged_command() {
   . $R/components/programs.sh; programs_packaged $PROGRAMS $TL/appimage
 }
 appimage() {
-  local n=ahl-$ARCH.AppImage from=$TL/appimage traces=warn
+  local n=ahl-$ARCH.AppImage from=$TL/appimage traces=warn file
   mkdir -p $O
   appimage_sources $AI_RUNTIME $AI_SOURCES $AI_RUST
-  [ -z "${AHL_UPDATE_URL:-}" ] || export AI_UPDATE="zsync|${AHL_UPDATE_URL%/}/$n.zsync" AI_FILE_URL=$RELEASES/$(release_tag)/$n
+  file=$n; [ -z "${AHL_CHANNEL:-}" ] || file=$(dev_appimage $(cat $T/data/version) $ARCH)
+  [ -z "${AHL_UPDATE_URL:-}" ] || export AI_UPDATE="zsync|$(update_site)/$n.zsync" AI_FILE_URL=$RELEASES/$(release_tag)/$file
   [ "${AHL_RELEASE:-}" != 1 ] || traces=stop
   run_group env AI_ARCH=$ARCH AI_PROGRAMS_DIR=$PROGRAMS AI_STARTER=$O/ahl-settings.apk AI_SIGN_HOME=${AHL_KEYS:+$GH} AI_SIGN_KEY=${AHL_KEYS:+$KEY} AI_TRACES=$traces AI_TRACE_PATHS="$AHL_BASE $C $X $R $SET" \
     bash $R/appimage/build.sh $T $AIW $from || die "the AppImage was not built"
@@ -505,38 +540,47 @@ sources_linux() {
 part_name() { awk -v p=$1 '$1 == "name" && $2 == p {print $3}' $R/data/parts.txt; }
 # the Android half in its parts, a file each, laid out below a PREFIX
 android() {   # [PART...]
-  local dir=$C/android-$ARCH lists=$C/parts-$ARCH version name v f RELEASED= only=()
+  local dir=$C/android-$ARCH lists=$C/parts-$ARCH version name v f content key RELEASED=() only=() last=$C/made/parts-$ARCH${KEY:+-$KEY}.txt
   version=$(cat $T/data/version)
   for f; do name=$(part_name $f); [ -n "$name" ] || die "android: no part $f in data/parts.txt"; only+=($name); done
   . $R/components/android.sh; . $R/components/webview.sh
   fresh $dir; mkdir $dir/ahl; android_part $T $dir/ahl $O/ahl-settings.apk
   python3 -I $R/tools/licenses.py app $dir --map $R/data/licenses.txt --license $R/aosp/vendor/ahl/LICENSE --readme $R/appimage/licenses-README
   mkdir $dir/lib; mv $dir/ahl $dir/lib/
-  fresh $lists; released_parts $lists/released
-  python3 -I $R/tools/parts.py divide $dir --map $R/data/parts.txt --arch $ARCH --set core=$version --set webview=$WV_PART --out $lists ${RELEASED:+--released $RELEASED} \
+  fresh $lists; released_parts $lists
+  python3 -I $R/tools/parts.py divide $dir --map $R/data/parts.txt --arch $ARCH --set core=$version --set webview=$WV_PART --out $lists "${RELEASED[@]}" \
     || die "android: the parts (data/parts.txt)"
-  while read -r _ name v _; do
+  while read -r _ name v content; do
     [ $# = 0 ] || [[ " ${only[*]} " = *" $name "* ]] || continue
     f=$name-$v-$ARCH.tar.zst; rm -f $O/$name-[0-9]*-$ARCH.tar.zst*
     # (a package's files are root's: what AOSP's build leaves readable to its owner only, AHL could not read)
-    tar -C $dir --no-recursion --null -T $lists/$name.list --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX --mtime=@0 -c | zstd -q -T0 -${AHL_LEVEL:-19} -o $O/$f
+    key="$content ${AHL_LEVEL:-19}"   # (not for core: what it needs is in it too)
+    [ $name != $(part_name core) ] && made $O/$f "$key" || {
+      tar -C $dir --no-recursion --null -T $lists/$name.list --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX --mtime=@0 -c | zstd -q -T0 -${AHL_LEVEL:-19} -o $O/$f
+      [ $name = $(part_name core) ] || kept $O/$f "$key"
+    }
     (cd $O && sha256sum $f > $f.sha256)
     signature $O/$f || die "$f is not signed"
     BUILT+=" $O/$f"
   done < <(grep '^part ' $lists/parts.txt)
-  cp $lists/parts.txt $O/parts-$ARCH.txt
+  cp $lists/parts.txt $O/parts-$ARCH.txt; mkdir -p ${last%/*}; cp $lists/parts.txt $last
   rm -rf --one-file-system $dir
 }
-# RELEASED: what the parts of the last release have in them, if there was one
-released_parts() {   # FILE to fetch it to
-  local url=${AHL_UPDATE_URL:-https://jimbambuli.github.io/ahl}; url=${url%/}/parts-$ARCH.txt; local code
-  if [ -n "${AHL_RELEASED_PARTS+set}" ]; then RELEASED=$AHL_RELEASED_PARTS; return; fi
-  code=$(curl -sSL --retry 3 -o $1 -w '%{http_code}' "$url") || die "android: $url is not to be had, by which the parts get their versions; AHL_RELEASED_PARTS=FILE, or empty for none"
-  case $code in
-    200) RELEASED=$1;;
-    404) say "android: no $url, every part is new";;
-    *) die "android: $url: HTTP $code";;
-  esac
+# RELEASED: (with android's variables) what the parts of the last release have in them, if there was one; in development those of the last build with make-ahl dev too, and what was built here last
+released_parts() {   # DIR to fetch them to
+  local url=${AHL_UPDATE_URL:-$PAGES} code f; url=${url%/}
+  if [ -n "${AHL_RELEASED_PARTS+set}" ]; then [ -z "$AHL_RELEASED_PARTS" ] || RELEASED=(--released $AHL_RELEASED_PARTS)
+  else
+    for f in parts-$ARCH.txt $([[ $version != *-* ]] || echo dev/parts-$ARCH.txt); do
+      code=$(curl -sSL --retry 3 -o $1/released-${f%%/*} -w '%{http_code}' "$url/$f") || die "android: $url/$f is not to be had, by which the parts get their versions; AHL_RELEASED_PARTS=FILE, or empty for none"
+      case $code in
+        200) RELEASED+=(--released $1/released-${f%%/*});;
+        404) say "android: there is no $url/$f";;
+        *) die "android: $url/$f: HTTP $code";;
+      esac
+    done
+  fi
+  [[ $version != *-* ]] || [ ! -f $last ] || RELEASED+=(--last $last)
 }
 # the Linux half, with this system's compiler and libraries: LX/out; its sources are in LS
 LX=$C/linux-$ARCH LS=${AHL_LINUX_SOURCES:-$TL/linux}
@@ -672,9 +716,9 @@ clean() {
   local level=${1:-} ask= a paths
   case $level in ""|--all|--sources) ;; *) die "clean [--all | --sources]";; esac
   [ -x $AHL_BASE/bin/rmtree ] || own_rmtree
-  paths=($C/store $C/build $C/log $C/appimage $C/appimage-aarch64 $O $SET/app/build $SET/splitdemo/build $SET/.gradle
+  paths=($C/store $C/packages $C/dev $C/made $C/slots $C/build $C/log $C/appimage $C/appimage-aarch64 $O $SET/app/build $SET/splitdemo/build $SET/.gradle
     $X/out/soong/.intermediates/vendor/ahl $X/out-arm64/soong/.intermediates/vendor/ahl)
-  for a in x86_64 aarch64; do paths+=($C/tree-$a $C/linux-$a $C/android-$a $C/programs-$a); done
+  for a in x86_64 aarch64; do paths+=($C/tree-$a $C/linux-$a $C/android-$a $C/programs-$a $C/packages-$a); done
   [ -z "$level" ] || paths+=($X/out $X/out-arm64 $C/ccache $C/ccache-aosp)
   if [ "$level" = --sources ]; then
     ask=1; paths+=($X $X-patched-projects $X-series-added $X-tree.lock $C/src $C/bin $TL $AHL_BASE/gradle-home $AHL_BASE/chromium)
@@ -707,7 +751,9 @@ sign_command() {
 packages_command() {
   all_there packages || exit 1
   [ "${1:-}" != check ] || { say "packages: what makes them is here"; exit; }
-  . $R/packaging/build.sh; packages "$@"; BUILT=": $O/packages"
+  . $R/packaging/build.sh; local f
+  for f in $FORMATS; do [[ " $ALL_FORMATS " = *" $f "* ]] || die "--format $f? Of: $ALL_FORMATS"; done
+  packages "$@"; BUILT=": $O/packages"
 }
 repositories_command() {
   all_there repositories || exit 1
@@ -716,7 +762,7 @@ repositories_command() {
 }
 usage() { sed -n '2,/^set -eo/p' $0 | sed '$d; s/^# \{0,1\}//'; exit 2; }
 
-case ${1:-} in check|build|sign|package|android|repositories) keys_open;; esac
+case ${1:-} in check|build|sign|package|android|repositories|dev) keys_open;; esac
 case $1 in
   check) check;;
   setup) timed setup setup;;
@@ -733,6 +779,7 @@ case $1 in
   install) install_ahl "${2:-}"; say "installed: ${DESTDIR:-}${PREFIX:-/usr/local}/lib/ahl";;
   packages) shift; timed packages packages_command "$@"; ls -l $O/packages;;
   repositories) timed repositories repositories_command "${2:-}"; (cd $O/repositories/upload; ls -l *);;
+  dev) . $R/packaging/dev.sh; timed dev dev_command "${2:-}";;
   quirks) quirks;;
   clean) clean "$2";;
   *) usage;;

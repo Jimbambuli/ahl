@@ -41,11 +41,11 @@ ahl_version_code() {
 }
 # package_version FORMAT VERSION: as FORMAT (deb, rpm, arch, apk) writes AHL's version or that of a part (tools/parts.py): what has a - is before what has none
 package_version() {
-  local v=${2%%-*} dev=${2#*-} hash
+  local v=${2%%-*} dev=${2#*-}
   [[ $2 = *-* ]] || { echo $v; return; }
   case $1 in
     deb|rpm) echo $v~${dev//-/.};;
     arch) echo ${v}dev$(sed 's/-local$/.1local/; s/-/./' <<< $dev);;   # (to pacman letters alone behind it would be older)
-    apk) hash=${dev%-local}; [[ $hash = *-* ]] && hash=\~${hash#*-} || hash=; [[ $dev != *-local ]] || hash=_p$hash; echo ${v}_pre${dev%%-*}$hash;;   # (_p: it knows no other words)
+    apk) echo ${v}_pre${dev%%-*}$([[ $dev != *-local ]] || echo _p);;   # (without the commit: it takes one only behind a ~, which no file of a release on GitHub has in its name; _p: it knows no other words)
   esac
 }

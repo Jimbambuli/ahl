@@ -84,10 +84,11 @@ programs_packaged() {
   [ ! -e $b ] || rm -rf --one-file-system $b
   mkdir -p $b $work/build/app $work/build/sdk; rm -rf --one-file-system $work/build/app/ahl; mkdir $work/build/app/ahl; (cd $R && cp -r --parents $parts $work/build/app/ahl/)
   ln -sfn $(programs_info --show-location)/files $work/build/sdk/usr; ln -sfn usr/lib $work/build/sdk/lib; ln -sfn usr/lib64 $work/build/sdk/lib64
-  for libc in gnu musl; do
-    programs_log $work/build/$libc.log bash $R/components/packaged.sh $work/build/app $ARCH $libc $([ $libc = gnu ] && echo $work/build/sdk || echo $work/alpine/$ARCH) $src $b/$libc
-    programs_strip $b/$libc
+  for libc in gnu musl; do   # (beside each other: make-ahl)
+    apart programs_log $work/build/$libc.log bash $R/components/packaged.sh $work/build/app $ARCH $libc $([ $libc = gnu ] && echo $work/build/sdk || echo $work/alpine/$ARCH) $src $b/$libc
   done
+  joined || return 1
+  programs_strip $b/{gnu,musl}
   programs_glibc $b/gnu || return 1
   echo "$k" > $b/done
 }
