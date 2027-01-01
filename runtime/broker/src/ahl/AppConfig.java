@@ -16,7 +16,8 @@ final class AppConfig {
     static java.util.ArrayList<String> limits(android.content.pm.PackageManager pm) {
         java.util.ArrayList<String> l = new java.util.ArrayList<>();
         if (!there(System.getenv("AHL_PIPEWIRE")) && !there(System.getenv("AHL_PULSE"))) l.add("sound");
-        if (!pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL)) l.add("gpu");
+        // (the version: a card without ETC2 textures has no level)
+        if (!pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_VERSION)) l.add("gpu");
         if (android.os.SystemProperties.get("ro.ahl.isolated_protection").startsWith("reduced")) l.add("isolated");
         if (android.os.SystemProperties.get("ro.ahl.sys_view").startsWith("reduced")) l.add("apps");
         return l;

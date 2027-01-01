@@ -28,8 +28,8 @@ dbus_proxy() {
 # FFmpeg: the parsers and decoders with VA-API, and the VA-API encoders, that rust/vaapi_codec names; nothing else, static
 ffmpeg() {
   local d=h264,hevc,vp8,vp9,av1
-  # glibc 2.44 has new versions of two functions of FFmpeg's expressions; the old ones are in every glibc
-  cat > /app/src/oldglibc.h <<'EOS'
+  # glibc 2.44 has new versions of two functions of FFmpeg's expressions; the old ones are in every glibc. vaMapBuffer2 is in libva from 2.21 on
+  cat > /app/src/older.h <<'EOS'
 #ifndef __ASSEMBLER__
 #if defined(__x86_64__)
 #define V "GLIBC_2.2.5"
@@ -38,12 +38,19 @@ ffmpeg() {
 #endif
 __asm__(".symver sinh,sinh@" V "\n.symver cosh,cosh@" V);
 #undef V
+#include <va/va.h>
+#pragma weak vaMapBuffer2
+static inline VAStatus map_buffer(VADisplay d, VABufferID b, void **at, uint32_t flags)
+{
+	return vaMapBuffer2 ? vaMapBuffer2(d, b, at, flags) : vaMapBuffer(d, b, at);
+}
+#define vaMapBuffer2 map_buffer
 #endif
 EOS
   cd /app/src/ffmpeg-*
   ./configure --prefix=/app/ff --disable-everything --disable-autodetect --disable-programs --disable-doc --disable-network --disable-avdevice --disable-avformat --disable-avfilter --disable-swscale \
     --disable-swresample --enable-vaapi --enable-static --disable-shared --enable-pic --enable-decoder=$d --enable-parser=$d --enable-hwaccel=h264_vaapi,hevc_vaapi,vp8_vaapi,vp9_vaapi,av1_vaapi \
-    --enable-encoder=h264_vaapi,hevc_vaapi --enable-bsf=vp9_superframe_split,av1_frame_split --disable-x86asm --extra-cflags="-include /app/src/oldglibc.h"
+    --enable-encoder=h264_vaapi,hevc_vaapi --enable-bsf=vp9_superframe_split,av1_frame_split --disable-x86asm --extra-cflags="-include /app/src/older.h"
   make -j$(nproc) install; install -Dm644 -t $L/ffmpeg COPYING.LGPLv2.1 LICENSE.md
 }
 
