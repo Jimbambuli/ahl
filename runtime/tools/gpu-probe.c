@@ -30,8 +30,7 @@
 #include <EGL/eglext.h>
 
 #define N(a) (sizeof(a) / sizeof((a)[0]))
-#define W 1920u
-#define H 1080u
+static uint32_t W = 1920, H = 1080;
 #define LINEAR 0ull
 #define DMABUF VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT
 #define FOURCC(a, b, c, d) ((uint32_t)(a) | (uint32_t)(b) << 8 | (uint32_t)(c) << 16 | (uint32_t)(d) << 24)
@@ -663,6 +662,61 @@ static void cpu_buffer(const struct user *a, const struct user *b, const struct 
 	close(fd);
 }
 
+/* How long the rows of a linear image are that is only sampled, and of one that is drawn to; and whether drawing with the first does. */
+static void linear_rows(const struct user *a)
+{
+	static const uint32_t widths[] = { 100, 120, 256, 400, 412, 500, 640 };
+	const VkImageSubresource sub = { VK_IMAGE_ASPECT_MEMORY_PLANE_0_BIT_EXT, 0, 0 };
+	const struct format *f = &formats[0];
+
+	printf("\nrows of linear images\n");
+	H = 300;
+	for (uint32_t i = 0; i < N(widths); i++) {
+		VkSubresourceLayout sampled = { 0 }, drawn = { 0 };
+		VkMemoryRequirements needs;
+		VkImage image;
+
+		W = widths[i];
+		if (!make_image(a, f, LINEAR, NULL, S, false, &image)) {
+			vkGetImageSubresourceLayout(a->device, image, &sub, &sampled);
+			vkDestroyImage(a->device, image, NULL);
+		}
+		if (!make_image(a, f, LINEAR, NULL, S | T | C, false, &image)) {
+			vkGetImageSubresourceLayout(a->device, image, &sub, &drawn);
+			vkGetImageMemoryRequirements(a->device, image, &needs);
+			vkDestroyImage(a->device, image, NULL);
+		}
+		printf("=> %u pixels: rows of %" PRIu64 " bytes sampled, %" PRIu64 " drawn to%s\n", W, (uint64_t)sampled.rowPitch, (uint64_t)drawn.rowPitch,
+		       sampled.rowPitch == drawn.rowPitch ? "" : ": NOT THE SAME");
+	}
+	/* A linear image the driver lays out and allocates itself, drawn to; then rows of several lengths, each on a device of its own: it may be lost. */
+	W = 400;
+	for (uint32_t i = 0; i < 9; i++) {
+		static const uint32_t rows[] = { 0, 0, 1600, 1632, 1664, 1696, 1728, 1760, 1792 };
+		const struct user u = open_user();
+		VkSubresourceLayout plane = { .rowPitch = rows[i] };
+		VkMemoryRequirements needs;
+		VkDeviceMemory m;
+		VkImage image;
+		uint32_t pixel = 0;
+		VkResult r = make_image(&u, f, LINEAR, rows[i] ? &plane : NULL, S | T | C, false, &image), made = VK_ERROR_UNKNOWN;
+
+		if (!r) {
+			vkGetImageMemoryRequirements(u.device, image, &needs);
+			vkGetImageSubresourceLayout(u.device, image, &sub, &plane);
+			for (uint32_t t = 0; t < memory.memoryTypeCount && made; t++)
+				if (needs.memoryTypeBits >> t & 1)
+					made = allocate(&u, needs.size, t, image, VK_NULL_HANDLE, -1, true, &m);
+			r = made ? made : vkBindImageMemory(u.device, image, m, 0);
+		}
+		r = r ? r : fill(&u, f, image, i != 1);
+		r = r ? r : middle(&u, image, &pixel);
+		printf("=> 400 pixels, rows of %" PRIu64 " bytes%s, %s: %s%s\n", (uint64_t)plane.rowPitch, rows[i] ? "" : " (the driver's own layout)",
+		       i == 1 ? "cleared by a transfer" : "drawn to", result(r), r || pixel == 0xffff00ff ? "" : ", but OTHER CONTENTS");
+	}
+	W = 1920, H = 1080;
+}
+
 static void part_buffers(void)
 {
 	const struct user a = open_user(), b = open_user();
@@ -670,6 +724,7 @@ static void part_buffers(void)
 	gpu_buffer(&a, &b, &formats[0]);
 	gpu_buffer(&a, &b, &formats[2]);
 	cpu_buffer(&a, &b, &formats[0]);
+	linear_rows(&a);
 }
 
 /* ---- memory the apps map: over vtest a Venus client maps the dma-buf itself ---- */

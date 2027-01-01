@@ -1,0 +1,31 @@
+venus: a dma-buf the CPU writes has a memory type that sees it
+
+A driver may name several memory types for a dma-buf of the computer's
+memory, one of them not coherent with the CPU's cache: NVIDIA's names that
+one first. Apps, Skia and ANGLE take the first. What the CPU has just written
+is then not all there for the GPU: a small picture of a video has wrong
+colours. Name the coherent types alone where there are any.
+
+diff --git a/src/virtio/vulkan/vn_device_memory.c b/src/virtio/vulkan/vn_device_memory.c
+--- a/src/virtio/vulkan/vn_device_memory.c
++++ b/src/virtio/vulkan/vn_device_memory.c
+@@ -616,7 +616,18 @@
+       return result;
+    }
+ 
+-   *out_mem_type_bits = props.memoryTypeBits;
++   /* A dma-buf the CPU writes too needs a type that is coherent with it. */
++   const VkPhysicalDeviceMemoryProperties *mem_props =
++      &dev->physical_device->memory_properties;
++   uint32_t coherent = 0;
++   u_foreach_bit (i, props.memoryTypeBits) {
++      if (i < mem_props->memoryTypeCount &&
++          (mem_props->memoryTypes[i].propertyFlags &
++           VK_MEMORY_PROPERTY_HOST_COHERENT_BIT))
++         coherent |= 1u << i;
++   }
++
++   *out_mem_type_bits = coherent ? coherent : props.memoryTypeBits;
+ 
+    return VK_SUCCESS;
+ }

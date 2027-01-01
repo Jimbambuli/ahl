@@ -53,6 +53,10 @@ const MEMBERS: &[[&str; 4]] = &[
     ["AVCodecContext", "thread_count", "int", "i32"],
     ["AVCodecContext", "profile", "int", "i32"],
     ["AVCodecContext", "level", "int", "i32"],
+    ["AVFrame", "data[0]", "uint8_t *", "*mut u8"],
+    ["AVFrame", "data[1]", "uint8_t *", "*mut u8"],
+    ["AVFrame", "linesize[0]", "int", "i32"],
+    ["AVFrame", "linesize[1]", "int", "i32"],
     ["AVFrame", "data[3]", "uint8_t *", "*mut u8"],
     ["AVFrame", "width", "int", "i32"],
     ["AVFrame", "height", "int", "i32"],
@@ -154,8 +158,10 @@ int av_hwdevice_ctx_create(AVBufferRef **, enum AVHWDeviceType, const char *, AV
 AVBufferRef *av_hwframe_ctx_alloc(AVBufferRef *);
 int av_hwframe_ctx_init(AVBufferRef *);
 int av_hwframe_get_buffer(AVBufferRef *, AVFrame *, int);
+int av_hwframe_transfer_data(AVFrame *, const AVFrame *, int);
 void av_buffer_unref(AVBufferRef **);
 AVFrame *av_frame_alloc(void);
+int av_frame_get_buffer(AVFrame *, int);
 void av_frame_free(AVFrame **);
 AVFrameSideData *av_frame_get_side_data(const AVFrame *, enum AVFrameSideDataType);
 int av_opt_set(void *, const char *, const char *, int);

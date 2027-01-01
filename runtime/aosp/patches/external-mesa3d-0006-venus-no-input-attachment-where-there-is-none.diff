@@ -1,0 +1,107 @@
+venus: a buffer's image without an input attachment where there is none
+
+ANGLE and Skia make the image of every sampled hardware buffer an input
+attachment too, and ANGLE that of every window's buffer. They ask for an
+optimal image; Venus makes it with the buffer's modifier. Not every GPU has an
+input attachment with each modifier: NVIDIA's has none that is linear (ANGLE
+says so where it chooses the tiling), refuses the image, and SurfaceFlinger
+ends. Ask the renderer, and leave the usage out where only that is missing.
+
+A shader that reads the target it draws to (framebuffer fetch) reads nothing
+in such an image. That is left for a linear target alone, as of a window that
+the CPU reads too.
+
+A fault of Mesa's own, independent of AHL.
+
+diff --git a/src/virtio/vulkan/vn_android.c b/src/virtio/vulkan/vn_android.c
+--- a/src/virtio/vulkan/vn_android.c
++++ b/src/virtio/vulkan/vn_android.c
+@@ -116,6 +116,67 @@
+    return VK_SUCCESS;
+ }
+ 
++/*
++ * A GPU may have no input attachment with the buffer's layout, a linear one
++ * foremost. Who takes a buffer asks for it in case it reads the target it
++ * draws to (ANGLE, Skia), and for most never does: leave it out where the
++ * renderer lacks only that.
++ */
++static void
++vn_android_drop_input_attachment(struct vn_device *dev,
++                                 VkImageCreateInfo *create_info,
++                                 uint64_t modifier)
++{
++   const VkImageUsageFlags without =
++      create_info->usage & ~VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
++   if (without == create_info->usage || !without)
++      return;
++
++   VkImageFormatListCreateInfo formats;
++   const VkImageFormatListCreateInfo *list =
++      vk_find_struct_const(create_info->pNext, IMAGE_FORMAT_LIST_CREATE_INFO);
++   if (list) {
++      formats = *list;
++      formats.pNext = NULL;
++   }
++   const VkPhysicalDeviceImageDrmFormatModifierInfoEXT mod_info = {
++      .sType =
++         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_DRM_FORMAT_MODIFIER_INFO_EXT,
++      .pNext = list ? &formats : NULL,
++      .drmFormatModifier = modifier,
++      .sharingMode = create_info->sharingMode,
++      .queueFamilyIndexCount = create_info->queueFamilyIndexCount,
++      .pQueueFamilyIndices = create_info->pQueueFamilyIndices,
++   };
++   const VkPhysicalDeviceExternalImageFormatInfo external_info = {
++      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO,
++      .pNext = &mod_info,
++      .handleType = dev->physical_device->external_memory.renderer_handle_type,
++   };
++   VkPhysicalDeviceImageFormatInfo2 info = {
++      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2,
++      .pNext = &external_info,
++      .format = create_info->format,
++      .type = create_info->imageType,
++      .tiling = VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT,
++      .usage = create_info->usage,
++      .flags = create_info->flags,
++   };
++   VkImageFormatProperties2 props = {
++      .sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2,
++   };
++   VkPhysicalDevice physical_dev =
++      vn_physical_device_to_handle(dev->physical_device);
++   if (vn_GetPhysicalDeviceImageFormatProperties2(
++          physical_dev, &info, &props) != VK_ERROR_FORMAT_NOT_SUPPORTED)
++      return;
++
++   info.usage = without;
++   if (vn_GetPhysicalDeviceImageFormatProperties2(physical_dev, &info,
++                                                  &props) == VK_SUCCESS)
++      create_info->usage = without;
++}
++
+ static VkResult
+ vn_android_image_from_anb_internal(struct vn_device *dev,
+                                    VkImageCreateInfo *create_info,
+@@ -134,6 +195,9 @@
+    const bool shm = vn_physical_device_shares_shm(dev->physical_device);
+    if (shm && !vn_android_shm_image(&mod_info, create_info))
+       return VK_ERROR_INVALID_EXTERNAL_HANDLE;
++   if (!shm)
++      vn_android_drop_input_attachment(dev, create_info,
++                                       mod_info.drmFormatModifier);
+ 
+    mod_info.pNext = create_info->pNext;
+    const VkExternalMemoryImageCreateInfo external_info = {
+@@ -255,6 +319,10 @@
+    };
+    __vk_append_struct(create_info, &external_info);
+ 
++   if (!shm)
++      vn_android_drop_input_attachment(dev, create_info,
++                                       mod_info.drmFormatModifier);
++
+    result = vn_image_init_deferred(dev, create_info, img);
+    if (result != VK_SUCCESS || !shm)
+       return result;

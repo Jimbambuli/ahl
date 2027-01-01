@@ -217,15 +217,22 @@ static void ahl_layout_by_format(struct bo *bo, uint32_t width, uint32_t height,
 }
 
 /*
- * What a row's length is a multiple of at least. With several GPUs in the machine another one may get
- * the buffer: 256 bytes suit all of them, as Mesa's window systems have it (WSI_PRIME_LINEAR_STRIDE_ALIGN),
- * also for the rows of half the length in three planes.
+ * What a row's length is a multiple of at least. 256 bytes suit every GPU, as Mesa's window systems have it
+ * (WSI_PRIME_LINEAR_STRIDE_ALIGN). A linear image that may be drawn to has them always: a driver may name shorter rows than its
+ * GPU draws to (NVIDIA's names a multiple of 32 bytes, and the device is lost). The others have them with several GPUs in the
+ * machine, where another one may get the buffer, also for the rows of half the length in three planes.
  */
 static uint32_t ahl_row_align(uint32_t format)
 {
 	const uint32_t sample = drv_stride_from_format(format, 1, 0);
 
-	if (format == DRM_FORMAT_BGR888 || !ahl_told("MINIGBM_SEVERAL_GPUS"))
+	if (format == DRM_FORMAT_BGR888)
+		return sample;
+	for (uint32_t i = 0; i < ARRAY_SIZE(render_formats); i++) {
+		if (render_formats[i] == format)
+			return 256;
+	}
+	if (!ahl_told("MINIGBM_SEVERAL_GPUS"))
 		return sample;
 	return drv_num_planes_from_format(format) > 2 ? 512 : 256;
 }

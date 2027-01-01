@@ -1,0 +1,72 @@
+Description: a video ends SurfaceFlinger on NVIDIA's driver
+ The driver makes no pipeline of a shader that samples a YCbCr image of more
+ than one plane where anything of the shader has the decoration RelaxedPrecision
+ (GLSL's mediump): "NVVM compilation failed", VK_ERROR_UNKNOWN. ANGLE's shaders
+ for videos have it. The decoration only permits less precision: on this driver
+ the render server leaves it out.
+Author: Jimbambuli <30672094+Jimbambuli@users.noreply.github.com>
+Bug: none known
+Applied-Upstream: NVIDIA 620.85.02
+Affects: NVIDIA's own driver, seen with 580.196.11, with its closed and its open
+ kernel module
+Test: none of its own; the part media plays videos, on a machine with such a driver
+Applies-To: virglrenderer
+
+--- a/src/venus/vkr_pipeline.c
++++ b/src/venus/vkr_pipeline.c
+@@ -5,8 +5,35 @@
+ 
+ #include "vkr_pipeline.h"
+ 
++#include "vkr_physical_device.h"
+ #include "vkr_pipeline_gen.h"
+ 
++/* without its decorations RelaxedPrecision, which are permissions alone */
++static void
++vkr_shader_without_relaxed_precision(VkShaderModuleCreateInfo *info)
++{
++   uint32_t *code = (uint32_t *)info->pCode;
++   const size_t count = info->codeSize / 4;
++   size_t from = 5, to = 5;
++
++   /* a header, then instructions: their length above, what they are below */
++   while (from < count) {
++      const size_t length = code[from] >> 16;
++      const uint32_t op = code[from] & 0xffff;
++      if (!length || length > count - from)
++         return; /* (the driver's to refuse; what was moved is not told) */
++      const bool relaxed = (op == 71 /* OpDecorate */ && length == 3 && !code[from + 2]) ||
++                           (op == 72 /* OpMemberDecorate */ && length == 4 && !code[from + 3]);
++      if (!relaxed) {
++         memmove(&code[to], &code[from], length * 4);
++         to += length;
++      }
++      from += length;
++   }
++   if (to < from)
++      info->codeSize = to * 4;
++}
++
+ static void
+ vkr_dispatch_vkCreateShaderModule(struct vn_dispatch_context *dispatch,
+                                   struct vn_command_vkCreateShaderModule *args)
+@@ -41,6 +68,19 @@
+       return;
+    }
+ 
++   struct vkr_physical_device *physical_dev = vkr_device_from_handle(args->device)->physical_device;
++   VkPhysicalDeviceDriverProperties driver = {
++      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES,
++   };
++   VkPhysicalDeviceProperties2 props = {
++      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
++      .pNext = &driver,
++   };
++   physical_dev->proc_table.GetPhysicalDeviceProperties2(physical_dev->base.handle.physical_device,
++                                                         &props);
++   if (driver.driverID == VK_DRIVER_ID_NVIDIA_PROPRIETARY)
++      vkr_shader_without_relaxed_precision((VkShaderModuleCreateInfo *)args->pCreateInfo);
++
+    vkr_shader_module_create_and_add(dispatch->data, args);
+ }
+ 

@@ -5,6 +5,7 @@
 mod av;
 #[cfg_attr(not(all(quirk = "radeonsi-vp9-context", quirk = "ffmpeg-encoder-rates")), allow(dead_code))]
 mod hooks;
+mod mapped;
 #[cfg_attr(not(all(quirk = "radeonsi-vp9-context", quirk = "ffmpeg-encoder-rates")), allow(dead_code))]
 mod raw;
 mod va;
@@ -36,7 +37,8 @@ mod rates {
     }
 }
 
-pub use av::{has_decoder, has_encoder, Decoder, Device, Encoder, Frame, Packet};
+pub use av::{has_decoder, Decoder, Device, Encoder, Frame, Packet, Planes};
+pub use mapped::Mapped;
 pub use va::{Display, Processor, Surface};
 
 /// A call to the GPU's driver that takes longer does not return.

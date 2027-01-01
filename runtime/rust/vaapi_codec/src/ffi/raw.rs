@@ -154,6 +154,7 @@ include!(concat!(env!("OUT_DIR"), "/headers.rs"));
 extern "C" {
     pub fn syscall(number: i64, ...) -> i64;
     pub fn alarm(seconds: u32) -> u32;
+    pub fn ioctl(fd: i32, request: u64, ...) -> i32;
     pub fn dlsym(handle: *mut c_void, name: *const c_char) -> *mut c_void;
 
     pub fn av_hwdevice_ctx_create(device: *mut *mut AVBufferRef, kind: i32, name: *const c_char, options: *mut c_void, flags: i32) -> i32;
@@ -162,9 +163,11 @@ extern "C" {
     pub fn av_hwframe_ctx_alloc(device: *mut AVBufferRef) -> *mut AVBufferRef;
     pub fn av_hwframe_ctx_init(frames: *mut AVBufferRef) -> i32;
     pub fn av_hwframe_get_buffer(frames: *mut AVBufferRef, frame: *mut AVFrame, flags: i32) -> i32;
+    pub fn av_hwframe_transfer_data(to: *mut AVFrame, from: *const AVFrame, flags: i32) -> i32;
     pub fn av_buffer_ref(buffer: *const AVBufferRef) -> *mut AVBufferRef;
     pub fn av_buffer_unref(buffer: *mut *mut AVBufferRef);
     pub fn av_frame_alloc() -> *mut AVFrame;
+    pub fn av_frame_get_buffer(frame: *mut AVFrame, align: i32) -> i32;
     pub fn av_frame_free(frame: *mut *mut AVFrame);
     pub fn av_frame_get_side_data(frame: *const AVFrame, kind: i32) -> *mut AVFrameSideData;
     pub fn av_opt_set(object: *mut c_void, name: *const c_char, value: *const c_char, flags: i32) -> i32;

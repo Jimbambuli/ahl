@@ -46,27 +46,64 @@ impl Drop for Buffer {
 }
 
 /// The VA-API device of the render node. libva's display may be used by several threads.
-pub struct Device(Buffer);
+pub struct Device {
+    context: Buffer,
+    vulkan: bool,
+}
 
 impl Device {
-    /// With the card's VA-API driver, or if that does not decode with "vulkan", the one on top of any card's Vulkan driver, which libva never takes by itself. One without a
-    /// video processor is none: every picture goes through it.
+    /// With the card's VA-API driver, or if that does not decode with "vulkan", the one on top of any card's Vulkan driver, which libva never takes by itself.
     pub fn open() -> Option<Device> {
-        let decodes = |d: &Device| d.display().decodes(Kind::Avc, false);
-        let own = Device::load(None).filter(|d| d.display().processes());
+        let decodes = |d: &Device| d.decodes(Kind::Avc);
+        let own = Device::load(false);
         if own.as_ref().is_some_and(decodes) {
             return own;
         }
-        Device::load(Some(c"vulkan")).filter(|d| d.display().processes() && decodes(d)).or(own)
+        Device::load(true).filter(decodes).or(own)
     }
 
-    /// DRIVER: its name; none: the one of the desktop's choice.
-    fn load(driver: Option<&CStr>) -> Option<Device> {
+    /// Whether it decodes the kind, 8 bit: a driver may name a profile and fail with every picture, so one is tried. A grey one.
+    pub fn decodes(&self, kind: Kind) -> bool {
+        const GREY: std::ops::RangeInclusive<u8> = 160..=176; // (limited range: 0xb4)
+        let sample: &[u8] = match kind {
+            Kind::Avc => include_bytes!("../probe/h264"),
+            Kind::Hevc => include_bytes!("../probe/hevc"),
+            Kind::Vp9 => include_bytes!("../probe/vp9"),
+            Kind::Av1 => include_bytes!("../probe/av1"),
+        };
+        let first = || {
+            let mut packet = Packet::new(sample.len() as u32, 0)?;
+            packet.data_mut().copy_from_slice(sample);
+            let mut decoder = Decoder::open(self, kind)?;
+            decoder.send(Some(&packet))?;
+            decoder.send(None)?;
+            decoder.receive()?.ok_or(Errno::NODATA)?.fetch()
+        };
+        let named = self.display().decodes(kind, false);
+        let is = named && has_decoder(kind) && first().is_ok_and(|p| p.planes().is_some_and(|p| p.luma.first().is_some_and(|y| GREY.contains(y))));
+        if named && !is {
+            eprintln!("ahl_vaapi: {}: names {kind:?}, but does not decode it", self.display().vendor());
+        }
+        is
+    }
+
+    /// Whether the driver names an encoder of the kind. None is tried: after a picture for a try VCN of AMD's hangs.
+    pub fn encodes(&self, kind: Kind) -> bool {
+        has_encoder(kind) && self.display().encodes(kind)
+    }
+
+    /// Is it the driver "vulkan"?
+    pub fn vulkan(&self) -> bool {
+        self.vulkan
+    }
+
+    /// With the driver "vulkan", or the one of the desktop's choice. Nothing is tried.
+    pub fn load(vulkan: bool) -> Option<Device> {
         let (mut b, mut options) = (null_mut(), null_mut());
         // SAFETY: places for the new reference and the list of options, which is copied; names.
         let r = unsafe {
-            if let Some(name) = driver {
-                av_dict_set(&mut options, c"driver".as_ptr(), name.as_ptr(), 0);
+            if vulkan {
+                av_dict_set(&mut options, c"driver".as_ptr(), c"vulkan".as_ptr(), 0);
             }
             let r = av_hwdevice_ctx_create(&mut b, AV_HWDEVICE_TYPE_VAAPI as i32, null(), options, 0);
             av_dict_free(&mut options);
@@ -75,21 +112,31 @@ impl Device {
         if r < 0 {
             None
         } else {
-            Buffer::new(b).ok().map(Device)
+            Buffer::new(b).ok().map(|context| Device { context, vulkan })
         }
     }
 
     pub fn another(&self) -> Result<Device, Errno> {
-        Buffer::new(self.0.another()?).map(Device)
+        Buffer::new(self.context.another()?).map(|context| Device { context, vulkan: self.vulkan })
     }
 
     pub fn display(&self) -> Display<'_> {
         // SAFETY: the reference's data is an AVHWDeviceContext, whose own one is VA-API's; it lives as long as SELF.
         unsafe {
-            let context: *const AVHWDeviceContext = AVBufferRef::DATA.get(self.0 .0.as_ptr()).cast();
+            let context: *const AVHWDeviceContext = AVBufferRef::DATA.get(self.context.0.as_ptr()).cast();
             Display::of(AVVAAPIDeviceContext::DISPLAY.get(AVHWDeviceContext::HWCTX.get(context)))
         }
     }
+}
+
+/// The planes of a picture in the process's memory.
+pub struct Planes<'a> {
+    pub luma: &'a [u8],
+    pub chroma: &'a [u8],
+    /// the bytes a row
+    pub pitch: [usize; 2],
+    /// a sample has two
+    pub wide: bool,
 }
 
 /// A picture on the GPU.
@@ -133,6 +180,64 @@ impl Frame {
             let frames: *const AVHWFramesContext = AVBufferRef::DATA.get(reference).cast();
             i64::from(AVHWFramesContext::SW_FORMAT.get(frames)) == AV_PIX_FMT_P010
         }
+    }
+
+    /// One of NV12 in the process's memory.
+    pub fn plain(width: u32, height: u32) -> Result<Frame, Errno> {
+        let f = Frame::new()?;
+        // SAFETY: a new frame, which says how large its planes are to be.
+        unsafe {
+            AVFrame::FORMAT.set(f.0.as_ptr(), AV_PIX_FMT_NV12 as i32);
+            AVFrame::WIDTH.set(f.0.as_ptr(), i32::try_from(width).map_err(|_| Errno::INVAL)?);
+            AVFrame::HEIGHT.set(f.0.as_ptr(), i32::try_from(height).map_err(|_| Errno::INVAL)?);
+            if av_frame_get_buffer(f.0.as_ptr(), 0) < 0 {
+                return Err(Errno::NOMEM);
+            }
+        }
+        Ok(f)
+    }
+
+    /// PICTURE, of the same size, into this one on the GPU.
+    pub fn store(&self, picture: &Frame) -> Result<(), Errno> {
+        // SAFETY: both are live.
+        if unsafe { av_hwframe_transfer_data(self.0.as_ptr(), picture.0.as_ptr(), 0) } < 0 {
+            return Err(Errno::IO);
+        }
+        Ok(())
+    }
+
+    /// The picture in the process's memory, NV12 or P010.
+    pub fn fetch(&self) -> Result<Frame, Errno> {
+        let to = Frame::new()?;
+        // SAFETY: both are live; one without data gets them.
+        let r = unsafe { av_hwframe_transfer_data(to.0.as_ptr(), self.0.as_ptr(), 0) };
+        let format = i64::from(to.get(AVFrame::FORMAT));
+        if r < 0 || (format != AV_PIX_FMT_NV12 && format != AV_PIX_FMT_P010) {
+            return Err(Errno::IO);
+        }
+        Ok(to)
+    }
+
+    /// Of a fetched one.
+    pub fn planes(&self) -> Option<Planes<'_>> {
+        let wide = i64::from(self.get(AVFrame::FORMAT)) == AV_PIX_FMT_P010;
+        let rows = usize::try_from(self.get(AVFrame::HEIGHT)).ok()?;
+        let pitch = [usize::try_from(self.get(AVFrame::LINESIZE_0)).ok()?, usize::try_from(self.get(AVFrame::LINESIZE_1)).ok()?];
+        let (luma, chroma) = (self.get(AVFrame::DATA_0), self.get(AVFrame::DATA_1));
+        if luma.is_null() || chroma.is_null() {
+            return None;
+        }
+        // SAFETY: FFmpeg made planes of so many rows, which live with the frame.
+        let of = |plane, size| unsafe { std::slice::from_raw_parts(plane, size) };
+        Some(Planes { luma: of(luma, pitch[0] * rows), chroma: of(chroma, pitch[1] * rows.div_ceil(2)), pitch, wide })
+    }
+
+    /// As planes(), of one that nothing else has.
+    pub fn planes_mut(&mut self) -> Option<(&mut [u8], &mut [u8], [usize; 2])> {
+        let Planes { luma, chroma, pitch, .. } = self.planes()?;
+        let (luma, chroma) = ((luma.as_ptr().cast_mut(), luma.len()), (chroma.as_ptr().cast_mut(), chroma.len()));
+        // SAFETY: two planes that do not overlap, for as long as SELF is borrowed.
+        unsafe { Some((std::slice::from_raw_parts_mut(luma.0, luma.1), std::slice::from_raw_parts_mut(chroma.0, chroma.1), pitch)) }
     }
 
     pub fn colour(&self) -> Colour {
@@ -340,7 +445,7 @@ pub fn has_decoder(kind: Kind) -> bool {
     !decoder(kind).is_null()
 }
 
-pub fn has_encoder(kind: Kind) -> bool {
+fn has_encoder(kind: Kind) -> bool {
     !encoder(kind).is_null()
 }
 
@@ -353,7 +458,7 @@ pub struct Decoder<'a> {
 impl<'a> Decoder<'a> {
     pub fn open(device: &'a Device, kind: Kind) -> Result<Decoder<'a>, Errno> {
         let mut c = Context::new(decoder(kind))?;
-        c.set(AVCodecContext::HW_DEVICE_CTX, device.0.another()?);
+        c.set(AVCodecContext::HW_DEVICE_CTX, device.context.another()?);
         c.set(AVCodecContext::GET_FORMAT, hardware as GetFormat);
         c.set(AVCodecContext::EXTRA_HW_FRAMES, 8); // pictures the HAL has not taken yet
         c.set(AVCodecContext::THREAD_COUNT, 1); // (quirks/: FFmpeg calls libva in the thread that calls it)
@@ -445,7 +550,7 @@ impl Encoder {
         let mut c = Context::new(encoder(kind))?;
         // SAFETY: a new AVHWFramesContext, not used before its init.
         let frames = unsafe {
-            let frames = Buffer::new(av_hwframe_ctx_alloc(device.0 .0.as_ptr()))?;
+            let frames = Buffer::new(av_hwframe_ctx_alloc(device.context.0.as_ptr()))?;
             let f: *mut AVHWFramesContext = AVBufferRef::DATA.get(frames.0.as_ptr()).cast();
             AVHWFramesContext::FORMAT.set(f, VAAPI);
             AVHWFramesContext::SW_FORMAT.set(f, AV_PIX_FMT_NV12 as i32);

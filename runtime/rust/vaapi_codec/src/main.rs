@@ -4,7 +4,7 @@
 //! block by the video processor, and encodes H.264 and HEVC from the HAL's input block, each packet of the bitstream in a memfd.
 //!
 //! The main thread owns the list of the sessions and serves the control socket. A decoder is a thread that owns all of its session: a call to
-//! the GPU waits for it, and one video does not wait for another. An encoder is a process (`ahl_vaapi_codec --encoder KIND PARENT`, the
+//! the GPU waits for it, and one video does not wait for another. An encoder is a process (`ahl_vaapi_codec --encoder KIND PARENT DRIVER`, the
 //! session's socket its standard input). A driver that fails takes the one
 //! recording with it, and what it holds on the GPU is gone for certain at its end; it costs about 26 ms once. (On AMD VCN it also has to be: an encoder created after another one
 //! was destroyed in the same process hangs the ring, Mesa issue #16824.)
@@ -41,7 +41,7 @@ mod transfer {
 use base::inbox::{inbox, Inbox, Post};
 use base::message::{receive, send};
 use base::{helper, wait, About, Failed, Result};
-use ffi::{has_decoder, has_encoder, Device};
+use ffi::{has_decoder, Device};
 use rustix::io::Errno;
 use rustix::net::{socketpair, AddressFamily, SocketFlags, SocketType};
 use rustix::process::{getppid, pidfd_open, set_parent_process_death_signal, Pid, PidfdFlags, Signal};
@@ -60,7 +60,7 @@ fn main() -> ExitCode {
         "ahl_vaapi_codec",
         match args[..] {
             [] => helper::socket().and_then(|control| Codecs::new(control)?.serve()),
-            ["--encoder", kind, parent] => encoder(kind, parent),
+            ["--encoder", kind, parent, driver] => encoder(kind, parent, driver),
             ["--ask"] => ask(),
             _ => Err(Failed { status: 2, text: "usage: ahl_vaapi_codec".into() }),
         },
@@ -74,21 +74,25 @@ fn ask() -> Result<()> {
         all.iter().filter(|k| has(k.0)).map(|k| k.1).collect::<String>()
     };
     println!("ffmpeg{}", kinds(&has_decoder));
-    if let Some(device) = Device::open() {
+    if let Some(device) = ffi::within(ffi::LIMIT, Device::open) {
         let d = device.display();
-        println!("driver {}\ndecodes{}", d.vendor(), kinds(&|k| d.decodes(k, false)));
+        println!("driver {}\ndecodes{}", d.vendor(), kinds(&|k| device.decodes(k)));
     }
     Ok(())
 }
 
+/// The driver an encoder's process is told of.
+const VULKAN: &str = "vulkan";
+
 /// One encoder; ends with its socket or the codec process.
-fn encoder(kind: &str, parent: &str) -> Result<()> {
+fn encoder(kind: &str, parent: &str, driver: &str) -> Result<()> {
     set_parent_process_death_signal(Some(Signal::KILL)).about("the end with the codec process")?;
     if getppid().map(|p| p.as_raw_nonzero().get()) != parent.parse().ok() {
         return Ok(()); // it ended before
     }
     let kind = kind.parse().ok().and_then(Kind::of).ok_or_else(|| Failed::new("a kind that is not known"))?;
-    let device = Device::open().ok_or_else(|| Failed::new("no VA-API device"))?;
+    // (the codec process has tried the driver: VCN of AMD's hangs where a process that encodes has decoded before)
+    let device = Device::load(driver == VULKAN).ok_or_else(|| Failed::new("no VA-API device"))?;
     session::encoder(&helper::socket()?, &device, kind);
     Ok(())
 }
@@ -192,9 +196,9 @@ impl Codecs {
                 let d = device.display();
                 let bit = |is: bool, bit: u32| if is { bit } else { 0 };
                 let mask = Kind::ALL.iter().fold(0, |mask, k| {
-                    let decodes = has_decoder(*k) && d.decodes(*k, false);
+                    let decodes = device.decodes(*k);
                     let ten_bit = decodes && d.decodes(*k, true);
-                    mask | bit(decodes, k.decoded()) | bit(ten_bit, k.decoded_10bit()) | bit(has_encoder(*k) && d.encodes(*k), k.encoded())
+                    mask | bit(decodes, k.decoded()) | bit(ten_bit, k.decoded_10bit()) | bit(device.encodes(*k), k.encoded())
                 });
                 eprintln!("ahl_vaapi: {}: mask {mask:#x}", d.vendor());
                 Gpu::There { device, mask }
@@ -224,7 +228,7 @@ impl Codecs {
         }
         let (hal, here) = socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, SocketFlags::CLOEXEC, None)?;
         if encoder {
-            self.encoders.push(Encoder::start(kind, here).map_err(|e| {
+            self.encoders.push(Encoder::start(kind, here, device.vulkan()).map_err(|e| {
                 eprintln!("ahl_vaapi: no encoder process: {e}");
                 Errno::from_io_error(&e).unwrap_or(Errno::AGAIN)
             })?);
@@ -243,9 +247,9 @@ impl Codecs {
 }
 
 impl Encoder {
-    fn start(kind: Kind, socket: OwnedFd) -> std::io::Result<Encoder> {
+    fn start(kind: Kind, socket: OwnedFd, vulkan: bool) -> std::io::Result<Encoder> {
         ffi::keep_descriptors();
-        let args = ["--encoder".into(), (kind as u32).to_string(), std::process::id().to_string()];
+        let args = ["--encoder".into(), (kind as u32).to_string(), std::process::id().to_string(), if vulkan { VULKAN } else { "own" }.into()];
         let mut process = Command::new("/proc/self/exe").args(args).stdin(Stdio::from(socket)).spawn()?;
         match pidfd_open(Pid::from_child(&process), PidfdFlags::empty()) {
             Ok(end) => Ok(Encoder { process, end }),

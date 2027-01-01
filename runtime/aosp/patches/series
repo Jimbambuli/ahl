@@ -12,6 +12,9 @@ external/mesa3d external-mesa3d-0002-venus-descriptor-pools-for-ycbcr.diff graph
 external/mesa3d external-mesa3d-0003-venus-memory-as-dmabuf-on-android.diff graphics
 external/mesa3d external-mesa3d-0004-venus-failed-allocations.diff graphics
 external/mesa3d external-mesa3d-0005-venus-shared-memory-of-a-software-renderer.diff graphics
+external/mesa3d external-mesa3d-0006-venus-no-input-attachment-where-there-is-none.diff graphics
+external/mesa3d external-mesa3d-0007-venus-windows-of-two-views-in-the-gpus-layout.diff graphics
+external/mesa3d external-mesa3d-0008-venus-coherent-memory-of-a-dma-buf.diff graphics
 external/minigbm external-minigbm-0001-ahl-backend.diff graphics
 external/perfetto external-perfetto-0001-category-loads-its-library.diff faults
 external/selinux external-selinux-0001-userspace-policy.diff one-uid
