@@ -1,6 +1,6 @@
-//! ahl_splash STATUS TEXT [TIMES]: AHL's window of the desktop while the world starts, until the app's first window, and while a backup is written or read: the logo in motion,
+//! ahl_splash STATUS TEXT [TIMES GIVEN]: AHL's window of the desktop while the world starts, until the app's first window, and while a backup is written or read: the logo in motion,
 //! below it AHL's name and version, which are the picture TEXT (tools/logo-text.py); no other text, what is to be told is a notification (host::message). The file STATUS, open as its standard input, tells how far it is
-//! (status.rs): a bar shows it, as the last starts took their time (TIMES: times.rs).
+//! (status.rs): a bar shows it, as the last starts took their time (TIMES, until there is one GIVEN: times.rs).
 //! The launcher's activation token (XDG_ACTIVATION_TOKEN) is this window's, the first of the start; for the app's it writes one of its own to its standard output, a line, once the
 //! status says `app`.
 //! Exit status: 0 it is done, or the window was closed; 1 there is no window (no compositor). It ends with its parent.
@@ -46,12 +46,12 @@ fn main() -> ExitCode {
 
 fn run() -> Result<()> {
     // (STATUS is for who looks at the processes)
-    let text = std::env::args_os().nth(2).ok_or_else(|| Failed { status: 2, text: "usage: ahl_splash STATUS TEXT [TIMES]".into() })?;
+    let text = std::env::args_os().nth(2).ok_or_else(|| Failed { status: 2, text: "usage: ahl_splash STATUS TEXT [TIMES GIVEN]".into() })?;
     with_parent()?;
     let begun = Instant::now();
     let mut desktop = Desktop::ask();
     let mut file = StatusFile::of_input()?;
-    let mut times = std::env::args_os().nth(3).map(|t| Times::read(t.into(), begun));
+    let mut times = std::env::args_os().nth(3).map(|t| Times::read(t.into(), std::env::args_os().nth(4).map(Into::into), begun));
     let (mut shown, mut asked) = told(Shown::BEGIN, &mut file, &mut times)?;
     if shown == Shown::Gone {
         return Ok(()); // (done before it was shown)

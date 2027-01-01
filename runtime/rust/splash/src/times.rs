@@ -1,5 +1,5 @@
-//! How far a start is. The first: each step is a point, and the bar is full with all of them (`points N`). Each start that ends well writes the file TIMES anew, `MS STEP`
-//! a line, when each step came, the mean of what it was and what it is now: the next one's bar goes as the time does, by this computer's own times.
+//! How far a start is: the bar goes as the time does, by when each step came in the last ones. Each start that ends well writes the file TIMES anew, `MS STEP` a line, the mean
+//! of what it was and what it is now. Until there is one, the times AHL brings along (data/splash-times.txt: such a file); without any each step is a point (`points N`).
 
 use std::io::Read;
 use std::path::PathBuf;
@@ -12,7 +12,8 @@ const LONGEST: usize = 100;
 pub struct Times {
     file: PathBuf,
     begun: Instant,
-    /// the last starts' steps, and this one's
+    /// the last starts' steps, this computer's OWN or those given; and this one's
+    own: bool,
     known: Vec<(String, u32)>,
     now: Vec<(String, u32)>,
     /// the last step that is known: when it came then, and now
@@ -38,11 +39,15 @@ fn name(line: &str) -> Option<String> {
 }
 
 impl Times {
-    pub fn read(file: PathBuf, begun: Instant) -> Times {
-        let mut text = String::new();
-        let _ = std::fs::File::open(&file).and_then(|f| f.take((STEPS * (LONGEST + 12)) as u64).read_to_string(&mut text)); // (none yet)
+    pub fn read(file: PathBuf, given: Option<PathBuf>, begun: Instant) -> Times {
+        let text = |file: &PathBuf| {
+            let mut text = String::new();
+            std::fs::File::open(file).and_then(|f| f.take((STEPS * (LONGEST + 12)) as u64).read_to_string(&mut text)).ok().map(|_| text)
+        };
+        let own = text(&file);
+        let (own, text) = (own.is_some(), own.or_else(|| given.as_ref().and_then(text)).unwrap_or_default());
         let step = |l: &str| l.split_once(' ').and_then(|(ms, name)| Some((name.to_string(), ms.parse().ok()?)));
-        Times { file, begun, known: text.lines().filter_map(step).collect(), now: vec![], at: (0, 0), points: 0, first: false }
+        Times { file, begun, own, known: text.lines().filter_map(step).collect(), now: vec![], at: (0, 0), points: 0, first: false }
     }
 
     fn known(&self, name: &str) -> Option<u32> {
@@ -67,7 +72,7 @@ impl Times {
     }
 
     fn write(&self) -> std::io::Result<()> {
-        let mean = |(name, ms): &(String, u32)| format!("{} {name}\n", self.known(name).map_or(*ms, |k| k.midpoint(*ms)));
+        let mean = |(name, ms): &(String, u32)| format!("{} {name}\n", self.known(name).filter(|_| self.own).map_or(*ms, |k| k.midpoint(*ms)));
         let new = self.file.with_extension("new");
         std::fs::write(&new, self.now.iter().map(mean).collect::<String>())?;
         std::fs::rename(new, &self.file)
@@ -108,13 +113,14 @@ mod tests {
     #[test]
     fn the_next_start_goes_as_the_last() {
         let file = std::env::temp_dir().join(format!("ahl-times-{}", std::process::id()));
+        let given = file.with_extension("given");
         let begun = Instant::now();
         let at = |ms| begun + Duration::from_millis(ms);
         let start = |steps: &[(&str, u64)]| {
-            let mut t = Times::read(file.clone(), begun);
+            let mut t = Times::read(file.clone(), Some(given.clone()), begun);
             steps.iter().for_each(|(l, ms)| t.came(l, at(*ms)));
         };
-        let mut t = Times::read(file.clone(), begun);
+        let mut t = Times::read(file.clone(), None, begun);
         for (line, want) in [
             ("start", 0.0),
             ("points 4", 0.0),
@@ -132,8 +138,13 @@ mod tests {
         start(&[("app", 100), ("done", 200)]); // (the world ran)
         assert!(!file.exists());
 
+        // those given until there are own ones, which they do not change
+        std::fs::write(&given, "3000 step Gpu\n6000 done\n").unwrap();
+        let mut t = Times::read(file.clone(), Some(given.clone()), begun);
+        t.came("step Gpu", at(1000));
+        assert_eq!(t.level(Some(at(1000))), 0.5);
         start(&[("step Gpu", 1000), ("services 1 2 a", 2000), ("services 2 2 b", 6000), ("done", 10_000)]);
-        let mut t = Times::read(file.clone(), begun);
+        let mut t = Times::read(file.clone(), None, begun);
         let level = |t: &Times, ms| (t.level(Some(at(ms))) * 100.0).round();
         assert_eq!((level(&t, 0), level(&t, 500), level(&t, 9000)), (0.0, 5.0, 10.0));
         t.came("services 1 3 a", at(1000)); // (sooner than the last time)
@@ -144,6 +155,6 @@ mod tests {
         t.came("done", at(6000));
         assert_eq!(level(&t, 6000), 100.0);
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "1500 services a\n2000 step Gpu\n3000 services new\n8000 done\n");
-        std::fs::remove_file(&file).unwrap();
+        [file, given].iter().for_each(|f| std::fs::remove_file(f).unwrap());
     }
 }

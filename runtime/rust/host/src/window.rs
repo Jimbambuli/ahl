@@ -10,6 +10,9 @@ use std::process::{Child, Stdio};
 /// The picture of AHL's name and version, in the tree (tools/logo-text.py).
 pub const TEXT: &str = "data/logo-text.pgm";
 
+/// The times of a start, for a computer that has none of its own yet.
+const TIMES: &str = "data/splash-times.txt";
+
 const TOKEN: &str = "XDG_ACTIVATION_TOKEN";
 
 /// Is there a place for a window? (AHL_SPLASH=0: none, for tests)
@@ -22,7 +25,7 @@ pub fn possible() -> bool {
 pub fn open(ahl: &Install, name: &Path, status: File, errors: Stdio, token: Option<&OsStr>, times: Option<&Path>) -> std::io::Result<Child> {
     let mut c = ahl.program("ahl_splash");
     c.env_remove(TOKEN).envs(token.map(|t| (TOKEN, t)));
-    c.arg(name).arg(ahl.tree.join(TEXT)).args(times).stdin(status).stdout(Stdio::piped()).stderr(errors).spawn()
+    c.arg(name).arg(ahl.tree.join(TEXT)).args(times).args(times.map(|_| ahl.tree.join(TIMES))).stdin(status).stdout(Stdio::piped()).stderr(errors).spawn()
 }
 
 /// The mark, until it is closed.

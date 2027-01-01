@@ -155,6 +155,7 @@ assemble() {
   link broker broker
   [ -z "${KEY[sign]:-}" ] || link sign device   # signed again
   cp $R/data/bus.conf $R/data/ndk-exceptions.txt $R/data/ndk-arm64-exceptions.txt $TREE/data/   # the test bus, the smoke part ndk's lists
+  cp $R/data/splash-times.txt $TREE/data/   # how long a start's steps take, until the computer knows its own (rust/splash)
   cp $R/data/io.github.Jimbambuli.AHL.policy $TREE/data/   # polkit's action of the desktop's password (ahl --setup-auth)
   for c in $COMPONENTS; do echo "$c ${KEY[$c]}"; done > $TREE/components.txt
   build_properties
