@@ -10,10 +10,13 @@ import android.os.RemoteException;
 import android.os.ServiceManager;
 import android.text.InputType;
 import android.util.Log;
+import android.view.KeyEvent;
 import android.view.inputmethod.CursorAnchorInfo;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.SurroundingText;
+import android.window.CompatOnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -24,28 +27,39 @@ import java.nio.charset.StandardCharsets;
  * The broker's ahl.desktop_input (the system's uid only) is its side of the Wayland bridge's zwp_text_input_v3:
  *  - to the desktop: "on TYPE OPTIONS" when an editor starts input (EditorInfo's inputType and imeOptions), "off" when it
  *    ends, "text HEX CURSOR ANCHOR" the text around the cursor (UTF-8, hex; byte offsets; at most MAX_TEXT bytes; none for
- *    a password), "show" when the app asks for the keyboard, "cursor X Y W H" the insertion marker on the display (CursorAnchorInfo, display pixels);
+ *    a password), "show" when the app asks for the keyboard, "hide" when Back closes it, "cursor X Y W H" the insertion marker on the display (CursorAnchorInfo, display pixels);
  *  - from the desktop: what the desktop's input method did, applied in text-input-v3's order (its done event): the preedit
  *    replaced, the bytes before and after the cursor deleted, the commit inserted, the new preedit as composing text with
- *    its cursor (APPLY).
+ *    its cursor (APPLY);
+ *  - whether the desktop's on-screen keyboard is open for the editor (KEYBOARD): Back closes it then, before the app gets one.
  * Nothing of the text is logged.
  */
 public final class DesktopInputMethod extends InputMethodService {
     private static final String TAG = "AhlIme";
     private static final String SERVICE = "ahl.desktop_input";
     private static final int ATTACH = IBinder.FIRST_CALL_TRANSACTION, STATE = IBinder.FIRST_CALL_TRANSACTION + 1;
-    static final int APPLY = IBinder.FIRST_CALL_TRANSACTION;
+    static final int APPLY = IBinder.FIRST_CALL_TRANSACTION, KEYBOARD = IBinder.FIRST_CALL_TRANSACTION + 1;
     // the text around the cursor told to the desktop: text-input-v3 takes at most 4000 bytes in one message
     private static final int MAX_TEXT = 4000, AROUND = 1000;
 
     private Handler main;
     private boolean composing;   // a preedit of the desktop is the editor's composing text
     private boolean secret;      // the editor is a password's: its text is not told
+    private boolean open;        // the desktop's on-screen keyboard is: Back is this input method's
+    private boolean closed;      // Back closed it: the editor has no input of the desktop's until the app asks for the keyboard
+    private boolean registered;
+    // Back of an app with OnBackInvokedCallback, before its own; one with KEYCODE_BACK has it after onKeyPreIme: onKeyDown
+    private final CompatOnBackInvokedCallback back = this::close;
 
     private final Binder callback = new Binder() {
         @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
-            if (code != APPLY) return super.onTransact(code, data, reply, flags);
+            if (code != APPLY && code != KEYBOARD) return super.onTransact(code, data, reply, flags);
             if (Binder.getCallingUid() != android.os.Process.SYSTEM_UID) throw new SecurityException("only the broker");
+            if (code == KEYBOARD) {
+                final boolean now = data.readBoolean(), callbacks = data.readBoolean();
+                main.post(() -> open(now, callbacks));
+                return true;
+            }
             final int before = data.readInt(), after = data.readInt();
             final String commit = data.readString(), preedit = data.readString();
             final int begin = data.readInt(), end = data.readInt();
@@ -94,10 +108,47 @@ public final class DesktopInputMethod extends InputMethodService {
      *  Android (no window): else Android takes it for shown, and no later tap would get here. */
     @Override public boolean onShowInputRequested(int flags, boolean configChange) {
         if (!configChange) {
-            tell("show");
+            if (closed) {
+                closed = false;
+                edit(getCurrentInputEditorInfo());
+            } else tell("show");
             requestHideSelf(0);
         }
         return false;
+    }
+
+    // ---- Back closes the desktop's on-screen keyboard
+
+    private void open(boolean now, boolean callbacks) {
+        open = now && getCurrentInputStarted();
+        if (registered == (open && callbacks)) return;
+        registered = !registered;
+        OnBackInvokedDispatcher d = getWindow().getOnBackInvokedDispatcher();
+        if (registered) d.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back);
+        else d.unregisterOnBackInvokedCallback(back);
+    }
+
+    @Override public boolean onKeyDown(int code, KeyEvent e) {
+        if (code != KeyEvent.KEYCODE_BACK || !open) return super.onKeyDown(code, e);
+        e.startTracking();
+        return true;
+    }
+
+    @Override public boolean onKeyUp(int code, KeyEvent e) {
+        if (code != KeyEvent.KEYCODE_BACK || !e.isTracking() || e.isCanceled()) return super.onKeyUp(code, e);
+        close();
+        return true;
+    }
+
+    private void close() {
+        if (!open) return;
+        Log.i(TAG, "Back closes the desktop's keyboard");
+        open(false, false);
+        closed = true;
+        InputConnection ic = getCurrentInputConnection();
+        if (composing && ic != null) ic.finishComposingText();
+        composing = false;
+        tell("hide");
     }
 
     // ---- the editor's state, to the desktop
@@ -105,6 +156,7 @@ public final class DesktopInputMethod extends InputMethodService {
     @Override public void onStartInput(EditorInfo a, boolean restarting) {
         super.onStartInput(a, restarting);
         composing = false;
+        closed &= restarting;
         if (a == null || a.inputType == InputType.TYPE_NULL) {   // no text editor (a view that takes keys only)
             Log.i(TAG, "input of " + (a == null ? "nothing" : a.packageName) + ": no text editor");
             tell("off");
@@ -113,6 +165,10 @@ public final class DesktopInputMethod extends InputMethodService {
         secret = password(a.inputType);
         Log.i(TAG, "input of " + a.packageName + ": type 0x" + Integer.toHexString(a.inputType) + " options 0x"
                 + Integer.toHexString(a.imeOptions) + (restarting ? " (restarted)" : ""));
+        if (!closed) edit(a);
+    }
+
+    private void edit(EditorInfo a) {
         tell("on " + a.inputType + " " + a.imeOptions);
         InputConnection ic = getCurrentInputConnection();
         if (ic != null && !ic.requestCursorUpdates(InputConnection.CURSOR_UPDATE_IMMEDIATE | InputConnection.CURSOR_UPDATE_MONITOR))
@@ -123,6 +179,7 @@ public final class DesktopInputMethod extends InputMethodService {
     @Override public void onFinishInput() {
         if (composing) Log.i(TAG, "input ends with a preedit");
         composing = false;
+        open(false, false);   // here the app's window is still the one it was registered at
         tell("off");
         super.onFinishInput();
     }

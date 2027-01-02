@@ -213,6 +213,7 @@ final class DesktopTasks {
                     lowered.remove(id);
                     fieldsBefore.remove(id);
                     keyboards.remove(id);
+                    under.remove(id);
                     untold.remove(id);
                     bars.remove(id);
                     minSizes.remove(id);
@@ -399,6 +400,7 @@ final class DesktopTasks {
                         raised.remove(id);
                         hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_TASK);
                         OverlayArea.follow(id);
+                        DesktopInput.keyboard();
                     } else if (w[0].equals("owner") && id >= 0) {
                         final int uid = id;
                         TASKS.execute(() -> owner(ctx, uid));
@@ -419,6 +421,7 @@ final class DesktopTasks {
                     } else if (w[0].equals("blur")) {
                         if (active == id) active = 0;
                         WindowBar.focus(id, false);
+                        DesktopInput.keyboard();
                     } else if (w[0].equals("refused") && w.length > 2 && w[2].matches("[1-9][0-9]*")) {
                         // the desktop did not activate the task Android brought to the front: the active window keeps the focus
                         wanted = 0;
@@ -1470,6 +1473,20 @@ final class DesktopTasks {
     // DesktopInput.editors() when the window last got higher or another width; the tasks whose window got its height back since a text field had the input
     private static final java.util.Map<Integer, Integer> fieldsBefore = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Set<Integer> keyboards = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final java.util.Set<Integer> under = java.util.concurrent.ConcurrentHashMap.newKeySet();   // the tasks a keyboard made lower
+
+    /** The desktop's on-screen keyboard is open at the active window, as far as its height tells */
+    static boolean keyboardOpen() { return under.contains(active); }
+
+    /** The active window's activity has OnBackInvokedCallback; one without gets Back as KEYCODE_BACK */
+    static boolean backCallbacks() {
+        ActivityManager.RunningTaskInfo t = info(served, active);
+        return t != null && t.topActivityInfo != null && android.window.WindowOnBackInvokedDispatcher.isOnBackInvokedCallbackEnabled(
+                t.topActivityInfo, t.topActivityInfo.applicationInfo, () -> null);
+    }
+
+    /** The user closed it. A window that stays as low was lower for another reason: its next Back is the app's. */
+    static void keyboardClosed() { under.remove(active); }
 
     /**
      * An on-screen keyboard of the desktop makes a maximized window lower, and higher again. A device's keyboard changes no configuration, so no activity is made again and what was typed
@@ -1493,6 +1510,8 @@ final class DesktopTasks {
             lowered.remove(id);
             wct.setScreenSizeDp(me.token, android.content.res.Configuration.SCREEN_WIDTH_DP_UNDEFINED, android.content.res.Configuration.SCREEN_HEIGHT_DP_UNDEFINED);
         }
+        if (keep && to.height() < whole) under.add(id); else under.remove(id);
+        DesktopInput.keyboard();
         if (keep != kept) D.log("desktop tasks: task " + id + (keep ? (to.height() < whole ? " lower" : " higher") + " while its user types: keeps its configuration" : " has the configuration of its size"));
     }
 

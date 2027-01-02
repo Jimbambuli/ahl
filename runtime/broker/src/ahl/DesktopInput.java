@@ -14,7 +14,7 @@ final class DesktopInput {
 
     static final String NAME = "ahl.desktop_input";
     private static final int ATTACH = IBinder.FIRST_CALL_TRANSACTION, STATE = IBinder.FIRST_CALL_TRANSACTION + 1;
-    private static final int APPLY = IBinder.FIRST_CALL_TRANSACTION;
+    private static final int APPLY = IBinder.FIRST_CALL_TRANSACTION, KEYBOARD = IBinder.FIRST_CALL_TRANSACTION + 1;
     // text-input-v3's content hints and purposes (text-input-unstable-v3.xml)
     static final int COMPLETION = 0x1, SPELLCHECK = 0x2, AUTO_CAPITALIZATION = 0x4, UPPERCASE = 0x10, TITLECASE = 0x20,
             HIDDEN_TEXT = 0x40, SENSITIVE_DATA = 0x80, MULTILINE = 0x200;
@@ -31,6 +31,27 @@ final class DesktopInput {
     /** How often a text field got the input: whether one had it since */
     static int editors() { return editors; }
 
+    private static boolean open;   // what the input method was told last
+
+    /** The input method takes Back while the desktop's on-screen keyboard is open for its editor, as on a device */
+    static synchronized void keyboard() {
+        boolean now = editor && DesktopTasks.keyboardOpen();
+        IBinder b = ime;
+        if (now == open || b == null) return;
+        open = now;
+        D.log("desktop input: the desktop's on-screen keyboard " + (now ? "open" : "closed"));
+        Parcel d = Parcel.obtain();
+        try {
+            d.writeBoolean(now);
+            d.writeBoolean(now && DesktopTasks.backCallbacks());
+            b.transact(KEYBOARD, d, null, IBinder.FLAG_ONEWAY);
+        } catch (RemoteException e) {
+            D.warn("desktop input: " + e);
+        } finally {
+            d.recycle();
+        }
+    }
+
     static void start() {
         Broker.own(NAME, new Service());
         D.log("desktop input: the world's input method (AhlInputMethod) and the desktop's text input (the Wayland bridge)");
@@ -42,7 +63,7 @@ final class DesktopInput {
             if (code != ATTACH && code != STATE) return super.onTransact(code, data, reply, flags);
             if (Binder.getCallingUid() != android.os.Process.SYSTEM_UID) throw new SecurityException("uid " + Binder.getCallingUid() + ": not the input method");
             if (code == ATTACH) {
-                ime = data.readStrongBinder();
+                synchronized (DesktopInput.class) { ime = data.readStrongBinder(); open = false; }
                 D.log("desktop input: the input method attached");
             } else {
                 state(data.readString());
@@ -60,10 +81,13 @@ final class DesktopInput {
             int[] c = content(Integer.parseInt(w[1]), Integer.parseInt(w[2]));
             D.log("desktop input: an editor: hint 0x" + Integer.toHexString(c[0]) + " purpose " + c[1]);
             DesktopTasks.imeLine("ime on " + c[0] + " " + c[1]);
-        } else if (w[0].equals("off")) {
+            keyboard();
+        } else if (w[0].equals("off") || l.equals("hide")) {
             editor = false;
-            D.log("desktop input: no editor");
+            D.log("desktop input: " + (l.equals("hide") ? "Back closes the desktop's on-screen keyboard" : "no editor"));
+            if (l.equals("hide")) DesktopTasks.keyboardClosed();
             DesktopTasks.imeLine("ime off");
+            keyboard();
         } else if (l.equals("show") || (w[0].equals("text") && w.length == 4) || (w[0].equals("cursor") && w.length == 5)) {
             DesktopTasks.imeLine("ime " + l);
         }
