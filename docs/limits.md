@@ -14,7 +14,7 @@
 
 ## Computers
 
-- **NVIDIA** graphics should work with the system's Vulkan driver, but are not tested yet; please tell me how it goes. Tested: AMD, Intel (UHD 630) and, more briefly, Qualcomm Adreno 640.
+- **Graphics cards:** [these are tested](graphics.md). Others may work just as well. With NVIDIA's driver, games with ray tracing can still end by themselves.
 - **arm64** is newer and much less tested than x86_64.
 
 What your desktop needs a hand with is in [Help](help.md#tips-for-your-desktop).
