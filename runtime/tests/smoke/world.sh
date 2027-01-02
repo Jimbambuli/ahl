@@ -208,6 +208,17 @@ key() { sh input keyevent "$@" >> $O/drive.txt 2>&1; }
 
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 
+# staged devices for world_start "${STAGE[@]}" (ahl.Handheld): /sys without this computer's chassis, batteries and input devices
+stage() {   # NAME CHASSIS BATTERY TOUCH KEYBOARD, then a USB mouse and keyboard on each
+  local d=$O/sys-$1; rm -rf $d; mkdir -p $d/dmi $d/power/bat $d/input; [ -z "$2" ] || echo $2 > $d/dmi/chassis_type
+  [ $3 = no ] || echo Battery > $d/power/bat/type
+  dev() { mkdir -p $d/input/$1/device/id $d/input/$1/device/capabilities; echo $2 > $d/input/$1/device/id/bustype; echo $3 > $d/input/$1/device/properties
+    echo $4 > $d/input/$1/device/capabilities/abs; echo $5 > $d/input/$1/device/capabilities/key; }
+  [ $4 = no ] || dev event0 0018 2 260800000000000 "400 0 0 0 0 0"
+  [ $5 = no ] || dev event1 0011 0 0 "402000000 3803078f800d001 feffffdfffefffff fffffffffffffffe"
+  dev event2 0003 0 0 "1f0000 0 0 0 0"; dev event3 0003 0 0 "1000000000007 ff9f207ac14057ff febeffdfffefffff fffffffffffffffe"
+  STAGE=(--ro-bind $d/dmi /sys/devices/virtual/dmi/id --ro-bind $d/power /sys/class/power_supply --ro-bind $d/input /sys/class/input); }
+
 world_stop() {   # the world ends, and with it every process of the test (the desktop session's KWin too); WKEEP=1: its data stays for a restart
   touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
   kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done

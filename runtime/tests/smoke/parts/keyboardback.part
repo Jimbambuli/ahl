@@ -2,6 +2,7 @@
 # build sources it in its group in the order of `order`
 group=2
 order=278
+limit=600
 files="keyboardback.sh panel.py world.sh serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-keyboardback

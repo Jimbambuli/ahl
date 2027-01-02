@@ -128,6 +128,19 @@ public final class DesktopInputMethod extends InputMethodService {
         else d.unregisterOnBackInvokedCallback(back);
     }
 
+    /** The app lets go of the callback when Android hides this input method, as onShowInputRequested asks for (InsetsController), and when an activity made again starts the input
+     *  (InputMethodManager.finishInput): it gets it anew. */
+    private void again() {
+        if (!registered) return;
+        open(true, false);
+        open(true, true);
+    }
+
+    @Override public void hideWindow() {
+        super.hideWindow();
+        again();
+    }
+
     @Override public boolean onKeyDown(int code, KeyEvent e) {
         if (code != KeyEvent.KEYCODE_BACK || !open) return super.onKeyDown(code, e);
         e.startTracking();
@@ -157,6 +170,7 @@ public final class DesktopInputMethod extends InputMethodService {
         super.onStartInput(a, restarting);
         composing = false;
         closed &= restarting;
+        main.post(this::again);   // once the app to register it at is known
         if (a == null || a.inputType == InputType.TYPE_NULL) {   // no text editor (a view that takes keys only)
             Log.i(TAG, "input of " + (a == null ? "nothing" : a.packageName) + ": no text editor");
             tell("off");
