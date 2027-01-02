@@ -85,12 +85,7 @@ sandboxes. Updates come through AHL Settings, **Updates**: only what changed is 
 
 ## From the AppImage to a package
 
-End AHL, install the package and delete the AppImage. Your apps and their data stay. In 2026.12.31-0003 the
-menu entries of your apps still call the AppImage afterwards; this sets them right, the next version does it by itself:
-
-```
-sed -i -E 's|^Exec=("[^"]*\|[^ ]*)/ahl\.AppImage"?|Exec=/usr/bin/ahl|' ~/.local/share/applications/io.github.Jimbambuli.AHL.*.desktop
-```
+End AHL, install the package, delete the AppImage and start AHL once. Your apps and their data stay, and the menu entries of your apps call the package from then on.
 
 ## Removing AHL
 
