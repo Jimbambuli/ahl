@@ -8,6 +8,8 @@
 **Android™ apps on the Linux desktop.** Each app is a window of your desktop and runs in a sandbox of its own. No root, no
 virtual machine, no kernel module.
 
+AHL stands for AOSP Host Layer: it runs the Android Open Source Project's own framework on your Linux desktop.
+
 **[Website](https://jimbambuli.github.io/ahl/)** · **[Download](https://github.com/Jimbambuli/ahl/releases/latest)** ·
 [Install](#install) · [Known limits](docs/limits.md) · [Help](docs/help.md)
 
