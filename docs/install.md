@@ -91,3 +91,8 @@ menu entries of your apps still call the AppImage afterwards; this sets them rig
 ```
 sed -i -E 's|^Exec=("[^"]*\|[^ ]*)/ahl\.AppImage"?|Exec=/usr/bin/ahl|' ~/.local/share/applications/io.github.Jimbambuli.AHL.*.desktop
 ```
+
+## Removing AHL
+
+First `ahl --uninstall`, with `--purge` also your Android apps and their data: it takes AHL's entries out of your menu. Then remove the package `ahl` with your
+system's package manager, or delete the AppImage. With the AppImage, AHL Settings has the same under Storage, "Remove AHL".
