@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # panel.py: a panel of the desktop's (wlr-layer-shell, grey) that takes room from maximized windows, as an on-screen keyboard does; a line on stdin each: bottom N, left N (that many
 # pixels), off. "done LINE" on stdout once the compositor has it; the panel goes with the end of stdin.
-# panel.py LOG N SHOW HIDE: it is the keyboard itself, N pixels: there SHOW ms after LOG (the world's logcat) says that a text field has the input, gone HIDE ms after that one has none
+# panel.py LOG N SHOW HIDE: (the lines are its user's: off closes it) it is the keyboard itself, N pixels: there SHOW ms after LOG (the world's logcat) says that a text field has the input, gone HIDE ms after that one has none
 import os, select, socket, struct, sys, time
 
 s = socket.socket(socket.AF_UNIX)
@@ -73,7 +73,12 @@ def show(edge, n):
 def keyboard(log, n, show, hide):   # the lines a keyboard gives, until the end of stdin: what it was told it does later, whatever it was told since, as a desktop does
     f, rest, wanted, todo = open(log, "rb"), b"", False, []
     f.seek(0, 2)
-    while not select.select([sys.stdin], [], [], 0.01)[0]:
+    while True:
+        if select.select([sys.stdin], [], [], 0.01)[0]:
+            l = sys.stdin.readline()
+            if not l: return
+            wanted = False   # (the next text field that has the input calls it again)
+            yield l
         *lines, rest = (rest + f.read()).split(b"\n")
         for l in lines:
             now = True if b"wayland: text input enabled" in l else False if b"wayland: text input disabled" in l or b"wayland: text input: the focus left" in l else wanted

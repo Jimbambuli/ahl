@@ -46,6 +46,7 @@ public final class DesktopInputMethod extends InputMethodService {
     private boolean composing;   // a preedit of the desktop is the editor's composing text
     private boolean secret;      // the editor is a password's: its text is not told
     private boolean open;        // the desktop's on-screen keyboard is: Back is this input method's
+    private String at = "";      // the editor's app and view
     private boolean closed;      // Back closed it: the editor has no input of the desktop's until the app asks for the keyboard
     private boolean registered;
     // Back of an app with OnBackInvokedCallback, before its own; one with KEYCODE_BACK has it after onKeyPreIme: onKeyDown
@@ -169,7 +170,9 @@ public final class DesktopInputMethod extends InputMethodService {
     @Override public void onStartInput(EditorInfo a, boolean restarting) {
         super.onStartInput(a, restarting);
         composing = false;
-        closed &= restarting;
+        String field = a == null ? "" : a.packageName + " " + a.fieldId;
+        closed &= restarting || field.equals(at);   // (the same one of an activity made again, whose keyboard stays closed)
+        at = field;
         main.post(this::again);   // once the app to register it at is known
         if (a == null || a.inputType == InputType.TYPE_NULL) {   // no text editor (a view that takes keys only)
             Log.i(TAG, "input of " + (a == null ? "nothing" : a.packageName) + ": no text editor");

@@ -66,6 +66,16 @@ sh activity start-activity -W -n $FX/.Video --ez pip true > /dev/null 2>&1; wait
 sleep 6; echo "pip ${TV:-?} paused $(grep -c "desktop tasks: task ${TV:-?} hidden: paused" $O/broker.log)" >> $R
 grep -a 'desktop tasks: .*\(hidden\|runs again\|suspended\)' $O/broker.log > $O/paused.txt
 world_stop; cp $O/broker.log $O/broker1.log; cp $L $O/logcat1.txt
+# staged devices: /sys without this computer's chassis, batteries and input devices
+stage() {   # NAME CHASSIS BATTERY TOUCH KEYBOARD, then a USB mouse and keyboard on each
+  local d=$O/sys-$1; rm -rf $d; mkdir -p $d/dmi $d/power/bat $d/input; [ -z "$2" ] || echo $2 > $d/dmi/chassis_type
+  [ $3 = no ] || echo Battery > $d/power/bat/type
+  dev() { mkdir -p $d/input/$1/device/id $d/input/$1/device/capabilities; echo $2 > $d/input/$1/device/id/bustype; echo $3 > $d/input/$1/device/properties
+    echo $4 > $d/input/$1/device/capabilities/abs; echo $5 > $d/input/$1/device/capabilities/key; }
+  [ $4 = no ] || dev event0 0018 2 260800000000000 "400 0 0 0 0 0"
+  [ $5 = no ] || dev event1 0011 0 0 "402000000 3803078f800d001 feffffdfffefffff fffffffffffffffe"
+  dev event2 0003 0 0 "1f0000 0 0 0 0"; dev event3 0003 0 0 "1000000000007 ff9f207ac14057ff febeffdfffefffff fffffffffffffffe"
+  STAGE=(--ro-bind $d/dmi /sys/devices/virtual/dmi/id --ro-bind $d/power /sys/class/power_supply --ro-bind $d/input /sys/class/input); }
 said() { sed -n 's/^.*\(device: .*\)$/\1/p' $O/broker.log | tail -1 >> $O/devices.txt; echo "$1 $(setting)" >> $R; }
 : > $O/devices.txt
 stage phone "" yes yes no; WORLD_MAX_S=60 world_start "${STAGE[@]}"; said phone; config off; said chosen; WKEEP=1 world_stop

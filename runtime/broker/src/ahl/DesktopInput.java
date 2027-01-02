@@ -31,11 +31,35 @@ final class DesktopInput {
     /** How often a text field got the input: whether one had it since */
     static int editors() { return editors; }
 
+    // the desktops' on-screen keyboards that say whether they are open: service, path, interface, property, the signal's interface and name (Phosh's and Squeekboard; KWin's)
+    private static final String OSK = "sm.puri.OSK0";
+    private static final String[][] KEYBOARDS = {{OSK, "/sm/puri/OSK0", OSK, "Visible", Dbus.PROPS, "PropertiesChanged"},
+            {"org.kde.KWin", "/VirtualKeyboard", "org.kde.kwin.VirtualKeyboard", "visible", "org.kde.kwin.VirtualKeyboard", "visibleChanged"}};
+    private static final java.util.Map<String, Boolean> visible = new java.util.concurrent.ConcurrentHashMap<>();   // of the services there are
     private static boolean open;   // what the input method was told last
+    private static volatile boolean closed;   // the user's Back closed it for this editor
+    private static String on, text, cursor;   // the editor's state as told last
+
+    private static void watch() {
+        Dbus bus;
+        try { bus = Dbus.session(); } catch (Dbus.Error e) { D.log("desktop input: no session bus: " + e.getMessage()); return; }
+        for (String[] k : KEYBOARDS) {
+            Dbus.Signal read = (p, i, m, a) -> {
+                try { visible.put(k[0], Boolean.TRUE.equals(bus.get(k[0], k[1], k[2], k[3]))); }
+                catch (Dbus.Error e) { visible.remove(k[0]); D.log("desktop input: " + k[0] + " does not tell of an on-screen keyboard: " + e.getMessage()); }
+                keyboard();
+            };
+            bus.subscribe(k[0], k[1], k[4], k[5], read);
+            bus.watch(k[0], false, there -> {
+                if (there) read.on(null, null, null, null);
+                else { visible.remove(k[0]); keyboard(); }
+            });
+        }
+    }
 
     /** The input method takes Back while the desktop's on-screen keyboard is open for its editor, as on a device */
-    static synchronized void keyboard() {
-        boolean now = editor && DesktopTasks.keyboardOpen();
+    private static synchronized void keyboard() {
+        boolean now = editor && !closed && visible.containsValue(true);
         IBinder b = ime;
         if (now == open || b == null) return;
         open = now;
@@ -54,6 +78,7 @@ final class DesktopInput {
 
     static void start() {
         Broker.own(NAME, new Service());
+        Dbus.EXEC.execute(DesktopInput::watch);
         D.log("desktop input: the world's input method (AhlInputMethod) and the desktop's text input (the Wayland bridge)");
     }
 
@@ -80,15 +105,24 @@ final class DesktopInput {
             editors++;   // (one binder thread at a time: the input method's calls are oneway)
             int[] c = content(Integer.parseInt(w[1]), Integer.parseInt(w[2]));
             D.log("desktop input: an editor: hint 0x" + Integer.toHexString(c[0]) + " purpose " + c[1]);
-            DesktopTasks.imeLine("ime on " + c[0] + " " + c[1]);
+            closed = false;
+            text = cursor = null;
+            DesktopTasks.imeLine(on = "ime on " + c[0] + " " + c[1]);
             keyboard();
         } else if (w[0].equals("off") || l.equals("hide")) {
-            editor = false;
-            D.log("desktop input: " + (l.equals("hide") ? "Back closes the desktop's on-screen keyboard" : "no editor"));
-            if (l.equals("hide")) DesktopTasks.keyboardClosed();
+            closed = l.equals("hide");   // (the field keeps its focus)
+            editor = closed;
+            D.log("desktop input: " + (closed ? "Back closes the desktop's on-screen keyboard" : "no editor"));
             DesktopTasks.imeLine("ime off");
             keyboard();
+        } else if (l.equals("show") && editor && Boolean.FALSE.equals(visible.get(OSK))) {
+            // Phosh's keyboard, which its overview or the user closed, takes a second enable for no news: the input starts anew, and it decides as at the first time
+            DesktopTasks.imeLine(on);
+            if (text != null) DesktopTasks.imeLine(text);
+            if (cursor != null) DesktopTasks.imeLine(cursor);
         } else if (l.equals("show") || (w[0].equals("text") && w.length == 4) || (w[0].equals("cursor") && w.length == 5)) {
+            if (w[0].equals("text")) text = "ime " + l;
+            if (w[0].equals("cursor")) cursor = "ime " + l;
             DesktopTasks.imeLine("ime " + l);
         }
     }

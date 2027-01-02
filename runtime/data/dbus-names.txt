@@ -1,12 +1,17 @@
 # The desktop's services the Android world may talk to over D-Bus, beside the desktop portals: "session NAME" or "system NAME" for the broker and what
-# it starts, "HELPER NAME" for a service of the system bus that this helper alone talks to, by a socket of its own. The filter in front of the buses
-# lets nothing else through (rust/host/src/buses.rs). No app reaches a bus.
+# it starts, "session NAME call|broadcast METHOD@PATH" for that alone of a service, "HELPER NAME" for a service of the system bus that this helper alone
+# talks to, by a socket of its own. The filter in front of the buses lets nothing else through (rust/host/src/buses.rs). No app reaches a bus.
 # notifications (ahl.DesktopNotifications)
 session org.freedesktop.Notifications
 # the session's idle inhibitor (ahl.DesktopIdle)
 session org.freedesktop.ScreenSaver
 # the system tray (ahl.DesktopTray): AHL's icon and its menu while the world runs, a switch in AHL Settings
 session org.kde.StatusNotifierWatcher
+# whether the desktop's on-screen keyboard is open, which Back then closes (ahl.DesktopInput): Phosh's (or Squeekboard) and KWin's, read alone
+session sm.puri.OSK0 call org.freedesktop.DBus.Properties.Get@/sm/puri/OSK0
+session sm.puri.OSK0 broadcast org.freedesktop.DBus.Properties.PropertiesChanged@/sm/puri/OSK0
+session org.kde.KWin call org.freedesktop.DBus.Properties.Get@/VirtualKeyboard
+session org.kde.KWin broadcast org.kde.kwin.VirtualKeyboard.visibleChanged@/VirtualKeyboard
 # the networks (ahl.HostNetwork)
 system org.freedesktop.NetworkManager
 # the battery and the charger (ahl.HealthHal), the time zone (ahl.DesktopState)

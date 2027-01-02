@@ -53,7 +53,11 @@ fn groups(names: &str) -> Vec<Group> {
             all.push(group(who, &[]));
             all.len() - 1
         });
-        all[at].rules.push(format!("--talk={}", name.trim()));
+        // NAME: all of it; NAME call|broadcast RULE: that alone
+        all[at].rules.push(match name.trim().splitn(3, ' ').collect::<Vec<_>>()[..] {
+            [name, how, rule] => format!("--{how}={name}={rule}"),
+            _ => format!("--talk={}", name.trim()),
+        });
     }
     all
 }
@@ -144,6 +148,18 @@ mod tests {
         let broker = of("system").unwrap();
         assert!(!["bluez", "ModemManager1", "Fprint", "Sensor"].iter().any(|n| broker.contains(n)) && broker.contains("login1"));
         assert_eq!(all.iter().filter(|g| !g.system).count(), 2);
+        // of the desktop's on-screen keyboard only whether it is open: no other path of KWin's, nothing set
+        let keyboards: Vec<_> = all[0].rules.iter().filter(|r| r.contains("KWin") || r.contains("OSK0")).map(String::as_str).collect();
+        const GET: &str = "org.freedesktop.DBus.Properties.Get";
+        assert_eq!(
+            keyboards,
+            [
+                format!("--call=sm.puri.OSK0={GET}@/sm/puri/OSK0"),
+                "--broadcast=sm.puri.OSK0=org.freedesktop.DBus.Properties.PropertiesChanged@/sm/puri/OSK0".into(),
+                format!("--call=org.kde.KWin={GET}@/VirtualKeyboard"),
+                "--broadcast=org.kde.KWin=org.kde.kwin.VirtualKeyboard.visibleChanged@/VirtualKeyboard".into(),
+            ]
+        );
         let location = of("location").unwrap();
         assert!(!location.contains("--talk") && !location.contains("--own") && location.contains("portal.Location.*@"));
     }

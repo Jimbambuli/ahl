@@ -40,6 +40,14 @@ see() { [ -e "$R$1" ] && echo yes || echo no; }
 in_world gdbus call --session --timeout 5 --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.FileChooser version > $O/portal.txt 2>&1
 in_world gdbus call --session --timeout 5 --dest org.freedesktop.portal.Flatpak --object-path /org/freedesktop/portal/Flatpak --method org.freedesktop.DBus.Peer.Ping > $O/flatpak.txt 2>&1
 in_world gdbus call --session --timeout 5 --dest org.freedesktop.systemd1 --object-path /org/freedesktop/systemd1 --method org.freedesktop.DBus.Peer.Ping > $O/systemd.txt 2>&1
+# of the on-screen keyboards what the broker reads, nothing else: KWin's scripts, a property set, the keyboard shown
+keys() { in_world gdbus call --session --timeout 5 --dest $1 --object-path $2 --method "${@:3}" 2>&1 | head -1; }
+V=org.kde.kwin.VirtualKeyboard OSK=sm.puri.OSK0 PR=org.freedesktop.DBus.Properties
+only_std python3 -I $B/oskfake.py $O/osk-set.txt < <(sleep 60) > $O/osk.txt 2>&1 & OF=$!; sleep 1
+{ echo "kwin-read $(keys org.kde.KWin /VirtualKeyboard $PR.Get $V visible)"; echo "osk-read $(keys $OSK /sm/puri/OSK0 $PR.Get $OSK Visible)"
+  echo "kwin-set $(keys org.kde.KWin /VirtualKeyboard $PR.Set $V enabled '<true>')"; echo "kwin-script $(keys org.kde.KWin /Scripting org.kde.kwin.Scripting.isScriptLoaded x)"
+  echo "kwin-elsewhere $(keys org.kde.KWin /KWin $PR.Get org.kde.KWin x)"; echo "kwin-method $(keys org.kde.KWin /VirtualKeyboard $V.forceActivate)"; echo "osk-set $(keys $OSK /sm/puri/OSK0 $OSK.SetVisible true)"; } > $O/keyboards.txt
+kill $OF
 # through each helper's own socket: a name of the system bus that no helper has (the stand-in for rtkit), and of the portals one that is not the helper's
 on_bus() { in_world gdbus call --address unix:path=$AHL_OUTSIDE/bus/$1 --timeout 5 "${@:2}" 2>&1 | head -1; }
 for h in bluetooth modem fprint sensors system; do echo "$h: $(on_bus $h --dest org.freedesktop.RealtimeKit1 --object-path /org/freedesktop/RealtimeKit1 --method org.freedesktop.DBus.Peer.Ping)"; done > $O/filters.txt
@@ -67,6 +75,8 @@ if [ "$HOSTBOX_LOOK" != 1 ]; then
   chk "no variable of the session but those it needs" "! tr '\0' '\n' < /proc/$BP/environ | grep -q '^GITHUB_TOKEN='"
   chk "the menu entry is written" "[ -f $XDG_DATA_HOME/applications/io.github.Jimbambuli.AHL.$P.desktop ] && [ -f $XDG_DATA_HOME/icons/hicolor/256x256/apps/io.github.Jimbambuli.AHL.$P.png ]"
   chk "the bus: the portals answer ($(cut -c1-60 $O/portal.txt))" "grep -q uint32 $O/portal.txt"
+  chk "the bus: whether the desktop's on-screen keyboard is open ($(sed -n 's/^\(kwin\|osk\)-read //p' $O/keyboards.txt | tr '\n' ' '))" "[ \$(grep -cE '^(kwin|osk)-read \(<(true|false)>,\)' $O/keyboards.txt) = 2 ]"
+  chk "... but nothing else of KWin or that keyboard: no script, no property set, no other path or method" "[ \$(grep -cE '^(kwin-(set|script|elsewhere|method)|osk-set) .*AccessDenied' $O/keyboards.txt) = 5 ] && [ ! -e $O/osk-set.txt ]"
   chk "the bus: neither systemd nor Flatpak's own portal ($(cut -c1-90 $O/systemd.txt | tail -1))" "grep -qE 'ServiceUnknown|AccessDenied' $O/systemd.txt && grep -qE 'ServiceUnknown|AccessDenied' $O/flatpak.txt"
   chk "a helper's socket leads to its own service alone ($(grep -cE 'ServiceUnknown|AccessDenied|NameHasNoOwner' $O/filters.txt) of 8 refused)" "[ \$(grep -cE 'ServiceUnknown|AccessDenied|NameHasNoOwner' $O/filters.txt) = 8 ]"
   chk "the world does not see the menu's nor the autostart's directory" "[ \"\$(sort -u $O/menu.txt)\" = no ]"

@@ -213,7 +213,6 @@ final class DesktopTasks {
                     lowered.remove(id);
                     fieldsBefore.remove(id);
                     keyboards.remove(id);
-                    rooms.remove(id);
                     untold.remove(id);
                     bars.remove(id);
                     minSizes.remove(id);
@@ -400,7 +399,6 @@ final class DesktopTasks {
                         raised.remove(id);
                         hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_TASK);
                         OverlayArea.follow(id);
-                        DesktopInput.keyboard();
                     } else if (w[0].equals("owner") && id >= 0) {
                         final int uid = id;
                         TASKS.execute(() -> owner(ctx, uid));
@@ -421,7 +419,6 @@ final class DesktopTasks {
                     } else if (w[0].equals("blur")) {
                         if (active == id) active = 0;
                         WindowBar.focus(id, false);
-                        DesktopInput.keyboard();
                     } else if (w[0].equals("refused") && w.length > 2 && w[2].matches("[1-9][0-9]*")) {
                         // the desktop did not activate the task Android brought to the front: the active window keeps the focus
                         wanted = 0;
@@ -1468,52 +1465,6 @@ final class DesktopTasks {
         return back ? before : me.taskId;
     }
 
-    // the height (px) a task's configuration is of, where the desktop's on-screen keyboard gave the window another. Wayland does not tell the keyboard's height
-    private static final java.util.Map<Integer, Integer> lowered = new java.util.concurrent.ConcurrentHashMap<>();
-    // DesktopInput.editors() when the window last got higher or another width; the tasks whose window got its height back since a text field had the input
-    private static final java.util.Map<Integer, Integer> fieldsBefore = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.Set<Integer> keyboards = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private static final java.util.Map<Integer, Room> rooms = new java.util.concurrent.ConcurrentHashMap<>();   // the windows the desktop sizes
-
-    /** The height the desktop has for a window of this width, and whether its on-screen keyboard takes some of it now */
-    private static final class Room {
-        int width, height, whole;   // now (px), and the most it had
-        int beside;                 // what the desktop keeps of the display's height beside that (its panels)
-        volatile boolean under, closing;   // above the keyboard; the user closed that, the size is yet to come
-    }
-
-    private static final java.util.Map<Integer, int[]> above = new java.util.concurrent.ConcurrentHashMap<>();   // width -> a window's height above the keyboard, and without it
-
-    /** The desktop's on-screen keyboard is open at the active window, as far as its height tells */
-    static boolean keyboardOpen() { Room r = rooms.get(active); return r != null && r.under; }
-
-    /**
-     * The window gets the size TO: lower than it was with a text field on is above the keyboard, and so is another window of that size, whose field may come later or which may be new
-     * there. When the display turns below an open keyboard, what the desktop kept beside the window tells its whole height.
-     * Only on a phone or tablet: a computer's windows get lower for other reasons, as tiles do, and its Back is the app's.
-     */
-    private static void room(int id, Rect b, Rect to, Rect display, boolean typed) {
-        if (!Handheld.is()) return;
-        Room r = rooms.get(id);
-        boolean was = r != null && r.under;
-        if (r == null || r.width != to.width()) {
-            int whole = was ? display.height() - r.beside : r == null && b.width() == to.width() ? b.height() : 0;
-            r = new Room();
-            r.width = to.width();
-            r.whole = whole;
-        }
-        int[] k = above.get(r.width);
-        boolean known = k != null && k[0] == to.height();
-        if (r.closing && to.height() > r.height) above.put(r.width, new int[] {r.height, to.height()});
-        r.height = to.height();
-        r.whole = Math.max(Math.max(r.whole, r.height), known ? k[1] : 0);
-        r.beside = display.height() - r.whole;
-        r.under = r.height < r.whole && (typed || was || known);
-        r.closing = false;
-        if (r.under) above.put(r.width, new int[] {r.height, r.whole});
-        rooms.put(id, r);
-    }
-
     /** The active window's activity has OnBackInvokedCallback; one without gets Back as KEYCODE_BACK */
     static boolean backCallbacks() {
         ActivityManager.RunningTaskInfo t = info(served, active);
@@ -1521,14 +1472,11 @@ final class DesktopTasks {
                 t.topActivityInfo, t.topActivityInfo.applicationInfo, () -> null);
     }
 
-    /** The user closed it. A window that stays as low was lower for another reason: its next Back is the app's. */
-    static void keyboardClosed() {
-        Room r = rooms.get(active);
-        if (r == null) return;
-        r.under = false;
-        r.closing = true;
-        above.remove(r.width);   // until the window gets its height back
-    }
+    // the height (px) a task's configuration is of, where the desktop's on-screen keyboard gave the window another. Wayland does not tell the keyboard's height
+    private static final java.util.Map<Integer, Integer> lowered = new java.util.concurrent.ConcurrentHashMap<>();
+    // DesktopInput.editors() when the window last got higher or another width; the tasks whose window got its height back since a text field had the input
+    private static final java.util.Map<Integer, Integer> fieldsBefore = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Set<Integer> keyboards = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /**
      * An on-screen keyboard of the desktop makes a maximized window lower, and higher again. A device's keyboard changes no configuration, so no activity is made again and what was typed
@@ -1537,13 +1485,11 @@ final class DesktopTasks {
      * The desktop's size comes some time after the text field that called the keyboard, which may have gone by then: the new configuration makes the activity again, its field calls the
      * keyboard again, and so on without end. So once a window got its height back after a text field had the input, a lower size is the keyboard's until the window has another width.
      */
-    private static void keyboard(android.window.WindowContainerTransaction wct, ActivityManager.RunningTaskInfo me, Rect b, Rect to, Rect display, boolean byDesktop) {
-        Room r = rooms.get(me.taskId);
-        boolean below = r != null && r.closing;   // until now: the user closed it
+    private static void keyboard(android.window.WindowContainerTransaction wct, ActivityManager.RunningTaskInfo me, Rect b, Rect to, boolean byDesktop) {
         int id = me.taskId, whole = lowered.getOrDefault(id, b.height()), fields = DesktopInput.editors();
         boolean kept = lowered.containsKey(id), height = byDesktop && to.width() == b.width(), higher = to.height() > b.height();
         boolean keep = height && to.height() != whole
-                && (DesktopInput.editor() || below || to.height() < whole && (kept && higher || keyboards.contains(id)));   // (the text field may go before the keyboard has gone)
+                && (DesktopInput.editor() || to.height() < whole && (kept && higher || keyboards.contains(id)));   // (the text field may go before the keyboard has gone)
         if (!height) keyboards.remove(id);
         else if (higher && !kept && fields != fieldsBefore.getOrDefault(id, fields)) keyboards.add(id);
         if (higher || !height) fieldsBefore.put(id, fields);
@@ -1554,8 +1500,6 @@ final class DesktopTasks {
             lowered.remove(id);
             wct.setScreenSizeDp(me.token, android.content.res.Configuration.SCREEN_WIDTH_DP_UNDEFINED, android.content.res.Configuration.SCREEN_HEIGHT_DP_UNDEFINED);
         }
-        if (byDesktop) room(id, b, to, display, keep || DesktopInput.editor()); else rooms.remove(id);
-        DesktopInput.keyboard();
         if (keep != kept) D.log("desktop tasks: task " + id + (keep ? (to.height() < whole ? " lower" : " higher") + " while its user types: keeps its configuration" : " has the configuration of its size"));
     }
 
@@ -1568,15 +1512,11 @@ final class DesktopTasks {
         Rect to = new Rect(b.left, b.top, b.left + Math.max(min[0], Math.min(width, max.width())),
                 b.top + Math.max(min[1], Math.min(height, max.height())));
         to.offset(Math.min(0, max.right - to.right), Math.min(0, max.bottom - to.bottom));
-        String st = states.getOrDefault(id, "");
-        boolean byDesktop = st.contains("maximized") || st.contains("fullscreen") || st.contains("tiled");
-        if (to.equals(b)) {
-            if (byDesktop && !rooms.containsKey(id)) room(id, b, to, max, false);
-            if (answer) send("kept " + id);
-            return;
-        }
+        if (to.equals(b)) { if (answer) send("kept " + id); return; }
         D.log("desktop tasks: task " + id + " " + b.toShortString() + " resized: " + to.toShortString());
         windowed.put(id, new Rect(to));
+        String st = states.getOrDefault(id, "");
+        boolean byDesktop = st.contains("maximized") || st.contains("fullscreen") || st.contains("tiled");
         if (!byDesktop) {
             int[] f = free.get(id), size = logical(width, height);
             // the window's own size anew (after maximized, on another scale or a turned display) is no choice of the user's
@@ -1590,7 +1530,7 @@ final class DesktopTasks {
         // the bounds as WMShell's caption drag sets them: resizeTask's change transition screenshot lay over the window for a frame, showing its content twice
         android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
         wct.setBounds(me.token, to);
-        keyboard(wct, me, b, to, max, byDesktop);
+        keyboard(wct, me, b, to, byDesktop);
         synchronized (WindowBar.FIT) {
             if (own.containsKey(id)) WindowBar.fit(wct, id, me.token, to);
             try { atm.getWindowOrganizerController().applyTransaction(wct); }
