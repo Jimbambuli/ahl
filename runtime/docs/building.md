@@ -1,7 +1,7 @@
 # Building from source
 
 AHL has two halves: the programs of the Linux side, small and quickly built, and the Android side, which is AOSP and large. For the first
-one you need nothing of the second but the finished archive of a release.
+one you need nothing of the second but the finished archives of a release.
 
 ## The Linux side alone
 
@@ -9,12 +9,14 @@ About 2 minutes, 3 GB of disk space and no root rights but for the packages it n
 names them for your distribution.
 
 ```
-git clone -b v2026.12.31-0003 https://github.com/Jimbambuli/ahl
+git clone -b v2027.01.02 https://github.com/Jimbambuli/ahl
 cd ahl
 export AHL_RELEASE=1
 runtime/make-ahl linux
-wget https://github.com/Jimbambuli/ahl/releases/download/v2026.12.31-0003/ahl-android-2026.12.31-0003-x86_64.tar.zst{,.sha256}
-PREFIX=$HOME/.local runtime/make-ahl install ahl-android-2026.12.31-0003-x86_64.tar.zst
+for p in core-2027.01.02 system-17.2026.12.01 webview-160.0.8195.60.2 fonts-17.1; do
+  wget https://github.com/Jimbambuli/ahl/releases/download/v2027.01.02/ahl-$p-x86_64.tar.zst{,.sha256}
+done
+PREFIX=$HOME/.local runtime/make-ahl install ahl-core-2027.01.02-x86_64.tar.zst
 ```
 
 The packages of all distributions are one command: [packaging.md](packaging.md#the-packages).

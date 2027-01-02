@@ -296,7 +296,8 @@ chk "ahl_clear_caches empties the dalvik-cache, the app's data stays, it starts 
 chk "every process asked for started, the WebView's of a system package (the licences) too: one that fails keeps all others waiting" "! grep -a 'ActivityManager: Failure starting process' $L"
 chk "AHL Settings did not crash" "[ ! -s $O/fatal.txt ]"
 V=$(cat $T/data/version)
-chk "AHL Settings' version is AHL's ($V; up to its build's +COMMIT; build: VERSION)" "[ \"\$(cut -d+ -f1 $O/settings-version.txt)\" = '${V%%+*}' ]"
+# (its APK is built apart from the tree here, maybe as a release: the day; that both are of one build, make-ahl package looks at)
+chk "AHL Settings' version is AHL's (the tree's $V, the app's $(cat $O/settings-version.txt))" "[ \"\$(cut -d- -f1 $O/settings-version.txt)\" = '${V%%-*}' ]"
 chk "«Verbose logs»: the switch sets it on and off at once" "grep -qx 'logs on verbose' $O/steps.txt && grep -qx 'logs off null' $O/steps.txt"
 chk "... off: no step in broker.log (an app's fork); ahl config logs verbose: on again, the steps logged" "grep -qx 'forks off 0' $O/steps.txt && grep -qx 'logs again verbose' $O/steps.txt && grep -qE '^forks on [1-9]' $O/steps.txt"
 chk "developer options on: the row opens Android's options, they show" "grep -qx 'developer options shown' $O/steps.txt"
