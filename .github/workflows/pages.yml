@@ -1,4 +1,4 @@
-# Publishes the update site of a release on GitHub Pages: the archive of make-ahl pages, which hangs at the release.
+# Publishes the update site of a release on GitHub Pages: the archive of make-ahl pages, which hangs at the release; and in its directory dev that of the last build in development (make-ahl dev), if there is one.
 # It belongs into .github/workflows/ of the repository on GitHub (Settings, Pages, Source: GitHub Actions). Started by hand.
 name: Publish updates
 on:
@@ -33,6 +33,16 @@ jobs:
           tar -C site -xf ahl-*-pages.tar
           rm ahl-*-pages.tar
           test -s site/index.html
+      - name: The builds in development
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |   # (without them it goes on: whether any are published the next step but one looks at)
+          gh release view dev-builds --repo "$GITHUB_REPOSITORY" > /dev/null || exit 0
+          gh release download dev-builds --repo "$GITHUB_REPOSITORY" --pattern 'ahl-dev-pages.tar' --pattern 'ahl-dev-pages.tar.sha256'
+          sha256sum --check --strict ahl-dev-pages.tar.sha256
+          mkdir site/dev
+          tar -C site/dev -xf ahl-dev-pages.tar
+          rm ahl-dev-pages.tar
       - name: The videos
         env:
           GH_TOKEN: ${{ github.token }}
@@ -45,7 +55,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           url=${SITE_URL:-$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)}
-          for f in ahl-{x86_64,aarch64}.AppImage.zsync; do
+          for f in {,dev/}ahl-{x86_64,aarch64}.AppImage.zsync; do
             code=$(curl -sSL --retry 3 -o /dev/null -w '%{http_code}' "${url%/}/$f")
             case $code in
               200) test -s "site/$f" || { echo "published now and missing in the new site: $f"; exit 1; };;
@@ -53,18 +63,29 @@ jobs:
               *) echo "$url/$f: HTTP $code"; exit 1;;
             esac
           done
-          code=$(curl -sSL --retry 3 -o directories -w '%{http_code}' "${url%/}/directories.txt")
-          case $code in
-            200) while read -r f; do test -s "site/$f" || { echo "published now and missing in the new site: $f"; exit 1; }; done < directories;;
-            404) ;;
-            *) echo "$url/directories.txt: HTTP $code"; exit 1;;
-          esac
+          for d in "" dev/; do
+            code=$(curl -sSL --retry 3 -o directories -w '%{http_code}' "${url%/}/${d}directories.txt")
+            case $code in
+              200) while read -r f; do test -s "site/$d$f" || { echo "published now and missing in the new site: $d$f"; exit 1; }; done < directories;;
+              404) ;;
+              *) echo "$url/${d}directories.txt: HTTP $code"; exit 1;;
+            esac
+          done
       - name: Every package the directories name is there
-        run: |
-          [ -f site/packages.sha256 ] || exit 0
-          while read -r sum address; do
-            [ "$(curl -sSfL --retry 3 "$address" | sha256sum | cut -d' ' -f1)" = "$sum" ] || { echo "missing at its release, or another file: $address"; exit 1; }
-          done < site/packages.sha256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |   # (by the checksums GitHub has of a release's files: nothing is downloaded)
+          cat site/packages.sha256 site/dev/packages.sha256 2> /dev/null | sort -u > named || true
+          [ -s named ] || exit 0
+          download="https://github.com/$GITHUB_REPOSITORY/releases/download"
+          for tag in $(sed "s|.*  $download/||; s|/.*||" named | sort -u); do
+            id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq .id) || { echo "no published release $tag"; exit 1; }
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$id/assets?per_page=100" --jq '.[] | select(.state == "uploaded") | "\(.digest) \(.name)"' |
+              sed "s|^sha256:\([0-9a-f]*\) |\1  $download/$tag/|" >> there
+          done
+          sort there > there.sorted
+          missing=$(comm -23 named there.sorted)
+          [ -z "$missing" ] || { echo "missing at its release, or another file:"; echo "$missing"; exit 1; }
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
         with:
           path: site

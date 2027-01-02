@@ -46,7 +46,7 @@ All of them, and larger: [the gallery](https://jimbambuli.github.io/ahl/#apps) a
 
 ## Does it run on my computer?
 
-You need a Wayland desktop, such as KDE Plasma or GNOME, and a graphics card with a Vulkan driver. [All requirements](docs/requirements.md)
+You need a Wayland desktop, such as KDE Plasma or GNOME, and a graphics card with a Vulkan driver. [All requirements](docs/requirements.md) · [Tested graphics cards](docs/graphics.md)
 
 ## Install
 
