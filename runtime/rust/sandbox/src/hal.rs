@@ -104,6 +104,8 @@ pub fn run(w: &World, sock: &Path, uid: &OsStr, program: &[OsString]) -> Result<
     // what every process of the world reads, and the sockets it speaks to
     a.ro(w.device.join("apex"), "/apex");
     a.ro(w.public.join("linkerconfig"), "/linkerconfig");
+    // (the cores: bionic counts one where the list is missing, and the software codecs and dex2oat take a thread per core)
+    a.options("--ro-bind /sys/devices/system/cpu /sys/devices/system/cpu");
     w.socket(&mut a, "logdw");
     w.socket(&mut a, "statsdw");
     // (as on a device without HIDL services: libhidl only checks it is there, keystore2 dereferences a null manager without it)
@@ -190,8 +192,6 @@ fn all_data(w: &World, a: &mut Args) -> Result<()> {
         let d = w.data(d);
         a.rw(&d, &d);
     }
-    // (dex2oat takes a thread per CPU it finds there, else one)
-    a.options("--ro-bind /sys/devices/system/cpu /sys/devices/system/cpu");
     Ok(())
 }
 

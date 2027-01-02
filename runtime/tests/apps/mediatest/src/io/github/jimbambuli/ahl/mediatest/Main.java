@@ -425,7 +425,8 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         java.util.Random random = new java.util.Random(1);
         byte[] noise = new byte[w * h * 2];
         random.nextBytes(noise);
-        for (int i = 0; i < noise.length; i++) noise[i] = (byte) (128 + noise[i] / 8);
+        // (faint: with more, AMD's built-in graphics cannot go down to 400 kbit/s, with ffmpeg alone either)
+        for (int i = 0; i < noise.length; i++) noise[i] = (byte) (128 + noise[i] / 64);
         MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
         long[] bytes = new long[3]; StringBuilder keys = new StringBuilder();
         int in = 0, out = 0;
