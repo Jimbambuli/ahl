@@ -48,7 +48,7 @@ DESTDIR=$pkg PREFIX=/usr runtime/make-ahl install ahl-core-VERSION-ARCH.tar.zst 
   number in `data/parts.txt`, `WV_BUILD` in `components/webview.sh`. That is why changes to AOSP are best kept for the month's patch level.
 - `make-ahl android system`: that archive alone (`core`, `system`, `webview`, `fonts`).
 - An archive and its `.sha256` lie side by side; a release's `.asc` is its signature (`gpg --verify`, the key in `data/release-keys.txt`). An archive is at the release its version came with.
-- It takes Rust 1.85 or newer (`AHL_CARGO` names another cargo than the system's); Ubuntu 24.04 has it as `cargo-1.89`, which `make-ahl` finds by itself.
+- It takes Rust 1.87 or newer (`AHL_CARGO` names another cargo than the system's); Ubuntu 24.04 has it as `cargo-1.89`, which `make-ahl` finds by itself, Debian 13 as `cargo-web`, in the place of `cargo`.
 - Without the network: the source archives named in `appimage/sources.sh` (`LINUX_SOURCES`: bubblewrap, virglrenderer and the crates of `rust/Cargo.lock`) in a directory, `AHL_LINUX_SOURCES=DIR`. `AHL_BASE=DIR` is where it builds.
 - `AHL_RELEASE=1` for a released version. From an archive of the sources without git, an archive that git or GitHub makes says itself which commit it is of; other sources get `-local` ("A release" below).
 - It installs `PREFIX/lib/ahl`, `PREFIX/bin/ahl`, the menu entry with its icons and metainfo. `APPARMOR=1` adds AppArmor's profile in `/etc/apparmor.d` (Ubuntu).

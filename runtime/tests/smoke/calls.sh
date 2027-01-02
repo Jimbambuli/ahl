@@ -62,7 +62,7 @@ c $P hangup; await 10 app ended; await 5 app 'music focus 1'; sleep 2; step resu
 c $P dial; await 10 app active; mark; c $Q ring; await 10 app ringing; sleep 2; step second
 td Action $(sed -n 's/^NOTIFY \([0-9]*\) [^|]*|Calltest2 call from Berta|.*/\1/p' $N | tail -1) action0; await 10 app 'telecom answer'; sleep 3; step switched
 c $Q hangup; await 10 app ended; sleep 1; mark
-c $P dialhold; await 10 app active; mark; c $Q ring; await 10 app ringing; sleep 1; td Action $(note Berta) action1; await 10 app 'telecom hold'; sleep 3; step held
+c $P dialhold; await 10 app active; mark; c $Q ring; await 10 app ringing; await 10 noted Berta; td Action $(note Berta) action1; await 10 app 'telecom hold'; sleep 3; step held
 c $Q hangup; sleep 1; c $P hangup; sleep 2; dumpsys telecom > $O/telecom-end.txt 2>&1; dumpsys audio > $O/audio-end.txt 2>&1; step end
 # the desktop minimizes a call's window, the user goes on in another app: the call goes on, the app starts its services and the microphone anew; then a recording without a service
 window() { grep -aoE "hwc3-wayland: task [0-9]+: app ${1//./\\.} " $L | tail -1 | grep -oE '[0-9]+: app' | cut -d: -f1; }

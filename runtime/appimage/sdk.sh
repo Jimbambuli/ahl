@@ -67,10 +67,11 @@ pcsc() {
   ninja -C b libpcsclite.so.1 libpcsclite_real.so.1
   install -Dm755 -t /app/lib b/libpcsclite.so.1 b/libpcsclite_real.so.1; install -Dm644 -t $L/pcsc-lite COPYING
 }
+# for the build alone, no part of the AppImage. The last one in C: from 0.7 on zsync is Go's
 zsyncmake() {
   local d
   cd /app/src/zsync-*
-  CFLAGS="-O2 -std=gnu89 -w" ./configure --prefix=/app
+  CFLAGS="-O2 -w" ./configure --prefix=/app
   for d in librcksum libzsync zlib; do make -C $d; done
   make zsyncmake; install zsyncmake /app/bin/
 }

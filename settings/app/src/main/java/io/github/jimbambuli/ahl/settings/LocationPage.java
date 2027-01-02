@@ -325,7 +325,7 @@ final class LocationPage extends Page {
     }
 
     private View result(PlaceSearch.Place p) {
-        MaterialButton b = new MaterialButton(a, null, com.google.android.material.R.attr.borderlessButtonStyle);
+        MaterialButton b = new MaterialButton(a, null, androidx.appcompat.R.attr.borderlessButtonStyle);
         b.setText(p.name());
         b.setAllCaps(false);
         b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);

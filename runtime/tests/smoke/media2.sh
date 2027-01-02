@@ -41,7 +41,7 @@ U=$(sed -n "s/.*system zygote: $PKG uid \([0-9]*\) seq .*/\1/p" $O/broker.log | 
 for i in $(seq 300); do grep -q "app audio: uid $U on bus" $O/broker.log && break; sleep 0.1; done
 AF=$AHL_APPS/$PKG/ce/files; mkdir -p $AF   # the app's files directory (its /data/user/0/PKG/files)
 parecord -d out.monitor --file-format=wav $O/out.wav & REC=$!
-( sleep 3; pw-cli ls Node > $O/nodes.txt 2>&1; pw-link -l > $O/links.txt 2>&1 ) & DUMP=$!
+( for i in $(seq 300); do pw-cli ls Node > $O/nodes.txt 2>&1; ! grep -q "android.app.$U" $O/nodes.txt || break; sleep 0.1; done; pw-link -l > $O/links.txt 2>&1 ) & DUMP=$!
 apprun() {   # apprun NAME BOUND PROG ARGS...: the test program libPROG.so as a process of the app (tests/apps/apprun: a child of
   # runs in a child of the app's main process, as an app runs a shipped executable; output and "rc N" in $O/NAME.txt (rc 124: not done in BOUND s)
   local n=$1 b=$2 p=$3 i; shift 3; rm -f $AF/$n.rc

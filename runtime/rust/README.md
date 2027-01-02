@@ -79,7 +79,7 @@ Libraries that `ahl` calls; none needs a program of the desktop but bwrap, and t
 | JPEG | none; `camera/src/turbo.rs`, on `dl`: libjpeg-turbo | as PipeWire; `jpeg-encoder` takes 2 to 2.6 times as long for a frame |
 | FFmpeg, libva | none: `vaapi_codec/build.rs` asks the C compiler | the distributions have four versions of FFmpeg, whose structures differ; a binding crate needs libclang to build, or is for one of them |
 
-Another one only where it saves more code of AHL's than it brings. All have to build with the `rust-version` of `Cargo.toml` (Debian 13's compiler) and come from Cargo.lock:
+Another one only where it saves more code of AHL's than it brings. All have to build with the `rust-version` of `Cargo.toml` and come from Cargo.lock:
 `cargo update -p NAME --precise VERSION` where the newest needs a later one. `components/linux.sh` builds without the network; `data/licenses.txt` names the licence of each.
 
 `testtools`: the tests' programs, built with `--workspace` only.

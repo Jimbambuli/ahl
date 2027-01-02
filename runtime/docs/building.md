@@ -62,8 +62,8 @@ already there and current is kept (a build after a change rebuilds only what the
   - Debian/Ubuntu: `git curl python3 python3-mako python3-yaml rsync unzip zip xz-utils gcc cargo clang binutils meson ninja-build pkgconf
     util-linux libvulkan-dev libcap-dev flatpak
     squashfs-tools patch zstd ccache`, optional `libva-dev libavcodec-dev libavutil-dev`
-- Rust 1.85 or newer (`rust-version` in `rust/Cargo.toml`; Debian 13 has it). Where the system's `cargo` is older the build takes a newer one that is
-  installed beside it, as Ubuntu 24.04 has with `cargo-1.89`, or the one named by `AHL_CARGO`
+- Rust 1.87 or newer (`rust-version` in `rust/Cargo.toml`). Where the system's `cargo` is older the build takes a newer one that is
+  installed beside it, as Ubuntu 24.04 has with `cargo-1.89`, or the one named by `AHL_CARGO`. Debian 13 has a newer one as `cargo-web`, in the place of `cargo`
 - No root rights: nothing is installed outside `AHL_BASE` and your user's Flatpak installation (`flatpak` fetches the SDK the desktop side is built in; AHL itself does not need it).
 
 ## What is fetched, and where it is pinned
@@ -75,7 +75,7 @@ already there and current is kept (a build after a change rebuilds only what the
 | virglrenderer (the Venus render server) | `components/venus.sh` | tag 1.3.0, commit ca50e008, plus `components/venus/*.diff` |
 | the crates of our Rust programs | `rust/Cargo.lock` | their archives from crates.io, checked by the SHA-256 there; cargo itself loads nothing from the network |
 | bubblewrap | `appimage/sources.sh` | 0.13.1, checked by SHA-256, plus `appimage/bubblewrap-allow-new-privs.diff` |
-| Rust for the AppImage | `appimage/sources.sh` (`AI_RUST`) | 1.85.0 from rust-lang.org, checked by SHA-256: this machine's compiler with the libraries of the architecture the package is for, musl's too, with which `ahl` itself is linked statically |
+| Rust for the AppImage | `appimage/sources.sh` (`AI_RUST`) | 1.101.0 from rust-lang.org, checked by SHA-256: this machine's compiler with the libraries of the architecture the package is for, musl's too, with which `ahl` itself is linked statically |
 | WebView (Chromium) | the version in `data/webview-sources.txt`, the checksum in `components/webview.sh` | 160.0.8195.60, the finished APK from this repository's release `webview-160.0.8195.60`, checked by SHA-256; with `make-ahl webview` Chromium's sources at the tag of that version, with Chromium's depot_tools (their current state) |
 | repo | `make-ahl` | v2.74.1, launcher checked by SHA-256 |
 | Gradle | `make-ahl` | 8.13, checked by SHA-256 |

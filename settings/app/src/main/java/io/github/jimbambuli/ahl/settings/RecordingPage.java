@@ -73,7 +73,7 @@ final class RecordingPage extends Page {
         buttons.setPadding(0, Ui.dp(a, 12), 0, 0);
         button(buttons, R.id.recording_save, R.string.perf_save, com.google.android.material.R.attr.materialButtonStyle, v -> a.saveFile(picture(), name(), R.string.perf_save, R.string.perf_saved, R.string.perf_not_saved));
         button(buttons, R.id.recording_share, R.string.perf_share, com.google.android.material.R.attr.materialButtonOutlinedStyle, v -> share());
-        button(buttons, R.id.recording_delete, R.string.perf_delete, com.google.android.material.R.attr.borderlessButtonStyle, v -> {
+        button(buttons, R.id.recording_delete, R.string.perf_delete, androidx.appcompat.R.attr.borderlessButtonStyle, v -> {
             Recording.delete(a, r);
             a.close(this);
         });

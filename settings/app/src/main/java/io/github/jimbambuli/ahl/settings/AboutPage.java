@@ -45,6 +45,7 @@ final class AboutPage extends Page {
         names.setOrientation(LinearLayout.VERTICAL);
         names.setPadding(Ui.dp(a, 12), 0, 0, 0);
         names.addView(Ui.text(a, "AHL", com.google.android.material.R.attr.textAppearanceHeadlineSmall));
+        names.addView(Ui.secondary(a, "AOSP Host Layer"));
         names.addView(Ui.secondary(a, a.getString(R.string.about_what)));
         head.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
         column.addView(head);

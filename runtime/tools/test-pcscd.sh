@@ -2,7 +2,7 @@
 # test-pcscd.sh DIR: what the smoke part nfc needs, from their sources into DIR, nothing installed: pcsc-lite's daemon and client library
 # (no USB and no other reader of the machine: its only drivers are named at its start) and vsmartcard's driver of virtual readers (vpcd)
 set -e; D=$(mkdir -p $1 && readlink -f $1); S=$D/src; mkdir -p $S; cd $S
-[ -d pcsc ] || git clone -q --depth 1 -b 2.5.5 https://github.com/LudovicRousseau/PCSC.git pcsc
+[ -d pcsc ] || git clone -q --depth 1 -b 2.5.6 https://github.com/LudovicRousseau/PCSC.git pcsc
 [ -d vsmartcard ] || git clone -q --depth 1 https://github.com/frankmorgner/vsmartcard.git vsmartcard
 rm -rf b; meson setup b pcsc --prefix=$D --libdir=lib -Dlibsystemd=true -Dlibudev=false -Dlibusb=false -Dusb=false -Dserial=true -Dpolkit=false \
   -Dserialconfdir=$D/conf -Dusbdropdir=$D/drivers -Dipcdir=$D/ipc -Dsystemdunit=user > setup.log; ninja -C b > ninja.log

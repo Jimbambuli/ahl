@@ -32,6 +32,8 @@ linux_rust() {   # BUILD DESTDIR CRATES [TARGET]
   f=$(${c/%cargo*/rustc${c##*cargo}} --print sysroot); mkdir -p $o/licenses/rust-std
   for n in $f/share/doc/rust $f/share/licenses/rust /usr/share/licenses/rust /usr/share/doc/libstd-rust-dev; do
     [ ! -f $n/LICENSE-MIT ] || { cp $n/LICENSE-MIT $n/COPYRIGHT $o/licenses/rust-std/; break; }
+    # (rust-lang.org's archives: a page with all notices, the text itself beside Cargo alone)
+    [ ! -f $n/COPYRIGHT-library.html ] || [ ! -f ${n%/*}/cargo/LICENSE-MIT ] || { cp $n/COPYRIGHT-library.html ${n%/*}/cargo/LICENSE-MIT $o/licenses/rust-std/; break; }
   done
   for n in $v/*/; do n=${n%/} f=${n##*/}; f=$o/licenses/rust-${f%%-[0-9]*}
     case $f in */rust-windows-*) ;; *) mkdir -p $f; find $n -maxdepth 1 \( -name 'LICENSE*' -o -name 'COPYRIGHT*' \) -exec cp -t $f {} +;; esac; done
